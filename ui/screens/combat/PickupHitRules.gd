@@ -8,11 +8,13 @@ extends RefCounted
 const TARGET := 48.0
 const GAP := 8.0
 const FIND_STATUSES: Array[String] = ["left", "tried", "lost"]
+## A ghost of the swap (preview or lost look) is a picture, never an item: nothing opens on it (D-87 a).
+const SIDE_GHOST := "ghost"
 
 
 ## Nothing opens in the intro (B2): the only action there is Skip. Taken finds are in the pack and have no mark.
 static func can_select(phase: String, side: String, status: String) -> bool:
-	if phase != "idle":
+	if phase != "idle" or side == SIDE_GHOST:
 		return false
 	return side == "pack" or (side == "find" and FIND_STATUSES.has(status))
 

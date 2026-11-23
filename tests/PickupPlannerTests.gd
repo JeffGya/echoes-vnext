@@ -41,6 +41,12 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("pickup_ui/swap_after_confirm_shows_the_dropped_item", Callable(PickupPlannerTests, "_t_swap_after"))
 	runner.register_test("pickup_ui/swap_button_state_per_phase_and_frozen", Callable(PickupPlannerTests, "_t_swap_button"))
 	runner.register_test("pickup_ui/swap_dim_map_lights_origin_and_legal_items", Callable(PickupPlannerTests, "_t_swap_dim"))
+	runner.register_test("pickup_ui/swap_tap_sends_only_inputs_the_core_accepts", Callable(PickupPlannerTests, "_t_swap_tap"))
+	runner.register_test("pickup_ui/swap_modes_cover_pick_and_preview_on_both_sides", Callable(PickupPlannerTests, "_t_swap_modes"))
+	runner.register_test("pickup_ui/swap_ghosts_preview_and_lost_never_twice", Callable(PickupPlannerTests, "_t_swap_ghosts"))
+	runner.register_test("pickup_ui/swap_ghost_is_not_selectable", Callable(PickupPlannerTests, "_t_ghost_not_selectable"))
+	runner.register_test("pickup_ui/swap_button_reason_keys_are_a_closed_set", Callable(PickupPlannerTests, "_t_swap_reason_keys"))
+	runner.register_test("pickup_ui/swap_look_keys_are_required_and_read_from_the_snapshot", Callable(PickupPlannerTests, "_t_swap_look"))
 	runner.register_test("pickup_ui/planner_plans_from_a_post_swap_snapshot", Callable(PickupPlannerTests, "_t_post_swap_plan"))
 	runner.register_test("pickup_ui/planner_state_reason_follows_the_status_ladder", Callable(PickupPlannerTests, "_t_ladder"))
 	runner.register_test("pickup_ui/planner_pack_counts_unlisted_slots_and_tone_per_frame", Callable(PickupPlannerTests, "_t_unlisted_and_tone"))
@@ -292,7 +298,7 @@ static func _t_bark_after_last() -> Dictionary:
 static func _t_missing_look_keys() -> Dictionary:
 	var groups := { "reduced": PickupEventPlan.LOOK_REDUCED_KEYS, "items": PickupEventPlan.LOOK_ITEMS_KEYS, "buttons": PickupEventPlan.LOOK_BUTTONS_KEYS,
 		"mote": PickupEventPlan.LOOK_MOTE_KEYS, "path": PickupEventPlan.LOOK_PATH_KEYS, "timing": PickupEventPlan.LOOK_TIMING_KEYS,
-		"tempo": PickupEventPlan.LOOK_TEMPO_KEYS }
+		"tempo": PickupEventPlan.LOOK_TEMPO_KEYS, "swap": PickupEventPlan.LOOK_SWAP_KEYS }
 	var reason_keys: Array = []
 	for reason: String in PickupEventPlan.REASONS:
 		for field: String in PickupEventPlan.LOOK_REASON_FIELDS:
@@ -304,7 +310,7 @@ static func _t_missing_look_keys() -> Dictionary:
 			((snap["data"]["pointer_look"] as Dictionary)[group] as Dictionary).erase(key)
 			if bool(PickupEventPlan.build(snap)["valid"]):
 				return _fail("a pointer_look with no %s.%s should give no plan" % [group, key])
-	for gone: String in ["reduced", "buttons", "timing", "tempo", "reasons"]:
+	for gone: String in ["reduced", "buttons", "timing", "tempo", "reasons", "swap"]:
 		var snap := _case("C1", "intro")
 		(snap["data"]["pointer_look"] as Dictionary).erase(gone)
 		if bool(PickupEventPlan.build(snap)["valid"]):
@@ -1013,6 +1019,215 @@ static func _t_swap_dim() -> Dictionary:
 	return { "ok": true }
 
 
+## Swap pick: origin f0 (a find, type t_x) with a pack of four; held_0 is its twin, f1 is on the same side.
+static func _pick_snap() -> Dictionary:
+	return _snap({ "case": "C5", "phase": "swap_pick", "offered": true, "held": ["t_x", "t_y", "t_z", "t_w"], "reaction": "minus",
+		"origin": "f0", "finds": [["f0", "t_x", "tried", -1], ["f1", "t_q", "left", -1]] })
+
+
+## Swap preview on `_swap_pre`: pack held_0, item rows of f0 and f1; f2 (tile col 3) is on the ground.
+static func _preview_snap(origin: String, target: String) -> Dictionary:
+	var snap := _swap_pre()
+	snap["data"]["phase"] = "swap_preview"
+	snap["data"]["swap"]["origin"] = origin
+	snap["data"]["swap"]["target"] = target
+	return snap
+
+
+static func _t_swap_tap() -> Dictionary:
+	var snap := _pick_snap()
+	var legal := PickupSwapPlan.tap(snap, "f0", "held_1")
+	if legal["kind"] != "pick" or legal["action"] != { "type": "pickup.swap.pick", "payload": { "id": "held_1" } }:
+		return _fail("a legal partner: %s" % str(legal))
+	if PickupSwapPlan.tap(snap, "", "held_2")["kind"] != "pick":
+		return _fail("an empty origin should read swap.origin")
+	var twin := PickupSwapPlan.tap(snap, "f0", "held_0")
+	if twin["kind"] != "twin" or twin["action"] != {}:
+		return _fail("a twin sends nothing and shows the line: %s" % str(twin))
+	for id: String in ["f0", "f1", "nope", ""]:
+		var r := PickupSwapPlan.tap(snap, "f0", id)
+		if r["kind"] != "none" or r["action"] != {}:
+			return _fail("tap on '%s' should do nothing: %s" % [id, str(r)])
+	if PickupSwapPlan.tap(snap, "held_1", "f1")["kind"] != "none":
+		return _fail("an origin the core does not hold must send nothing (not_partner)")
+	for phase: String in ["idle", "swap_preview", "intro"]:
+		var other := _pick_snap()
+		other["data"]["phase"] = phase
+		if PickupSwapPlan.tap(other, "f0", "held_1")["kind"] != "none":
+			return _fail("a tap in phase %s must send nothing (wrong_phase)" % phase)
+	var closed := _pick_snap()
+	closed["data"]["swap"]["targets"] = {}
+	if PickupSwapPlan.tap(closed, "f0", "held_1")["kind"] != "none" or PickupSwapPlan.tap({}, "f0", "held_1")["kind"] != "none":
+		return _fail("with no targets nothing is sent")
+	# Every id: a "pick" is always in the core's legal list, and tappable in the mode map means the tap does something.
+	var modes: Dictionary = PickupSwapPlan.modes(snap)["items"]
+	for id: String in modes:
+		var kind: String = PickupSwapPlan.tap(snap, "f0", id)["kind"]
+		if (kind == "pick") != (snap["data"]["swap"]["targets"]["f0"] as Array).has(id) or (kind != "none") != bool(modes[id]["tappable"]):
+			return _fail("%s: tap %s disagrees with the targets or the mode map" % [id, kind])
+	# From the pack side the same rules hold.
+	var from_pack := _pick_snap()
+	from_pack["data"]["swap"]["origin"] = "held_1"
+	if PickupSwapPlan.tap(from_pack, "held_1", "f1")["kind"] != "pick" or PickupSwapPlan.tap(from_pack, "held_1", "f0")["kind"] != "pick" \
+			or PickupSwapPlan.tap(from_pack, "held_1", "held_2")["kind"] != "none":
+		return _fail("tap from the pack side is wrong")
+	return { "ok": true }
+
+
+static func _t_swap_modes() -> Dictionary:
+	var pick: Dictionary = PickupSwapPlan.modes(_pick_snap())
+	var want := { "f0": ["origin", "field", false], "f1": ["dim", "field", false], "held_0": ["twin", "pack", true],
+		"held_1": ["legal", "pack", true], "held_2": ["legal", "pack", true], "held_3": ["legal", "pack", true] }
+	if pick["phase"] != "swap_pick" or pick["origin"] != "f0" or (pick["items"] as Dictionary).size() != want.size():
+		return _fail("pick header or size: %s" % str(pick))
+	for id: String in want:
+		var m: Dictionary = pick["items"][id]
+		if m["mode"] != want[id][0] or m["side"] != want[id][1] or bool(m["tappable"]) != want[id][2]:
+			return _fail("pick %s: %s, expected %s" % [id, str(m), str(want[id])])
+	# One source of truth: the lit items of dim_map are the origin and legal modes.
+	var dm: Dictionary = PickupSwapPlan.dim_map(_pick_snap(), "f0")["items"]
+	for id: String in dm:
+		if bool(dm[id]["dim"]) == (pick["items"][id]["mode"] in ["origin", "legal"]):
+			return _fail("%s: modes and dim_map disagree" % id)
+	# Preview: the find goes in, the pack item is dropped. Same result from either origin.
+	for pair: Array in [["f2", "held_0"], ["held_0", "f2"]]:
+		var pv: Dictionary = PickupSwapPlan.modes(_preview_snap(pair[0], pair[1]))
+		var modes: Dictionary = pv["items"]
+		var expect := { "f2": "incoming", "held_0": "dropped", "item:%s:f0" % _SIT: "dim", "item:%s:f1" % _SIT: "dim" }
+		if pv["phase"] != "swap_preview" or modes.size() != expect.size():
+			return _fail("preview header or size from %s: %s" % [str(pair), str(pv)])
+		for id: String in expect:
+			if modes[id]["mode"] != expect[id] or bool(modes[id]["tappable"]):
+				return _fail("preview from %s: %s is %s" % [str(pair), id, str(modes[id])])
+	var gathered: Dictionary = PickupSwapPlan.modes(_preview_snap("f2", "item:%s:f1" % _SIT))["items"]
+	if gathered["item:%s:f1" % _SIT]["mode"] != "dropped" or gathered["held_0"]["mode"] != "dim":
+		return _fail("preview dropping a gathered find: %s" % str(gathered))
+	var bad: Dictionary = PickupSwapPlan.modes(_preview_snap("f2", "nope"))["items"]
+	for id: String in bad:
+		if bad[id]["mode"] != "dim":
+			return _fail("a preview with no legal pair must be all dim")
+	for phase: String in ["idle", "intro"]:
+		var idle := _swap_pre()
+		idle["data"]["phase"] = phase
+		if not (PickupSwapPlan.modes(idle)["items"] as Dictionary).is_empty():
+			return _fail("modes outside the swap phases must be empty")
+	return { "ok": true }
+
+
+static func _t_swap_ghosts() -> Dictionary:
+	var tile_f2 := { "col": 3, "row": 0 }
+	for pair: Array in [["f2", "held_0"], ["held_0", "f2"]]:
+		var snap := _preview_snap(pair[0], pair[1])
+		var g: Array = PickupSwapPlan.ghosts(snap)
+		if g.size() != 1 or g[0]["kind"] != "preview" or g[0]["tile"] != tile_f2 or g[0]["item"]["id"] != "held_0" \
+				or g[0]["item"]["name"] != "Name t_x" or g[0]["side"] != PickupHitRules.SIDE_GHOST:
+			return _fail("preview ghost from %s: %s" % [str(pair), str(g)])
+		var pg: Dictionary = PickupSwapPlan.pack_ghost(snap)
+		if pg.is_empty() or pg["item"]["id"] != "f2" or pg["item"]["name"] != "Name t_c" or int(pg["slot"]) != 0:
+			return _fail("pack ghost from %s: %s" % [str(pair), str(pg)])
+	var item_pack := "item:%s:f1" % _SIT
+	var gathered := _preview_snap("f2", item_pack)
+	if int(PickupSwapPlan.pack_ghost(gathered)["slot"]) != 2 or PickupSwapPlan.ghosts(gathered)[0]["item"]["id"] != item_pack:
+		return _fail("preview dropping the pack entry at index 2: %s" % str(PickupSwapPlan.pack_ghost(gathered)))
+	if not PickupSwapPlan.ghosts(_preview_snap("f2", "nope")).is_empty() or not PickupSwapPlan.pack_ghost(_preview_snap("f2", "nope")).is_empty():
+		return _fail("a preview with no legal pair has ghosts")
+	# After the swap, a dropped held piece has no find row: it shows on the tile of the find that went in (f2, the last pick).
+	var held_lost: Array = PickupSwapPlan.ghosts(_swap_post(0))
+	if held_lost.size() != 1 or held_lost[0]["kind"] != "lost" or held_lost[0]["item"]["id"] != "held_0" or held_lost[0]["tile"] != tile_f2:
+		return _fail("lost ghost of a held piece: %s" % str(held_lost))
+	if not PickupSwapPlan.pack_ghost(_swap_post(0)).is_empty():
+		return _fail("the pack ghost shows after the swap")
+	# A dropped gathered find went back to `left`: it is already a normal ground find, so no second picture.
+	var gathered_lost := _swap_post(1)
+	var f0: Dictionary = {}
+	for f: Dictionary in gathered_lost["data"]["finds"]:
+		if f["find_id"] == "f0":
+			f0 = f
+	if f0.get("status", "") != "left" or not PickupSwapPlan.ghosts(gathered_lost).is_empty():
+		return _fail("a dropped gathered find is drawn twice: %s" % str(PickupSwapPlan.ghosts(gathered_lost)))
+	for quiet: Dictionary in [_swap_pre(), _pick_snap(), {}]:
+		if not PickupSwapPlan.ghosts(quiet).is_empty() or not PickupSwapPlan.pack_ghost(quiet).is_empty():
+			return _fail("a snapshot with no swap has ghosts")
+	# The inputs are not changed.
+	var before := _preview_snap("f2", "held_0")
+	var copy := before.duplicate(true)
+	PickupSwapPlan.ghosts(before)
+	PickupSwapPlan.modes(before)
+	PickupSwapPlan.pack_ghost(before)
+	if before != copy:
+		return _fail("a swap helper changed the snapshot")
+	return { "ok": true }
+
+
+static func _t_ghost_not_selectable() -> Dictionary:
+	var shown: Array = PickupSwapPlan.ghosts(_preview_snap("f2", "held_0")) + PickupSwapPlan.ghosts(_swap_post(0))
+	if shown.size() != 2:
+		return _fail("the fixtures should give two ghosts")
+	for g: Dictionary in shown:
+		for phase: String in ["idle", "swap_pick", "swap_preview", "intro"]:
+			for status: String in ["", "left", "tried", "lost", g["kind"]]:
+				if PickupHitRules.can_select(phase, g["side"], status):
+					return _fail("a %s ghost is selectable in %s with status '%s'" % [g["kind"], phase, status])
+	if not PickupHitRules.can_select("idle", "pack", "") or not PickupHitRules.can_select("idle", "find", "left"):
+		return _fail("the ghost guard blocks real items")
+	return { "ok": true }
+
+
+static func _t_swap_reason_keys() -> Dictionary:
+	for key: String in ["used", "has_room", "nothing_left", "same", "no_target"]:
+		var s := _case("C3")
+		s["data"]["selected"] = { "id": "f0", "side": "find" }
+		s["data"]["swap"]["reason_key"] = key
+		var r := PickupSwapPlan.button_state(s)
+		if r["refusal_key"] != key or not PickupSwapPlan.REFUSAL_KEYS.has(key):
+			return _fail("core key %s is not passed on as a UI key: %s" % [key, str(r)])
+	for key: String in ["bad_pair", "weird", ""]:
+		var s := _case("C3")
+		s["data"]["selected"] = { "id": "f0", "side": "find" }
+		s["data"]["swap"]["reason_key"] = key
+		var r := PickupSwapPlan.button_state(s)
+		if not bool(r["visible"]) or bool(r["enabled"]) or r["refusal_key"] != "no_target":
+			return _fail("core key '%s' should read no_target: %s" % [key, str(r)])
+	# A frozen core key shows no button even when the data flag is missing (D-54).
+	var f := _case("C3")
+	f["data"]["selected"] = { "id": "f0", "side": "find" }
+	f["data"]["swap"]["reason_key"] = "frozen"
+	f["data"]["frozen"] = false
+	if bool(PickupSwapPlan.button_state(f)["visible"]):
+		return _fail("the frozen reason shows a button")
+	return { "ok": true }
+
+
+static func _t_swap_look() -> Dictionary:
+	var rules: Dictionary = PickupSnapshotBuilder.POINTER_LOOK_RULES["swap"]
+	var keys: Array = PickupEventPlan.LOOK_SWAP_KEYS.duplicate()
+	var rule_keys: Array = rules.keys()
+	keys.sort()
+	rule_keys.sort()
+	if keys != rule_keys:
+		return _fail("LOOK_SWAP_KEYS differ from the builder rule table: %s vs %s" % [str(keys), str(rule_keys)])
+	if not PickupEventPlan.LOOK_REDUCED_KEYS.has("trade_len") or not PickupEventPlan.LOOK_ITEMS_KEYS.has("lit_fade"):
+		return _fail("reduced.trade_len or items.lit_fade is not required")
+	var look: Dictionary = PickupEventPlan.swap_look(_case("C4"))
+	for key: String in keys:
+		if not look.has(key) or float(look[key]) != float(_look()["swap"][key]):
+			return _fail("swap_look.%s is %s, config says %s" % [key, str(look.get(key)), str(_look()["swap"][key])])
+	if float(look["reduced_trade_len"]) != float(_look()["reduced"]["trade_len"]) or float(look["lit_fade"]) != float(_look()["items"]["lit_fade"]):
+		return _fail("reduced_trade_len or lit_fade wrong: %s" % str(look))
+	var moved := _case("C4")
+	moved["data"]["pointer_look"]["swap"]["trade_len"] = 0.9
+	if float(PickupEventPlan.swap_look(moved)["trade_len"]) != 0.9:
+		return _fail("a changed swap value does not reach swap_look")
+	for group_key: Array in [["swap", "dim_pick"], ["reduced", "trade_len"], ["items", "lit_fade"]]:
+		var broken := _case("C4")
+		(broken["data"]["pointer_look"][group_key[0]] as Dictionary).erase(group_key[1])
+		if not PickupEventPlan.swap_look(broken).is_empty() or bool(PickupEventPlan.build(broken)["valid"]):
+			return _fail("a missing %s.%s is not reported" % [group_key[0], group_key[1]])
+	if not PickupEventPlan.swap_look({}).is_empty():
+		return _fail("an empty snapshot has swap look values")
+	return { "ok": true }
+
+
 static func _t_ladder() -> Dictionary:
 	if PickupEventPlan.STATUS_LADDER != EmotionService.STATUS_LADDER:
 		return _fail("the planner status ladder differs from EmotionService.STATUS_LADDER")
@@ -1075,7 +1290,7 @@ static func _t_constants() -> Dictionary:
 	var rules: Dictionary = PickupSnapshotBuilder.POINTER_LOOK_RULES
 	var keys := { "path": PickupEventPlan.LOOK_PATH_KEYS, "mote": PickupEventPlan.LOOK_MOTE_KEYS, "items": PickupEventPlan.LOOK_ITEMS_KEYS,
 		"buttons": PickupEventPlan.LOOK_BUTTONS_KEYS, "reduced": PickupEventPlan.LOOK_REDUCED_KEYS, "timing": PickupEventPlan.LOOK_TIMING_KEYS,
-		"tempo": PickupEventPlan.LOOK_TEMPO_KEYS }
+		"tempo": PickupEventPlan.LOOK_TEMPO_KEYS, "swap": PickupEventPlan.LOOK_SWAP_KEYS }
 	var reason_keys: Array = []
 	for reason: String in PickupEventPlan.REASONS:
 		for field: String in PickupEventPlan.LOOK_REASON_FIELDS:

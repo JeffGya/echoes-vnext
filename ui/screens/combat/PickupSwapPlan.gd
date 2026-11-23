@@ -10,6 +10,22 @@ const PHASE_IDLE := "idle"
 const REFUSAL_SAME := "same"
 const REFUSAL_NO_TARGET := "no_target"
 const REFUSAL_NOT_PARTNER := "not_partner"
+## The only reason keys `button_state` returns; the UI keeps one tooltip text per key. `frozen` is not one: it has no button (D-54).
+const REFUSAL_KEYS: Array = ["used", "has_room", "nothing_left", REFUSAL_SAME, REFUSAL_NO_TARGET]
+const PHASE_PICK := "swap_pick"
+const PHASE_PREVIEW := "swap_preview"
+const ACTION_PICK := "pickup.swap.pick"
+const TAP_PICK := "pick"
+const TAP_TWIN := "twin"
+const TAP_NONE := "none"
+const MODE_ORIGIN := "origin"
+const MODE_LEGAL := "legal"
+const MODE_TWIN := "twin"
+const MODE_DIM := "dim"
+const MODE_INCOMING := "incoming"
+const MODE_DROPPED := "dropped"
+const GHOST_PREVIEW := "preview"
+const GHOST_LOST := "lost"
 const SIDE_FIELD := "field"
 const SIDE_PACK := "pack"
 const _ON_FIELD := ["left", "tried"]
@@ -111,8 +127,8 @@ static func after_confirm(snapshot: Dictionary) -> Dictionary:
 ## { visible, enabled, refusal_key, action }.
 ##   frozen chooser or any phase but idle or nothing selected: not visible (no button at all, D-54);
 ##   offered and the selected item has a legal partner: visible and enabled, `action` = the `cta.swap` action;
-##   otherwise visible and disabled, `refusal_key` = swap.reason_key, or "same" when every possible partner is a twin,
-##   or "no_target" when the selected id cannot be swapped.
+##   otherwise visible and disabled, `refusal_key` = swap.reason_key when it is in REFUSAL_KEYS, "same" when every possible
+##   partner is a twin, "no_target" when the selected id cannot be swapped or the core key is unknown. A `frozen` reason: no button.
 static func button_state(snapshot: Dictionary) -> Dictionary:
 	var data := _data(snapshot)
 	var hidden := { "visible": false, "enabled": false, "refusal_key": "", "action": {} }
@@ -132,7 +148,9 @@ static func button_state(snapshot: Dictionary) -> Dictionary:
 			return { "visible": true, "enabled": true, "refusal_key": "", "action": act_v if act_v is Dictionary else {} }
 		return { "visible": true, "enabled": false, "refusal_key": REFUSAL_SAME, "action": {} }
 	var key := str(sw.get("reason_key", ""))
-	return { "visible": true, "enabled": false, "refusal_key": key if not key.is_empty() else REFUSAL_NO_TARGET, "action": {} }
+	if key == "frozen":
+		return hidden
+	return { "visible": true, "enabled": false, "refusal_key": key if REFUSAL_KEYS.has(key) else REFUSAL_NO_TARGET, "action": {} }
 
 
 ## Which items stay lit while the player picks the other side of the swap (mockup `idleView` swapPick).
@@ -143,9 +161,7 @@ static func dim_map(snapshot: Dictionary, origin_id: String) -> Dictionary:
 	var origin := origin_id if not origin_id.is_empty() else str(_swap(snapshot).get("origin", ""))
 	var legal := legal_targets(snapshot, origin)
 	var items := {}
-	var ids: Array = _field_finds(snapshot).map(func(f: Dictionary) -> String: return str(f["find_id"]))
-	ids.append_array(_slots(snapshot).map(func(s: Dictionary) -> String: return str(s.get("id", ""))))
-	for id: String in ids:
+	for id: String in _ids(snapshot):
 		var role := "other"
 		if id == origin:
 			role = "origin"
@@ -155,6 +171,107 @@ static func dim_map(snapshot: Dictionary, origin_id: String) -> Dictionary:
 			role = "twin"
 		items[id] = { "role": role, "dim": role == "twin" or role == "other", "tappable": role == "legal" or role == "twin" }
 	return { "origin": origin, "items": items }
+
+
+## What a tap on `tapped_id` does while the player picks the other side of the swap. { kind, action }.
+##   "pick": send `action` (`pickup.swap.pick { id }`); the id is a legal partner of the origin, so the core accepts it.
+##   "twin": send nothing, show the twin line (the tapped item has the origin's type).
+##   "none": do nothing (origin, same side, dim item, ghost, unknown id, wrong phase, or `origin_id` is not the snapshot's origin).
+## `origin_id` "" reads `swap.origin`. The core only reads `swap.origin`, so any other origin is refused here.
+static func tap(snapshot: Dictionary, origin_id: String, tapped_id: String) -> Dictionary:
+	var none := { "kind": TAP_NONE, "action": {} }
+	var origin := str(_swap(snapshot).get("origin", ""))
+	if str(_data(snapshot).get("phase", "")) != PHASE_PICK or origin.is_empty() or tapped_id.is_empty() \
+			or (not origin_id.is_empty() and origin_id != origin):
+		return none
+	if legal_targets(snapshot, origin).has(tapped_id):
+		return { "kind": TAP_PICK, "action": { "type": ACTION_PICK, "payload": { "id": tapped_id } } }
+	if tapped_id != origin and not _item(snapshot, tapped_id).is_empty() and is_twin_refusal(snapshot, origin, tapped_id):
+		return { "kind": TAP_TWIN, "action": {} }
+	return none
+
+
+## One mode per find on the field and per pack entry, for `swap_pick` and `swap_preview`. { phase, origin, target, items }.
+## items: { id: { mode, side ("field" or "pack"), tappable } }; {} outside the two phases.
+##   swap_pick: "origin", "legal" (lit, tappable), "twin" (dim, tappable: it shows the twin line), "dim" (not tappable). Same source as `dim_map`.
+##   swap_preview: "incoming" (the find that goes into the pack), "dropped" (the pack item that is lost), "dim" for the rest. None is tappable.
+## A preview whose pair is not legal reads as all "dim".
+static func modes(snapshot: Dictionary) -> Dictionary:
+	var phase := str(_data(snapshot).get("phase", ""))
+	var sw := _swap(snapshot)
+	var out := { "phase": phase, "origin": "", "target": "", "items": {} }
+	if phase != PHASE_PICK and phase != PHASE_PREVIEW:
+		return out
+	var origin := str(sw.get("origin", ""))
+	out["origin"] = origin
+	var items := {}
+	if phase == PHASE_PICK:
+		var role_mode := { "origin": MODE_ORIGIN, "legal": MODE_LEGAL, "twin": MODE_TWIN, "other": MODE_DIM }
+		var dm: Dictionary = dim_map(snapshot, origin)["items"]
+		for id: String in dm:
+			items[id] = { "mode": role_mode[str(dm[id]["role"])], "side": str(_item(snapshot, id).get("side", "")),
+				"tappable": bool(dm[id]["tappable"]) }
+	else:
+		var target := str(sw.get("target", ""))
+		out["target"] = target
+		var pv := preview(snapshot, origin, target)
+		for id: String in _ids(snapshot):
+			var mode := MODE_DIM
+			if bool(pv["ok"]):
+				if id == str(pv["find_id"]):
+					mode = MODE_INCOMING
+				elif id == str(pv["pack_id"]):
+					mode = MODE_DROPPED
+			items[id] = { "mode": mode, "side": str(_item(snapshot, id).get("side", "")), "tappable": false }
+	out["items"] = items
+	return out
+
+
+## The ghosts drawn on the ground: [{ item, tile, kind, side }]. `item` = { id, type_id, name, kind, grade, quantity }; `tile` = { col, row };
+## `side` = PickupHitRules.SIDE_GHOST, which can_select refuses.
+##   "preview" (swap_preview, legal pair): the pack item that is dropped, on the tile of the incoming find.
+##   "lost" (a swap is spent): the dropped item, on the tile of the find that went into the pack. Not drawn when the dropped item
+##     was a find of this event: the core put it back to `left`, so it already shows as its own normal find (never twice).
+##     A dropped held piece or stack has no find row and no tile; only this ghost shows it.
+## [] otherwise.
+static func ghosts(snapshot: Dictionary) -> Array:
+	var data := _data(snapshot)
+	var phase := str(data.get("phase", ""))
+	var sw := _swap(snapshot)
+	if phase == PHASE_PREVIEW:
+		var pv := preview(snapshot, str(sw.get("origin", "")), str(sw.get("target", "")))
+		if not bool(pv["ok"]):
+			return []
+		var tile := _tile_of(snapshot, str(pv["find_id"]))
+		var slot: Dictionary = _slots(snapshot)[int(pv["from_slot"])]
+		if tile.is_empty():
+			return []
+		return [{ "item": _item_view(slot, str(slot.get("id", ""))), "tile": tile, "kind": GHOST_PREVIEW, "side": PickupHitRules.SIDE_GHOST }]
+	if phase == PHASE_PICK:
+		return []
+	var res := after_confirm(snapshot)
+	if not bool(res["ok"]):
+		return []
+	var gone: Dictionary = res["dropped"]
+	if bool(gone["was_find"]) and str(_find_row(snapshot, str(gone["find_id"])).get("status", "")) != "taken":
+		return []
+	var lost_tile := _tile_of(snapshot, str(res["in_find_id"]))
+	if lost_tile.is_empty():
+		return []
+	var raw: Dictionary = sw["dropped"]
+	return [{ "item": _item_view(raw, str(raw.get("id", ""))), "tile": lost_tile, "kind": GHOST_LOST, "side": PickupHitRules.SIDE_GHOST }]
+
+
+## The incoming find as a ghost in the pack slot of the dropped item (swap_preview only): { item, slot } or {}.
+## `slot` = index in `pack.slots` of the item that is dropped.
+static func pack_ghost(snapshot: Dictionary) -> Dictionary:
+	if str(_data(snapshot).get("phase", "")) != PHASE_PREVIEW:
+		return {}
+	var sw := _swap(snapshot)
+	var pv := preview(snapshot, str(sw.get("origin", "")), str(sw.get("target", "")))
+	if not bool(pv["ok"]):
+		return {}
+	return { "item": _item_view(_find_row(snapshot, str(pv["find_id"])), str(pv["find_id"])), "slot": int(pv["from_slot"]) }
 
 
 # ---------------------------------------------------------------------------
@@ -230,3 +347,28 @@ static func _dropped_of(snapshot: Dictionary, pack: Dictionary) -> Dictionary:
 			was_find = not fid.is_empty()
 	return { "id": str(pack["id"]), "type_id": str(pack["type_id"]), "name": str(pack["name"]),
 		"was_find": was_find, "find_id": fid if was_find else "" }
+
+
+## Find ids on the field, then pack entry ids.
+static func _ids(snapshot: Dictionary) -> Array:
+	var ids: Array = _field_finds(snapshot).map(func(f: Dictionary) -> String: return str(f["find_id"]))
+	ids.append_array(_slots(snapshot).map(func(s: Dictionary) -> String: return str(s.get("id", ""))))
+	return ids
+
+
+static func _find_row(snapshot: Dictionary, find_id: String) -> Dictionary:
+	for f: Dictionary in _finds(snapshot):
+		if str(f.get("find_id", "")) == find_id and not find_id.is_empty():
+			return f
+	return {}
+
+
+## `finds[].tile` as { col, row }, or {} when the find or its tile is missing.
+static func _tile_of(snapshot: Dictionary, find_id: String) -> Dictionary:
+	var t_v: Variant = _find_row(snapshot, find_id).get("tile", {})
+	return (t_v as Dictionary).duplicate() if t_v is Dictionary else {}
+
+
+static func _item_view(row: Dictionary, id: String) -> Dictionary:
+	return { "id": id, "type_id": str(row.get("type_id", "")), "name": str(row.get("name", "")), "kind": str(row.get("kind", "")),
+		"grade": str(row.get("grade", "")), "quantity": int(row.get("quantity", 1)) }

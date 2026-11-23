@@ -45,7 +45,9 @@ const LOOK_MOTE_KEYS: Array = ["rise", "fade_scale_from", "above_head", "arc_min
 const LOOK_ITEMS_KEYS: Array = ["arc_px", "shadow_scale_drop", "reveal_len", "carry_len", "carry_hold", "carry_above", "fly_len", "step_gap", "try_lift_extra",
 	"try_bark_gap", "bark_after_last", "lit_fade"]
 const LOOK_BUTTONS_KEYS: Array = ["skip_in_from", "skip_in_to", "skip_out_len", "cont_in_len"]
-const LOOK_REDUCED_KEYS: Array = ["step_len", "reveal_len", "leg_len", "carry_len", "fly_len", "frozen_wait"]
+const LOOK_REDUCED_KEYS: Array = ["step_len", "reveal_len", "leg_len", "carry_len", "fly_len", "frozen_wait", "trade_len"]
+const LOOK_SWAP_KEYS: Array = ["dim_pick", "dim_preview", "trade_len", "trade_arc", "trade_settle", "line_hold", "token_pulse_len", "token_pulse_scale",
+	"token_pulse_ring_px", "token_pulse_ring_alpha", "trade_scale"]
 const LOOK_TIMING_KEYS: Array = ["step_len", "walk_cap", "type_cps", "dist_scale_min", "dist_scale_max", "worth_dwell", "safe_pre_extra", "frozen_step",
 	"frozen_wait", "idle_after_bark", "idle_after_deposit", "pulse_len", "ref_tiles_first", "ref_tiles_next"]
 const LOOK_TEMPO_KEYS: Array = ["pre_1", "pre_5", "pre_9", "hitch_1", "hitch_5", "hitch_9", "pace_1", "pace_5", "pace_9", "delay_1", "delay_5", "delay_9"]
@@ -727,6 +729,10 @@ static func _pointer_look(d: Dictionary) -> Dictionary:
 	for key: String in LOOK_TEMPO_KEYS:
 		if not (typeof(tempo_cfg.get(key, null)) in [TYPE_INT, TYPE_FLOAT]):
 			return {}
+	var swap := _d(look.get("swap", {}))
+	for key: String in LOOK_SWAP_KEYS:
+		if not (typeof(swap.get(key, null)) in [TYPE_INT, TYPE_FLOAT]):
+			return {}
 	var reasons := _d(look.get("reasons", {}))
 	for reason: String in REASONS:
 		for field: String in LOOK_REASON_FIELDS:
@@ -742,6 +748,18 @@ static func _pointer_look(d: Dictionary) -> Dictionary:
 		if not (typeof(mote.get(key, null)) in [TYPE_INT, TYPE_FLOAT]):
 			return {}
 	return look
+
+
+## The swap look values of a snapshot: the `swap` group plus `reduced_trade_len` and `lit_fade`, or {} when `pointer_look`
+## is incomplete (the same rule as `build`, which then gives `valid` false).
+static func swap_look(snapshot: Dictionary) -> Dictionary:
+	var look := _pointer_look(_d(snapshot.get("data", {})))
+	if look.is_empty():
+		return {}
+	var out: Dictionary = (look["swap"] as Dictionary).duplicate()
+	out["reduced_trade_len"] = float(look["reduced"]["trade_len"])
+	out["lit_fade"] = float(look["items"]["lit_fade"])
+	return out
 
 
 static func _hidden_pointer() -> Dictionary:
