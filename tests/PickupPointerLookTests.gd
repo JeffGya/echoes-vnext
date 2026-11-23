@@ -66,6 +66,12 @@ static func _t_defaults() -> Dictionary:
 	if typeof(mo["trail_count"]) != TYPE_INT or mo["trail_count"] != 7 or float(mo["halo_alpha"]) != 1.0 \
 			or float(mo["arc_max"]) != 20.0 or float(mo["sink_fade_from"]) != 0.99:
 		m.append("mote clamps: %s" % str(mo))
+	# The swap group: a given value is read, a missing or odd one reads its default, an out-of-range one clamps.
+	var sw: Dictionary = PickupSnapshotBuilder.pointer_look(_cfg({ "swap": { "dim_pick": 2, "trade_len": 0, "line_hold": "x", "trade_arc": 40 },
+			"reduced": { "trade_len": 0.3 } }))
+	if float(sw["swap"]["dim_pick"]) != 1.0 or float(sw["swap"]["trade_len"]) != 0.001 or float(sw["swap"]["line_hold"]) != 2.8 \
+			or float(sw["swap"]["trade_arc"]) != 40.0 or float(sw["reduced"]["trade_len"]) != 0.3:
+		m.append("swap clamps: %s" % str(sw["swap"]))
 	# A given tables block replaces the defaults; an entry that is not an Array of numbers is dropped.
 	var tb := PickupSnapshotBuilder.pointer_look(_cfg({ "tables": { "3:1": [1, 2, 3, 4, 5, 6, 7], "4:0": "x", "2:1": [1, "a"] } }))
 	if str(tb["tables"]) != str({ "3:1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0] }):
@@ -102,10 +108,11 @@ static func _t_snapshot() -> Dictionary:
 	if str(d0.get("pointer_look")) != str(_want_defaults()):
 		m.append("default pointer_look %s" % str(d0.get("pointer_look")))
 	var inv: Dictionary = ctx.config_service.get("inv")
-	inv["pickup"] = { "pointer_look": { "path": { "pointer_start": 0.8 }, "mote": { "halo_alpha": 0.4 } } }
+	inv["pickup"] = { "pointer_look": { "path": { "pointer_start": 0.8 }, "mote": { "halo_alpha": 0.4 }, "swap": { "trade_arc": 33 } } }
 	var d1: Dictionary = PickupSnapshotTests._build(ctx)["data"]
 	var got: Dictionary = d1.get("pointer_look", {})
-	if float(got.get("path", {}).get("pointer_start", -1)) != 0.8 or float(got.get("mote", {}).get("halo_alpha", -1)) != 0.4:
+	if float(got.get("path", {}).get("pointer_start", -1)) != 0.8 or float(got.get("mote", {}).get("halo_alpha", -1)) != 0.4 \
+			or float(got.get("swap", {}).get("trade_arc", -1)) != 33.0:
 		m.append("a config change did not reach the snapshot: %s" % str(got))
 	for group: String in PickupSnapshotBuilder.POINTER_LOOK_RULES:
 		for key: String in PickupSnapshotBuilder.POINTER_LOOK_RULES[group]:
@@ -176,6 +183,17 @@ static func _t_validator() -> Dictionary:
 		["table land past n", { "tables": { "3:3": [1, 2, 3, 4, 5] } }],
 		["table length", { "tables": { "3:1": [0.68, 0.96] } }],
 		["table not rising", { "tables": { "3:1": [0.68, 0.96, 0.9, 1.72, 2.06, 2.70, 3.60] } }],
+		["swap dim above 1", { "swap": { "dim_pick": 1.2 } }],
+		["swap preview dim below 0", { "swap": { "dim_preview": -0.1 } }],
+		["swap zero trade time", { "swap": { "trade_len": 0 } }],
+		["swap zero settle", { "swap": { "trade_settle": 0 } }],
+		["swap negative arc", { "swap": { "trade_arc": -1 } }],
+		["swap negative line hold", { "swap": { "line_hold": -1 } }],
+		["swap pulse scale below 1", { "swap": { "token_pulse_scale": 0.9 } }],
+		["swap zero pulse time", { "swap": { "token_pulse_len": 0 } }],
+		["swap string", { "swap": { "trade_arc": "28" } }],
+		["swap unknown key", { "swap": { "glow": 1 } }],
+		["reduced zero trade time", { "reduced": { "trade_len": 0 } }],
 		["table first time not after the lead", { "tables": { "3:1": [0.2, 0.96, 1.42, 1.72, 2.06, 2.70, 3.60] } }],
 	]
 	for b: Array in bad:

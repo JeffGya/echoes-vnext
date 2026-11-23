@@ -14,7 +14,7 @@ extends RefCounted
 ## valid now (a hidden find in the intro, an id of no find and no pack slot).
 ## Board tiles (D-72, `PickupPlacement`, derived on every build, never saved): `row[].tile` and `finds[].tile` are
 ## { col, row }. `finds[].cell` stays the index in the record. `camera_frame` is the camera tunables (D-73).
-## `pointer_look` is the feel values of the pointer mote (D-77): { path, tables, mote, items, reduced, buttons, timing, reasons, tempo }, see `pointer_look`.
+## `pointer_look` is the feel values of the pointer mote (D-77): { path, tables, mote, items, reduced, buttons, timing, reasons, tempo, swap }, see `pointer_look`.
 ## `finds[]` and `pack.slots[]` of a stack kind also carry `stack_limit` (D-85), the value of a 001a stack row.
 ## `swap.targets` is keyed by BOTH sides: left find id -> legal pack ids, pack id -> legal left find ids.
 ##
@@ -216,6 +216,13 @@ const POINTER_LOOK_RULES := {
 	"reduced": {
 		"step_len": [0.15, 0.001, INF, false], "reveal_len": [0.15, 0.001, INF, false], "leg_len": [0.15, 0.001, INF, false],
 		"carry_len": [0.15, 0.001, INF, false], "fly_len": [0.15, 0.001, INF, false], "frozen_wait": [0.4, 0.0, INF, false],
+		"trade_len": [0.15, 0.001, INF, false],
+	},
+	"swap": {
+		"dim_pick": [0.38, 0.0, 1.0, false], "dim_preview": [0.5, 0.0, 1.0, false],
+		"trade_len": [0.6, 0.001, INF, false], "trade_arc": [28.0, 0.0, INF, false], "trade_settle": [0.2, 0.001, INF, false],
+		"line_hold": [2.8, 0.0, INF, false],
+		"token_pulse_len": [0.7, 0.001, INF, false], "token_pulse_scale": [1.1, 1.0, INF, false],
 	},
 }
 ## Authored arrival times of the racetrack by "n:land_index" (seconds after the path clock starts). A table is used only when
@@ -226,7 +233,7 @@ const POINTER_LOOK_TABLES := {
 }
 
 
-## `data.pointer_look` { path, tables, mote, items, reduced, buttons, timing, reasons, tempo } from `inv_cfg.pickup.pointer_look` (D-77). Presentation only. A missing or
+## `data.pointer_look` { path, tables, mote, items, reduced, buttons, timing, reasons, tempo, swap } from `inv_cfg.pickup.pointer_look` (D-77). Presentation only. A missing or
 ## non-number key reads its default; a number is clamped into its range; whole keys are ints. turn_max and arc_max never
 ## read below turn_min and arc_min. A missing `tables` reads the defaults; a given `tables` replaces them, and an entry that
 ## is not an Array of numbers, or whose times do not rise from above `pointer_lead`, is dropped.
