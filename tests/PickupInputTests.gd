@@ -1621,6 +1621,13 @@ static func _t_one_block() -> Dictionary:
 	const BLOCK := "res://ui/components/ItemDetailsBlock.tscn"
 	if block_in_panels.scene_file_path != BLOCK or block_in_card.scene_file_path != BLOCK:
 		errors.append("the blocks come from %s and %s, wanted %s" % [block_in_panels.scene_file_path, block_in_card.scene_file_path, BLOCK])
+	# To enable in step 3: the card must hold its swap button as an ItemActionButton instance (node %SwapButton assumed).
+	const ACTION := "res://ui/components/ItemActionButton.tscn"
+	var swap_in_card := card.get_node_or_null("%SwapButton")
+	if swap_in_card != null and swap_in_card.scene_file_path != ACTION:
+		errors.append("the card swap button comes from %s, wanted %s" % [swap_in_card.scene_file_path, ACTION])
+	if panels.get_node("%MoveButton").scene_file_path != ACTION or panels.get_node("%LetGoButton").scene_file_path != ACTION:
+		errors.append("the panels buttons do not come from %s" % ACTION)
 	var host := Control.new()
 	host.add_child(panels)
 	host.add_child(card)

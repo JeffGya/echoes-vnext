@@ -11,6 +11,7 @@ const ItemMovePlan := preload("res://ui/components/ItemMovePlan.gd")
 const ItemResultRow := preload("res://ui/components/ItemResultRow.gd")
 const PanelsScene := preload("res://ui/components/InventoryPanels.tscn")
 const TileScene := preload("res://ui/components/ItemTile.tscn")
+const ActionButtonScene := preload("res://ui/components/ItemActionButton.tscn")
 const ModalScene := preload("res://ui/overlays/ItemDiscardModal.tscn")
 const PackButtonScene := preload("res://ui/components/PartyPackButton.tscn")
 const ResolveScene := preload("res://ui/screens/venture/ResolveScreen.tscn")
@@ -21,7 +22,7 @@ const RealmShellScene := preload("res://ui/shells/RealmShell.tscn")
 const NEW_UI_SCRIPTS: Array[String] = [
 	"res://ui/components/ItemUiText.gd", "res://ui/components/ItemTile.gd", "res://ui/components/ItemTileGlyphs.gd",
 	"res://ui/components/ItemSlot.gd", "res://ui/components/ItemMovePlan.gd", "res://ui/components/ItemMeter.gd",
-	"res://ui/components/ItemLoadMark.gd", "res://ui/components/ItemPanelDrop.gd", "res://ui/components/InventoryPanels.gd",
+	"res://ui/components/ItemLoadMark.gd", "res://ui/components/ItemPanelDrop.gd", "res://ui/components/InventoryPanels.gd", "res://ui/components/ItemActionButton.gd",
 	"res://ui/components/PartyPackButton.gd", "res://ui/components/ItemResultRow.gd", "res://ui/overlays/ItemDiscardModal.gd",
 ]
 const PLACE_WORDS: Array[String] = ["pack", "Sanctum", "sanctum", "path", "home", "stage", "Stage"]
@@ -71,6 +72,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("inventory_ui/container_full_line_names_the_destination", Callable(InventoryUITests, "_t_full_destination"))
 	runner.register_test("inventory_ui/hud_pack_button_hides_without_inventory", Callable(InventoryUITests, "_t_hud_hide"))
 	runner.register_test("inventory_ui/a_tap_anywhere_finishes_the_card_motion", Callable(InventoryUITests, "_t_tap_finishes"))
+	runner.register_test("inventory_ui/action_button_shows_its_reason_inline_or_in_a_tooltip", Callable(InventoryUITests, "_t_action_button"))
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────
@@ -1504,4 +1506,47 @@ static func _t_count_line() -> Dictionary:
 	panels._on_slot_chosen("sanctum", 3)
 	if count.text != "%s: %s" % [ItemUiText.COUNT_LABEL, ItemUiText.stack_count(12, 20)]:
 		return _fail(m, "a stack shows '%s'" % count.text)
+	return _pass(m)
+
+
+## The shared "button plus blocked reason" block: inline text for the panels, a tooltip request for the pickup card.
+static func _t_action_button() -> Dictionary:
+	var m := _mount(ActionButtonScene)
+	var btn := m[1] as ItemActionButton
+	var line := Label.new()
+	m[0].add_child(line)
+	btn.reason_label = line
+	var shown: Array = []
+	var hidden: Array = []
+	btn.reason_shown.connect(func(a: Control, title: String, text: String, pinned: bool) -> void: shown.append([a, title, text, pinned]))
+	btn.reason_hidden.connect(func(a: Control, force: bool) -> void: hidden.append([a, force]))
+	if btn.custom_minimum_size.y < 48.0:
+		return _fail(m, "the button is under 48 high")
+	btn.setup({ "label": "Go", "variation": &"ItemButtonGold", "blocked": true, "reason_text": "No room.", "reason_mode": "inline" })
+	btn.focus_entered.emit()
+	btn.mouse_entered.emit()
+	if btn.theme_type_variation != &"ItemButtonBlocked" or btn.disabled or btn.focus_mode == Control.FOCUS_NONE or not btn.is_blocked():
+		return _fail(m, "inline blocked: look %s, disabled %s" % [btn.theme_type_variation, str(btn.disabled)])
+	if not line.visible or line.text != "No room." or not shown.is_empty():
+		return _fail(m, "inline blocked: line visible %s '%s', tooltip asked %d times" % [str(line.visible), line.text, shown.size()])
+	btn.setup({ "label": "Go", "variation": &"ItemButtonGold", "blocked": true, "reason_text": "No room.", "reason_mode": "tooltip" })
+	if line.visible or btn.disabled or btn.theme_type_variation != &"ItemButtonBlocked":
+		return _fail(m, "tooltip blocked: the line shows or the button is disabled")
+	btn.focus_entered.emit()
+	btn.mouse_entered.emit()
+	if shown.size() != 2 or shown[0][0] != btn or shown[0][1] != "Go" or shown[0][2] != "No room." or shown[0][3]:
+		return _fail(m, "hover and focus did not ask for the tooltip: %s" % str(shown))
+	btn.pressed.emit()
+	if shown.size() != 3 or not shown[2][3]:
+		return _fail(m, "a press on a blocked button did not pin the tooltip")
+	hidden.clear()
+	btn.mouse_exited.emit()
+	btn.focus_exited.emit()
+	if hidden.size() != 2 or hidden[0][1] or not hidden[1][1]:
+		return _fail(m, "leaving did not let the tooltip go (mouse soft, focus forced): %s" % str(hidden))
+	shown.clear()
+	btn.setup({ "label": "Go", "variation": &"ItemButtonGold", "blocked": false })
+	btn.focus_entered.emit()
+	if btn.is_blocked() or btn.theme_type_variation != &"ItemButtonGold" or line.visible or not shown.is_empty():
+		return _fail(m, "an enabled button kept its blocked look, line or tooltip")
 	return _pass(m)
