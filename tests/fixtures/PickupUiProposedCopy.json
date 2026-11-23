@@ -200,5 +200,25 @@
   "text": "Combat board after the fight",
   "status": "proposal",
   "source": "mockup"
+ },
+ "a11y.swap_confirm": {
+  "text": "Swap them: give up %s, take %s",
+  "status": "proposal",
+  "source": "agent"
+ },
+ "a11y.pick_origin": {
+  "text": ", picked to trade",
+  "status": "proposal",
+  "source": "agent"
+ },
+ "a11y.pick_partner": {
+  "text": ", can be swapped with it",
+  "status": "proposal",
+  "source": "agent"
+ },
+ "a11y.pick_twin": {
+  "text": ", the same as the one picked",
+  "status": "proposal",
+  "source": "agent"
  }
 }

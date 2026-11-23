@@ -116,6 +116,24 @@ static func _t_lookups() -> Dictionary:
 	for key in ["used", "has_room", "nothing_left", "same", "no_target"]:
 		if PickupUiText.refusal(key).is_empty():
 			errors.append("refusal %s is empty" % key)
+	# Every core refusal reason maps to a text key that exists; frozen is silent (D-54).
+	for core_key: String in ["used", "has_room", "nothing_left", "same", "no_target", "frozen"]:
+		if not PickupUiText.REFUSAL_TEXT.has(core_key) or not PickupUiText.LINES.has(str(PickupUiText.REFUSAL_TEXT.get(core_key, ""))):
+			errors.append("refusal reason %s has no text key in the table" % core_key)
+	if PickupUiText.refusal("same") != "These two are the same." or PickupUiText.refusal("used") != "The swap is used.":
+		errors.append("a refusal reason maps to the wrong line")
+	# Swap screen reader names: two item-name slots, then one suffix per pick role.
+	if PickupUiText.swap_confirm_label("Red Clay Lump", "Dusk Charm") != "Swap them: give up Red Clay Lump, take Dusk Charm":
+		errors.append("swap_confirm_label is wrong")
+	for role in ["origin", "partner", "twin"]:
+		var named := PickupUiText.pick_label("Dusk Charm", "pack", role)
+		if named == "Dusk Charm, in the pack" or not named.begins_with("Dusk Charm, in the pack"):
+			errors.append("pick_label %s does not add a role suffix: '%s'" % [role, named])
+	if PickupUiText.pick_label("A", "pack", "origin") == PickupUiText.pick_label("A", "pack", "partner") \
+			or PickupUiText.pick_label("A", "pack", "partner") == PickupUiText.pick_label("A", "pack", "twin"):
+		errors.append("the three pick roles do not differ")
+	if PickupUiText.pick_label("A", "ground", "nope") != "A, on the ground":
+		errors.append("an unknown pick role must add no suffix")
 	# Reuse of the approved item words.
 	if PickupUiText.where_text("pack") != ItemUiText.WHERE_PACK or PickupUiText.tone_word("full") != ItemUiText.FULL_WORD \
 			or PickupUiText.tone_word("near") != ItemUiText.PACK_NEAR \

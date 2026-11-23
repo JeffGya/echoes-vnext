@@ -57,6 +57,10 @@ const LINES: Dictionary = {
 	"a11y.held_up": ", held up",
 	"a11y.in_pack": ", in the pack",
 	"a11y.details": "Item details",
+	"a11y.swap_confirm": "Swap them: give up %s, take %s",
+	"a11y.pick_origin": ", picked to trade",
+	"a11y.pick_partner": ", can be swapped with it",
+	"a11y.pick_twin": ", the same as the one picked",
 	"a11y.board": "Combat board after the fight",
 }
 
@@ -97,10 +101,21 @@ static func bark(case_key: String, reaction: String, reason: String, band: Strin
 	return str(LINES["bark.%s.%d" % [group, posmod(variant, count)]]) if count > 0 else ""
 
 
-## Refusal reason key -> line. The keys bad_pair, ended, not_selectable, not_partner, wrong_phase, no_event, not_pickup
-## and bad_payload are not expected through this UI, so they show nothing (a later step may add a line).
+## Core refusal reason (PickupSwapRules) -> text key. Lines are for a tooltip on hover or focus (D-87 b).
+## Other core keys (bad_pair, ended, not_selectable, not_partner, wrong_phase, no_event, not_pickup, bad_payload)
+## are not expected through this UI, so they show nothing (a later step may add a line).
+const REFUSAL_TEXT: Dictionary = {
+	"used": "refuse.used",
+	"has_room": "refuse.has_room",
+	"nothing_left": "refuse.nothing_left",
+	"same": "refuse.same",
+	"no_target": "refuse.no_target",
+	"frozen": "refuse.frozen",
+}
+
+
 static func refusal(key: String) -> String:
-	return line("refuse." + key)
+	return line(str(REFUSAL_TEXT.get(key, "")))
 
 
 ## `where` keys (ground, carried, pack) and the item status `lost` belong to U5 and U7. `lost` has no word yet: ANSWERS #86 reserves it.
@@ -140,3 +155,13 @@ static func item_label(item_name: String, where: String) -> String:
 		"pack":
 			return item_name + line("a11y.in_pack")
 	return item_name
+
+
+## Screen reader name of the "Swap them" button. `give` is the pack item's name, `take` the find's name.
+static func swap_confirm_label(give: String, take: String) -> String:
+	return line("a11y.swap_confirm") % [give, take]
+
+
+## Screen reader name of a mark or pack tile while a swap is being picked. `role` is origin, partner or twin.
+static func pick_label(item_name: String, where: String, role: String) -> String:
+	return item_label(item_name, where) + line("a11y.pick_" + role)
