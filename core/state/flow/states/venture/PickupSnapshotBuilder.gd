@@ -223,6 +223,7 @@ const POINTER_LOOK_RULES := {
 		"trade_len": [0.6, 0.001, INF, false], "trade_arc": [28.0, 0.0, INF, false], "trade_settle": [0.2, 0.001, INF, false],
 		"line_hold": [2.8, 0.0, INF, false],
 		"token_pulse_len": [0.7, 0.001, INF, false], "token_pulse_scale": [1.1, 1.0, INF, false],
+		"token_pulse_ring_px": [3.0, 0.0, INF, false], "token_pulse_ring_alpha": [0.35, 0.0, 1.0, false], "trade_scale": [0.45, 0.0, INF, false],
 	},
 }
 ## Authored arrival times of the racetrack by "n:land_index" (seconds after the path clock starts). A table is used only when
