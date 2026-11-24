@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://ui/screens/combat/PickupDetailsCard.gd" id="1_card"]
 [ext_resource type="PackedScene" path="res://ui/components/ItemDetailsBlock.tscn" id="2_block"]
+[ext_resource type="PackedScene" path="res://ui/components/ItemActionButton.tscn" id="3_action"]
 
 [node name="PickupDetailsCard" type="Control"]
 visible = false
@@ -41,8 +42,18 @@ theme_override_constants/separation = 8
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="CloseButton" type="Button" parent="Panel/Box"]
+[node name="Buttons" type="HBoxContainer" parent="Panel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SwapButton" parent="Panel/Box/Buttons" instance=ExtResource("3_action")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="CloseButton" type="Button" parent="Panel/Box/Buttons"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 48)
 layout_mode = 2
+size_flags_horizontal = 3
 theme_type_variation = &"ItemButtonOutline"

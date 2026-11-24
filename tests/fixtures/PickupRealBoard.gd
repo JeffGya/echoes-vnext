@@ -10,14 +10,17 @@ const SCENES := {
 	"empty": { "held": [], "finds": ["ph_weapon_a", "ph_relic_a"], "cap": 2 },
 	"near": { "held": ["ph_armor_a", "ph_charm_a"], "finds": ["ph_consumable_a"], "cap": 1 },
 	"full": { "held": ["ph_armor_a", "ph_charm_a", "ph_relic_a", "ph_weapon_a"], "finds": ["ph_consumable_a"], "cap": 1 },
+	"twins": { "held": ["ph_weapon_a", "ph_weapon_a", "ph_weapon_a", "ph_weapon_a"], "finds": ["ph_weapon_a"], "cap": 1 },
 	"many": { "held": ["ph_armor_a", "ph_charm_a", "ph_relic_a", "ph_weapon_a"], "finds": ["ph_consumable_a", "ph_weapon_a", "ph_relic_a"], "cap": 3 },
 }
 
 
-## `kind`: empty (pack empty, two finds taken), near (two held pieces, one find taken), full (pack full, one find left), many (pack full, three finds left on the ground).
+## `kind`: empty (pack empty, two finds taken), near (two held pieces, one find taken), full (pack full, one find left), many (pack full, three finds left on the ground),
+## twins (pack full of one type, one find of the same type: every pair is a twin, so core refuses the swap with `same`).
 ## `phase`: "idle" (the intro is skipped), "intro" (the first publish) or "resolve" (Continue was pressed: the held Resolve card). {} when the fight did not reach the event.
 ## `variant`: "" keeps the real event. "plus" sets reaction plus on the real event. "none" sets reaction none. "frozen" turns
 ## the chooser frozen: every find lost, nothing in the pack from this event. Only the event keys change (U5 screenshots);
+## "swapped" plays the one swap through real actions (select a find, swap.start, swap.pick, swap.confirm), so core publishes reason `used`;
 ## board, actors, terrain and the rest stay real.
 ## `seed_text`: "" keeps the fight's placement seed. A number replaces it, then the real builder runs again, so core
 ## recomputes `row[].tile` and `finds[].tile` (the row axis depends on the seed). Nothing is edited by hand.
@@ -43,6 +46,8 @@ static func snapshot(kind: String, phase: String = "idle", variant: String = "",
 		rt.dispatch({ "type": "pickup.skip", "payload": {} })
 	if phase == "resolve":
 		rt.dispatch({ "type": "pickup.continue", "payload": {} })
+	if variant == "swapped":
+		_swap_once(rt, fc)
 	if seed_text != "" and fc.encounter_ctx != null:
 		fc.encounter_ctx.placement_seed = seed_text.to_int()
 		fc.last_snapshot = PickupSnapshotBuilder.build(fc, int((fc.last_snapshot.get("meta", {}) as Dictionary).get("t", 0)), fc.pickup_session)
@@ -52,6 +57,21 @@ static func snapshot(kind: String, phase: String = "idle", variant: String = "",
 		return {}
 	_vary(snap, variant)
 	return snap
+
+
+## The first find with a legal partner is swapped with its first partner, through the real actions of the UI.
+static func _swap_once(rt: FlowRuntime, fc: FlowContext) -> void:
+	var data: Dictionary = fc.last_snapshot["data"]
+	var targets: Dictionary = (data["swap"] as Dictionary)["targets"]
+	for f: Dictionary in data["finds"]:
+		var find_id := str(f["find_id"])
+		var partners: Array = targets.get(find_id, [])
+		if partners.is_empty():
+			continue
+		for step: Array in [["pickup.select", { "find_id": find_id }], ["pickup.swap.start", {}],
+				["pickup.swap.pick", { "id": str(partners[0]) }], ["pickup.swap.confirm", {}]]:
+			rt.dispatch({ "type": step[0], "payload": step[1] })
+		return
 
 
 static func _vary(snap: Dictionary, variant: String) -> void:

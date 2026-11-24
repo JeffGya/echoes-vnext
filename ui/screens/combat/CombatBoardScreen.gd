@@ -2183,6 +2183,7 @@ func _update_pickup_card(from_snapshot: bool) -> void:
 			return
 		var fresh := card.current_id() != str(sel["id"])
 		card.show_selection(sel)
+		card.show_swap(PickupSwapPlan.button_state(_pickup_snap))
 		if fresh:
 			# A card that opens or switches item replaces the opener: a find the keyboard chose keeps it, a pack tile takes it, a mouse tap clears it.
 			if not _pickup_key_input:
@@ -2254,7 +2255,7 @@ func _pickup_obstacles(own_find: String, pack_card: bool = false) -> Array:
 
 func _close_pickup_card() -> void:
 	var card := _pickup_stage.card()
-	var had_focus := card.close_button().has_focus()
+	var had_focus := card.holds_focus()
 	card.hide_card()
 	if had_focus:
 		if typeof(_pickup_opener) == TYPE_INT:

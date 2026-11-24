@@ -68,6 +68,11 @@ static func register(runner: CoreTestRunner) -> void:
 	t.call("keyboard_focus_enters_after_a_key_and_tab_walks_the_order", "_t_tab")
 	t.call("accept_on_a_focused_find_chooses_it_and_close_returns_the_focus", "_t_accept")
 	t.call("allowance_tokens_open_the_cause_tooltip", "_t_tokens")
+	t.call("swap_button_is_a_gold_item_action_button_in_the_close_row", "_t_swap_row")
+	t.call("swap_button_shows_when_enabled_and_is_absent_for_a_frozen_chooser", "_t_swap_states")
+	t.call("blocked_swap_shows_the_core_reason_in_the_tooltip_only", "_t_swap_blocked")
+	t.call("swap_press_relays_the_snapshot_action_only_when_enabled", "_t_swap_press")
+	t.call("swap_tooltip_signals_reach_the_one_cause_tooltip_above_the_card", "_t_swap_tooltip")
 	t.call("cursor_is_a_pointing_hand_over_a_selectable_find_in_idle_only", "_t_cursor")
 	t.call("camera_floor_follows_the_finds_and_leave_restores_it", "_t_floor")
 	t.call("card_arrow_is_the_only_new_variation_and_reuses_theme_colours", "_t_theme")
@@ -1455,6 +1460,211 @@ static func _t_tokens() -> Dictionary:
 	return _done(o, errors)
 
 
+# ── Swap button (U8 step 3) ─────────────────────────────────────────────────
+
+const _ACTION_SCENE := "res://ui/components/ItemActionButton.tscn"
+
+
+## The first pack slot id of the open snapshot.
+static func _first_pack_id(o: Dictionary) -> String:
+	return str((((o["snap"] as Dictionary)["data"]["pack"]["slots"] as Array)[0] as Dictionary)["id"])
+
+
+static func _t_swap_row() -> Dictionary:
+	var o := _open()
+	if o.has("error"):
+		return _fail(o)
+	var card := (o["stage"] as PickupEventStage).card()
+	var errors: Array = []
+	_select(o, "find", _first_find_id(o))
+	var swap := card.get_node_or_null("%SwapButton") as ItemActionButton
+	var close := card.close_button()
+	if swap == null or swap.scene_file_path != _ACTION_SCENE:
+		errors.append("the card has no SwapButton from the shared ItemActionButton scene")
+		return _done(o, errors)
+	if swap.theme_type_variation != &"ItemButtonGold" or close.theme_type_variation != &"ItemButtonOutline":
+		errors.append("Swap is %s, Close is %s" % [swap.theme_type_variation, close.theme_type_variation])
+	if swap.get_parent() != close.get_parent() or swap.get_index() != 0 or close.get_index() != 1:
+		errors.append("Swap and Close must share one row, Swap first")
+	var row := swap.get_parent() as BoxContainer
+	var gap := row.get_theme_constant("separation") if row != null else 0
+	if gap != 8:
+		errors.append("the row gap is %d, wanted 8" % gap)
+	for b: Button in [swap, close]:
+		if b.get_combined_minimum_size().y < 48.0:
+			errors.append("%s is %s high" % [b.text, b.get_combined_minimum_size().y])
+	var panel := card.get_node("%Panel") as PanelContainer
+	var inner := panel.custom_minimum_size.x - panel.get_theme_stylebox("panel").get_minimum_size().x
+	var need := swap.get_combined_minimum_size().x + close.get_combined_minimum_size().x + float(gap)
+	if need > inner:
+		errors.append("both buttons need %s, the card has %s inside" % [need, inner])
+	var with_swap := panel.get_combined_minimum_size().y
+	swap.visible = false
+	var without_swap := panel.get_combined_minimum_size().y
+	swap.visible = true
+	if not is_equal_approx(with_swap, without_swap):
+		errors.append("the Swap row changes the card height: %s against %s" % [with_swap, without_swap])
+	if swap.find_next_valid_focus() != close:
+		errors.append("Tab from Swap must reach Close")
+	return _done(o, errors)
+
+
+static func _t_swap_states() -> Dictionary:
+	var o := _open()
+	if o.has("error"):
+		return _fail(o)
+	var card := (o["stage"] as PickupEventStage).card()
+	var swap := card.swap_button()
+	var errors: Array = []
+	_select(o, "find", _first_find_id(o))
+	if not swap.visible or swap.is_blocked() or swap.theme_type_variation != &"ItemButtonGold" or swap.text != PickupUiText.line("btn.swap"):
+		errors.append("a ground find with a partner: Swap must show, enabled, gold, text from the keys")
+	_select(o, "pack", _first_pack_id(o))
+	if not swap.visible or swap.is_blocked():
+		errors.append("a pack tile with a partner: Swap must show and be enabled")
+	# No text under any button: the card box holds the block and the one row, and the row holds buttons only.
+	var box := card.get_node("%Panel/Box") as Node
+	for child: Node in box.get_children():
+		if child is Label:
+			errors.append("a text line %s sits in the card" % child.name)
+	if box.get_child(box.get_child_count() - 1) != swap.get_parent():
+		errors.append("the button row must be the last child of the card box")
+	for child: Node in swap.get_parent().get_children():
+		if not (child is Button):
+			errors.append("the button row holds %s" % child.name)
+	_select(o, "", "")
+	if card.is_open() or swap.visible:
+		errors.append("the card or Swap stays after the selection cleared")
+	var frozen := _open("near", "idle", "frozen")
+	if frozen.has("error"):
+		return _done(o, errors + [str(frozen["error"])])
+	var fcard := (frozen["stage"] as PickupEventStage).card()
+	_select(frozen, "pack", _first_pack_id(frozen))
+	if not fcard.is_open() or fcard.swap_button().visible:
+		errors.append("a frozen chooser must show the card with no Swap button")
+	if (frozen["stage"] as PickupEventStage).tooltip().is_open():
+		errors.append("a frozen chooser must show no reason line")
+	var done := _done(frozen, errors)
+	return _done(o, [] if bool(done["ok"]) else [str(done["error"])])
+
+
+## One blocked case: { fixture, side, id (or "" for the first find / first pack tile), key, edit }.
+static func _t_swap_blocked() -> Dictionary:
+	var cases: Array = [
+		{ "name": "has_room", "kind": "near", "variant": "none", "side": "pack" },
+		{ "name": "same", "kind": "twins", "variant": "none", "side": "find" },
+		{ "name": "used", "kind": "many", "variant": "swapped", "side": "pack" },
+		{ "name": "no_target", "kind": "many", "variant": "none", "side": "find", "erase_targets": true },
+	]
+	var errors: Array = []
+	for c: Dictionary in cases:
+		var o := _open(str(c["kind"]), "idle", str(c["variant"]))
+		if o.has("error"):
+			errors.append("%s: %s" % [c["name"], o["error"]])
+			continue
+		var id := _first_find_id(o) if c["side"] == "find" else _first_pack_id(o)
+		if c.has("erase_targets"):
+			var edited: Dictionary = (o["snap"] as Dictionary).duplicate(true)
+			(((edited["data"] as Dictionary)["swap"] as Dictionary)["targets"] as Dictionary).erase(id)
+			o["snap"] = edited
+		_select(o, str(c["side"]), id)
+		var card := (o["stage"] as PickupEventStage).card()
+		var swap := card.swap_button()
+		var tip := (o["stage"] as PickupEventStage).tooltip()
+		var key := str(PickupSwapPlan.button_state(o["snap"])["refusal_key"])
+		var text := PickupUiText.refusal(str(c["name"]))
+		if key != str(c["name"]) or text.is_empty():
+			errors.append("%s: core key '%s', text '%s'" % [c["name"], key, text])
+		if not swap.visible or not swap.is_blocked() or swap.theme_type_variation != &"ItemButtonBlocked":
+			errors.append("%s: Swap must show blocked" % c["name"])
+		if swap.disabled or swap.focus_mode != Control.FOCUS_ALL:
+			errors.append("%s: a blocked Swap must stay focusable" % c["name"])
+		swap.mouse_entered.emit()
+		if not tip.is_open() or tip.anchor() != swap or (tip.get_node("%BodyLabel") as Label).text != text \
+				or (tip.get_node("%TitleLabel") as Label).text != PickupUiText.line("btn.swap"):
+			errors.append("%s: hover did not show '%s'" % [c["name"], text])
+		swap.mouse_exited.emit()
+		if tip.is_open():
+			errors.append("%s: the tooltip stays after the mouse left" % c["name"])
+		swap.focus_entered.emit()
+		if not tip.is_open() or (tip.get_node("%BodyLabel") as Label).text != text:
+			errors.append("%s: focus did not show the reason" % c["name"])
+		swap.focus_exited.emit()
+		if tip.is_open():
+			errors.append("%s: the tooltip stays after the focus left" % c["name"])
+		if "accessibility_description" in swap and str(swap.get("accessibility_description")) != text:
+			errors.append("%s: the reason is not in the accessible description" % c["name"])
+		swap.mouse_entered.emit()
+		_select(o, "", "")
+		if tip.is_open():
+			errors.append("%s: the tooltip stays after the card closed" % c["name"])
+		var done := _done(o, [])
+		if not bool(done["ok"]):
+			errors.append(str(done["error"]))
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+static func _t_swap_press() -> Dictionary:
+	var o := _open()
+	if o.has("error"):
+		return _fail(o)
+	var card := (o["stage"] as PickupEventStage).card()
+	var errors: Array = []
+	_select(o, "find", _first_find_id(o))
+	var want: Dictionary = (o["snap"] as Dictionary)["actions"]["cta.swap"]
+	o["sent"].clear()
+	card.swap_button().pressed.emit()
+	if (o["sent"] as Array).size() != 1 or (o["sent"] as Array)[0] != want or str(want.get("type", "")) != "pickup.swap.start":
+		errors.append("an enabled Swap must send the snapshot action %s, sent %s" % [want, o["sent"]])
+	var room := _open("near")
+	if room.has("error"):
+		return _done(o, errors + [str(room["error"])])
+	var rcard := (room["stage"] as PickupEventStage).card()
+	var rtip := (room["stage"] as PickupEventStage).tooltip()
+	_select(room, "pack", _first_pack_id(room))
+	room["sent"].clear()
+	rcard.swap_button().pressed.emit()
+	if not (room["sent"] as Array).is_empty():
+		errors.append("a blocked Swap sent %s" % [room["sent"]])
+	if not rtip.is_open() or not rtip.is_pinned():
+		errors.append("a press on a blocked Swap must pin the reason")
+	rcard.swap_button().pressed.emit()
+	if rtip.is_open():
+		errors.append("a second press must close the pinned reason")
+	if not (room["sent"] as Array).is_empty():
+		errors.append("the second press sent %s" % [room["sent"]])
+	var done := _done(room, errors)
+	return _done(o, [] if bool(done["ok"]) else [str(done["error"])])
+
+
+static func _t_swap_tooltip() -> Dictionary:
+	var o := _open()
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	var card := stage.card()
+	var tip := stage.tooltip()
+	var errors: Array = []
+	var tips := stage.find_children("*", "Control", true, false).filter(func(n: Node) -> bool: return n is CauseTooltip)
+	if tips.size() != 1:
+		errors.append("the stage holds %d CauseTooltip nodes, wanted 1" % tips.size())
+	var swap := card.swap_button()
+	for sig: Signal in [swap.reason_shown, swap.reason_hidden]:
+		var targets: Array = sig.get_connections().map(func(c: Dictionary) -> Object: return (c["callable"] as Callable).get_object())
+		if targets != [tip]:
+			errors.append("%s reaches %s, wanted the one CauseTooltip" % [sig.get_name(), targets])
+	var token_targets: Array = _stripof(o).token_shown.get_connections().map(func(c: Dictionary) -> Object: return (c["callable"] as Callable).get_object())
+	if not token_targets.has(tip):
+		errors.append("the pack tokens use another tooltip")
+	# The tooltip lives in the card layer, drawn after the card, so it shows over the card.
+	var card_layer := stage.get_node("%CardLayer") as CanvasLayer
+	if _canvas_layer_of(tip) != card_layer or tip.get_index() <= card.get_index():
+		errors.append("the tooltip must sit in the card layer after the card")
+	if tip.z_index <= card.z_index:
+		errors.append("the tooltip z_index %d must be above the card %d" % [tip.z_index, card.z_index])
+	return _done(o, errors)
+
+
 static func _t_cursor() -> Dictionary:
 	var o := _open()
 	if o.has("error"):
@@ -1621,11 +1831,10 @@ static func _t_one_block() -> Dictionary:
 	const BLOCK := "res://ui/components/ItemDetailsBlock.tscn"
 	if block_in_panels.scene_file_path != BLOCK or block_in_card.scene_file_path != BLOCK:
 		errors.append("the blocks come from %s and %s, wanted %s" % [block_in_panels.scene_file_path, block_in_card.scene_file_path, BLOCK])
-	# To enable in step 3: the card must hold its swap button as an ItemActionButton instance (node %SwapButton assumed).
 	const ACTION := "res://ui/components/ItemActionButton.tscn"
 	var swap_in_card := card.get_node_or_null("%SwapButton")
-	if swap_in_card != null and swap_in_card.scene_file_path != ACTION:
-		errors.append("the card swap button comes from %s, wanted %s" % [swap_in_card.scene_file_path, ACTION])
+	if swap_in_card == null or swap_in_card.scene_file_path != ACTION:
+		errors.append("the card swap button is missing or does not come from %s" % ACTION)
 	if panels.get_node("%MoveButton").scene_file_path != ACTION or panels.get_node("%LetGoButton").scene_file_path != ACTION:
 		errors.append("the panels buttons do not come from %s" % ACTION)
 	var host := Control.new()

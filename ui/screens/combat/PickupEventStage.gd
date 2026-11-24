@@ -8,7 +8,7 @@ extends Control
 
 ## One tick of the intro clock, with the time in seconds. The host places the pointer mote from it.
 signal clock_ticked(t: float)
-## `pickup.select` for a chosen pack tile or a closed card. Finds are chosen by the board (`PickupHitRules`).
+## `pickup.select` for a chosen pack tile or a closed card, and the snapshot's `cta.swap` for an enabled Swap. Finds are chosen by the board (`PickupHitRules`).
 signal action_requested(action: Dictionary)
 
 @onready var _pack_strip: PickupPackStrip = %PickupPackStrip
@@ -32,6 +32,9 @@ func _ready() -> void:
 	_pack_strip.token_shown.connect(_tooltip.show_for)
 	_pack_strip.token_hidden.connect(_tooltip.release)
 	_card.close_requested.connect(func() -> void: action_requested.emit(PickupHitRules.close_action()))
+	_card.swap_requested.connect(func(action: Dictionary) -> void: action_requested.emit(action))
+	_card.swap_button().reason_shown.connect(_tooltip.show_for)
+	_card.swap_button().reason_hidden.connect(_tooltip.release)
 
 
 func _process(delta: float) -> void:

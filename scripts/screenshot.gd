@@ -264,6 +264,12 @@ func _fixtures() -> Dictionary:
 		"pickup_focus_find": ["real_pickup:many:idle:none", "focus_at:find:0"],
 		"pickup_focus_pack": ["real_pickup:many:idle:none", "focus_at:pack:0"],
 		"pickup_focus_token": ["real_pickup:many:idle:none", "focus_at:token:swap"],
+		"pickup_swap_card_enabled": ["real_pickup:many:idle:none", "select_find:0"],
+		"pickup_swap_card_pack": ["real_pickup:many:idle:none", "select_pack:0"],
+		"pickup_swap_card_blocked_room": ["real_pickup:near:idle:none", "select_pack:0", "focus_at:swap"],
+		"pickup_swap_card_blocked_same": ["real_pickup:twins:idle:none", "select_find:0", "focus_at:swap"],
+		"pickup_swap_card_frozen": ["real_pickup:near:idle:frozen", "select_pack:0"],
+		"pickup_swap_card_used": ["real_pickup:many:idle:swapped", "select_pack:0", "focus_at:swap"],
 		"pickup_hit_overlay": ["real_pickup:many:idle:none", "hit_overlay"],
 		"pickup_hit_overlay_floor": ["real_pickup:many:idle:none", "cam_zoom_by:0.05", "hit_overlay"],
 		"pickup_select_clip": ["real_pickup:many:idle:none", "wait:20", "select_find:0", "wait:40", "select_find:1", "wait:40", "select_pack:0", "wait:40",
@@ -417,7 +423,7 @@ func _resolve(victory: bool, reason: String, round_ended: int, rank: String, pac
 
 
 ## U7 steps on the pickup board. select_find:<k> / select_pack:<k> (or last) / select_none set `data.selected` the way the builder writes it and
-## publish the snapshot again; focus_at:find:<k>, focus_at:pack:<k> or focus_at:token:swap puts the keyboard focus there; cam_zoom_by:<f>
+## publish the snapshot again; focus_at:find:<k>, focus_at:pack:<k> or focus_at:token:swap or focus_at:swap (the card's Swap button; a blocked one then shows its reason) puts the keyboard focus there; cam_zoom_by:<f>
 ## zooms the camera by a factor (it stops at the minimum); hit_overlay draws the hit targets (circles of the real hit radius, `_pickup_find_half`) and the 8 px gap rings over
 ## the finds. The overlay exists only here, in the harness.
 func _run_pickup_input_step(harness: Node, parts: PackedStringArray) -> void:
@@ -451,6 +457,8 @@ func _run_pickup_input_step(harness: Node, parts: PackedStringArray) -> void:
 					strip.focus_targets()[2 + int(parts[2])].grab_focus()
 				"token":
 					(strip.get_node("%SwapToken") as Control).grab_focus()
+				"swap":
+					(stage as PickupEventStage).card().swap_button().grab_focus()
 		"cam_zoom_by":
 			var cam := board.get("camera") as Camera2D
 			cam.call("_zoom_by", float(parts[1]), Vector2(root.size) * 0.5)
