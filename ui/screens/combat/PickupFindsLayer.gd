@@ -4,7 +4,7 @@ extends Node2D
 ## The finds that lie on the board during the pickup event. `show_finds` draws a still picture; `show_intro` draws the intro at one
 ## time (reveal flip, carry to the chooser's head, flight into the pack strip). No tags. The marks take no mouse and no focus: the board
 ## taps through `PickupHitRules` on the `screen_centers`, and the keyboard focus is `set_focus_index` (U7). A mark shows the cream ring when it
-## is the selected find or the focused one.
+## is the selected find or the focused one. In the swap pick (`set_swap`, U8) the origin and the legal partners show the same ring and the rest dims.
 ## Each mark is an ItemTile centred on its tile like a token, with a ground ellipse from the token shadow config.
 ## In the intro every find lies on its tile, taken or not (nothing is in the pack yet). After the intro only the
 ## finds still on the ground get a mark; taken finds are in the Travel pack. A hidden find (not revealed) shows the
@@ -35,6 +35,10 @@ var _focus := -1
 # The find the keyboard focus is on, so a changed list moves the focus with it or drops it.
 var _focus_id := ""
 var _ring_key := ""
+## `PickupSwapPlan.modes(...).items` while a swap is picked, else {}; `_swap_dim` is the alpha of a twin or a dim item.
+var _swap: Dictionary = {}
+var _swap_dim := 1.0
+var _dimmed := false
 
 
 func _ready() -> void:
@@ -187,6 +191,8 @@ func clear() -> void:
 	_centers = []
 	_selected = ""
 	_focus_id = ""
+	_swap = {}
+	_dimmed = false
 	_apply([], false)
 
 
@@ -225,13 +231,48 @@ func focus_index() -> int:
 	return _focus
 
 
+## The swap pick: `items` is `PickupSwapPlan.modes(snapshot).items` ({} to end it), `dim` the alpha of every item that is not the origin or a legal
+## partner (a twin stays tappable). Each mark also gets its screen reader name for the pick (`PickupUiText.pick_label`).
+func set_swap(items: Dictionary, dim: float) -> void:
+	_swap = items
+	_swap_dim = dim
+	_paint_swap()
+	_paint_rings()
+
+
+func _mode_of(find_id: String) -> String:
+	return str(((_swap.get(find_id, {}) as Dictionary)).get("mode", PickupSwapPlan.MODE_DIM)) if not _swap.is_empty() else ""
+
+
+func _paint_swap() -> void:
+	var picking := not _swap.is_empty()
+	if not picking and not _dimmed:
+		return
+	_dimmed = picking
+	for i in _ids.size():
+		var mark := _marks[i]
+		var mode := _mode_of(_ids[i])
+		mark.modulate.a = _swap_dim if picking and mode not in [PickupSwapPlan.MODE_ORIGIN, PickupSwapPlan.MODE_LEGAL] else 1.0
+		if not ("accessibility_name" in mark):
+			continue
+		var role := PickupFocusPlan.label_role(mode)
+		var item_name: String = mark.call("display_name")
+		if not picking:
+			mark.set("accessibility_name", mark.call("describe"))
+		elif role.is_empty():
+			mark.set("accessibility_name", PickupUiText.item_label(item_name, "ground"))
+		else:
+			mark.set("accessibility_name", PickupUiText.pick_label(item_name, "ground", role))
+
+
 func _paint_rings() -> void:
-	var key := "%s|%d" % [_selected, _focus]
+	var key := "%s|%d|%d" % [_selected, _focus, _swap.hash()]
 	if key == _ring_key:
 		return
 	_ring_key = key
 	for i in _ids.size():
-		_marks[i].set_selected(i == _focus or (not _selected.is_empty() and _ids[i] == _selected))
+		var ringed := _mode_of(_ids[i]) in [PickupSwapPlan.MODE_ORIGIN, PickupSwapPlan.MODE_LEGAL]
+		_marks[i].set_selected(i == _focus or ringed or (not _selected.is_empty() and _ids[i] == _selected))
 
 
 # Test accessors.

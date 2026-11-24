@@ -270,6 +270,14 @@ func _fixtures() -> Dictionary:
 		"pickup_swap_card_blocked_same": ["real_pickup:twins:idle:none", "select_find:0", "focus_at:swap"],
 		"pickup_swap_card_frozen": ["real_pickup:near:idle:frozen", "select_pack:0"],
 		"pickup_swap_card_used": ["real_pickup:many:idle:swapped", "select_pack:0", "focus_at:swap"],
+		"pickup_swap_pick_find": ["real_pickup:many:idle:swap_pick"],
+		"pickup_swap_pick_pack": ["real_pickup:many:idle:swap_pick_pack"],
+		"pickup_swap_pick_twin_line": ["real_pickup:many:idle:swap_pick_twin", "swap_tap:twin"],
+		"pickup_swap_pick_focus": ["real_pickup:many:idle:swap_pick", "swap_tab:2"],
+		# The same stills for the small size: render them with `--resolution 960x540` (the layout profile follows the window size).
+		"pickup_swap_pick_find_960": ["real_pickup:many:idle:swap_pick"],
+		"pickup_swap_pick_twin_line_960": ["real_pickup:many:idle:swap_pick_twin", "swap_tap:twin"],
+		"pickup_swap_pick_focus_960": ["real_pickup:many:idle:swap_pick", "swap_tab:2"],
 		"pickup_hit_overlay": ["real_pickup:many:idle:none", "hit_overlay"],
 		"pickup_hit_overlay_floor": ["real_pickup:many:idle:none", "cam_zoom_by:0.05", "hit_overlay"],
 		"pickup_select_clip": ["real_pickup:many:idle:none", "wait:20", "select_find:0", "wait:40", "select_find:1", "wait:40", "select_pack:0", "wait:40",
@@ -425,7 +433,8 @@ func _resolve(victory: bool, reason: String, round_ended: int, rank: String, pac
 ## U7 steps on the pickup board. select_find:<k> / select_pack:<k> (or last) / select_none set `data.selected` the way the builder writes it and
 ## publish the snapshot again; focus_at:find:<k>, focus_at:pack:<k> or focus_at:token:swap or focus_at:swap (the card's Swap button; a blocked one then shows its reason) puts the keyboard focus there; cam_zoom_by:<f>
 ## zooms the camera by a factor (it stops at the minimum); hit_overlay draws the hit targets (circles of the real hit radius, `_pickup_find_half`) and the 8 px gap rings over
-## the finds. The overlay exists only here, in the harness.
+## the finds. The overlay exists only here, in the harness. U8: `swap_tab:<n>` pushes n real Tab key presses into the viewport (the swap pick cursor: 1 = the origin,
+## 2 = the first legal partner); `swap_tap:twin` taps the first twin of the pick through the stage (`tap_swap`, the funnel of a tap, a key and a pack tile).
 func _run_pickup_input_step(harness: Node, parts: PackedStringArray) -> void:
 	var stage := harness.find_child("PickupEventStage", true, false)
 	var board := stage.get_parent() if stage != null else null
@@ -459,6 +468,19 @@ func _run_pickup_input_step(harness: Node, parts: PackedStringArray) -> void:
 					(strip.get_node("%SwapToken") as Control).grab_focus()
 				"swap":
 					(stage as PickupEventStage).card().swap_button().grab_focus()
+		"swap_tab":
+			for _n in int(parts[1]):
+				var tab := InputEventKey.new()
+				tab.keycode = KEY_TAB
+				tab.physical_keycode = KEY_TAB
+				tab.pressed = true
+				board.get_viewport().push_input(tab, false)
+		"swap_tap":
+			var items: Dictionary = PickupSwapPlan.modes(snap)["items"]
+			for id: String in items:
+				if str((items[id] as Dictionary)["mode"]) == PickupSwapPlan.MODE_TWIN:
+					(stage as PickupEventStage).tap_swap(id)
+					break
 		"cam_zoom_by":
 			var cam := board.get("camera") as Camera2D
 			cam.call("_zoom_by", float(parts[1]), Vector2(root.size) * 0.5)
@@ -531,7 +553,7 @@ func _run_step(harness: Node, step: String) -> void:
 		if board_camera != null and board_camera.owner != null and parts[0] == "cam_frame":
 			board_camera.owner.call("frame_pickup_camera", false)
 			print("CAM zoom after reframe: %s" % board_camera.zoom.x)
-	if parts[0] in ["select_find", "select_pack", "select_none", "focus_at", "hit_overlay", "cam_zoom_by"]:
+	if parts[0] in ["select_find", "select_pack", "select_none", "focus_at", "hit_overlay", "cam_zoom_by", "swap_tab", "swap_tap"]:
 		_run_pickup_input_step(harness, parts)
 	if parts[0] == "reduced":
 		# reduced:1 sets the project's reduced-motion flag (before the snapshot, so the plan is built reduced); it is cleared after the shot.

@@ -47,6 +47,8 @@ var _modal_owner: Control = null
 ## The slot every screen uses for its own back affordance. The Android Back handler
 ## dispatches this action and nothing else (register D78).
 const BACK_SLOT: String = "nav.back"
+## The pickup event has no `nav.back`; its own step back is the slot `back` (`pickup.swap.cancel`, only in the swap phases).
+const PICKUP_BACK_SLOT: String = "back"
 
 ## The snapshot on screen. Used by the Android Back handler and the bank timer.
 var _last_snapshot: Dictionary = {}
@@ -417,8 +419,8 @@ func _unhandled_input(event: InputEvent) -> void:
 ##
 ## Back goes back one screen if the current snapshot offers one, and otherwise does nothing.
 ## It never quits, and it never invents a control the screen does not already have — it
-## dispatches the screen's own `nav.back` action, so it can only reach states the player could
-## already reach by tapping.
+## dispatches the screen's own `nav.back` action (in the open pickup event, its own `back` action),
+## so it can only reach states the player could already reach by tapping.
 ##
 ## A blocking modal swallows Back. Only a modal that offers `handle_go_back` reacts (the return
 ## confirmation closes like Stay). Others persist until decided (`sanctum.companion_invite`).
@@ -431,15 +433,21 @@ func _handle_go_back_request() -> void:
 		if modal_host.has_method("handle_go_back"):
 			modal_host.call("handle_go_back")
 		return
-	var actions_v: Variant = _last_snapshot.get("actions", {})
+	var back := back_action_of(_last_snapshot)
+	if not back.is_empty():
+		_on_ui_action_selected(back)
+
+
+## The action system Back dispatches for `snapshot`, or {} for none. `nav.back` of the screen; in the open pickup event (a `flow.pickup`
+## snapshot with no `nav.back`) its own `back` slot. A disabled slot gives {}.
+static func back_action_of(snapshot: Dictionary) -> Dictionary:
+	var actions_v: Variant = snapshot.get("actions", {})
 	var actions: Dictionary = actions_v if actions_v is Dictionary else {}
-	var back_v: Variant = actions.get(BACK_SLOT, null)
-	if not (back_v is Dictionary):
-		return
-	var back: Dictionary = back_v
-	if bool(back.get("disabled", false)):
-		return
-	_on_ui_action_selected(back)
+	var in_pickup := str(snapshot.get("type", "")) == FlowStateIds.PICKUP and not actions.has(BACK_SLOT)
+	var back_v: Variant = actions.get(PICKUP_BACK_SLOT if in_pickup else BACK_SLOT, null)
+	if not (back_v is Dictionary) or bool((back_v as Dictionary).get("disabled", false)):
+		return {}
+	return back_v
 
 func _dispatch_settle_now(source: String) -> Dictionary:
 	var now_unix := int(Time.get_unix_time_from_system())

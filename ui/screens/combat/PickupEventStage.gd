@@ -2,23 +2,26 @@ class_name PickupEventStage
 extends Control
 
 ## The pickup event, drawn over the combat board (V2-ITEM-001b). The stage owns no input and
-## never builds an action: it relays the one the strip or the card asks for (U7), and the board forwards it to the shell.
+## never builds an action: it relays the one the strip, the card or a swap pick asks for (U7, U8), and the board forwards it to the shell.
 ## An event is named by situation_id + run_count. A repeat snapshot of the same event must not
 ## restart anything, so state is rebuilt only when the identity changes.
 
 ## One tick of the intro clock, with the time in seconds. The host places the pointer mote from it.
 signal clock_ticked(t: float)
-## `pickup.select` for a chosen pack tile or a closed card, and the snapshot's `cta.swap` for an enabled Swap. Finds are chosen by the board (`PickupHitRules`).
+## `pickup.select` for a chosen pack tile or a closed card, the snapshot's `cta.swap` for an enabled Swap, and `pickup.swap.pick` for a tap in the swap pick (`tap_swap`).
+## Finds are chosen by the board (`PickupHitRules`).
 signal action_requested(action: Dictionary)
 
 @onready var _pack_strip: PickupPackStrip = %PickupPackStrip
 @onready var _tooltip: CauseTooltip = %CauseTooltip
 @onready var _card_layer: CanvasLayer = %CardLayer
 @onready var _card: PickupDetailsCard = %PickupDetailsCard
+@onready var _swap_bar: PickupSwapBar = %PickupSwapBar
 
 var _identity: String = ""
 var _starts: int = 0
 var _plan: Dictionary = {}
+var _snapshot: Dictionary = {}
 var _t: float = 0.0
 var _running: bool = false
 
@@ -29,6 +32,7 @@ func _ready() -> void:
 	visibility_changed.connect(func() -> void: _card_layer.visible = is_visible_in_tree())
 	_pack_strip.pack_chosen.connect(func(id: String) -> void:
 		action_requested.emit(PickupHitRules.select_action("pack", id) if not id.is_empty() else PickupHitRules.close_action()))
+	_pack_strip.pack_tapped.connect(tap_swap)
 	_pack_strip.token_shown.connect(_tooltip.show_for)
 	_pack_strip.token_hidden.connect(_tooltip.release)
 	_card.close_requested.connect(func() -> void: action_requested.emit(PickupHitRules.close_action()))
@@ -48,8 +52,10 @@ static func identity_of(data: Dictionary) -> String:
 ## The strip gets every snapshot: it is idempotent and must follow a swap inside the same event.
 func apply_snapshot(snapshot: Dictionary) -> void:
 	_pack_strip.apply_snapshot(snapshot)
+	_snapshot = snapshot
 	var data_v: Variant = snapshot.get("data", {})
 	var data: Dictionary = data_v if data_v is Dictionary else {}
+	_swap_bar.set_prompt(PickupUiText.line("line.pick") if str(data.get("phase", "")) == PickupSwapPlan.PHASE_PICK else "")
 	var next := identity_of(data)
 	if next == _identity:
 		if str(data.get("phase", "")) != "intro":
@@ -65,9 +71,21 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 ## Called when the board leaves the event. The next event starts fresh even with the same identity.
 func clear() -> void:
 	_identity = ""
+	_snapshot = {}
+	_swap_bar.set_prompt("")
 	_stop()
 	_card.hide_card()
 	_tooltip.hide_tooltip()
+
+
+## A tap or key on an item while a swap is picked (`PickupSwapPlan.tap`): a legal partner sends `pickup.swap.pick`; a twin shows the twin line and
+## sends nothing; anything else does nothing. The line stays `swap.line_hold` seconds (0 without the look values: until the pick ends).
+func tap_swap(id: String) -> void:
+	var tapped := PickupSwapPlan.tap(_snapshot, "", id)
+	if tapped["kind"] == PickupSwapPlan.TAP_PICK:
+		action_requested.emit(tapped["action"])
+	elif tapped["kind"] == PickupSwapPlan.TAP_TWIN:
+		_swap_bar.show_line(PickupUiText.refusal(PickupSwapPlan.REFUSAL_SAME), float(PickupEventPlan.swap_look(_snapshot).get("line_hold", 0.0)))
 
 
 ## The intro clock: runs from 0 to `plan.total`, then stops. Public so tests drive time without frames.
@@ -119,6 +137,7 @@ func start_count() -> int:
 func set_layout(layout: Dictionary) -> void:
 	var profile: StringName = layout.get("profile", &"standard")
 	_pack_strip.set_profile(profile)
+	_swap_bar.set_top_inset(ceilf((layout.get("safe_insets", Vector4.ZERO) as Vector4).y))
 
 
 ## `bar_top_global`: the top edge of the EchoBar, read by the board from the shell.
@@ -132,6 +151,10 @@ func pack_strip() -> PickupPackStrip:
 
 func card() -> PickupDetailsCard:
 	return _card
+
+
+func swap_bar() -> PickupSwapBar:
+	return _swap_bar
 
 
 func tooltip() -> CauseTooltip:

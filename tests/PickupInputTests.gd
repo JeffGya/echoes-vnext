@@ -14,6 +14,7 @@ const _SUITE := "pickup_ui"
 const _NEW_FILES: Array = [
 	"res://ui/screens/combat/PickupHitRules.gd", "res://ui/screens/combat/PickupDetailsCard.gd",
 	"res://ui/components/ItemDetailsBlock.gd", "res://ui/screens/combat/PickupDetailsPlan.gd", "res://ui/screens/combat/PickupPackStrip.gd", "res://ui/screens/combat/PickupEventStage.gd",
+	"res://ui/screens/combat/PickupSwapBar.gd", "res://ui/screens/combat/PickupFocusPlan.gd",
 ]
 const _BANNED_WORDS: Array = ["dispatch", "FlowContext", "Node.new", "StyleBoxFlat.new", "add_child", "Color(", ".new("]
 
@@ -77,6 +78,16 @@ static func register(runner: CoreTestRunner) -> void:
 	t.call("camera_floor_follows_the_finds_and_leave_restores_it", "_t_floor")
 	t.call("card_arrow_is_the_only_new_variation_and_reuses_theme_colours", "_t_theme")
 	t.call("strip_box_separation_is_8", "_t_separation")
+	t.call("swap_pick_rings_the_origin_and_the_partners_and_dims_the_rest_from_config", "_t_pick_look")
+	t.call("swap_pick_names_every_item_for_a_screen_reader", "_t_pick_names")
+	t.call("swap_pick_tap_sends_pick_for_a_partner_on_either_side_and_never_selects", "_t_pick_tap")
+	t.call("swap_pick_tap_on_a_twin_shows_the_line_for_the_hold_time_and_sends_nothing", "_t_pick_twin")
+	t.call("swap_pick_prompt_shows_top_centre_and_goes_with_the_pick", "_t_pick_prompt")
+	t.call("swap_pick_back_button_shows_with_the_back_slot_and_esc_presses_it_after_a_tooltip", "_t_pick_back")
+	t.call("swap_pick_keys_walk_origin_partners_twins_and_enter_acts_like_a_tap", "_t_pick_keys")
+	t.call("swap_pick_focus_order_is_origin_then_partners_then_twins_as_a_ring", "_t_focus_plan")
+	t.call("leaving_the_swap_pick_restores_the_idle_picture_and_the_keyboard_focus", "_t_pick_leave")
+	t.call("swap_bar_shows_the_prompt_then_a_line_for_its_hold_then_the_prompt", "_t_bar")
 	t.call("source_scan", "_t_scan")
 	runner.register_test("inventory_ui/item_tile_setup_without_the_new_ring_option_is_unchanged", Callable(PickupInputTests, "_t_tile_no_ring"))
 	runner.register_test("inventory_ui/details_block_is_one_component_for_the_panels_and_the_pickup_card", Callable(PickupInputTests, "_t_one_block"))
@@ -1777,6 +1788,420 @@ static func _t_scan() -> Dictionary:
 		for word: String in _BANNED_WORDS:
 			if text.contains(word):
 				errors.append("%s contains %s" % [path, word])
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+# ── Swap pick (U8 step 5) ───────────────────────────────────────────────────
+# Real snapshots: `PickupRealBoard` plays real select and `pickup.swap.start` actions on a real won fight.
+
+## Publishes `snap` again through the real shell and keeps it as the open snapshot.
+static func _publish(o: Dictionary, snap: Dictionary) -> void:
+	o["snap"] = snap
+	((o["fx"] as Dictionary)["realm"] as RealmShell).set_snapshot(snap)
+
+
+static func _pick_open(variant: String = "swap_pick") -> Dictionary:
+	return _open("many", "idle", variant)
+
+
+## The first id whose mode is `mode` (and side, when given), or "".
+static func _id_with(modes: Dictionary, mode: String, side: String = "") -> String:
+	for id: String in modes["items"]:
+		var item: Dictionary = (modes["items"] as Dictionary)[id]
+		if str(item["mode"]) == mode and (side.is_empty() or str(item["side"]) == side):
+			return id
+	return ""
+
+
+static func _slot_of_pack(o: Dictionary, pack_id: String) -> Control:
+	return _stripof(o).get_node("%Slots").get_child(_stripof(o).slot_index_of_pack(pack_id)) as Control
+
+
+## Where a tap on the item with `id` lands: the centre of its mark or of its pack tile.
+static func _point_of(o: Dictionary, id: String) -> Vector2:
+	var layer: PickupFindsLayer = o["layer"]
+	if layer.index_of_find(id) >= 0:
+		return layer.screen_centers()[layer.index_of_find(id)]
+	return ((_slot_of_pack(o, id).call("tile")) as Button).get_global_rect().get_center()
+
+
+## The ring and the alpha of the item with `id`, on its mark or on its pack tile.
+static func _look_of(o: Dictionary, id: String) -> Dictionary:
+	var layer: PickupFindsLayer = o["layer"]
+	var i := layer.index_of_find(id)
+	if i >= 0:
+		return { "ring": _ring_of(layer.mark(i)).visible, "alpha": layer.mark(i).modulate.a }
+	var slot := _slot_of_pack(o, id)
+	return { "ring": _ring_of(slot.call("tile") as Button).visible, "alpha": slot.modulate.a }
+
+
+static func _t_pick_look() -> Dictionary:
+	var o := _pick_open()
+	if o.has("error"):
+		return _fail(o)
+	var errors: Array = []
+	var modes := PickupSwapPlan.modes(o["snap"] as Dictionary)
+	var dim := float(PickupEventPlan.swap_look(o["snap"] as Dictionary)["dim_pick"])
+	if str(modes["phase"]) != "swap_pick" or dim >= 1.0 or dim <= 0.0:
+		errors.append("premise: phase %s, dim_pick %s" % [modes["phase"], dim])
+	var seen := { "origin": 0, "legal": 0, "twin": 0, "dim": 0, "field_ringed": 0, "pack_ringed": 0 }
+	for id: String in modes["items"]:
+		var item: Dictionary = (modes["items"] as Dictionary)[id]
+		var mode := str(item["mode"])
+		var look := _look_of(o, id)
+		var lit := mode == "origin" or mode == "legal"
+		seen[mode] += 1
+		if lit:
+			seen["field_ringed" if str(item["side"]) == "field" else "pack_ringed"] += 1
+		if bool(look["ring"]) != lit:
+			errors.append("%s item %s: ring %s, wanted %s" % [mode, id, look["ring"], lit])
+		if absf(float(look["alpha"]) - (1.0 if lit else dim)) > 0.001:
+			errors.append("%s item %s: alpha %s, wanted %s" % [mode, id, look["alpha"], 1.0 if lit else dim])
+	if seen["origin"] != 1 or seen["legal"] < 1 or seen["twin"] + seen["dim"] < 1 or seen["field_ringed"] < 1 or seen["pack_ringed"] < 1:
+		errors.append("the fixture does not show both sides lit and a dim item: %s" % [seen])
+	# The dim is read from the snapshot: a moved config value moves the picture.
+	var moved: Dictionary = (o["snap"] as Dictionary).duplicate(true)
+	(((moved["data"] as Dictionary)["pointer_look"] as Dictionary)["swap"] as Dictionary)["dim_pick"] = 0.2
+	_publish(o, moved)
+	var dim_id := _id_with(modes, "twin") if not _id_with(modes, "twin").is_empty() else _id_with(modes, "dim")
+	if absf(float(_look_of(o, dim_id)["alpha"]) - 0.2) > 0.001:
+		errors.append("a changed swap.dim_pick (0.2) gave alpha %s" % _look_of(o, dim_id)["alpha"])
+	# Marks and tiles take no engine focus in the pick.
+	if not _stripof(o).focus_targets().filter(func(c: Control) -> bool: return c is Button).is_empty():
+		errors.append("a pack tile takes the engine focus in the swap pick")
+	return _done(o, errors)
+
+
+static func _t_pick_names() -> Dictionary:
+	var o := _pick_open("swap_pick_twin")
+	if o.has("error"):
+		return _fail(o)
+	var errors: Array = []
+	var modes := PickupSwapPlan.modes(o["snap"] as Dictionary)
+	var role := { "origin": "origin", "legal": "partner", "twin": "twin" }
+	var seen := {}
+	for id: String in modes["items"]:
+		var item: Dictionary = (modes["items"] as Dictionary)[id]
+		var layer: PickupFindsLayer = o["layer"]
+		var field := layer.index_of_find(id) >= 0
+		var node: Button = layer.mark(layer.index_of_find(id)) if field else (_slot_of_pack(o, id).call("tile") as Button)
+		var name_now := str(node.get("accessibility_name"))
+		var base := node.call("display_name") as String
+		var where := "ground" if field else "pack"
+		var want := PickupUiText.pick_label(base, where, str(role[str(item["mode"])])) if role.has(str(item["mode"])) else PickupUiText.item_label(base, where)
+		seen[str(item["mode"])] = true
+		if name_now != want:
+			errors.append("%s item name '%s', wanted '%s'" % [item["mode"], name_now, want])
+	if not (seen.has("origin") and seen.has("legal") and seen.has("twin")):
+		errors.append("the fixture lacks a role: %s" % [seen.keys()])
+	return _done(o, errors)
+
+
+static func _t_pick_tap() -> Dictionary:
+	var errors: Array = []
+	# Origin is a find: a legal partner is a pack tile.
+	var o := _pick_open()
+	if o.has("error"):
+		return _fail(o)
+	var modes := PickupSwapPlan.modes(o["snap"] as Dictionary)
+	var legal := _id_with(modes, "legal", "pack")
+	var origin := _id_with(modes, "origin")
+	var dim := _id_with(modes, "dim")
+	var wrong_side := _id_with(modes, "legal", "field")
+	if legal.is_empty() or origin.is_empty() or not wrong_side.is_empty():
+		errors.append("premise (find origin): legal pack '%s', origin '%s', legal field '%s'" % [legal, origin, wrong_side])
+	_click(o, _point_of(o, legal))
+	var want := { "type": "pickup.swap.pick", "payload": { "id": legal } }
+	if (o["sent"] as Array) != [want]:
+		errors.append("a tap on a legal pack tile sent %s, wanted exactly %s" % [o["sent"], want])
+	o["sent"].clear()
+	_click(o, _point_of(o, origin))
+	if not (o["sent"] as Array).is_empty():
+		errors.append("a tap on the origin sent %s" % [o["sent"]])
+	if not dim.is_empty():
+		_click(o, _point_of(o, dim))
+		if not (o["sent"] as Array).is_empty():
+			errors.append("a tap on a dim item sent %s" % [o["sent"]])
+	if not _selects(o["sent"]).is_empty():
+		errors.append("a tap in the pick selected an item")
+	var done1 := _done(o, errors)
+	# Origin is a pack tile: a legal partner is a find on the ground.
+	var p := _pick_open("swap_pick_pack")
+	if p.has("error"):
+		return _fail(p)
+	var pm := PickupSwapPlan.modes(p["snap"] as Dictionary)
+	var find := _id_with(pm, "legal", "field")
+	var errs2: Array = []
+	if find.is_empty():
+		errs2.append("premise (pack origin): no legal find")
+	else:
+		_click(p, _point_of(p, find))
+		var want2 := { "type": "pickup.swap.pick", "payload": { "id": find } }
+		if (p["sent"] as Array) != [want2]:
+			errs2.append("a tap on a legal find sent %s, wanted exactly %s" % [p["sent"], want2])
+		p["sent"].clear()
+		_click(p, _point_of(p, _id_with(pm, "origin")))
+		if not (p["sent"] as Array).is_empty():
+			errs2.append("a tap on the pack origin sent %s" % [p["sent"]])
+	var done2 := _done(p, errs2)
+	return { "ok": bool(done1["ok"]) and bool(done2["ok"]), "error": "; ".join([str(done1["error"]), str(done2["error"])]).strip_edges() }
+
+
+static func _t_pick_twin() -> Dictionary:
+	var o := _pick_open("swap_pick_twin")
+	if o.has("error"):
+		return _fail(o)
+	var errors: Array = []
+	var bar := (o["stage"] as PickupEventStage).swap_bar()
+	var modes := PickupSwapPlan.modes(o["snap"] as Dictionary)
+	var twin := _id_with(modes, "twin")
+	var hold := float(PickupEventPlan.swap_look(o["snap"] as Dictionary)["line_hold"])
+	if twin.is_empty() or hold <= 0.0:
+		return _done(o, ["premise: twin '%s', line_hold %s" % [twin, hold]])
+	if bar.shown_text() != PickupUiText.line("line.pick"):
+		errors.append("before the tap the bar shows '%s'" % bar.shown_text())
+	_click(o, _point_of(o, twin))
+	if not (o["sent"] as Array).is_empty():
+		errors.append("a tap on a twin sent %s" % [o["sent"]])
+	if bar.shown_text() != "These two are the same." or bar.shown_text() != PickupUiText.refusal("same"):
+		errors.append("the twin line is '%s'" % bar.shown_text())
+	bar.call("_process", hold - 0.5)
+	if bar.shown_text() != PickupUiText.refusal("same"):
+		errors.append("the line left before its hold time (%s s): '%s'" % [hold, bar.shown_text()])
+	bar.call("_process", 0.6)
+	if bar.shown_text() != PickupUiText.line("line.pick"):
+		errors.append("after the hold time the bar shows '%s', wanted the prompt" % bar.shown_text())
+	return _done(o, errors)
+
+
+static func _t_pick_prompt() -> Dictionary:
+	var o := _pick_open()
+	if o.has("error"):
+		return _fail(o)
+	var errors: Array = []
+	var bar := (o["stage"] as PickupEventStage).swap_bar()
+	var pill := bar.pill()
+	if bar.shown_text() != "Pick one to trade." or not pill.visible:
+		errors.append("the prompt is '%s', visible %s" % [bar.shown_text(), pill.visible])
+	if pill.theme_type_variation != &"PickupBar" or (pill.get_child(0) as Label).theme_type_variation != &"PickupBarText":
+		errors.append("the pill is %s with %s" % [pill.theme_type_variation, (pill.get_child(0) as Label).theme_type_variation])
+	if pill.anchor_left != 0.5 or pill.anchor_right != 0.5 or pill.anchor_top != 0.0 or pill.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		errors.append("the pill is not a top centre, mouse-ignoring control")
+	(o["stage"] as PickupEventStage).set_layout({ "profile": &"standard", "safe_insets": Vector4(0, 24, 0, 0) })
+	if pill.offset_top != PickupSwapBar.TOP_MARGIN + 24.0:
+		errors.append("the top inset did not move the pill: offset_top %s" % pill.offset_top)
+	# A repeat of the same snapshot keeps a running line.
+	var twin := _id_with(PickupSwapPlan.modes(o["snap"] as Dictionary), "twin")
+	if not twin.is_empty():
+		(o["stage"] as PickupEventStage).tap_swap(twin)
+		_publish(o, (o["snap"] as Dictionary).duplicate(true))
+		if bar.shown_text() != PickupUiText.refusal("same"):
+			errors.append("a repeat snapshot ended the twin line: '%s'" % bar.shown_text())
+	# Leaving the pick hides the pill and drops the line.
+	var idle: Dictionary = (o["snap"] as Dictionary).duplicate(true)
+	_to_idle(idle)
+	_publish(o, idle)
+	if pill.visible or not bar.shown_text().is_empty():
+		errors.append("the pill stays after the pick: '%s'" % bar.shown_text())
+	return _done(o, errors)
+
+
+## The snapshot of the pick turned into the idle snapshot of the same event (what core publishes after a cancel).
+static func _to_idle(snap: Dictionary) -> void:
+	var data: Dictionary = snap["data"]
+	data["phase"] = "idle"
+	(data["swap"] as Dictionary)["origin"] = ""
+	(data["swap"] as Dictionary)["twins"] = []
+	snap["actions"] = { "cta.continue": { "type": "pickup.continue", "slot": "cta.continue" } }
+
+
+static func _t_pick_back() -> Dictionary:
+	var o := _pick_open()
+	if o.has("error"):
+		return _fail(o)
+	var errors: Array = []
+	var combat := o["combat"] as CombatBoardScreen
+	var back := combat.get_node("%BackButton") as Button
+	var want: Dictionary = (o["snap"] as Dictionary)["actions"]["back"]
+	if not back.visible or str(want.get("type", "")) != "pickup.swap.cancel":
+		errors.append("premise: back visible %s, action %s" % [back.visible, want])
+	back.pressed.emit()
+	if (o["sent"] as Array) != [want]:
+		errors.append("Back sent %s, wanted exactly %s" % [o["sent"], want])
+	o["sent"].clear()
+	_key(o, KEY_ESCAPE)
+	if (o["sent"] as Array) != [want]:
+		errors.append("Esc sent %s, wanted the Back action %s" % [o["sent"], want])
+	# One Esc rule: an open tooltip takes the first Esc and sends nothing; the second Esc acts.
+	o["sent"].clear()
+	var tip := (o["stage"] as PickupEventStage).tooltip()
+	_stripof(o).get_node("%SwapToken").mouse_entered.emit()
+	if not tip.is_open():
+		errors.append("premise: the token tooltip did not open")
+	_key(o, KEY_ESCAPE)
+	if tip.is_open() or not (o["sent"] as Array).is_empty():
+		errors.append("the first Esc: tooltip open %s, sent %s" % [tip.is_open(), o["sent"]])
+	_key(o, KEY_ESCAPE)
+	if (o["sent"] as Array) != [want]:
+		errors.append("the second Esc sent %s" % [o["sent"]])
+	# No back slot, no button, and Esc does nothing.
+	var idle: Dictionary = (o["snap"] as Dictionary).duplicate(true)
+	_to_idle(idle)
+	_publish(o, idle)
+	o["sent"].clear()
+	_key(o, KEY_ESCAPE)
+	if back.visible or not (o["sent"] as Array).is_empty():
+		errors.append("idle: back visible %s, Esc sent %s" % [back.visible, o["sent"]])
+	return _done(o, errors)
+
+
+## The id the board's keyboard cursor is on in the pick ("" for none).
+static func _cursor(o: Dictionary) -> String:
+	return str((o["combat"] as CombatBoardScreen).get("_swap_focus_id"))
+
+
+static func _t_pick_keys() -> Dictionary:
+	var o := _pick_open("swap_pick_twin")
+	if o.has("error"):
+		return _fail(o)
+	var errors: Array = []
+	var modes := PickupSwapPlan.modes(o["snap"] as Dictionary)
+	var order := PickupFocusPlan.swap_order(modes["items"])
+	var vp := o["vp"] as SubViewport
+	if order.size() < 3 or _cursor(o) != "" or vp.gui_get_focus_owner() != null:
+		errors.append("premise: order %s, cursor '%s'" % [order, _cursor(o)])
+	for k in order.size():
+		_key(o, KEY_TAB)
+		if _cursor(o) != str(order[k]):
+			errors.append("Tab %d reached '%s', wanted '%s'" % [k + 1, _cursor(o), order[k]])
+	_key(o, KEY_TAB)
+	if _cursor(o) != str(order[0]):
+		errors.append("Tab after the last item did not wrap to the origin")
+	_key(o, KEY_TAB, true)
+	if _cursor(o) != str(order[order.size() - 1]):
+		errors.append("Shift+Tab from the origin did not wrap to the last item")
+	if vp.gui_get_focus_owner() != null:
+		errors.append("the cursor took an engine focus owner")
+	# Enter on the origin does nothing; on a twin shows the line and sends nothing; on a partner sends the pick.
+	for id: String in order:
+		var mode := str((modes["items"] as Dictionary)[id]["mode"])
+		while _cursor(o) != id:
+			_key(o, KEY_TAB)
+		o["sent"].clear()
+		_key(o, KEY_ENTER)
+		var sent: Array = o["sent"]
+		if mode == "legal" and sent != [{ "type": "pickup.swap.pick", "payload": { "id": id } }]:
+			errors.append("Enter on a partner sent %s" % [sent])
+		if mode != "legal" and not sent.is_empty():
+			errors.append("Enter on a %s sent %s" % [mode, sent])
+		if mode == "twin" and (o["stage"] as PickupEventStage).swap_bar().shown_text() != PickupUiText.refusal("same"):
+			errors.append("Enter on a twin did not show the line")
+	# Space and the pad's A act like Enter.
+	var partner := _id_with(modes, "legal")
+	while _cursor(o) != partner:
+		_key(o, KEY_TAB)
+	for press: Callable in [func() -> void: _key(o, KEY_SPACE), func() -> void: _pad(o, JOY_BUTTON_A)]:
+		o["sent"].clear()
+		press.call()
+		if (o["sent"] as Array).size() != 1 or str(((o["sent"] as Array)[0] as Dictionary)["type"]) != "pickup.swap.pick":
+			errors.append("Space or pad A on a partner sent %s" % [o["sent"]])
+	# The D-pad enters with no cursor, and a mouse press ends the cursor.
+	_click(o, Vector2(20, 120))
+	if _cursor(o) != "":
+		errors.append("a mouse press left the cursor on '%s'" % _cursor(o))
+	_pad(o, JOY_BUTTON_DPAD_RIGHT)
+	if _cursor(o) != str(order[0]):
+		errors.append("D-pad right with no cursor reached '%s', wanted the origin" % _cursor(o))
+	# A twin has no marker ring, so the ring on it is the cursor's: it shows on the cursor and goes when the cursor moves on.
+	var twin := _id_with(modes, "twin")
+	while _cursor(o) != twin:
+		_key(o, KEY_TAB)
+	if not bool(_look_of(o, twin)["ring"]):
+		errors.append("the cursor on a twin shows no ring")
+	_key(o, KEY_TAB)
+	if bool(_look_of(o, twin)["ring"]):
+		errors.append("the ring stays on the twin after the cursor moved on")
+	return _done(o, errors)
+
+
+static func _t_focus_plan() -> Dictionary:
+	var errors: Array = []
+	var items := {
+		"a": { "mode": "dim" }, "b": { "mode": "legal" }, "c": { "mode": "twin" }, "d": { "mode": "origin" }, "e": { "mode": "legal" },
+		"f": { "mode": "twin" } }
+	var order := PickupFocusPlan.swap_order(items)
+	if order != ["d", "b", "e", "c", "f"]:
+		errors.append("order %s, wanted the origin, the legal partners, the twins, no dim item" % [order])
+	if PickupFocusPlan.step(order, "", 1) != "d" or PickupFocusPlan.step(order, "", -1) != "f":
+		errors.append("entering forward or back")
+	if PickupFocusPlan.step(order, "d", 1) != "b" or PickupFocusPlan.step(order, "f", 1) != "d" or PickupFocusPlan.step(order, "d", -1) != "f":
+		errors.append("the order is not a ring")
+	if PickupFocusPlan.step(order, "a", 1) != "d":
+		errors.append("an id outside the order must enter at the first")
+	if PickupFocusPlan.step([], "d", 1) != "" or PickupFocusPlan.step(order, "d", 0) != "":
+		errors.append("an empty order or no direction gives no id")
+	if PickupFocusPlan.label_role("origin") != "origin" or PickupFocusPlan.label_role("legal") != "partner" \
+			or PickupFocusPlan.label_role("twin") != "twin" or PickupFocusPlan.label_role("dim") != "":
+		errors.append("label roles")
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+static func _t_pick_leave() -> Dictionary:
+	var errors: Array = []
+	for variant: String in ["swap_pick", "swap_pick_pack"]:
+		var o := _pick_open(variant)
+		if o.has("error"):
+			return _fail(o)
+		var modes := PickupSwapPlan.modes(o["snap"] as Dictionary)
+		var origin := _id_with(modes, "origin")
+		var layer: PickupFindsLayer = o["layer"]
+		var on_find := layer.index_of_find(origin) >= 0
+		_key(o, KEY_TAB)
+		var idle: Dictionary = (o["snap"] as Dictionary).duplicate(true)
+		_to_idle(idle)
+		_publish(o, idle)
+		for id: String in modes["items"]:
+			var look := _look_of(o, id)
+			var focused := id == origin
+			if bool(look["ring"]) != focused or float(look["alpha"]) != 1.0:
+				errors.append("%s: after the pick '%s' shows ring %s alpha %s" % [variant, id, look["ring"], look["alpha"]])
+		if _cursor(o) != "":
+			errors.append("%s: the swap cursor outlives the pick" % variant)
+		# Back to idle by keyboard returns the focus to the origin: a mark's ring, or the engine focus on its pack tile.
+		var back_ok := layer.focus_index() == layer.index_of_find(origin) if on_find else (_slot_of_pack(o, origin).call("tile") as Button).has_focus()
+		if not back_ok:
+			errors.append("%s: the focus did not return to the origin" % variant)
+		_done(o, [])
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+static func _t_bar() -> Dictionary:
+	var bar := (load("res://ui/screens/combat/PickupSwapBar.tscn") as PackedScene).instantiate() as PickupSwapBar
+	var host := Control.new()
+	host.add_child(bar)
+	if not _mount_host(host):
+		host.free()
+		return { "ok": false, "error": "no UISnapshotRenderer host" }
+	var errors: Array = []
+	if bar.pill().visible or not bar.shown_text().is_empty():
+		errors.append("the bar shows text with no prompt")
+	bar.set_prompt("P")
+	bar.show_line("L", 2.0)
+	if bar.shown_text() != "L":
+		errors.append("a line must show over the prompt")
+	bar.call("_process", 1.9)
+	if bar.shown_text() != "L":
+		errors.append("the line left early")
+	bar.call("_process", 0.2)
+	if bar.shown_text() != "P" or bar.is_processing():
+		errors.append("after the hold the bar shows '%s'" % bar.shown_text())
+	bar.show_line("S", 0.0)
+	if bar.shown_text() != "S" or bar.is_processing():
+		errors.append("a line with no hold time must stay")
+	bar.set_prompt("")
+	if bar.pill().visible or not bar.shown_text().is_empty():
+		errors.append("an empty prompt must hide the pill and the line")
+	host.free()
 	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
 
 

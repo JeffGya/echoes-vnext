@@ -71,6 +71,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("payout_ui/phase7_strings_no_home_stage_percent_or_leave", Callable(ResolvePayoutUITests, "_t_phase7_scan"))
 	runner.register_test("payout_ui/back_closes_the_confirmation_and_ignores_the_result_and_cards", Callable(ResolvePayoutUITests, "_t_hardware_back"))
 	runner.register_test("payout_ui/back_with_no_modal_still_reads_the_snapshot_back_slot", Callable(ResolvePayoutUITests, "_t_back_no_modal"))
+	runner.register_test("payout_ui/back_in_the_open_pickup_event_cancels_the_swap_and_only_there", Callable(ResolvePayoutUITests, "_t_back_pickup"))
 	runner.register_test("payout_ui/ekwan_only_return_card_opens_a_ledger_with_total_and_ekwan_line", Callable(ResolvePayoutUITests, "_t_ekwan_only_ledger"))
 	runner.register_test("payout_ui/gathered_total_reads_the_core_key_over_two_rows", Callable(ResolvePayoutUITests, "_t_gathered_core_key"))
 	runner.register_test("payout_ui/fight_card_banner_ignores_the_surface_word", Callable(ResolvePayoutUITests, "_t_fight_banner_surface"))
@@ -2238,6 +2239,35 @@ static func _t_back_no_modal() -> Dictionary:
 	root.free()
 	vp.free()
 	return { "ok": err.is_empty(), "error": err }
+
+
+## V2-ITEM-001b U8 (D-59, D-87 e): system Back in the open pickup event dispatches the snapshot's own `back` action (`pickup.swap.cancel`).
+## A `back` slot on any other screen is not read, and a disabled or missing one gives no action. A real swap_pick snapshot carries the slot.
+static func _t_back_pickup() -> Dictionary:
+	var root := (load("res://ui/Approot.tscn") as PackedScene).instantiate() as Control
+	var cancel := { "type": "pickup.swap.cancel", "slot": "back" }
+	var nav := { "type": "flow.go_state", "slot": "nav.back" }
+	var errors: Array = []
+	var cases: Array = [
+		["swap pick", { "type": "flow.pickup", "actions": { "back": cancel } }, cancel],
+		["swap preview", { "type": "flow.pickup", "actions": { "cta.confirm": {}, "back": cancel } }, cancel],
+		["idle", { "type": "flow.pickup", "actions": { "cta.continue": {} } }, {}],
+		["disabled", { "type": "flow.pickup", "actions": { "back": { "type": "pickup.swap.cancel", "disabled": true } } }, {}],
+		["another screen with a back slot", { "type": "flow.stage", "actions": { "back": cancel } }, {}],
+		["nav.back still works", { "type": "flow.stage", "actions": { "nav.back": nav } }, nav],
+		["no actions", { "type": "flow.pickup" }, {}],
+	]
+	for c: Array in cases:
+		var got: Dictionary = root.call("back_action_of", c[1])
+		if got != c[2]:
+			errors.append("%s: got %s, wanted %s" % [c[0], got, c[2]])
+	var real: Dictionary = preload("res://tests/fixtures/PickupRealBoard.gd").snapshot("many", "idle", "swap_pick", "")
+	if real.is_empty():
+		errors.append("the real swap_pick snapshot did not build")
+	elif root.call("back_action_of", real) != (real["actions"] as Dictionary)["back"] or str((root.call("back_action_of", real) as Dictionary).get("type", "")) != "pickup.swap.cancel":
+		errors.append("the real swap_pick snapshot gave %s" % [root.call("back_action_of", real)])
+	root.free()
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
 
 
 ## Follow-up 45: Ekwan above 0 and no other row. The ledger opens with the total and the Ekwan line only,

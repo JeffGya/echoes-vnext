@@ -214,6 +214,10 @@ var _pickup_opener: Variant = null
 var _pickup_close_sent: bool = false
 # Continue was sent: the Resolve card is over the board, so the event takes no input until a new pickup snapshot arrives.
 var _pickup_ended: bool = false
+# The swap pick (U8): `PickupSwapPlan.modes` items while the phase is swap_pick (else {}), the origin of that pick, and the id the keyboard cursor is on.
+var _pickup_swap_modes: Dictionary = {}
+var _pickup_swap_origin: String = ""
+var _swap_focus_id: String = ""
 # Bark bubbles stay in screen space, so they are re-anchored whenever the camera view changes.
 var _last_canvas_xform: Transform2D = Transform2D.IDENTITY
 
@@ -324,7 +328,7 @@ func set_layout(layout: Dictionary) -> void:
 ## The pickup event keeps the board drawn from the snapshot (terrain, size) and shows no combat HUD. Only the standing
 ## Echoes get a token, on their row tiles (the chooser on the tile its legs have reached; on `chooser_end_cell` in idle), with no
 ## active actor (no selection ring; the intro pointer is the mote).
-## The snapshot has no nav.back slot, so Back stays hidden and AppRoot's Back does nothing.
+## Back shows only when the snapshot has the slot `back` (the swap pick and preview): it sends that action, and so do Esc and the system Back (AppRoot).
 func _render_pickup(snap: Dictionary, data: Dictionary) -> void:
 	_flush_held_barks()
 	_pickup_ended = false
@@ -397,6 +401,7 @@ func _render_pickup(snap: Dictionary, data: Dictionary) -> void:
 	_apply_pickup_zoom_floor(data)
 	_pickup_close_sent = false
 	_update_pickup_card(true)
+	_update_pickup_swap(snap)
 	if phase == "intro":
 		# The finds and the strip show the intro at the clock time: a repeat snapshot must not reset them.
 		_advance_pickup_items(0.0 if new_event else _pickup_stage.clock_time())
@@ -405,6 +410,44 @@ func _render_pickup(snap: Dictionary, data: Dictionary) -> void:
 		call_deferred("frame_pickup_camera", true)
 	if is_instance_valid(_pickup_debug):
 		_pickup_debug.apply_actions(snap.get("actions", {}))
+
+
+## The swap pick on the board (D-87): the rings and the dim of the finds, the Back button, and the keyboard cursor. The strip and the stage read
+## the same snapshot themselves. Coming in by keyboard puts the cursor on the origin; going back to idle by keyboard puts the focus back on it.
+func _update_pickup_swap(snap: Dictionary) -> void:
+	var picking := _pickup_phase() == PickupSwapPlan.PHASE_PICK
+	var modes: Dictionary = PickupSwapPlan.modes(snap) if picking else {}
+	var items: Dictionary = modes.get("items", {})
+	var origin := str(modes.get("origin", ""))
+	var left_origin := _pickup_swap_origin if not picking and _pickup_phase() == PickupSwapPlan.PHASE_IDLE else ""
+	_pickup_swap_modes = items
+	_finds_layer.set_swap(items, float(PickupEventPlan.swap_look(snap).get("dim_pick", 1.0)) if picking else 1.0)
+	if picking and origin != _pickup_swap_origin:
+		_swap_focus_id = origin if _pickup_key_input else ""
+	elif not items.has(_swap_focus_id):
+		_swap_focus_id = ""
+	_pickup_swap_origin = origin
+	if picking or not left_origin.is_empty():
+		_paint_swap_focus()
+	if not left_origin.is_empty() and _pickup_key_input:
+		var at := _finds_layer.index_of_find(left_origin)
+		if at >= 0:
+			_finds_layer.set_focus_index(at)
+		else:
+			_pickup_stage.pack_strip().focus_pack(left_origin)
+	var actions_v: Variant = snap.get("actions", {})
+	var back_v: Variant = (actions_v as Dictionary).get("back", null) if actions_v is Dictionary else null
+	if back_v is Dictionary:
+		_nav_back_action = back_v
+		_back_button.visible = true
+		if "accessibility_name" in _back_button:
+			_back_button.set("accessibility_name", PickupUiText.line("btn.back"))
+
+
+## Shows the keyboard cursor of the swap pick on the item `_swap_focus_id` (a find mark or a pack tile), or on none.
+func _paint_swap_focus() -> void:
+	_finds_layer.set_focus_index(_finds_layer.index_of_find(_swap_focus_id) if not _swap_focus_id.is_empty() else -1)
+	_pickup_stage.pack_strip().set_pick_focus(_swap_focus_id)
 
 
 ## The intro clock drives the chooser's walk and the pointer mote. No ring, no camera move.
@@ -788,6 +831,9 @@ func _leave_pickup() -> void:
 	_speed_bar.visible = true
 	_finds_layer.clear()
 	_pickup_opener = null
+	_pickup_swap_modes = {}
+	_pickup_swap_origin = ""
+	_swap_focus_id = ""
 	mouse_default_cursor_shape = Control.CURSOR_ARROW
 	_pickup_floor_derived = 0.0
 	_pickup_fit_cap = INF
@@ -2061,11 +2107,14 @@ func _pickup_find_half() -> float:
 
 
 ## The mark under a viewport point that can be selected now, or -1. Only a selectable find counts, so the cursor and the tap agree.
+## In the swap pick nothing is selected: a mark counts when it can be tapped (a legal partner or a twin).
 func _pickup_find_at(viewport_point: Vector2) -> int:
 	var i := PickupHitRules.hit(viewport_point, _finds_layer.screen_centers(), _pickup_find_half())
-	if i < 0 or not PickupHitRules.can_select(_pickup_phase(), "find", _finds_layer.status_at(i)):
+	if i < 0:
 		return -1
-	return i
+	if _pickup_phase() == PickupSwapPlan.PHASE_PICK:
+		return i if bool((_pickup_swap_modes.get(_finds_layer.find_id_at(i), {}) as Dictionary).get("tappable", false)) else -1
+	return i if PickupHitRules.can_select(_pickup_phase(), "find", _finds_layer.status_at(i)) else -1
 
 
 func _pickup_phase() -> String:
@@ -2079,8 +2128,7 @@ func _pickup_selected_id() -> String:
 ## A tap in the event: a find that can be selected opens its card (a second tap closes it). Any other tap, on open board or on an Echo,
 ## closes an open card and does nothing else (D-73). The camera is never released here.
 func _on_pickup_tap(viewport_point: Vector2) -> void:
-	_pickup_key_input = false
-	_finds_layer.set_focus_index(-1)
+	_clear_pickup_keyboard_focus()
 	var i := _pickup_find_at(viewport_point)
 	if i >= 0:
 		_pickup_choose_find(i)
@@ -2088,8 +2136,19 @@ func _on_pickup_tap(viewport_point: Vector2) -> void:
 		action_requested.emit(PickupHitRules.close_action())
 
 
+## A mouse or touch press ends the keyboard cursor, in the idle picture and in the swap pick.
+func _clear_pickup_keyboard_focus() -> void:
+	_pickup_key_input = false
+	_swap_focus_id = ""
+	_finds_layer.set_focus_index(-1)
+	_pickup_stage.pack_strip().set_pick_focus("")
+
+
 func _pickup_choose_find(index: int) -> void:
 	var id := _finds_layer.find_id_at(index)
+	if _pickup_phase() == PickupSwapPlan.PHASE_PICK:
+		_pickup_stage.tap_swap(id)
+		return
 	action_requested.emit(PickupHitRules.close_action() if id == _pickup_selected_id() else PickupHitRules.select_action("find", id))
 
 
@@ -2099,8 +2158,7 @@ func _pickup_choose_find(index: int) -> void:
 ## keeps all keys. The sticks (`InputEventJoypadMotion`) are not read.
 func _pickup_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton or event is InputEventScreenTouch:
-		_pickup_key_input = false
-		_finds_layer.set_focus_index(-1)
+		_clear_pickup_keyboard_focus()
 		return
 	if not (event is InputEventKey or event is InputEventJoypadButton) or not event.is_pressed() or event.is_echo():
 		return
@@ -2108,6 +2166,14 @@ func _pickup_input(event: InputEvent) -> void:
 	if owner_control != null and not _pickup_owns_focus(owner_control):
 		return
 	_pickup_key_input = true
+	# One Esc rule: a tooltip or a card that is open takes it first (their own `_input` runs before this one); then Esc presses Back when the snapshot has it. Esc goes through `ui_cancel`, which is Escape only today (no joypad B).
+	if event.is_action_pressed("ui_cancel") and _back_button.visible:
+		_on_back_pressed()
+		get_viewport().set_input_as_handled()
+		return
+	if _pickup_phase() == PickupSwapPlan.PHASE_PICK:
+		_pickup_swap_input(event, owner_control)
+		return
 	if _pickup_phase() != "idle":
 		return
 	var at := _finds_layer.focus_index()
@@ -2149,6 +2215,28 @@ func _pickup_input(event: InputEvent) -> void:
 		owner_control.release_focus()
 		_finds_layer.set_focus_index(0)
 		get_viewport().set_input_as_handled()
+
+
+## Keys of the swap pick. The cursor is one id list over finds and pack tiles (`PickupFocusPlan.swap_order`: the origin, the legal partners, the twins; a ring).
+## Enter, Space or the pad's A on the cursor is a tap on that item. Entering follows the idle rule: only with no focus owner.
+func _pickup_swap_input(event: InputEvent, owner_control: Control) -> void:
+	if not _swap_focus_id.is_empty() and event.is_action_pressed("ui_accept"):
+		_pickup_stage.tap_swap(_swap_focus_id)
+		get_viewport().set_input_as_handled()
+		return
+	var on := not _swap_focus_id.is_empty()
+	var step := 0
+	if event.is_action_pressed("ui_focus_prev") or (on and (event.is_action_pressed("ui_left") or event.is_action_pressed("ui_up"))):
+		step = -1
+	elif event.is_action_pressed("ui_focus_next") or ((on or owner_control == null) and (event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down"))):
+		step = 1
+	if step == 0:
+		return
+	if owner_control != null:
+		owner_control.release_focus()
+	_swap_focus_id = PickupFocusPlan.step(PickupFocusPlan.swap_order(_pickup_swap_modes), _swap_focus_id, step)
+	_paint_swap_focus()
+	get_viewport().set_input_as_handled()
 
 
 ## True for a Control that belongs to the pickup event: the stage (strip, card) or the debug buttons.
@@ -2257,7 +2345,8 @@ func _close_pickup_card() -> void:
 	var card := _pickup_stage.card()
 	var had_focus := card.holds_focus()
 	card.hide_card()
-	if had_focus:
+	# A card that closes because the swap pick began leaves the focus to `_update_pickup_swap`.
+	if had_focus and _pickup_phase() != PickupSwapPlan.PHASE_PICK:
 		if typeof(_pickup_opener) == TYPE_INT:
 			_finds_layer.set_focus_index(int(_pickup_opener))
 		elif _pickup_opener is Control and is_instance_valid(_pickup_opener):

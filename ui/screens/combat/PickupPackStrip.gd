@@ -3,6 +3,8 @@ extends Control
 
 ## The Travel pack on the pickup event (V2-ITEM-001b U4). Reads `data.pack`, `swap_left`, `destroy_left`, `phase`.
 ## In `idle` a held or gathered tile can be chosen (it sends `pack_chosen`), takes focus and shows the cream ring when selected (U7).
+## In `swap_pick` (U8) the origin and the legal partners show the same ring, a twin and any other tile dim to `swap.dim_pick`, a tap sends `pack_tapped`,
+## no tile takes the engine focus, and the board's keyboard cursor shows through `set_pick_focus`.
 ## The two allowance tokens ask the stage for the CauseTooltip (hover, focus, tap). Slots are authored in the scene (eight at most); the script
 ## shows `capacity` of them. Reuses ItemSlot and ItemTile from the 001a pack. No strap line (D-59).
 ## `phase == intro` shows only the pre-event contents; `apply_intro_frame` fills a slot when its find has landed.
@@ -11,6 +13,8 @@ extends Control
 
 ## The id of the pack item whose tile was chosen; "" closes the details.
 signal pack_chosen(pack_id: String)
+## A tile was tapped while a swap is picked (`swap_pick`): the stage decides what it does (D-87). Nothing is selected then.
+signal pack_tapped(pack_id: String)
 ## A token asks for its line: `token_shown(token, title, body, pinned)`; `token_hidden(token, force)` lets it go.
 signal token_shown(token: Control, title: String, body: String, pinned: bool)
 signal token_hidden(token: Control, force: bool)
@@ -48,6 +52,10 @@ var _slot_of_find: Dictionary = {}
 var _frame_key := ""
 var _phase := ""
 var _selected_id := ""
+## `PickupSwapPlan.modes(...).items` in `swap_pick`, else {}. `_swap_dim` is `swap.dim_pick`; 1 (no dim) when the snapshot has no look values.
+var _swap_items: Dictionary = {}
+var _swap_dim := 1.0
+var _pick_focus := ""
 # The tile whose mouse release is being handled now (see _on_tile_input).
 var _released_tile: Control = null
 
@@ -77,6 +85,9 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	_phase = str(data.get("phase", ""))
 	var sel := _dict(data.get("selected", {}))
 	_selected_id = str(sel.get("id", "")) if str(sel.get("side", "")) == "pack" else ""
+	var picking := _phase == PickupSwapPlan.PHASE_PICK
+	_swap_items = _dict(PickupSwapPlan.modes(snapshot).get("items", {})) if picking else {}
+	_swap_dim = float(PickupEventPlan.swap_look(snapshot).get("dim_pick", 1.0)) if picking else 1.0
 	_view = view_of(snapshot)
 	if is_node_ready():
 		_render()
@@ -95,6 +106,7 @@ func apply_intro_frame(snapshot: Dictionary, landed: Array, tone: String, appear
 	_frame_key = key
 	_phase = "intro"
 	_selected_id = ""
+	_swap_items = {}
 	_view = view_of(snapshot, { "landed": landed, "tone": tone, "appear": appear })
 	_slot_of_find = slot_map_of(snapshot)
 	if is_node_ready():
@@ -187,6 +199,22 @@ func focus_targets() -> Array[Control]:
 	return out
 
 
+## The pack tile the keyboard cursor is on in `swap_pick` ("" for none). It shows the same cream ring; the tile takes no engine focus.
+func set_pick_focus(pack_id: String) -> void:
+	_pick_focus = pack_id
+	_paint_rings()
+
+
+## Puts the engine focus on the tile of `pack_id` when it can take it (idle). True when it did.
+func focus_pack(pack_id: String) -> bool:
+	for slot in _slots:
+		var tile := slot.call("tile") as Button
+		if tile.visible and tile.focus_mode == Control.FOCUS_ALL and str((tile.get("row") as Dictionary).get("id", "")) == pack_id:
+			tile.grab_focus()
+			return true
+	return false
+
+
 func panel_global_rect() -> Rect2:
 	return _panel.get_global_rect()
 
@@ -250,7 +278,7 @@ static func _arr(v: Variant) -> Array:
 
 
 func _render() -> void:
-	var sig := JSON.stringify([_view, _bed, _phase, _selected_id], "", true)
+	var sig := JSON.stringify([_view, _bed, _phase, _selected_id, _swap_items, _swap_dim], "", true)
 	if sig == _sig:
 		return
 	_sig = sig
@@ -281,12 +309,38 @@ func _render() -> void:
 			slot.call("set_content", row, { "bed": _bed, "source": source, "ring": true })
 			var tile := slot.call("tile") as Button
 			tile.focus_mode = Control.FOCUS_ALL if PickupHitRules.can_select(_phase, "pack", "") else Control.FOCUS_NONE
-			tile.call("set_selected", str(row.get("id", "")) == _selected_id)
+			if not _swap_items.is_empty():
+				var mode := _pick_mode(str(row.get("id", "")))
+				var role := PickupFocusPlan.label_role(mode)
+				var item_name := ItemUiText.display_name(row)
+				if mode not in [PickupSwapPlan.MODE_ORIGIN, PickupSwapPlan.MODE_LEGAL]:
+					slot.modulate.a *= _swap_dim
+				if "accessibility_name" in tile:
+					tile.set("accessibility_name", PickupUiText.pick_label(item_name, "pack", role) if not role.is_empty() else PickupUiText.item_label(item_name, "pack"))
 		else:
 			back.theme_type_variation = &"ItemSlotPack" if kind == "unlisted" else &"PickupSlotEmpty"
 			slot.call("set_content", {}, {})
 		if "accessibility_name" in slot:
 			slot.set("accessibility_name", PickupUiText.line("a11y.empty_slot") if kind == "empty" else "")
+	_paint_rings()
+
+
+## The ring of every item tile: selected (idle), the origin and the legal partners (`swap_pick`), or under the keyboard cursor.
+func _paint_rings() -> void:
+	var cells := _arr(_view.get("cells", []))
+	for i in mini(_slots.size(), cells.size()):
+		var cell := _dict(cells[i])
+		if str(cell.get("kind", "")) != "item":
+			continue
+		var id := str(_dict(cell.get("row", {})).get("id", ""))
+		var mode := _pick_mode(id)
+		var on := id == _selected_id or id == _pick_focus or mode in [PickupSwapPlan.MODE_ORIGIN, PickupSwapPlan.MODE_LEGAL]
+		(_slots[i].call("tile") as Button).call("set_selected", on and not id.is_empty())
+
+
+## The `PickupSwapPlan` mode of a pack item in `swap_pick` (a missing id is "dim"); "" outside it.
+func _pick_mode(pack_id: String) -> String:
+	return str(_dict(_swap_items.get(pack_id, {})).get("mode", PickupSwapPlan.MODE_DIM)) if not _swap_items.is_empty() else ""
 
 
 func _token(token: PanelContainer, count_label: Label, left: int, line: String) -> void:
@@ -300,10 +354,14 @@ func _on_slot_chosen(_box: String, index: int) -> void:
 	if index >= 0 and index < _slots.size() and _released_tile == _slots[index].call("tile"):
 		_released_tile.release_focus()
 	_released_tile = null
-	if not PickupHitRules.can_select(_phase, "pack", ""):
-		return
 	var cells := _arr(_view.get("cells", []))
 	var id := str(_dict(_dict(cells[index] if index >= 0 and index < cells.size() else {}).get("row", {})).get("id", ""))
+	if _phase == PickupSwapPlan.PHASE_PICK:
+		if not id.is_empty():
+			pack_tapped.emit(id)
+		return
+	if not PickupHitRules.can_select(_phase, "pack", ""):
+		return
 	if id.is_empty() and _selected_id.is_empty():
 		return
 	pack_chosen.emit("" if id == _selected_id else id)

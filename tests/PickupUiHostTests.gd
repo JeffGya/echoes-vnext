@@ -16,6 +16,7 @@ const _LAYOUT := { "profile": &"standard", "safe_insets": Vector4.ZERO, "logical
 const _NEW_FILES: Array = [
 	"res://ui/screens/combat/PickupEventStage.gd",
 	"res://ui/screens/combat/PickupDebugContinue.gd",
+	"res://ui/screens/combat/PickupSwapBar.gd",
 ]
 const _BANNED_WORDS: Array = ["dispatch", "FlowContext", "Node.new", "StyleBoxFlat.new", "add_child"]
 const _HUD_NODES: Array = ["RoundLabel", "ObjectiveLabel", "ObjectiveBanner", "StallPanel", "SpeedBar",
@@ -175,12 +176,15 @@ static func _t_stage_mounts_once() -> Dictionary:
 		errors.append("stage blocks the mouse")
 	if stage.anchor_right != 1.0 or stage.anchor_bottom != 1.0:
 		errors.append("stage is not full rect")
-	# The stage holds the strip (U4) and the card layer (U7). The layer holds the card, then the one CauseTooltip (U8): it draws over the card.
+	# The stage holds the strip (U4), the swap bar (U8) and the card layer (U7). The layer holds the card, then the one CauseTooltip (U8): it draws over the card.
 	var kinds: Array = stage.get_children().map(func(n: Node) -> String: return n.get_class() if not (n is PickupPackStrip) else n.name)
-	if stage.get_child_count() != 2 or not (stage.get_child(0) is PickupPackStrip) or not (stage.get_child(1) is CanvasLayer):
-		errors.append("the stage holds anything but the pack strip and the card layer (U4, U7): %s" % [kinds])
+	if stage.get_child_count() != 3 or not (stage.get_child(0) is PickupPackStrip) or not (stage.get_child(1) is PickupSwapBar) or not (stage.get_child(2) is CanvasLayer):
+		errors.append("the stage holds anything but the pack strip, the swap bar and the card layer (U4, U7, U8): %s" % [kinds])
 	else:
-		var layer := stage.get_child(1) as CanvasLayer
+		var bar := stage.get_child(1) as PickupSwapBar
+		if bar.mouse_filter != Control.MOUSE_FILTER_IGNORE or bar.anchor_right != 1.0 or bar.anchor_bottom != 1.0:
+			errors.append("the swap bar must be a full rect control that ignores the mouse")
+		var layer := stage.get_child(2) as CanvasLayer
 		if layer.get_child_count() != 2 or not (layer.get_child(0) is PickupDetailsCard) or not (layer.get_child(1) is CauseTooltip):
 			errors.append("the card layer holds anything but the card and then the tooltip (U8): %s" % [layer.get_children().map(func(n: Node) -> String: return n.get_class())])
 	if stage.name != &"PickupEventStage":
