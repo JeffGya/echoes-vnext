@@ -8,9 +8,12 @@ extends Control
 
 ## One tick of the intro clock, with the time in seconds. The host places the pointer mote from it.
 signal clock_ticked(t: float)
-## `pickup.select` for a chosen pack tile or a closed card, the snapshot's `cta.swap` for an enabled Swap, and `pickup.swap.pick` for a tap in the swap pick (`tap_swap`).
+## `pickup.select` for a chosen pack tile or a closed card, the snapshot's `cta.swap` for an enabled Swap, `pickup.swap.pick` for a tap in the swap pick (`tap_swap`),
+## and the snapshot's `cta.confirm` or `back` from the two buttons of the swap preview.
 ## Finds are chosen by the board (`PickupHitRules`).
 signal action_requested(action: Dictionary)
+
+const ItemUiText := preload("res://ui/components/ItemUiText.gd")
 
 @onready var _pack_strip: PickupPackStrip = %PickupPackStrip
 @onready var _tooltip: CauseTooltip = %CauseTooltip
@@ -39,6 +42,7 @@ func _ready() -> void:
 	_card.swap_requested.connect(func(action: Dictionary) -> void: action_requested.emit(action))
 	_card.swap_button().reason_shown.connect(_tooltip.show_for)
 	_card.swap_button().reason_hidden.connect(_tooltip.release)
+	_swap_bar.choice_requested.connect(func(action: Dictionary) -> void: action_requested.emit(action))
 
 
 func _process(delta: float) -> void:
@@ -56,6 +60,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	var data_v: Variant = snapshot.get("data", {})
 	var data: Dictionary = data_v if data_v is Dictionary else {}
 	_swap_bar.set_prompt(PickupUiText.line("line.pick") if str(data.get("phase", "")) == PickupSwapPlan.PHASE_PICK else "")
+	_show_confirm(snapshot, str(data.get("phase", "")) == PickupSwapPlan.PHASE_PREVIEW)
 	var next := identity_of(data)
 	if next == _identity:
 		if str(data.get("phase", "")) != "intro":
@@ -73,6 +78,7 @@ func clear() -> void:
 	_identity = ""
 	_snapshot = {}
 	_swap_bar.set_prompt("")
+	_swap_bar.set_confirm(false, {}, "", "")
 	_stop()
 	_card.hide_card()
 	_tooltip.hide_tooltip()
@@ -111,6 +117,16 @@ func is_clock_running() -> bool:
 	return _running
 
 
+## The confirm bar of the swap preview: the snapshot's own `cta.confirm` and `back`, and the two item names for the screen reader name.
+func _show_confirm(snapshot: Dictionary, previewing: bool) -> void:
+	var ghosts := PickupSwapPlan.ghosts(snapshot) if previewing else []
+	var incoming: Dictionary = PickupSwapPlan.pack_ghost(snapshot).get("item", {})
+	var give: Dictionary = (ghosts[0] as Dictionary)["item"] if not ghosts.is_empty() else {}
+	var actions_v: Variant = snapshot.get("actions", {})
+	_swap_bar.set_confirm(previewing, actions_v if actions_v is Dictionary else {}, ItemUiText.display_name(give), ItemUiText.display_name(incoming))
+	_swap_bar.place_confirm(_pack_strip.get_global_rect())
+
+
 func _start(snapshot: Dictionary) -> void:
 	var plan := PickupEventPlan.build(snapshot, PickupEventPlan.board_opts())
 	if not bool(plan.get("valid", false)):
@@ -138,11 +154,13 @@ func set_layout(layout: Dictionary) -> void:
 	var profile: StringName = layout.get("profile", &"standard")
 	_pack_strip.set_profile(profile)
 	_swap_bar.set_top_inset(ceilf((layout.get("safe_insets", Vector4.ZERO) as Vector4).y))
+	_swap_bar.place_confirm(_pack_strip.get_global_rect())
 
 
 ## `bar_top_global`: the top edge of the EchoBar, read by the board from the shell.
 func place_pack_strip(bar_top_global: float) -> void:
 	_pack_strip.place(bar_top_global)
+	_swap_bar.place_confirm(_pack_strip.get_global_rect())
 
 
 func pack_strip() -> PickupPackStrip:

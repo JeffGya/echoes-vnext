@@ -5,6 +5,8 @@ extends Control
 ## In `idle` a held or gathered tile can be chosen (it sends `pack_chosen`), takes focus and shows the cream ring when selected (U7).
 ## In `swap_pick` (U8) the origin and the legal partners show the same ring, a twin and any other tile dim to `swap.dim_pick`, a tap sends `pack_tapped`,
 ## no tile takes the engine focus, and the board's keyboard cursor shows through `set_pick_focus`.
+## In `swap_preview` (U8 step 6) the tile of the dropped item shows the incoming find as a ghost (`PickupSwapPlan.pack_ghost`, the lost look), every tile that is
+## not the pair dims to `swap.dim_preview`, and no tile takes a tap.
 ## The two allowance tokens ask the stage for the CauseTooltip (hover, focus, tap). Slots are authored in the scene (eight at most); the script
 ## shows `capacity` of them. Reuses ItemSlot and ItemTile from the 001a pack. No strap line (D-59).
 ## `phase == intro` shows only the pre-event contents; `apply_intro_frame` fills a slot when its find has landed.
@@ -52,9 +54,11 @@ var _slot_of_find: Dictionary = {}
 var _frame_key := ""
 var _phase := ""
 var _selected_id := ""
-## `PickupSwapPlan.modes(...).items` in `swap_pick`, else {}. `_swap_dim` is `swap.dim_pick`; 1 (no dim) when the snapshot has no look values.
+## `PickupSwapPlan.modes(...).items` in `swap_pick` and `swap_preview`, else {}. `_swap_dim` is `swap.dim_pick` or `swap.dim_preview`; 1 (no dim) when the snapshot has no look values.
 var _swap_items: Dictionary = {}
 var _swap_dim := 1.0
+## `PickupSwapPlan.pack_ghost(...)` in `swap_preview`, else {}.
+var _pack_ghost: Dictionary = {}
 var _pick_focus := ""
 # The tile whose mouse release is being handled now (see _on_tile_input).
 var _released_tile: Control = null
@@ -86,8 +90,10 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	var sel := _dict(data.get("selected", {}))
 	_selected_id = str(sel.get("id", "")) if str(sel.get("side", "")) == "pack" else ""
 	var picking := _phase == PickupSwapPlan.PHASE_PICK
-	_swap_items = _dict(PickupSwapPlan.modes(snapshot).get("items", {})) if picking else {}
-	_swap_dim = float(PickupEventPlan.swap_look(snapshot).get("dim_pick", 1.0)) if picking else 1.0
+	var swapping := picking or _phase == PickupSwapPlan.PHASE_PREVIEW
+	_swap_items = _dict(PickupSwapPlan.modes(snapshot).get("items", {})) if swapping else {}
+	_swap_dim = float(PickupEventPlan.swap_look(snapshot).get("dim_pick" if picking else "dim_preview", 1.0)) if swapping else 1.0
+	_pack_ghost = PickupSwapPlan.pack_ghost(snapshot)
 	_view = view_of(snapshot)
 	if is_node_ready():
 		_render()
@@ -107,6 +113,7 @@ func apply_intro_frame(snapshot: Dictionary, landed: Array, tone: String, appear
 	_phase = "intro"
 	_selected_id = ""
 	_swap_items = {}
+	_pack_ghost = {}
 	_view = view_of(snapshot, { "landed": landed, "tone": tone, "appear": appear })
 	_slot_of_find = slot_map_of(snapshot)
 	if is_node_ready():
@@ -278,7 +285,7 @@ static func _arr(v: Variant) -> Array:
 
 
 func _render() -> void:
-	var sig := JSON.stringify([_view, _bed, _phase, _selected_id, _swap_items, _swap_dim], "", true)
+	var sig := JSON.stringify([_view, _bed, _phase, _selected_id, _swap_items, _swap_dim, _pack_ghost], "", true)
 	if sig == _sig:
 		return
 	_sig = sig
@@ -305,15 +312,18 @@ func _render() -> void:
 		if kind == "item":
 			var row: Dictionary = _dict(cell.get("row", {}))
 			var source: String = str(SOURCE_TILE.get(str(row.get("source", "")), ""))
+			var ghosted := not _pack_ghost.is_empty() and i == int(_pack_ghost["slot"])
 			back.theme_type_variation = &"ItemSlotPack"
-			slot.call("set_content", row, { "bed": _bed, "source": source, "ring": true })
+			var shown: Dictionary = _dict(_pack_ghost["item"]) if ghosted else row
+			slot.call("set_content", shown,
+					{ "bed": _bed, "source": "gathered" if ghosted else source, "ring": true, "state": "lost" if ghosted else "" })
 			var tile := slot.call("tile") as Button
 			tile.focus_mode = Control.FOCUS_ALL if PickupHitRules.can_select(_phase, "pack", "") else Control.FOCUS_NONE
 			if not _swap_items.is_empty():
 				var mode := _pick_mode(str(row.get("id", "")))
 				var role := PickupFocusPlan.label_role(mode)
-				var item_name := ItemUiText.display_name(row)
-				if mode not in [PickupSwapPlan.MODE_ORIGIN, PickupSwapPlan.MODE_LEGAL]:
+				var item_name := ItemUiText.display_name(shown)
+				if mode not in PickupFindsLayer.LIT_MODES:
 					slot.modulate.a *= _swap_dim
 				if "accessibility_name" in tile:
 					tile.set("accessibility_name", PickupUiText.pick_label(item_name, "pack", role) if not role.is_empty() else PickupUiText.item_label(item_name, "pack"))

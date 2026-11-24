@@ -278,6 +278,11 @@ func _fixtures() -> Dictionary:
 		"pickup_swap_pick_find_960": ["real_pickup:many:idle:swap_pick"],
 		"pickup_swap_pick_twin_line_960": ["real_pickup:many:idle:swap_pick_twin", "swap_tap:twin"],
 		"pickup_swap_pick_focus_960": ["real_pickup:many:idle:swap_pick", "swap_tab:2"],
+		# The swap preview (U8 step 6): two ghosts, the rest dim, the confirm bar right of the pack strip. `_960`: render with `--resolution 960x540`.
+		"pickup_swap_preview_find": ["real_pickup:many:idle:swap_preview_find"],
+		"pickup_swap_preview_pack": ["real_pickup:many:idle:swap_preview_pack"],
+		"pickup_swap_preview_gathered": ["real_pickup:gathered:idle:swap_preview_gathered"],
+		"pickup_swap_preview_find_960": ["real_pickup:many:idle:swap_preview_find"],
 		"pickup_hit_overlay": ["real_pickup:many:idle:none", "hit_overlay"],
 		"pickup_hit_overlay_floor": ["real_pickup:many:idle:none", "cam_zoom_by:0.05", "hit_overlay"],
 		"pickup_select_clip": ["real_pickup:many:idle:none", "wait:20", "select_find:0", "wait:40", "select_find:1", "wait:40", "select_pack:0", "wait:40",

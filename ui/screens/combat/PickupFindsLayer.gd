@@ -5,6 +5,7 @@ extends Node2D
 ## time (reveal flip, carry to the chooser's head, flight into the pack strip). No tags. The marks take no mouse and no focus: the board
 ## taps through `PickupHitRules` on the `screen_centers`, and the keyboard focus is `set_focus_index` (U7). A mark shows the cream ring when it
 ## is the selected find or the focused one. In the swap pick (`set_swap`, U8) the origin and the legal partners show the same ring and the rest dims.
+## In the swap preview the incoming find's mark shows the dropped item as a ghost (the lost look) and the rest dims.
 ## Each mark is an ItemTile centred on its tile like a token, with a ground ellipse from the token shadow config.
 ## In the intro every find lies on its tile, taken or not (nothing is in the pack yet). After the intro only the
 ## finds still on the ground get a mark; taken finds are in the Travel pack. A hidden find (not revealed) shows the
@@ -15,6 +16,8 @@ const PHASE_INTRO := "intro"
 ## a larger list draws the first six.
 const MAX_MARKS := 6
 const GROUND_STATUSES: Array[String] = ["left", "tried", "lost"]
+## The modes of `PickupSwapPlan.modes` that stay at full alpha: the pick pair, and the preview pair. Only the pick pair gets the ring.
+const LIT_MODES: Array = [PickupSwapPlan.MODE_ORIGIN, PickupSwapPlan.MODE_LEGAL, PickupSwapPlan.MODE_INCOMING, PickupSwapPlan.MODE_DROPPED]
 
 @export var visual_config: CombatTokenVisualConfig
 
@@ -39,6 +42,10 @@ var _ring_key := ""
 var _swap: Dictionary = {}
 var _swap_dim := 1.0
 var _dimmed := false
+var _rows: Array = []
+## The mark that shows the preview ghost (-1 for none) and the ghost it shows.
+var _ghost_at := -1
+var _ghost: Dictionary = {}
 
 
 func _ready() -> void:
@@ -231,13 +238,38 @@ func focus_index() -> int:
 	return _focus
 
 
-## The swap pick: `items` is `PickupSwapPlan.modes(snapshot).items` ({} to end it), `dim` the alpha of every item that is not the origin or a legal
-## partner (a twin stays tappable). Each mark also gets its screen reader name for the pick (`PickupUiText.pick_label`).
-func set_swap(items: Dictionary, dim: float) -> void:
+## The swap pick and preview: `items` is `PickupSwapPlan.modes(snapshot).items` ({} to end it), `dim` the alpha of every item that is not in a lit mode
+## (a twin stays tappable). Each mark also gets its screen reader name for the pick (`PickupUiText.pick_label`).
+## `ghost` is the item view of `PickupSwapPlan.ghosts(snapshot)[0].item` in the preview, else {}: the mark of the incoming find shows it in the lost look
+## instead of the find (one picture, never two).
+func set_swap(items: Dictionary, dim: float, ghost: Dictionary = {}) -> void:
 	_swap = items
 	_swap_dim = dim
+	_paint_ghost(ghost)
 	_paint_swap()
 	_paint_rings()
+
+
+## The ghost goes on the mark whose mode is "incoming"; a mark that held it before gets its find back.
+func _paint_ghost(ghost: Dictionary) -> void:
+	var at := -1
+	if not ghost.is_empty():
+		for i in _ids.size():
+			if _mode_of(_ids[i]) == PickupSwapPlan.MODE_INCOMING:
+				at = i
+	if at == _ghost_at and (at < 0 or ghost == _ghost):
+		return
+	if _ghost_at >= 0 and _ghost_at < _rows.size() and _ghost_at != at:
+		var f: Dictionary = _rows[_ghost_at]
+		_setup_mark(_ghost_at, f if bool(f.get("revealed", false)) else {}, "")
+	_ghost_at = at
+	_ghost = ghost if at >= 0 else {}
+	if at >= 0:
+		_setup_mark(at, ghost, "lost")
+
+
+func _setup_mark(index: int, row: Dictionary, state: String) -> void:
+	_marks[index].call("setup", row, { "bed": bed(), "ring": true, "state": state })
 
 
 func _mode_of(find_id: String) -> String:
@@ -252,7 +284,7 @@ func _paint_swap() -> void:
 	for i in _ids.size():
 		var mark := _marks[i]
 		var mode := _mode_of(_ids[i])
-		mark.modulate.a = _swap_dim if picking and mode not in [PickupSwapPlan.MODE_ORIGIN, PickupSwapPlan.MODE_LEGAL] else 1.0
+		mark.modulate.a = _swap_dim if picking and mode not in LIT_MODES else 1.0
 		if not ("accessibility_name" in mark):
 			continue
 		var role := PickupFocusPlan.label_role(mode)
@@ -302,6 +334,9 @@ func _apply(finds: Array, shown: bool) -> void:
 	_statuses.clear()
 	_ring_key = ""
 	_focus = -1
+	_rows = finds
+	_ghost_at = -1
+	_ghost = {}
 	for f: Dictionary in finds:
 		_ids.append(str(f.get("find_id", "")))
 		_statuses.append(str(f.get("status", "")))

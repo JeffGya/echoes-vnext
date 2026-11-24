@@ -412,22 +412,26 @@ func _render_pickup(snap: Dictionary, data: Dictionary) -> void:
 		_pickup_debug.apply_actions(snap.get("actions", {}))
 
 
-## The swap pick on the board (D-87): the rings and the dim of the finds, the Back button, and the keyboard cursor. The strip and the stage read
-## the same snapshot themselves. Coming in by keyboard puts the cursor on the origin; going back to idle by keyboard puts the focus back on it.
+## The swap pick and preview on the board (D-87): the rings and the dim of the finds, the ghost of the dropped item in the preview, the Back button, and the
+## keyboard cursor. The strip and the stage read the same snapshot themselves. Coming in by keyboard puts the cursor on the origin; going back to idle by
+## keyboard puts the focus back on it. The preview has no cursor and no origin to return to.
 func _update_pickup_swap(snap: Dictionary) -> void:
 	var picking := _pickup_phase() == PickupSwapPlan.PHASE_PICK
-	var modes: Dictionary = PickupSwapPlan.modes(snap) if picking else {}
+	var previewing := _pickup_phase() == PickupSwapPlan.PHASE_PREVIEW
+	var modes: Dictionary = PickupSwapPlan.modes(snap) if picking or previewing else {}
 	var items: Dictionary = modes.get("items", {})
-	var origin := str(modes.get("origin", ""))
+	var origin := str(modes.get("origin", "")) if picking else ""
 	var left_origin := _pickup_swap_origin if not picking and _pickup_phase() == PickupSwapPlan.PHASE_IDLE else ""
+	var ghosts: Array = PickupSwapPlan.ghosts(snap) if previewing else []
 	_pickup_swap_modes = items
-	_finds_layer.set_swap(items, float(PickupEventPlan.swap_look(snap).get("dim_pick", 1.0)) if picking else 1.0)
+	_finds_layer.set_swap(items, float(PickupEventPlan.swap_look(snap).get("dim_pick" if picking else "dim_preview", 1.0)) if picking or previewing else 1.0,
+			(ghosts[0] as Dictionary)["item"] if not ghosts.is_empty() else {})
 	if picking and origin != _pickup_swap_origin:
 		_swap_focus_id = origin if _pickup_key_input else ""
-	elif not items.has(_swap_focus_id):
+	elif previewing or not items.has(_swap_focus_id):
 		_swap_focus_id = ""
 	_pickup_swap_origin = origin
-	if picking or not left_origin.is_empty():
+	if picking or previewing or not left_origin.is_empty():
 		_paint_swap_focus()
 	if not left_origin.is_empty() and _pickup_key_input:
 		var at := _finds_layer.index_of_find(left_origin)

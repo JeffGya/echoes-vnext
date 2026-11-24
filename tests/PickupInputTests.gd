@@ -88,6 +88,11 @@ static func register(runner: CoreTestRunner) -> void:
 	t.call("swap_pick_focus_order_is_origin_then_partners_then_twins_as_a_ring", "_t_focus_plan")
 	t.call("leaving_the_swap_pick_restores_the_idle_picture_and_the_keyboard_focus", "_t_pick_leave")
 	t.call("swap_bar_shows_the_prompt_then_a_line_for_its_hold_then_the_prompt", "_t_bar")
+	t.call("swap_preview_draws_two_ghosts_and_dims_the_rest_from_config", "_t_preview_look")
+	t.call("swap_preview_ghosts_leave_with_the_preview", "_t_preview_leave")
+	t.call("swap_preview_confirm_bar_is_two_shared_buttons_that_relay_the_snapshot_actions", "_t_preview_bar")
+	t.call("swap_preview_confirm_bar_stands_right_of_the_strip_clear_of_the_echo_bar", "_t_preview_place")
+	t.call("swap_preview_taps_on_items_and_open_board_do_nothing", "_t_preview_taps")
 	t.call("source_scan", "_t_scan")
 	runner.register_test("inventory_ui/item_tile_setup_without_the_new_ring_option_is_unchanged", Callable(PickupInputTests, "_t_tile_no_ring"))
 	runner.register_test("inventory_ui/details_block_is_one_component_for_the_panels_and_the_pickup_card", Callable(PickupInputTests, "_t_one_block"))
@@ -2202,6 +2207,228 @@ static func _t_bar() -> Dictionary:
 	if bar.pill().visible or not bar.shown_text().is_empty():
 		errors.append("an empty prompt must hide the pill and the line")
 	host.free()
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+# ── Swap preview (U8 step 6) ────────────────────────────────────────────────
+# Real snapshots: `PickupRealBoard` plays real select, `pickup.swap.start` and `pickup.swap.pick` actions on a real won fight.
+
+## [scene, variant]: a find is the origin, a pack item is the origin. The `gathered` scene is only a still (`pickup_swap_preview_gathered`): no suite depends on it.
+const _PREVIEW_VARIANTS: Array = [["many", "swap_preview_find"], ["many", "swap_preview_pack"]]
+
+
+static func _preview_open(pair: Array) -> Dictionary:
+	return _open(str(pair[0]), "idle", str(pair[1]))
+
+
+## The `ItemTile` state ("", "lost") of the mark or the pack tile of the item with `id`.
+static func _state_of(o: Dictionary, id: String) -> String:
+	var layer: PickupFindsLayer = o["layer"]
+	if layer.index_of_find(id) >= 0:
+		return str(layer.mark(layer.index_of_find(id)).get("state"))
+	return str((_slot_of_pack(o, id).call("tile") as Button).get("state"))
+
+
+## The name the tile of the item with `id` shows now.
+static func _shown_name(o: Dictionary, id: String) -> String:
+	var layer: PickupFindsLayer = o["layer"]
+	if layer.index_of_find(id) >= 0:
+		return str(layer.mark(layer.index_of_find(id)).call("display_name"))
+	return str((_slot_of_pack(o, id).call("tile") as Button).call("display_name"))
+
+
+static func _t_preview_look() -> Dictionary:
+	var errors: Array = []
+	for pair: Array in _PREVIEW_VARIANTS:
+		var tag := str(pair[1])
+		var o := _preview_open(pair)
+		if o.has("error"):
+			errors.append("%s: %s" % [tag, o["error"]])
+			continue
+		var snap: Dictionary = o["snap"]
+		var modes := PickupSwapPlan.modes(snap)
+		var dim := float(PickupEventPlan.swap_look(snap)["dim_preview"])
+		var incoming := _id_with(modes, "incoming")
+		var dropped := _id_with(modes, "dropped")
+		var ghosts := PickupSwapPlan.ghosts(snap)
+		var pg := PickupSwapPlan.pack_ghost(snap)
+		if str(modes["phase"]) != "swap_preview" or incoming.is_empty() or dropped.is_empty() or ghosts.size() != 1 or pg.is_empty() or dim <= 0.0 or dim >= 1.0:
+			errors.append("%s premise: phase %s, incoming '%s', dropped '%s', ghosts %d, pack ghost %s, dim_preview %s" % [tag, modes["phase"], incoming, dropped, ghosts.size(), pg, dim])
+			_done(o, [])
+			continue
+		var layer: PickupFindsLayer = o["layer"]
+		var strip := _stripof(o)
+		var ghost_item: Dictionary = (ghosts[0] as Dictionary)["item"]
+		# The ground ghost: the dropped item in the lost look on the mark of the incoming find. The find is not drawn a second time.
+		if _state_of(o, incoming) != "lost" or _shown_name(o, incoming) != ItemUiText.display_name(ghost_item):
+			errors.append("%s: the incoming find's mark is '%s' in state '%s', wanted '%s' in the lost look" % [tag, _shown_name(o, incoming), _state_of(o, incoming), ItemUiText.display_name(ghost_item)])
+		if layer.mark_count() != PickupFindsLayer.ground_finds(snap["data"] as Dictionary).size():
+			errors.append("%s: %d marks for %d ground finds" % [tag, layer.mark_count(), PickupFindsLayer.ground_finds(snap["data"] as Dictionary).size()])
+		# The pack ghost: the incoming find in the lost look on the tile of the dropped item.
+		var pack_item: Dictionary = pg["item"]
+		if strip.slot_index_of_pack(dropped) != int(pg["slot"]):
+			errors.append("%s: the dropped item is in slot %d, the pack ghost in slot %d" % [tag, strip.slot_index_of_pack(dropped), int(pg["slot"])])
+		if _state_of(o, dropped) != "lost" or _shown_name(o, dropped) != ItemUiText.display_name(pack_item):
+			errors.append("%s: the dropped item's tile is '%s' in state '%s', wanted '%s' in the lost look" % [tag, _shown_name(o, dropped), _state_of(o, dropped), ItemUiText.display_name(pack_item)])
+		for id: String in modes["items"]:
+			var mode := str(((modes["items"] as Dictionary)[id] as Dictionary)["mode"])
+			var lit := mode == "incoming" or mode == "dropped"
+			var look := _look_of(o, id)
+			if bool(look["ring"]):
+				errors.append("%s: %s item %s shows a ring in the preview" % [tag, mode, id])
+			if absf(float(look["alpha"]) - (1.0 if lit else dim)) > 0.001:
+				errors.append("%s: %s item %s has alpha %s, wanted %s" % [tag, mode, id, look["alpha"], 1.0 if lit else dim])
+			if not lit and _state_of(o, id) != "":
+				errors.append("%s: dim item %s is in state '%s'" % [tag, id, _state_of(o, id)])
+		if (o["stage"] as PickupEventStage).swap_bar().pill().visible:
+			errors.append("%s: the prompt shows in the preview" % tag)
+		# The dim is read from `swap.dim_preview`, not from `dim_pick`.
+		var moved: Dictionary = snap.duplicate(true)
+		(((moved["data"] as Dictionary)["pointer_look"] as Dictionary)["swap"] as Dictionary)["dim_preview"] = 0.2
+		_publish(o, moved)
+		var dim_id := _id_with(modes, "dim")
+		if dim_id.is_empty() or absf(float(_look_of(o, dim_id)["alpha"]) - 0.2) > 0.001:
+			errors.append("%s: a changed swap.dim_preview (0.2) gave alpha %s for '%s'" % [tag, _look_of(o, dim_id)["alpha"] if not dim_id.is_empty() else "none", dim_id])
+		_done(o, [])
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+static func _t_preview_leave() -> Dictionary:
+	var errors: Array = []
+	for pair: Array in _PREVIEW_VARIANTS:
+		var tag := str(pair[1])
+		var o := _preview_open(pair)
+		if o.has("error"):
+			errors.append("%s: %s" % [tag, o["error"]])
+			continue
+		var snap: Dictionary = o["snap"]
+		var modes := PickupSwapPlan.modes(snap)
+		var incoming := _id_with(modes, "incoming")
+		var dropped := _id_with(modes, "dropped")
+		var find_name := ""
+		for f: Dictionary in (snap["data"] as Dictionary)["finds"]:
+			if str(f["find_id"]) == incoming:
+				find_name = ItemUiText.display_name(f)
+		var pack_name := ""
+		for slot: Dictionary in ((snap["data"] as Dictionary)["pack"] as Dictionary)["slots"]:
+			if str(slot["id"]) == dropped:
+				pack_name = ItemUiText.display_name(slot)
+		var idle: Dictionary = snap.duplicate(true)
+		_to_idle(idle)
+		_publish(o, idle)
+		if _state_of(o, incoming) != "" or _shown_name(o, incoming) != find_name or _state_of(o, dropped) != "" or _shown_name(o, dropped) != pack_name:
+			errors.append("%s: after the preview the find shows '%s' (%s), wanted '%s'; the pack tile shows '%s' (%s), wanted '%s'" % [tag, _shown_name(o, incoming),
+				_state_of(o, incoming), find_name, _shown_name(o, dropped), _state_of(o, dropped), pack_name])
+		for id: String in modes["items"]:
+			if absf(float(_look_of(o, id)["alpha"]) - 1.0) > 0.001:
+				errors.append("%s: item %s still dims after the preview" % [tag, id])
+		var bar := (o["stage"] as PickupEventStage).swap_bar()
+		bar.confirm_button().pressed.emit()
+		bar.keep_button().pressed.emit()
+		if bar.confirm_bar().visible or not (o["sent"] as Array).is_empty():
+			errors.append("%s: after the preview the confirm bar shows (%s) or a button sent %s" % [tag, bar.confirm_bar().visible, o["sent"]])
+		_done(o, [])
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+static func _t_preview_bar() -> Dictionary:
+	var o := _preview_open(_PREVIEW_VARIANTS[0])
+	if o.has("error"):
+		return _fail(o)
+	var errors: Array = []
+	var snap: Dictionary = o["snap"]
+	var bar := (o["stage"] as PickupEventStage).swap_bar()
+	var panel := bar.confirm_bar()
+	var confirm := bar.confirm_button()
+	var keep := bar.keep_button()
+	var actions: Dictionary = snap["actions"]
+	if not panel.visible or str((actions.get("cta.confirm", {}) as Dictionary).get("type", "")) != "pickup.swap.confirm" or str((actions.get("back", {}) as Dictionary).get("type", "")) != "pickup.swap.cancel":
+		errors.append("premise: bar visible %s, actions %s" % [panel.visible, actions.keys()])
+	const ACTION := "res://ui/components/ItemActionButton.tscn"
+	if confirm.scene_file_path != ACTION or keep.scene_file_path != ACTION:
+		errors.append("the buttons come from '%s' and '%s', wanted the shared %s" % [confirm.scene_file_path, keep.scene_file_path, ACTION])
+	if panel.theme_type_variation != &"PickupBar" or (panel.get_child(0) as HBoxContainer).get_theme_constant("separation") != 8:
+		errors.append("the bar is %s with separation %s, wanted PickupBar and 8" % [panel.theme_type_variation, (panel.get_child(0) as HBoxContainer).get_theme_constant("separation")])
+	if confirm.text != PickupUiText.line("btn.swap_confirm") or confirm.theme_type_variation != &"ItemButtonGold" or confirm.custom_minimum_size.y != 56.0:
+		errors.append("the confirm button is '%s', %s, min height %s" % [confirm.text, confirm.theme_type_variation, confirm.custom_minimum_size.y])
+	if keep.text != PickupUiText.line("btn.keep") or keep.theme_type_variation != &"ItemButtonOutline" or keep.get_combined_minimum_size().y != 48.0:
+		errors.append("the keep button is '%s', %s, min height %s" % [keep.text, keep.theme_type_variation, keep.get_combined_minimum_size().y])
+	if confirm.is_blocked() or keep.is_blocked():
+		errors.append("a button of the bar is blocked")
+	# The screen reader name carries both item names: give up the dropped one, take the incoming one.
+	var give := ItemUiText.display_name((PickupSwapPlan.ghosts(snap)[0] as Dictionary)["item"])
+	var take := ItemUiText.display_name(PickupSwapPlan.pack_ghost(snap)["item"])
+	if give.is_empty() or take.is_empty() or give == take:
+		errors.append("premise: give '%s', take '%s'" % [give, take])
+	if "accessibility_name" in confirm and str(confirm.get("accessibility_name")) != PickupUiText.swap_confirm_label(give, take):
+		errors.append("the confirm name is '%s', wanted '%s'" % [confirm.get("accessibility_name"), PickupUiText.swap_confirm_label(give, take)])
+	var want_confirm: Dictionary = actions["cta.confirm"]
+	var want_back: Dictionary = actions["back"]
+	confirm.pressed.emit()
+	if (o["sent"] as Array) != [want_confirm]:
+		errors.append("Swap them sent %s, wanted exactly %s" % [o["sent"], want_confirm])
+	o["sent"].clear()
+	keep.pressed.emit()
+	if (o["sent"] as Array) != [want_back]:
+		errors.append("Keep as it is sent %s, wanted exactly %s" % [o["sent"], want_back])
+	# The board's Back control and Esc send the same `back` in the preview.
+	o["sent"].clear()
+	var back := (o["combat"] as CombatBoardScreen).get_node("%BackButton") as Button
+	if not back.visible:
+		errors.append("the board Back control is hidden in the preview")
+	back.pressed.emit()
+	_key(o, KEY_ESCAPE)
+	if (o["sent"] as Array) != [want_back, want_back]:
+		errors.append("Back and Esc sent %s, wanted the back action twice" % [o["sent"]])
+	return _done(o, errors)
+
+
+static func _t_preview_place() -> Dictionary:
+	var o := _preview_open(_PREVIEW_VARIANTS[0])
+	if o.has("error"):
+		return _fail(o)
+	var errors: Array = []
+	var combat := o["combat"] as CombatBoardScreen
+	var panel := (o["stage"] as PickupEventStage).swap_bar().confirm_bar()
+	var debug := combat.get_node_or_null("%PickupDebugContinue") as Control
+	for profile: StringName in [&"standard", &"compact"]:
+		combat.set_layout({ "profile": profile, "safe_insets": Vector4.ZERO, "logical_size": Vector2(1280, 720) })
+		combat.call("_place_pickup_strip")
+		var strip := _stripof(o).get_global_rect()
+		var rect := panel.get_global_rect()
+		var echo_top := float(combat.call("_echo_bar_top"))
+		var view := (o["vp"] as SubViewport).size
+		if absf(rect.position.x - (strip.end.x + PickupSwapBar.STRIP_GAP)) > 0.5 or absf(rect.end.y - strip.end.y) > 0.5:
+			errors.append("%s: the bar is %s, the strip %s: wanted its left %s right of the strip and its bottom on the strip's" % [profile, rect, strip, PickupSwapBar.STRIP_GAP])
+		if not is_nan(echo_top) and rect.end.y > echo_top - PickupPackStrip.GAP_ABOVE_BAR + 0.5:
+			errors.append("%s: the bar bottom %s is under the EchoBar gap (EchoBar top %s)" % [profile, rect.end.y, echo_top])
+		if rect.end.x > float(view.x) - 16.0 or rect.position.y < 0.0:
+			errors.append("%s: the bar %s leaves the %s frame or its 16 unit margin" % [profile, rect, view])
+		if debug != null and debug.visible and debug.get_global_rect().intersects(rect):
+			errors.append("%s: the bar %s covers the debug buttons %s" % [profile, rect, debug.get_global_rect()])
+	if debug != null and debug.visible:
+		errors.append("the debug buttons show in the swap preview (core gives no skip or continue there)")
+	return _done(o, errors)
+
+
+static func _t_preview_taps() -> Dictionary:
+	var errors: Array = []
+	for pair: Array in _PREVIEW_VARIANTS:
+		var tag := str(pair[1])
+		var o := _preview_open(pair)
+		if o.has("error"):
+			errors.append("%s: %s" % [tag, o["error"]])
+			continue
+		var modes := PickupSwapPlan.modes(o["snap"] as Dictionary)
+		var ids: Array = (modes["items"] as Dictionary).keys()
+		for id: String in ids:
+			_click(o, _point_of(o, id))
+		var view := (o["vp"] as SubViewport).size
+		# Open board: the middle of the left edge, away from every mark and the strip.
+		_click(o, Vector2(40.0, float(view.y) * 0.5))
+		if not (o["sent"] as Array).is_empty():
+			errors.append("%s: a tap on %d items and the open board sent %s" % [tag, ids.size(), o["sent"]])
+		_done(o, [])
 	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
 
 
