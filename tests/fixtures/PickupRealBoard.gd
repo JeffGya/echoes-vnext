@@ -27,10 +27,18 @@ const SCENES := {
 ## "swap_preview_find" goes on from "swap_pick" and taps the first partner (real `pickup.swap.pick`): a find is the origin, a pack item is dropped;
 ## "swap_preview_pack" the same from "swap_pick_pack": a pack item is the origin, a find comes in; "swap_preview_gathered" is "swap_preview_find" with a partner
 ## that is a find of this event (scene `gathered`); {} when no such pair exists.
+## "swap_done_find" and "swap_done_gathered" go on from the two preview variants and press the preview's own `cta.confirm` (real `pickup.swap.confirm`): the snapshot is the
+## first one a board sees after a reload with the swap spent (the held drop and the gathered drop);
 ## board, actors, terrain and the rest stay real.
+## `stash`: the snapshot the next real action publishes, for the fixtures that play two snapshots one after the other. For a `swap_preview_*` variant it is the one
+## `cta.confirm` publishes (the trade), for the first publish of the intro (phase "intro") the one `pickup.skip` publishes (idle, the swap newly offered). Else [].
 ## `seed_text`: "" keeps the fight's placement seed. A number replaces it, then the real builder runs again, so core
 ## recomputes `row[].tile` and `finds[].tile` (the row axis depends on the seed). Nothing is edited by hand.
+static var stash: Array = []
+
+
 static func snapshot(kind: String, phase: String = "idle", variant: String = "", seed_text: String = "") -> Dictionary:
+	stash = []
 	var spec_v: Variant = SCENES.get(kind, {})
 	if not (spec_v is Dictionary) or (spec_v as Dictionary).is_empty():
 		return {}
@@ -57,18 +65,40 @@ static func snapshot(kind: String, phase: String = "idle", variant: String = "",
 	if variant.begins_with("swap_pick") and not _pick_start(rt, fc, variant):
 		PickupFlowTests._done(env)
 		return {}
-	if variant.begins_with("swap_preview") and not _preview_start(rt, fc, variant):
+	var done_variant := variant.begins_with("swap_done")
+	var preview_variant := variant.replace("swap_done", "swap_preview") if done_variant else variant
+	if preview_variant.begins_with("swap_preview") and not _preview_start(rt, fc, preview_variant):
 		PickupFlowTests._done(env)
 		return {}
+	if done_variant:
+		rt.dispatch(((fc.last_snapshot["actions"] as Dictionary)["cta.confirm"] as Dictionary))
 	if seed_text != "" and fc.encounter_ctx != null:
 		fc.encounter_ctx.placement_seed = seed_text.to_int()
 		fc.last_snapshot = PickupSnapshotBuilder.build(fc, int((fc.last_snapshot.get("meta", {}) as Dictionary).get("t", 0)), fc.pickup_session)
 	var snap: Dictionary = fc.last_snapshot.duplicate(true)
+	stash = _next_snapshots(rt, fc, phase, variant, seed_text)
 	PickupFlowTests._done(env)
 	if str(snap.get("type", "")) != (FlowStateIds.RESOLVE if phase == "resolve" else FlowStateIds.PICKUP):
 		return {}
 	_vary(snap, variant)
 	return snap
+
+
+## The snapshot the next real action publishes (see `stash`): the confirm of a swap preview, or the skip of the intro. [] for any other fixture.
+static func _next_snapshots(rt: FlowRuntime, fc: FlowContext, phase: String, variant: String, seed_text: String) -> Array:
+	if variant.begins_with("swap_preview") and phase == "idle":
+		var confirm_v: Variant = (fc.last_snapshot.get("actions", {}) as Dictionary).get("cta.confirm", null)
+		if not (confirm_v is Dictionary):
+			return []
+		rt.dispatch(confirm_v as Dictionary)
+	elif phase == "intro" and variant == "":
+		rt.dispatch({ "type": "pickup.skip", "payload": {} })
+	else:
+		return []
+	if seed_text != "" and fc.encounter_ctx != null:
+		fc.encounter_ctx.placement_seed = seed_text.to_int()
+		fc.last_snapshot = PickupSnapshotBuilder.build(fc, int((fc.last_snapshot.get("meta", {}) as Dictionary).get("t", 0)), fc.pickup_session)
+	return [fc.last_snapshot.duplicate(true)]
 
 
 ## The first find with a legal partner is swapped with its first partner, through the real actions of the UI.

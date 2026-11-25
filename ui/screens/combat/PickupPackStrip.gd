@@ -7,6 +7,8 @@ extends Control
 ## no tile takes the engine focus, and the board's keyboard cursor shows through `set_pick_focus`.
 ## In `swap_preview` (U8 step 6) the tile of the dropped item shows the incoming find as a ghost (`PickupSwapPlan.pack_ghost`, the lost look), every tile that is
 ## not the pair dims to `swap.dim_preview`, and no tile takes a tap.
+## After a confirmed swap (U8 step 7) the stage drives `set_trade`: the slot of the incoming find stays empty until it lands, then a cream ring lights it and
+## fades; `set_trading` takes the taps off the tiles until the item has landed. `play_token_pulse` pulses the swap token once when the swap becomes offered.
 ## The two allowance tokens ask the stage for the CauseTooltip (hover, focus, tap). Slots are authored in the scene (eight at most); the script
 ## shows `capacity` of them. Reuses ItemSlot and ItemTile from the 001a pack. No strap line (D-59).
 ## `phase == intro` shows only the pre-event contents; `apply_intro_frame` fills a slot when its find has landed.
@@ -34,6 +36,7 @@ const TONE_VARIATION := {
 	"full": &"ItemPanelPackHeavy",
 }
 const SOURCE_TILE := { "held": "held", "gathered": "gathered", "stack": "held" }
+const PULSE_KEYS: Array = ["token_pulse_len", "token_pulse_scale", "token_pulse_ring_px", "token_pulse_ring_alpha"]
 
 @onready var _panel: PanelContainer = %Panel
 @onready var _title: Label = %TitleLabel
@@ -43,6 +46,8 @@ const SOURCE_TILE := { "held": "held", "gathered": "gathered", "stack": "held" }
 @onready var _destroy_token: PanelContainer = %DestroyToken
 @onready var _destroy_count: Label = %DestroyCount
 @onready var _slots_box: HBoxContainer = %Slots
+@onready var _lit_ring: Panel = %LitRing
+@onready var _pulse_ring: Panel = %PulseRing
 
 var _slots: Array[Control] = []
 var _view: Dictionary = {}
@@ -62,9 +67,21 @@ var _pack_ghost: Dictionary = {}
 var _pick_focus := ""
 # The tile whose mouse release is being handled now (see _on_tile_input).
 var _released_tile: Control = null
+## The trade: the slot of the incoming find (-1 for none), its alpha, the lit ring strength, the ring growth in px, the slot painted last, and the tap lock.
+var _trade_slot := -1
+var _trade_alpha := 1.0
+var _trade_lit := 0.0
+var _trade_grow := 0.0
+var _trade_painted := -1
+var _trade_locked := false
+## The token pulse: its look (len, scale, ring px, ring alpha), its clock and whether it runs.
+var _pulse_look: Array = []
+var _pulse_t := 0.0
+var _pulse_on := false
 
 
 func _ready() -> void:
+	set_process(false)
 	for child in _slots_box.get_children():
 		_slots.append(child as Control)
 	_title.text = ItemUiText.PACK_TITLE
@@ -194,6 +211,65 @@ func is_last_slot(index: int) -> bool:
 
 func slot_global_rect(index: int) -> Rect2:
 	return _slots[clampi(index, 0, _slots.size() - 1)].get_global_rect() if not _slots.is_empty() else Rect2()
+
+
+## The trade of a confirmed swap on the strip: `slot` is the slot of the incoming find (-1 ends the trade), shown at `alpha` times its own; `lit` (0..1) is the
+## strength of the cream ring round it, grown by `grow` px. Idempotent; a render keeps it.
+func set_trade(slot: int, alpha: float, lit: float, grow: float) -> void:
+	_trade_slot = slot
+	_trade_alpha = alpha
+	_trade_lit = lit
+	_trade_grow = grow
+	if is_node_ready():
+		_paint_trade()
+
+
+## Takes the taps off the tiles (true) while the trade flies, and gives them back (false).
+func set_trading(on: bool) -> void:
+	_trade_locked = on
+
+
+## Starts the token pulse once from the swap look values (`PickupEventPlan.swap_look`); a look with a missing key pulses nothing.
+func play_token_pulse(look: Dictionary) -> void:
+	_pulse_look = []
+	for key: String in PULSE_KEYS:
+		if not (typeof(look.get(key, null)) in [TYPE_INT, TYPE_FLOAT]):
+			return
+		_pulse_look.append(float(look[key]))
+	_pulse_t = 0.0
+	_pulse_on = true
+	set_process(true)
+	_paint_pulse(0.0)
+
+
+## Moves the pulse clock on. Public so tests and stills drive time without frames.
+func advance_pulse(delta: float) -> void:
+	if not _pulse_on:
+		return
+	_pulse_t = minf(_pulse_t + delta, float(_pulse_look[0]))
+	_paint_pulse(_pulse_t / maxf(float(_pulse_look[0]), 0.0001))
+	if _pulse_t >= float(_pulse_look[0]):
+		stop_pulse()
+
+
+## Ends the pulse now: the token is back at rest and the ring is gone.
+func stop_pulse() -> void:
+	_pulse_on = false
+	set_process(false)
+	_swap_token.scale = Vector2.ONE
+	_pulse_ring.visible = false
+
+
+func is_pulsing() -> bool:
+	return _pulse_on
+
+
+func pulse_length() -> float:
+	return float(_pulse_look[0]) if not _pulse_look.is_empty() else 0.0
+
+
+func _process(delta: float) -> void:
+	advance_pulse(delta)
 
 
 ## The focusable controls in tab order: the two tokens, then the tiles that can be chosen.
@@ -333,6 +409,44 @@ func _render() -> void:
 		if "accessibility_name" in slot:
 			slot.set("accessibility_name", PickupUiText.line("a11y.empty_slot") if kind == "empty" else "")
 	_paint_rings()
+	_paint_trade()
+
+
+## The slot of the incoming find shows at the trade alpha, and the lit ring stands on it. A slot the trade left is back at its own alpha.
+func _paint_trade() -> void:
+	if _trade_painted >= 0 and _trade_painted != _trade_slot and _trade_painted < _slots.size():
+		_slots[_trade_painted].modulate.a = _cell_alpha(_trade_painted)
+	_trade_painted = _trade_slot
+	var on := _trade_slot >= 0 and _trade_slot < _slots.size() and _slots[_trade_slot].visible
+	if on:
+		_slots[_trade_slot].modulate.a = _cell_alpha(_trade_slot) * _trade_alpha
+	_lit_ring.visible = on and _trade_lit > 0.0
+	if _lit_ring.visible:
+		_lit_ring.modulate.a = _trade_lit
+		_fit_ring(_lit_ring, _slots[_trade_slot].get_global_rect(), _trade_grow)
+
+
+func _cell_alpha(index: int) -> float:
+	var cells := _arr(_view.get("cells", []))
+	return float(_dict(cells[index] if index < cells.size() else {}).get("alpha", 1.0))
+
+
+## The token at pulse progress `p`: scaled round its middle, with the cream ring just outside its (scaled) edge.
+func _paint_pulse(p: float) -> void:
+	var f := PickupSwapPlan.pulse_at(p, float(_pulse_look[1]), float(_pulse_look[2]), float(_pulse_look[3]))
+	_swap_token.pivot_offset = _swap_token.size * 0.5
+	_swap_token.scale = Vector2.ONE * float(f["scale"])
+	var shown := _swap_token.size * float(f["scale"])
+	_pulse_ring.visible = float(f["ring_alpha"]) > 0.0
+	_pulse_ring.modulate.a = float(f["ring_alpha"])
+	# The middle is the one point a scale about the pivot does not move.
+	var middle := _swap_token.get_global_transform() * (_swap_token.size * 0.5)
+	_fit_ring(_pulse_ring, Rect2(middle - shown * 0.5, shown), float(f["ring_px"]))
+
+
+func _fit_ring(ring: Control, rect: Rect2, grow: float) -> void:
+	ring.size = rect.size + Vector2(grow, grow) * 2.0
+	ring.global_position = rect.position - Vector2(grow, grow)
 
 
 ## The ring of every item tile: selected (idle), the origin and the legal partners (`swap_pick`), or under the keyboard cursor.
@@ -364,6 +478,8 @@ func _on_slot_chosen(_box: String, index: int) -> void:
 	if index >= 0 and index < _slots.size() and _released_tile == _slots[index].call("tile"):
 		_released_tile.release_focus()
 	_released_tile = null
+	if _trade_locked:
+		return
 	var cells := _arr(_view.get("cells", []))
 	var id := str(_dict(_dict(cells[index] if index >= 0 and index < cells.size() else {}).get("row", {})).get("id", ""))
 	if _phase == PickupSwapPlan.PHASE_PICK:

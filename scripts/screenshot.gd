@@ -283,6 +283,24 @@ func _fixtures() -> Dictionary:
 		"pickup_swap_preview_pack": ["real_pickup:many:idle:swap_preview_pack"],
 		"pickup_swap_preview_gathered": ["real_pickup:gathered:idle:swap_preview_gathered"],
 		"pickup_swap_preview_find_960": ["real_pickup:many:idle:swap_preview_find"],
+		# The swap confirm (U8 step 7). Two real snapshots from one fight: the preview, then the one `cta.confirm` publishes (step `next_snapshot`); `trade_at:<t>`
+		# stops the trade clock at <t> seconds (`fly_mid` = the middle of the flight or the fade, `end` = everything at rest, the done line showing and held).
+		# `swap_done_*` is the first snapshot after a reload with the swap spent (no trade, no line). The `_960` stills: render with `--resolution 960x540`.
+		# Clip (whole trade, real time): ECHOES_CLIP_EXTRA=90 godot --path <checkout> --resolution 1280x720 --write-movie <out>.avi --fixed-fps 30 --script res://scripts/screenshot.gd -- pickup_swap_trade_clip <out_dir>
+		"pickup_swap_trade_mid": ["real_pickup:many:idle:swap_preview_find", "next_snapshot", "trade_at:fly_mid"],
+		"pickup_swap_trade_mid_gathered": ["real_pickup:gathered:idle:swap_preview_gathered", "next_snapshot", "trade_at:fly_mid"],
+		"pickup_swap_done_held": ["real_pickup:many:idle:swap_preview_find", "next_snapshot", "trade_at:end"],
+		"pickup_swap_done_gathered": ["real_pickup:gathered:idle:swap_preview_gathered", "next_snapshot", "trade_at:end"],
+		"pickup_swap_done_held_960": ["real_pickup:many:idle:swap_preview_find", "next_snapshot", "trade_at:end"],
+		"pickup_swap_done_gathered_960": ["real_pickup:gathered:idle:swap_preview_gathered", "next_snapshot", "trade_at:end"],
+		"pickup_swap_after_reload": ["real_pickup:many:idle:swap_done_find"],
+		"pickup_swap_after_reload_gathered": ["real_pickup:gathered:idle:swap_done_gathered"],
+		"pickup_swap_trade_reduced": ["reduced:1", "real_pickup:many:idle:swap_preview_find", "next_snapshot", "trade_at:fly_mid"],
+		"pickup_swap_done_reduced": ["reduced:1", "real_pickup:many:idle:swap_preview_find", "next_snapshot", "trade_at:end"],
+		"pickup_swap_pulse_peak": ["real_pickup:many:intro", "next_snapshot", "pulse_at:peak"],
+		"pickup_swap_trade_clip": ["real_pickup:many:idle:swap_preview_find", "wait:20", "next_snapshot"],
+		"pickup_swap_trade_clip_gathered": ["real_pickup:gathered:idle:swap_preview_gathered", "wait:20", "next_snapshot"],
+		"pickup_swap_trade_clip_reduced": ["reduced:1", "real_pickup:many:idle:swap_preview_find", "wait:20", "next_snapshot"],
 		"pickup_hit_overlay": ["real_pickup:many:idle:none", "hit_overlay"],
 		"pickup_hit_overlay_floor": ["real_pickup:many:idle:none", "cam_zoom_by:0.05", "hit_overlay"],
 		"pickup_select_clip": ["real_pickup:many:idle:none", "wait:20", "select_find:0", "wait:40", "select_find:1", "wait:40", "select_pack:0", "wait:40",
@@ -486,6 +504,30 @@ func _run_pickup_input_step(harness: Node, parts: PackedStringArray) -> void:
 				if str((items[id] as Dictionary)["mode"]) == PickupSwapPlan.MODE_TWIN:
 					(stage as PickupEventStage).tap_swap(id)
 					break
+		"next_snapshot":
+			# The snapshot the next real action publishes, kept by PickupRealBoard when it built the one before (the confirm of the preview, the skip of the intro).
+			if PickupRealBoard.stash.is_empty():
+				push_error("step next_snapshot: no stashed snapshot")
+			else:
+				board.call("set_snapshot", (PickupRealBoard.stash[0] as Dictionary).duplicate(true))
+		"trade_at":
+			# Stops the trade clock at a moment and the done line's clock with it, so the PNG shows that exact moment.
+			var st := stage as PickupEventStage
+			var trade := st.trade_plan()
+			if trade.is_empty():
+				push_error("step trade_at: no trade played (the snapshot before was not the preview)")
+			else:
+				var at := float(trade["len"]) * 0.5 if parts[1] == "fly_mid" else (float(trade["total"]) if parts[1] == "end" else float(parts[1]))
+				st.advance_trade(maxf(at - st.trade_time(), 0.0))
+				st.set_process(false)
+				st.swap_bar().set_process(false)
+		"pulse_at":
+			# Stops the swap token pulse at its peak and freezes its clock.
+			if not strip.is_pulsing():
+				push_error("step pulse_at: the swap token does not pulse")
+			else:
+				strip.advance_pulse(PickupSwapPlan.PULSE_PEAK_AT * strip.pulse_length())
+				strip.set_process(false)
 		"cam_zoom_by":
 			var cam := board.get("camera") as Camera2D
 			cam.call("_zoom_by", float(parts[1]), Vector2(root.size) * 0.5)
@@ -558,7 +600,7 @@ func _run_step(harness: Node, step: String) -> void:
 		if board_camera != null and board_camera.owner != null and parts[0] == "cam_frame":
 			board_camera.owner.call("frame_pickup_camera", false)
 			print("CAM zoom after reframe: %s" % board_camera.zoom.x)
-	if parts[0] in ["select_find", "select_pack", "select_none", "focus_at", "hit_overlay", "cam_zoom_by", "swap_tab", "swap_tap"]:
+	if parts[0] in ["select_find", "select_pack", "select_none", "focus_at", "hit_overlay", "cam_zoom_by", "swap_tab", "swap_tap", "next_snapshot", "trade_at", "pulse_at"]:
 		_run_pickup_input_step(harness, parts)
 	if parts[0] == "reduced":
 		# reduced:1 sets the project's reduced-motion flag (before the snapshot, so the plan is built reduced); it is cleared after the shot.

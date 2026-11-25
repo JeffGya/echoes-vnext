@@ -38,12 +38,21 @@ func _ready() -> void:
 	_place()
 
 
-## The standing prompt. An empty prompt ends the swap pick: the line goes too.
+## The standing prompt. An empty prompt that ends a prompt (the swap pick is over) takes its line with it; a line shown with no prompt (the done line after
+## a swap) outlives the snapshots that arrive while it holds.
 func set_prompt(text: String) -> void:
+	var ended := text.is_empty() and not _prompt.is_empty()
 	_prompt = text
-	if text.is_empty():
-		_line = ""
-		set_process(false)
+	if ended:
+		hide_line()
+		return
+	_refresh()
+
+
+## Removes the line now (the prompt stays).
+func hide_line() -> void:
+	_line = ""
+	set_process(false)
 	_refresh()
 
 

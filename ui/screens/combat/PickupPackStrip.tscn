@@ -170,3 +170,17 @@ layout_mode = 2
 
 [node name="Slot7" parent="Panel/Box/SlotsRow/Slots" instance=ExtResource("2_slot")]
 layout_mode = 2
+
+[node name="LitRing" type="Panel" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+mouse_filter = 2
+theme_type_variation = &"ItemTileSelectedDark"
+
+[node name="PulseRing" type="Panel" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+mouse_filter = 2
+theme_type_variation = &"ItemTileSelectedDark"

@@ -29,6 +29,10 @@ const GHOST_LOST := "lost"
 const SIDE_FIELD := "field"
 const SIDE_PACK := "pack"
 const _ON_FIELD := ["left", "tried"]
+## The look keys `trade` reads (`PickupEventPlan.swap_look`).
+const TRADE_KEYS: Array = ["trade_len", "trade_arc", "trade_scale", "trade_settle", "line_hold", "token_pulse_ring_px", "reduced_trade_len", "lit_fade"]
+## The keyframe of the mockup's token pulse where the peak lies (`@keyframes tokp`: 0%, 40%, 100%). Shape only; every time and size is config.
+const PULSE_PEAK_AT := 0.4
 
 
 ## Ids the origin may be traded with (both directions are in the snapshot). [] when the swap is not offered.
@@ -274,9 +278,101 @@ static func pack_ghost(snapshot: Dictionary) -> Dictionary:
 	return { "item": _item_view(_find_row(snapshot, str(pv["find_id"])), str(pv["find_id"])), "slot": int(pv["from_slot"]) }
 
 
+## The trade after a confirm (D-87 i). `prev` is the snapshot the board showed before (it must be the legal `swap_preview`), `snapshot` the
+## `idle` snapshot that follows with `swap.spent`, `look` = `PickupEventPlan.swap_look(snapshot)`. { valid: false } for anything else (a reload,
+## a first snapshot, another event, a pair that does not match, a missing look key): the caller then draws the end state at once.
+## When valid: in_row / out_row (the rows of the incoming find and the dropped pack item, for the two flying tiles), in_tile (where the find lay),
+## out_tile (where the dropped item ends: the find's tile for a held item, its own tile for a gathered find), from_slot (the dropped item's slot in `prev`),
+## to_slot (the incoming find's slot in `snapshot`), out_mark_id (the ground mark of the dropped item), reduced, len (flight or fade), arc, grow,
+## settle, lit_fade, line_hold, ring_px, total (the time when nothing moves any more).
+static func trade(prev: Dictionary, snapshot: Dictionary, look: Dictionary, reduced: bool) -> Dictionary:
+	var none := { "valid": false }
+	for key: String in TRADE_KEYS:
+		if not (typeof(look.get(key, null)) in [TYPE_INT, TYPE_FLOAT]):
+			return none
+	if str(_data(prev).get("phase", "")) != PHASE_PREVIEW or str(_data(snapshot).get("phase", "")) != PHASE_IDLE or _identity(prev) != _identity(snapshot):
+		return none
+	var sw := _swap(prev)
+	var pv := preview(prev, str(sw.get("origin", "")), str(sw.get("target", "")))
+	var res := after_confirm(snapshot)
+	if not bool(pv["ok"]) or not bool(res["ok"]):
+		return none
+	var gone: Dictionary = res["dropped"]
+	if str(gone["id"]) != str(pv["pack_id"]) or str(res["in_find_id"]) != str(pv["find_id"]):
+		return none
+	var in_tile := _tile_of(prev, str(pv["find_id"]))
+	var out_tile := _tile_of(snapshot, str(gone["find_id"])) if bool(gone["was_find"]) else in_tile
+	if in_tile.is_empty() or out_tile.is_empty():
+		return none
+	var fly := float(look["reduced_trade_len"] if reduced else look["trade_len"])
+	var settle := float(look["trade_settle"])
+	var lit := float(look["lit_fade"])
+	return { "valid": true, "reduced": reduced, "in_row": _find_row(prev, str(pv["find_id"])).duplicate(), "out_row": (_slots(prev)[int(pv["from_slot"])] as Dictionary).duplicate(),
+		"in_tile": in_tile, "out_tile": out_tile, "from_slot": int(pv["from_slot"]), "to_slot": int(res["slot"]) if int(res["slot"]) >= 0 else int(pv["slot"]),
+		"out_mark_id": str(gone["find_id"]) if bool(gone["was_find"]) else str(gone["id"]),
+		"len": fly, "arc": float(look["trade_arc"]), "grow": float(look["trade_scale"]), "settle": settle, "lit_fade": lit,
+		"line_hold": float(look["line_hold"]), "ring_px": float(look["token_pulse_ring_px"]), "total": fly + maxf(settle, lit) }
+
+
+## The trade at time `t` (seconds from the confirm). Pure.
+##   in_k / out_k: 0..1 along the path of the incoming find (ground to pack slot) and of the dropped item (pack slot to ground); in_arc / out_arc: the
+##     vertical offset in px (the find rises, the dropped item dips); in_scale / out_scale: the size factor (the find grows, the dropped item shrinks back);
+##   fly_alpha: the alpha of the two flying tiles; dest_alpha: the alpha of the pack slot of the find and of the ground mark of the dropped item;
+##   lit: the cream ring of the pack slot (1 at the landing, 0 after `lit_fade`); landed: the items have arrived (the done line shows from here).
+## Reduced motion: no path, no arc, no scale; the two tiles stay where they are and fade out while their places fade in over `len`.
+static func trade_frame(plan: Dictionary, t: float) -> Dictionary:
+	var fly := float(plan["len"])
+	var u := clampf(t / maxf(fly, 0.0001), 0.0, 1.0)
+	var landed := t >= fly
+	var lit := 0.0
+	if landed:
+		lit = 1.0 - PickupEventPlan.eased("out", clampf((t - fly) / maxf(float(plan["lit_fade"]), 0.0001), 0.0, 1.0))
+	if bool(plan["reduced"]):
+		return { "landed": landed, "in_k": 0.0, "out_k": 0.0, "in_arc": 0.0, "out_arc": 0.0, "in_scale": 1.0, "out_scale": 1.0,
+			"fly_alpha": 1.0 - u, "dest_alpha": u, "lit": lit }
+	var e := PickupEventPlan.eased("smooth", u)
+	var lift := sin(PI * e) * float(plan["arc"])
+	var grow := float(plan["grow"])
+	return { "landed": landed, "in_k": e, "out_k": e, "in_arc": -lift, "out_arc": lift, "in_scale": 1.0 + grow * e, "out_scale": 1.0 + grow * (1.0 - e),
+		"fly_alpha": 0.0 if landed else 1.0, "dest_alpha": 1.0 if landed else 0.0, "lit": lit }
+
+
+## True when the swap token pulses for this snapshot (D-87 j): the swap has just become offered. `prev` is the snapshot shown before ({} for the first one
+## of the event: a reload or a first view never pulses). It is offered now in `idle`, and it was not before: the intro was on, or `prev` was an idle
+## snapshot with no offer. A return from the swap pick or preview never pulses.
+static func pulse_due(prev: Dictionary, snapshot: Dictionary) -> bool:
+	if prev.is_empty() or _identity(prev) != _identity(snapshot):
+		return false
+	if str(_data(snapshot).get("phase", "")) != PHASE_IDLE or not bool(_swap(snapshot).get("offered", false)):
+		return false
+	var before := str(_data(prev).get("phase", ""))
+	return before == "intro" or (before == PHASE_IDLE and not bool(_swap(prev).get("offered", false)))
+
+
+## The token pulse at progress `p` (0..1): the token scale, and the ring (its growth in px and its alpha), from the config values. Peak at `PULSE_PEAK_AT`.
+## Each leg eases out, like the mockup's CSS keyframes.
+static func pulse_at(p: float, peak_scale: float, ring_px: float, ring_alpha: float) -> Dictionary:
+	var q := clampf(p, 0.0, 1.0)
+	var k := PickupEventPlan.eased("out", q / PULSE_PEAK_AT) if q < PULSE_PEAK_AT else PickupEventPlan.eased("out", (1.0 - q) / (1.0 - PULSE_PEAK_AT))
+	return { "scale": 1.0 + (peak_scale - 1.0) * k, "ring_px": ring_px * k, "ring_alpha": ring_alpha * k }
+
+
+## The id of a given-up find of this event that lies on the ground again ("" for a held item or no spent swap). The scene gives it the lost look (D-89).
+static func lost_find_id(snapshot: Dictionary) -> String:
+	var res := after_confirm(snapshot)
+	if not bool(res["ok"]) or not bool((res["dropped"] as Dictionary)["was_find"]):
+		return ""
+	var fid := str((res["dropped"] as Dictionary)["find_id"])
+	return fid if str(_find_row(snapshot, fid).get("status", "")) != "taken" else ""
+
+
 # ---------------------------------------------------------------------------
 # Snapshot readers
 # ---------------------------------------------------------------------------
+
+static func _identity(snapshot: Dictionary) -> String:
+	return "%s#%d" % [str(_data(snapshot).get("situation_id", "")), int(_data(snapshot).get("run_count", 0))]
+
 
 static func _data(snapshot: Dictionary) -> Dictionary:
 	var d: Variant = snapshot.get("data", {})

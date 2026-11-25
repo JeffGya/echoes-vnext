@@ -1014,6 +1014,11 @@ static func _pr(t: float, a: float, b: float) -> float:
 	return 1.0 if t >= a else 0.0
 
 
+## One mockup easing ("lin", "smooth", "out", "in", "back") at x in 0..1. The swap trade (`PickupSwapPlan.trade_frame`) reads it too.
+static func eased(ease_id: String, x: float) -> float:
+	return _ease(ease_id, x)
+
+
 static func _ph(t: float, a: float, b: float, ease_id: String) -> float:
 	return _ease(ease_id, _pr(t, a, b))
 

@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" path="res://ui/components/CauseTooltip.tscn" id="3_tooltip"]
 [ext_resource type="PackedScene" path="res://ui/screens/combat/PickupDetailsCard.tscn" id="4_card"]
 [ext_resource type="PackedScene" path="res://ui/screens/combat/PickupSwapBar.tscn" id="5_bar"]
+[ext_resource type="PackedScene" path="res://ui/components/ItemTile.tscn" id="6_tile"]
 
 [node name="PickupEventStage" type="Control"]
 layout_mode = 3
@@ -33,3 +34,17 @@ unique_name_in_owner = true
 
 [node name="CauseTooltip" parent="CardLayer" instance=ExtResource("3_tooltip")]
 unique_name_in_owner = true
+
+[node name="TradeIn" parent="." instance=ExtResource("6_tile")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+mouse_filter = 2
+focus_mode = 0
+
+[node name="TradeOut" parent="." instance=ExtResource("6_tile")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+mouse_filter = 2
+focus_mode = 0

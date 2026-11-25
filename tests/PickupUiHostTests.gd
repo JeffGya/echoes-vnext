@@ -176,11 +176,17 @@ static func _t_stage_mounts_once() -> Dictionary:
 		errors.append("stage blocks the mouse")
 	if stage.anchor_right != 1.0 or stage.anchor_bottom != 1.0:
 		errors.append("stage is not full rect")
-	# The stage holds the strip (U4), the swap bar (U8) and the card layer (U7). The layer holds the card, then the one CauseTooltip (U8): it draws over the card.
+	# The stage holds the strip (U4), the swap bar (U8), the card layer (U7) and the two tiles of the swap trade (U8 step 7), last so they draw over the strip.
+	# The layer holds the card, then the one CauseTooltip (U8): it draws over the card.
 	var kinds: Array = stage.get_children().map(func(n: Node) -> String: return n.get_class() if not (n is PickupPackStrip) else n.name)
-	if stage.get_child_count() != 3 or not (stage.get_child(0) is PickupPackStrip) or not (stage.get_child(1) is PickupSwapBar) or not (stage.get_child(2) is CanvasLayer):
-		errors.append("the stage holds anything but the pack strip, the swap bar and the card layer (U4, U7, U8): %s" % [kinds])
+	if stage.get_child_count() != 5 or not (stage.get_child(0) is PickupPackStrip) or not (stage.get_child(1) is PickupSwapBar) or not (stage.get_child(2) is CanvasLayer) \
+			or stage.get_child(3).name != &"TradeIn" or stage.get_child(4).name != &"TradeOut":
+		errors.append("the stage holds anything but the pack strip, the swap bar, the card layer and the two trade tiles (U4, U7, U8): %s" % [kinds])
 	else:
+		for tile_name: String in ["TradeIn", "TradeOut"]:
+			var flyer := stage.get_node("%" + tile_name) as Control
+			if flyer.visible or flyer.mouse_filter != Control.MOUSE_FILTER_IGNORE or flyer.focus_mode != Control.FOCUS_NONE:
+				errors.append("%s must start hidden, ignore the mouse and take no focus" % tile_name)
 		var bar := stage.get_child(1) as PickupSwapBar
 		if bar.mouse_filter != Control.MOUSE_FILTER_IGNORE or bar.anchor_right != 1.0 or bar.anchor_bottom != 1.0:
 			errors.append("the swap bar must be a full rect control that ignores the mouse")

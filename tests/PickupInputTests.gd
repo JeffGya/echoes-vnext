@@ -93,6 +93,15 @@ static func register(runner: CoreTestRunner) -> void:
 	t.call("swap_preview_confirm_bar_is_two_shared_buttons_that_relay_the_snapshot_actions", "_t_preview_bar")
 	t.call("swap_preview_confirm_bar_stands_right_of_the_strip_clear_of_the_echo_bar", "_t_preview_place")
 	t.call("swap_preview_taps_on_items_and_open_board_do_nothing", "_t_preview_taps")
+	t.call("swap_trade_plan_is_a_pure_function_of_the_preview_the_confirm_and_the_config", "_t_trade_plan")
+	t.call("swap_trade_frame_crosses_two_arcs_lands_lights_the_slot_and_fades_in_reduced_motion", "_t_trade_frame")
+	t.call("swap_token_pulses_once_when_the_swap_becomes_offered_and_never_on_a_reload", "_t_pulse_rule")
+	t.call("swap_given_up_item_is_one_lost_look_mark_never_twice", "_t_lost_rows")
+	t.call("swap_trade_plays_on_the_board_ignores_input_lands_and_ends_at_rest", "_t_trade_scene")
+	t.call("swap_trade_cut_short_by_a_snapshot_continue_or_the_end_leaves_nothing_behind", "_t_trade_cleanup")
+	t.call("swap_trade_in_reduced_motion_is_a_plain_fade_and_the_line_still_shows", "_t_trade_reduced")
+	t.call("swap_first_snapshot_after_a_reload_draws_the_end_state_at_once", "_t_trade_reload")
+	t.call("swap_token_pulse_runs_once_from_config_and_stops_in_reduced_motion", "_t_pulse_scene")
 	t.call("source_scan", "_t_scan")
 	runner.register_test("inventory_ui/item_tile_setup_without_the_new_ring_option_is_unchanged", Callable(PickupInputTests, "_t_tile_no_ring"))
 	runner.register_test("inventory_ui/details_block_is_one_component_for_the_panels_and_the_pickup_card", Callable(PickupInputTests, "_t_one_block"))
@@ -2430,6 +2439,475 @@ static func _t_preview_taps() -> Dictionary:
 			errors.append("%s: a tap on %d items and the open board sent %s" % [tag, ids.size(), o["sent"]])
 		_done(o, [])
 	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+# ── Swap confirm (U8 step 7) ────────────────────────────────────────────────
+# Real snapshots: the preview and the snapshot its own `cta.confirm` publishes, from one fight (`PickupRealBoard.stash`). The scene tests drive the trade clock
+# by hand (`advance_trade`), so no frame passes and every value is exact.
+
+## [scene, preview variant, what the dropped item is]: a held piece, and a find of this event.
+const _TRADE_CASES: Array = [["many", "swap_preview_find", "held"], ["gathered", "swap_preview_gathered", "gathered"]]
+
+
+## [preview, after] of one real fight, or []. The preview also replaces the cached open snapshot of its variant, so `_open` shows the same event.
+static func _pair(kind: String, variant: String) -> Array:
+	var key := "pair/%s/%s" % [kind, variant]
+	if not _cache.has(key):
+		var preview := PickupRealBoard.snapshot(kind, "idle", variant, "")
+		var next: Array = PickupRealBoard.stash.duplicate(true)
+		_cache[key] = [preview, next[0]] if not preview.is_empty() and not next.is_empty() else []
+	var pair: Array = (_cache[key] as Array).duplicate(true)
+	if not pair.is_empty():
+		_cache["%s/idle/%s" % [kind, variant]] = (pair[0] as Dictionary).duplicate(true)
+	return pair
+
+
+## `finds[].tile` of a find id in a snapshot, or {}.
+static func _tile_in(snap: Dictionary, find_id: String) -> Dictionary:
+	for f: Dictionary in (snap["data"] as Dictionary)["finds"]:
+		if str(f["find_id"]) == find_id:
+			return f["tile"]
+	return {}
+
+
+## The middle of a trade tile on screen. The tile scales about its middle, so `position` plus half its size is the middle.
+static func _flyer_middle(stage: PickupEventStage, node_name: String) -> Vector2:
+	var tile := stage.get_node("%" + node_name) as Control
+	return stage.global_position + tile.position + tile.size * 0.5
+
+
+static func _t_trade_plan() -> Dictionary:
+	var errors: Array = []
+	for c: Array in _TRADE_CASES + [["many", "swap_preview_pack", "held"]]:
+		var tag := "%s (%s)" % [c[1], c[2]]
+		var pair := _pair(str(c[0]), str(c[1]))
+		if pair.is_empty():
+			errors.append("%s: the fixture fight gave no preview and confirm" % tag)
+			continue
+		var prev: Dictionary = pair[0]
+		var after: Dictionary = pair[1]
+		var look := PickupEventPlan.swap_look(after)
+		var sw: Dictionary = (prev["data"] as Dictionary)["swap"]
+		var pv := PickupSwapPlan.preview(prev, str(sw["origin"]), str(sw["target"]))
+		var res := PickupSwapPlan.after_confirm(after)
+		var plan := PickupSwapPlan.trade(prev, after, look, false)
+		if look.is_empty() or not bool(pv["ok"]) or not bool(res["ok"]) or not bool(plan.get("valid", false)):
+			errors.append("%s premise: look %s, preview %s, confirm %s, plan %s" % [tag, not look.is_empty(), pv["ok"], res["ok"], plan.get("valid", false)])
+			continue
+		if absf(float(plan["len"]) - float(look["trade_len"])) > 0.0001 or absf(float(plan["arc"]) - float(look["trade_arc"])) > 0.0001 \
+				or absf(float(plan["grow"]) - float(look["trade_scale"])) > 0.0001 or absf(float(plan["line_hold"]) - float(look["line_hold"])) > 0.0001 \
+				or absf(float(plan["total"]) - (float(look["trade_len"]) + maxf(float(look["trade_settle"]), float(look["lit_fade"])))) > 0.0001:
+			errors.append("%s: the times and sizes are not the config values: %s" % [tag, plan])
+		var dropped: Dictionary = res["dropped"]
+		var want_out := _tile_in(after, str(dropped["find_id"])) if str(c[2]) == "gathered" else _tile_in(prev, str(pv["find_id"]))
+		if plan["in_tile"] != _tile_in(prev, str(pv["find_id"])) or plan["out_tile"] != want_out or want_out.is_empty():
+			errors.append("%s: the tiles are %s -> %s, wanted the find's tile and %s" % [tag, plan["in_tile"], plan["out_tile"], want_out])
+		if str(plan["out_mark_id"]) != (str(dropped["find_id"]) if str(c[2]) == "gathered" else str(dropped["id"])):
+			errors.append("%s: the ground mark of the dropped item is '%s'" % [tag, plan["out_mark_id"]])
+		if int(plan["from_slot"]) != int(pv["from_slot"]) or int(plan["to_slot"]) != int(res["slot"]) or int(res["slot"]) < 0:
+			errors.append("%s: slots %s -> %s, wanted %s -> %s" % [tag, plan["from_slot"], plan["to_slot"], pv["from_slot"], res["slot"]])
+		if ItemUiText.display_name(plan["in_row"] as Dictionary) != ItemUiText.display_name(PickupSwapPlan.pack_ghost(prev)["item"]) \
+				or ItemUiText.display_name(plan["out_row"] as Dictionary) != ItemUiText.display_name(dropped):
+			errors.append("%s: the two tiles show '%s' and '%s'" % [tag, ItemUiText.display_name(plan["in_row"] as Dictionary), ItemUiText.display_name(plan["out_row"] as Dictionary)])
+		var reduced := PickupSwapPlan.trade(prev, after, look, true)
+		if not bool(reduced.get("valid", false)) or absf(float(reduced["len"]) - float(look["reduced_trade_len"])) > 0.0001 or not bool(reduced["reduced"]):
+			errors.append("%s: the reduced plan is %s, wanted a plain %s s fade" % [tag, reduced, look["reduced_trade_len"]])
+		# Anything but the preview followed by its confirm is no trade: the board then draws the end state at once.
+		var other_event: Dictionary = after.duplicate(true)
+		(other_event["data"] as Dictionary)["run_count"] = int((other_event["data"] as Dictionary).get("run_count", 0)) + 1
+		var no_look: Dictionary = look.duplicate()
+		no_look.erase("trade_len")
+		var refused := {
+			"a reload (no snapshot before)": PickupSwapPlan.trade({}, after, look, false),
+			"the confirm after the confirm": PickupSwapPlan.trade(after, after, look, false),
+			"a preview that is not followed by idle": PickupSwapPlan.trade(prev, prev, look, false),
+			"another event": PickupSwapPlan.trade(prev, other_event, look, false),
+			"a missing look key": PickupSwapPlan.trade(prev, after, no_look, false),
+			"no look at all": PickupSwapPlan.trade(prev, after, {}, false),
+		}
+		for why: String in refused:
+			if bool((refused[why] as Dictionary).get("valid", false)):
+				errors.append("%s: %s must not start a trade" % [tag, why])
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+static func _t_trade_frame() -> Dictionary:
+	var errors: Array = []
+	var plan := { "reduced": false, "len": 0.6, "arc": 28.0, "grow": 0.45, "lit_fade": 0.25 }
+	var f0 := PickupSwapPlan.trade_frame(plan, 0.0)
+	if bool(f0["landed"]) or absf(float(f0["in_k"])) > 0.0001 or absf(float(f0["in_arc"])) > 0.0001 or absf(float(f0["in_scale"]) - 1.0) > 0.0001 \
+			or absf(float(f0["out_scale"]) - 1.45) > 0.0001 or float(f0["fly_alpha"]) != 1.0 or float(f0["dest_alpha"]) != 0.0 or float(f0["lit"]) != 0.0:
+		errors.append("the start of the trade is %s" % [f0])
+	var mid := PickupSwapPlan.trade_frame(plan, 0.3)
+	if absf(float(mid["in_k"]) - 0.5) > 0.0001 or absf(float(mid["in_arc"]) + 28.0) > 0.0001 or absf(float(mid["out_arc"]) - 28.0) > 0.0001 \
+			or absf(float(mid["in_scale"]) - 1.225) > 0.0001 or absf(float(mid["out_scale"]) - 1.225) > 0.0001 or bool(mid["landed"]):
+		errors.append("the middle of the trade (the find rises, the dropped item dips, both are 1.225 big) is %s" % [mid])
+	var land := PickupSwapPlan.trade_frame(plan, 0.6)
+	if not bool(land["landed"]) or absf(float(land["in_k"]) - 1.0) > 0.0001 or absf(float(land["in_arc"])) > 0.001 or absf(float(land["in_scale"]) - 1.45) > 0.0001 \
+			or absf(float(land["out_scale"]) - 1.0) > 0.0001 or float(land["fly_alpha"]) != 0.0 or float(land["dest_alpha"]) != 1.0 or absf(float(land["lit"]) - 1.0) > 0.0001:
+		errors.append("the landing is %s" % [land])
+	var fade := PickupSwapPlan.trade_frame(plan, 0.725)
+	var done := PickupSwapPlan.trade_frame(plan, 0.9)
+	if float(fade["lit"]) <= 0.0 or float(fade["lit"]) >= 1.0 or float(done["lit"]) != 0.0:
+		errors.append("the lit ring fades from 1 to 0 over lit_fade: %s then %s" % [fade["lit"], done["lit"]])
+	# Reduced motion: no path, no arc, no scale; the two tiles fade out where they are while their places fade in.
+	plan["reduced"] = true
+	plan["len"] = 0.15
+	var half := PickupSwapPlan.trade_frame(plan, 0.075)
+	if float(half["in_k"]) != 0.0 or float(half["out_k"]) != 0.0 or float(half["in_arc"]) != 0.0 or float(half["out_arc"]) != 0.0 or float(half["in_scale"]) != 1.0 \
+			or float(half["out_scale"]) != 1.0 or absf(float(half["fly_alpha"]) - 0.5) > 0.0001 or absf(float(half["dest_alpha"]) - 0.5) > 0.0001:
+		errors.append("the middle of the reduced fade is %s" % [half])
+	var end := PickupSwapPlan.trade_frame(plan, 0.15)
+	if not bool(end["landed"]) or float(end["fly_alpha"]) != 0.0 or float(end["dest_alpha"]) != 1.0:
+		errors.append("the end of the reduced fade is %s" % [end])
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+static func _t_pulse_rule() -> Dictionary:
+	var errors: Array = []
+	var idle := _snap("many", "idle", "none")
+	var data: Dictionary = idle["data"]
+	if not bool((data["swap"] as Dictionary).get("offered", false)):
+		return { "ok": false, "error": "premise: the swap is not offered in the many fixture" }
+	var variant := func(phase: String, offered: bool) -> Dictionary:
+		var copy: Dictionary = idle.duplicate(true)
+		(copy["data"] as Dictionary)["phase"] = phase
+		((copy["data"] as Dictionary)["swap"] as Dictionary)["offered"] = offered
+		return copy
+	var other_event: Dictionary = idle.duplicate(true)
+	(other_event["data"] as Dictionary)["run_count"] = int(data.get("run_count", 0)) + 7
+	# [what is wanted, the snapshot before, the snapshot now, pulse]
+	var cases: Array = [
+		["the first idle snapshot after the intro", variant.call("intro", false), idle, true],
+		["a later snapshot where the swap turns from not offered to offered", variant.call("idle", false), idle, true],
+		["a reload or first view (no snapshot before)", {}, idle, false],
+		["a repeat of an idle snapshot with the swap offered", idle, idle, false],
+		["a return from the swap pick", variant.call("swap_pick", true), idle, false],
+		["a return from the swap preview", variant.call("swap_preview", false), idle, false],
+		["a snapshot where the swap is not offered", idle, variant.call("idle", false), false],
+		["a snapshot of another event", other_event, idle, false],
+		["the intro itself", variant.call("intro", false), variant.call("intro", true), false],
+	]
+	for c: Array in cases:
+		if PickupSwapPlan.pulse_due(c[1] as Dictionary, c[2] as Dictionary) != bool(c[3]):
+			errors.append("pulse_due for %s is %s, wanted %s" % [c[0], not bool(c[3]), c[3]])
+	var peak := PickupSwapPlan.pulse_at(PickupSwapPlan.PULSE_PEAK_AT, 1.1, 3.0, 0.35)
+	var start := PickupSwapPlan.pulse_at(0.0, 1.1, 3.0, 0.35)
+	var rest := PickupSwapPlan.pulse_at(1.0, 1.1, 3.0, 0.35)
+	var rising := PickupSwapPlan.pulse_at(PickupSwapPlan.PULSE_PEAK_AT * 0.5, 1.1, 3.0, 0.35)
+	if absf(float(peak["scale"]) - 1.1) > 0.0001 or absf(float(peak["ring_px"]) - 3.0) > 0.0001 or absf(float(peak["ring_alpha"]) - 0.35) > 0.0001:
+		errors.append("the peak of the pulse is %s, wanted the config values" % [peak])
+	if float(start["scale"]) != 1.0 or float(start["ring_alpha"]) != 0.0 or float(rest["scale"]) != 1.0 or float(rest["ring_alpha"]) != 0.0:
+		errors.append("the pulse must start and end at rest: %s and %s" % [start, rest])
+	if float(rising["scale"]) <= 1.0 or float(rising["scale"]) >= 1.1:
+		errors.append("the pulse rises towards its peak: %s" % [rising])
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+static func _t_lost_rows() -> Dictionary:
+	var errors: Array = []
+	for c: Array in _TRADE_CASES:
+		var tag := "%s (%s)" % [c[1], c[2]]
+		var pair := _pair(str(c[0]), str(c[1]))
+		if pair.is_empty():
+			errors.append("%s: no pair" % tag)
+			continue
+		var prev_data: Dictionary = (pair[0] as Dictionary)["data"]
+		var data: Dictionary = (pair[1] as Dictionary)["data"]
+		var ground := PickupFindsLayer.ground_finds(data)
+		var rows := PickupFindsLayer.rows_of(data)
+		var lost: Array = rows.filter(func(r: Dictionary) -> bool: return bool(r.get("lost_look", false)))
+		var res := PickupSwapPlan.after_confirm(pair[1] as Dictionary)
+		var dropped: Dictionary = res["dropped"]
+		if lost.size() != 1:
+			errors.append("%s: %d marks in the lost look, wanted exactly one (never twice)" % [tag, lost.size()])
+			continue
+		var row: Dictionary = lost[0]
+		if str(c[2]) == "held":
+			var gone_tile := _tile_in(pair[0] as Dictionary, str(res["in_find_id"]))
+			if rows.size() != ground.size() + 1 or str(row["status"]) != "ghost" or str(row["find_id"]) != str(dropped["id"]) or row["tile"] != gone_tile or gone_tile.is_empty():
+				errors.append("%s: the held drop must be one ghost on the find's tile: %d rows for %d ground finds, %s" % [tag, rows.size(), ground.size(), row])
+		else:
+			if rows.size() != ground.size() or str(row["find_id"]) != str(dropped["find_id"]) or str(row["status"]) == "ghost":
+				errors.append("%s: the gathered drop must be its own ground find in the lost look, drawn once: %d rows for %d ground finds, %s" % [tag, rows.size(), ground.size(), row])
+		# Before the confirm nothing is in the lost look on the ground (the preview's ghost is the swap's own).
+		if PickupFindsLayer.rows_of(prev_data).any(func(r: Dictionary) -> bool: return bool(r.get("lost_look", false))):
+			errors.append("%s: a mark is in the lost look before the confirm" % tag)
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+## The trade on the real board: the places stay empty while the two tiles cross, the input is ignored, the item lands, the line shows, everything ends at rest.
+static func _t_trade_scene() -> Dictionary:
+	var errors: Array = []
+	for c: Array in _TRADE_CASES:
+		var tag := "%s (%s)" % [c[1], c[2]]
+		var pair := _pair(str(c[0]), str(c[1]))
+		var o := _open(str(c[0]), "idle", str(c[1])) if not pair.is_empty() else { "error": "no pair" }
+		if o.has("error"):
+			errors.append("%s: %s" % [tag, o["error"]])
+			continue
+		var stage: PickupEventStage = o["stage"]
+		var strip := _stripof(o)
+		var layer: PickupFindsLayer = o["layer"]
+		var combat := o["combat"] as CombatBoardScreen
+		var bar := stage.swap_bar()
+		var ended := [0]
+		stage.trade_ended.connect(func() -> void: ended[0] += 1)
+		_publish(o, pair[1] as Dictionary)
+		var plan := stage.trade_plan()
+		if not stage.is_trading() or not bool(plan.get("valid", false)) or not stage.is_processing():
+			errors.append("%s: the confirm did not start the trade (trading %s, plan %s, processing %s)" % [tag, stage.is_trading(), plan.get("valid", false), stage.is_processing()])
+			_done(o, [])
+			continue
+		var fly := float(plan["len"])
+		var slot := strip.get_node("%Slots").get_child(int(plan["to_slot"])) as Control
+		var mark_at := layer.index_of_find(str(plan["out_mark_id"]))
+		if mark_at < 0:
+			errors.append("%s: the dropped item has no ground mark '%s'" % [tag, plan["out_mark_id"]])
+			_done(o, [])
+			continue
+		var mark := layer.mark(mark_at)
+		# t = 0: both tiles show, the two places are empty, the token already reads 0.
+		if not (stage.get_node("%TradeIn") as Control).visible or not (stage.get_node("%TradeOut") as Control).visible or absf(slot.modulate.a) > 0.001 or absf(mark.modulate.a) > 0.001:
+			errors.append("%s: at the start both tiles must fly and both places stay empty (slot alpha %s, mark alpha %s)" % [tag, slot.modulate.a, mark.modulate.a])
+		if (strip.get_node("%SwapCount") as Label).text != "0" or (strip.get_node("%SwapToken") as Control).theme_type_variation != &"PickupAllowanceSpent":
+			errors.append("%s: the swap token must show 0 and the spent look after the swap" % tag)
+		# Input is ignored until the trade lands: every mark, every pack tile, Esc and the Back control.
+		var touched := false
+		for i in layer.mark_count():
+			_click(o, layer.screen_centers()[i] as Vector2)
+		for i in strip.slot_count():
+			if (strip.get_node("%Slots").get_child(i).call("tile") as Button).visible:
+				_click(o, (strip.get_node("%Slots").get_child(i).call("tile") as Button).get_global_rect().get_center())
+				touched = true
+		_key(o, KEY_ESCAPE)
+		combat.set("_nav_back_action", { "type": "pickup.swap.cancel", "payload": {} })
+		combat.call("_on_back_pressed")
+		if not (o["sent"] as Array).is_empty() or not touched:
+			errors.append("%s: input during the trade sent %s (a pack tile was tapped: %s)" % [tag, o["sent"], touched])
+		combat.set("_nav_back_action", {})
+		# The middle: two crossing arcs, both tiles at 1 + grow / 2.
+		stage.advance_trade(fly * 0.5)
+		var from_in := combat.call("_locate_pickup_tile", plan["in_tile"]) as Dictionary
+		var to_out := combat.call("_locate_pickup_tile", plan["out_tile"]) as Dictionary
+		var slot_in := strip.slot_global_center(int(plan["to_slot"]))
+		var slot_out := strip.slot_global_center(int(plan["from_slot"]))
+		var arc := float(plan["arc"])
+		var want_in := (from_in["center"] as Vector2).lerp(slot_in, 0.5) + Vector2(0.0, -arc)
+		var want_out := slot_out.lerp(to_out["center"] as Vector2, 0.5) + Vector2(0.0, arc)
+		var scale_mid := 1.0 + float(plan["grow"]) * 0.5
+		if _flyer_middle(stage, "TradeIn").distance_to(want_in) > 0.5 or _flyer_middle(stage, "TradeOut").distance_to(want_out) > 0.5:
+			errors.append("%s: the tiles are at %s and %s, wanted %s and %s" % [tag, _flyer_middle(stage, "TradeIn"), _flyer_middle(stage, "TradeOut"), want_in, want_out])
+		if absf((stage.get_node("%TradeIn") as Control).scale.x - scale_mid) > 0.001 or absf((stage.get_node("%TradeOut") as Control).scale.x - scale_mid) > 0.001:
+			errors.append("%s: the tiles are %s and %s big, wanted %s" % [tag, (stage.get_node("%TradeIn") as Control).scale.x, (stage.get_node("%TradeOut") as Control).scale.x, scale_mid])
+		if not stage.is_trading() or not bar.shown_text().is_empty():
+			errors.append("%s: in the middle the trade must still run and the line must not show ('%s')" % [tag, bar.shown_text()])
+		# The landing: the tiles go, the item shows and settles into the lost look, the slot lights, the line shows. Taps work again.
+		stage.advance_trade(fly * 0.5 + 0.001)
+		if stage.is_trading() or (stage.get_node("%TradeIn") as Control).visible or (stage.get_node("%TradeOut") as Control).visible:
+			errors.append("%s: after the landing the tiles must be gone and the input free" % tag)
+		if absf(slot.modulate.a - 1.0) > 0.001 or absf(mark.modulate.a - 1.0) > 0.001 or str(mark.get("state")) != "lost" or layer.side_at(mark_at) != PickupHitRules.SIDE_GHOST:
+			errors.append("%s: the landed item must show in the lost look, as a ghost (slot alpha %s, mark alpha %s, state '%s')" % [tag, slot.modulate.a, mark.modulate.a, mark.get("state")])
+		var lit := strip.get_node("%LitRing") as Control
+		if not lit.visible or lit.modulate.a < 0.5:
+			errors.append("%s: the slot must be lit at the landing (ring visible %s, alpha %s)" % [tag, lit.visible, lit.modulate.a])
+		if bar.shown_text() != PickupUiText.line("line.swap_done") or not bar.pill().visible:
+			errors.append("%s: the done line shows '%s', wanted '%s'" % [tag, bar.shown_text(), PickupUiText.line("line.swap_done")])
+		# The end: the ring is gone, nothing runs, no stale state is left.
+		stage.advance_trade(float(plan["total"]))
+		if lit.visible or stage.is_processing() or stage.is_trading() or ended[0] != 1 or strip.is_pulsing():
+			errors.append("%s: the trade must end at rest (ring %s, processing %s, ended %d times)" % [tag, lit.visible, stage.is_processing(), ended[0]])
+		# The line holds `line_hold` seconds, then goes.
+		bar.call("_process", float(plan["line_hold"]) - 0.1)
+		if bar.shown_text() != PickupUiText.line("line.swap_done"):
+			errors.append("%s: the line left before its hold time" % tag)
+		bar.call("_process", 0.2)
+		if bar.pill().visible or not bar.shown_text().is_empty():
+			errors.append("%s: the line stayed after its hold time ('%s')" % [tag, bar.shown_text()])
+		_done(o, [])
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+## A snapshot, Continue or the end of the event in the middle of the trade leaves no tile, no clock and no half state.
+static func _t_trade_cleanup() -> Dictionary:
+	var errors: Array = []
+	var pair := _pair("many", "swap_preview_find")
+	if pair.is_empty():
+		return { "ok": false, "error": "no pair" }
+	for how: String in ["a repeat snapshot", "Continue", "the stage is cleared"]:
+		var o := _open("many", "idle", "swap_preview_find")
+		if o.has("error"):
+			errors.append("%s: %s" % [how, o["error"]])
+			continue
+		var stage: PickupEventStage = o["stage"]
+		var strip := _stripof(o)
+		var layer: PickupFindsLayer = o["layer"]
+		var ended := [0]
+		stage.trade_ended.connect(func() -> void: ended[0] += 1)
+		_publish(o, pair[1] as Dictionary)
+		var plan := stage.trade_plan()
+		stage.advance_trade(float(plan["len"]) * 0.3)
+		if not stage.is_trading():
+			errors.append("%s: premise: the trade is not running" % how)
+			_done(o, [])
+			continue
+		match how:
+			"a repeat snapshot":
+				_publish(o, (pair[1] as Dictionary).duplicate(true))
+			"Continue":
+				(o["combat"] as CombatBoardScreen).call("_on_action", { "type": "pickup.continue", "payload": {} })
+			_:
+				stage.clear()
+		var mark: Button = layer.mark(layer.index_of_find(str(plan["out_mark_id"]))) if layer.index_of_find(str(plan["out_mark_id"])) >= 0 else null
+		var slot := strip.get_node("%Slots").get_child(int(plan["to_slot"])) as Control
+		if stage.is_trading() or stage.is_processing() or ended[0] != 1 or (stage.get_node("%TradeIn") as Control).visible or (stage.get_node("%TradeOut") as Control).visible:
+			errors.append("%s: the trade is not over (trading %s, processing %s, ended %d, tiles %s %s)" % [how, stage.is_trading(), stage.is_processing(), ended[0],
+				(stage.get_node("%TradeIn") as Control).visible, (stage.get_node("%TradeOut") as Control).visible])
+		if absf(slot.modulate.a - 1.0) > 0.001 or (strip.get_node("%LitRing") as Control).visible or (mark != null and (absf(mark.modulate.a - 1.0) > 0.001 or mark.is_ghosting())):
+			errors.append("%s: the strip slot or the ground mark is left half drawn (slot alpha %s, lit ring %s)" % [how, slot.modulate.a, (strip.get_node("%LitRing") as Control).visible])
+		# A later clock tick must not move anything.
+		stage.advance_trade(1.0)
+		if ended[0] != 1:
+			errors.append("%s: the trade ended again on a later tick" % how)
+		if how != "a repeat snapshot" and not stage.swap_bar().shown_text().is_empty():
+			errors.append("%s: the done line still shows ('%s')" % [how, stage.swap_bar().shown_text()])
+		if how == "a repeat snapshot" and stage.swap_bar().shown_text() != PickupUiText.line("line.swap_done"):
+			errors.append("%s: a snapshot mid-trade lands the swap, so the done line shows ('%s')" % [how, stage.swap_bar().shown_text()])
+		_done(o, [])
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+## Reduced motion: a plain fade of `reduced.trade_len`, no arc, no scale, no pulse; the line still shows.
+static func _t_trade_reduced() -> Dictionary:
+	var pair := _pair("many", "swap_preview_find")
+	if pair.is_empty():
+		return { "ok": false, "error": "no pair" }
+	var errors: Array = []
+	var o := _open("many", "idle", "swap_preview_find")
+	if o.has("error"):
+		return _fail(o)
+	StopMarkMotion.reduced = true
+	_publish(o, pair[1] as Dictionary)
+	StopMarkMotion.reduced = false
+	var stage: PickupEventStage = o["stage"]
+	var strip := _stripof(o)
+	var layer: PickupFindsLayer = o["layer"]
+	var plan := stage.trade_plan()
+	var look := PickupEventPlan.swap_look(pair[1] as Dictionary)
+	if not bool(plan.get("reduced", false)) or absf(float(plan["len"]) - float(look["reduced_trade_len"])) > 0.0001:
+		errors.append("the plan is %s, wanted a reduced fade of %s s" % [plan, look["reduced_trade_len"]])
+		return _done(o, errors)
+	var slot := strip.get_node("%Slots").get_child(int(plan["to_slot"])) as Control
+	var mark := layer.mark(layer.index_of_find(str(plan["out_mark_id"])))
+	stage.advance_trade(float(plan["len"]) * 0.5)
+	var from_in := (o["combat"] as CombatBoardScreen).call("_locate_pickup_tile", plan["in_tile"]) as Dictionary
+	var tile_in := stage.get_node("%TradeIn") as Control
+	if _flyer_middle(stage, "TradeIn").distance_to(from_in["center"] as Vector2) > 0.5 or tile_in.scale != Vector2.ONE or absf(tile_in.modulate.a - 0.5) > 0.001 \
+			or absf(slot.modulate.a - 0.5) > 0.001 or absf(mark.modulate.a - 0.5) > 0.001 or str(mark.get("state")) != "lost":
+		errors.append("the middle of the fade: tile at %s (stays at %s), scale %s, tile alpha %s, slot alpha %s, mark alpha %s, mark state '%s'" % [_flyer_middle(stage, "TradeIn"),
+			from_in["center"], tile_in.scale, tile_in.modulate.a, slot.modulate.a, mark.modulate.a, mark.get("state")])
+	stage.advance_trade(float(plan["len"]) * 0.5)
+	if stage.swap_bar().shown_text() != PickupUiText.line("line.swap_done") or tile_in.visible or absf(slot.modulate.a - 1.0) > 0.001 or absf(mark.modulate.a - 1.0) > 0.001:
+		errors.append("the end of the fade: line '%s', tile visible %s, slot alpha %s, mark alpha %s" % [stage.swap_bar().shown_text(), tile_in.visible, slot.modulate.a, mark.modulate.a])
+	stage.advance_trade(float(plan["total"]))
+	return _done(o, errors)
+
+
+## A reload shows the end state at once: the given-up item in the lost look and not selectable, the token at 0, and no trade, no line, no pulse.
+static func _t_trade_reload() -> Dictionary:
+	var errors: Array = []
+	for c: Array in _TRADE_CASES:
+		var tag := "%s (%s)" % [c[1], c[2]]
+		var o := _open(str(c[0]), "idle", str(c[1]).replace("swap_preview", "swap_done"))
+		if o.has("error"):
+			errors.append("%s: %s" % [tag, o["error"]])
+			continue
+		var stage: PickupEventStage = o["stage"]
+		var strip := _stripof(o)
+		var layer: PickupFindsLayer = o["layer"]
+		var snap: Dictionary = o["snap"]
+		var res := PickupSwapPlan.after_confirm(snap)
+		if not bool(res["ok"]):
+			errors.append("%s premise: no spent swap in the first snapshot" % tag)
+			_done(o, [])
+			continue
+		var dropped: Dictionary = res["dropped"]
+		var mark_id := str(dropped["find_id"]) if str(c[2]) == "gathered" else str(dropped["id"])
+		var at := layer.index_of_find(mark_id)
+		if stage.is_trading() or not stage.trade_plan().is_empty() or not stage.swap_bar().shown_text().is_empty() or strip.is_pulsing() or stage.is_processing():
+			errors.append("%s: a reload must draw the end state at once (trading %s, line '%s', pulse %s)" % [tag, stage.is_trading(), stage.swap_bar().shown_text(), strip.is_pulsing()])
+		if at < 0 or str(layer.mark(at).get("state")) != "lost" or absf(layer.mark(at).modulate.a - 1.0) > 0.001 or layer.side_at(at) != PickupHitRules.SIDE_GHOST:
+			errors.append("%s: the given-up item must show in the lost look at once (mark %d)" % [tag, at])
+		var copies := 0
+		for i in layer.mark_count():
+			if layer.find_id_at(i) == mark_id:
+				copies += 1
+		if copies != 1 or (str(c[2]) == "gathered" and layer.index_of_find(str(dropped["id"])) >= 0):
+			errors.append("%s: the given-up item is drawn %d times, wanted once" % [tag, copies])
+		if (strip.get_node("%SwapCount") as Label).text != "0" or (strip.get_node("%SwapToken") as Control).theme_type_variation != &"PickupAllowanceSpent":
+			errors.append("%s: the swap token must show 0 and the spent look" % tag)
+		# The lost-look item is no find: a tap sends nothing, the cursor stays an arrow, the rule refuses it.
+		if at >= 0:
+			_click(o, layer.screen_centers()[at] as Vector2)
+			if not (o["sent"] as Array).is_empty() or PickupHitRules.can_select("idle", layer.side_at(at), layer.status_at(at)):
+				errors.append("%s: a tap on the lost-look item sent %s or the rule allows it" % [tag, o["sent"]])
+			(o["combat"] as CombatBoardScreen).call("_pickup_choose_find", at)
+			if not (o["sent"] as Array).is_empty():
+				errors.append("%s: choosing the lost-look item by key or code sent %s" % [tag, o["sent"]])
+		# Every other find can still be chosen.
+		for i in layer.mark_count():
+			if i != at and layer.side_at(i) == "find" and not PickupHitRules.can_select("idle", layer.side_at(i), layer.status_at(i)):
+				errors.append("%s: mark %d is a find and must stay selectable" % [tag, i])
+		_done(o, [])
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+## The swap token pulses once when the swap first becomes offered, not on a reload, not on every snapshot, not in reduced motion.
+static func _t_pulse_scene() -> Dictionary:
+	var errors: Array = []
+	var o := _open("many", "idle", "none")
+	if o.has("error"):
+		return _fail(o)
+	var strip := _stripof(o)
+	var snap: Dictionary = o["snap"]
+	var look := PickupEventPlan.swap_look(snap)
+	if strip.is_pulsing():
+		errors.append("the first snapshot of the event (a reload) pulsed")
+	var off: Dictionary = snap.duplicate(true)
+	((off["data"] as Dictionary)["swap"] as Dictionary)["offered"] = false
+	_publish(o, off)
+	if strip.is_pulsing():
+		errors.append("a snapshot with no offer pulsed")
+	_publish(o, snap.duplicate(true))
+	var token := strip.get_node("%SwapToken") as Control
+	var ring := strip.get_node("%PulseRing") as Control
+	if not strip.is_pulsing() or absf(strip.pulse_length() - float(look["token_pulse_len"])) > 0.0001:
+		errors.append("the swap token did not pulse when the swap became offered (pulsing %s, length %s)" % [strip.is_pulsing(), strip.pulse_length()])
+	else:
+		strip.advance_pulse(PickupSwapPlan.PULSE_PEAK_AT * strip.pulse_length())
+		var middle := token.get_global_transform() * (token.size * 0.5)
+		var ring_mid := ring.get_global_rect().get_center()
+		if absf(token.scale.x - float(look["token_pulse_scale"])) > 0.001 or not ring.visible or absf(ring.modulate.a - float(look["token_pulse_ring_alpha"])) > 0.001 \
+				or ring_mid.distance_to(middle) > 0.6 \
+				or absf(ring.size.x - (token.size.x * token.scale.x + 2.0 * float(look["token_pulse_ring_px"]))) > 0.6:
+			errors.append("at the peak the token is %s big, the ring visible %s, alpha %s, size %s, middle %s (token middle %s)" % [token.scale.x, ring.visible, ring.modulate.a, ring.size, ring_mid, middle])
+		_publish(o, snap.duplicate(true))
+		if not strip.is_pulsing():
+			errors.append("a repeat snapshot stopped the pulse")
+		strip.advance_pulse(strip.pulse_length())
+		if strip.is_pulsing() or token.scale != Vector2.ONE or ring.visible or strip.is_processing():
+			errors.append("after its length the pulse must be over (scale %s, ring %s)" % [token.scale, ring.visible])
+		_publish(o, snap.duplicate(true))
+		if strip.is_pulsing():
+			errors.append("the pulse ran again on a repeat snapshot")
+	# Reduced motion: no pulse.
+	_publish(o, off)
+	StopMarkMotion.reduced = true
+	_publish(o, snap.duplicate(true))
+	StopMarkMotion.reduced = false
+	if strip.is_pulsing():
+		errors.append("the pulse ran in reduced motion")
+	return _done(o, errors)
 
 
 # ── Shared component (inventory_ui) ─────────────────────────────────────────
