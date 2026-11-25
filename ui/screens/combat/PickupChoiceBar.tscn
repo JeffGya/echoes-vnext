@@ -1,0 +1,35 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/screens/combat/PickupChoiceBar.gd" id="1_bar"]
+[ext_resource type="PackedScene" path="res://ui/components/ItemActionButton.tscn" id="2_action"]
+
+[node name="PickupChoiceBar" type="PanelContainer"]
+theme_type_variation = &"PickupBar"
+script = ExtResource("1_bar")
+
+[node name="Box" type="VBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="LineText" type="Label" parent="Box"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"PickupBarText"
+horizontal_alignment = 1
+
+[node name="Buttons" type="HBoxContainer" parent="Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PrimaryButton" parent="Box/Buttons" instance=ExtResource("2_action")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 56)
+layout_mode = 2
+
+[node name="SecondaryButton" parent="Box/Buttons" instance=ExtResource("2_action")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"ItemButtonOutline"

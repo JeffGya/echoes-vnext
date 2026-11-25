@@ -16,9 +16,7 @@ const STRIP_GAP := 16.0
 
 @onready var _pill: PanelContainer = %LinePill
 @onready var _text: Label = %LineText
-@onready var _confirm_bar: PanelContainer = %ConfirmBar
-@onready var _confirm: ItemActionButton = %ConfirmButton
-@onready var _keep: ItemActionButton = %KeepButton
+@onready var _confirm_bar: PickupChoiceBar = %ConfirmBar
 
 var _prompt := ""
 var _line := ""
@@ -30,10 +28,9 @@ var _strip_rect := Rect2()
 
 func _ready() -> void:
 	set_process(false)
-	_confirm.setup({ "label": PickupUiText.line("btn.swap_confirm") })
-	_keep.setup({ "label": PickupUiText.line("btn.keep"), "variation": &"ItemButtonOutline" })
-	_confirm.pressed.connect(func() -> void: _send(_confirm_action))
-	_keep.pressed.connect(func() -> void: _send(_keep_action))
+	_confirm_bar.setup({ "primary_text": PickupUiText.line("btn.swap_confirm"), "secondary_text": PickupUiText.line("btn.keep") })
+	_confirm_bar.primary_pressed.connect(func() -> void: _send(_confirm_action))
+	_confirm_bar.secondary_pressed.connect(func() -> void: _send(_keep_action))
 	_refresh()
 	_place()
 
@@ -77,10 +74,9 @@ func set_confirm(shown: bool, actions: Dictionary, give: String, take: String) -
 	var keep_v: Variant = actions.get("back", {})
 	_confirm_action = confirm_v if shown and confirm_v is Dictionary else {}
 	_keep_action = keep_v if shown and keep_v is Dictionary else {}
-	_keep.visible = not _keep_action.is_empty()
+	_confirm_bar.secondary_button().visible = not _keep_action.is_empty()
 	_confirm_bar.visible = not _confirm_action.is_empty()
-	if "accessibility_name" in _confirm:
-		_confirm.set("accessibility_name", PickupUiText.swap_confirm_label(give, take) if _confirm_bar.visible else "")
+	_confirm_bar.set_primary_name(PickupUiText.swap_confirm_label(give, take) if _confirm_bar.visible else "")
 	_place()
 
 
@@ -90,16 +86,16 @@ func place_confirm(strip_rect: Rect2) -> void:
 	_place()
 
 
-func confirm_bar() -> PanelContainer:
+func confirm_bar() -> PickupChoiceBar:
 	return _confirm_bar
 
 
 func confirm_button() -> ItemActionButton:
-	return _confirm
+	return _confirm_bar.primary_button()
 
 
 func keep_button() -> ItemActionButton:
-	return _keep
+	return _confirm_bar.secondary_button()
 
 
 func shown_text() -> String:

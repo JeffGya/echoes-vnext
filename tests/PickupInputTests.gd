@@ -14,7 +14,7 @@ const _SUITE := "pickup_ui"
 const _NEW_FILES: Array = [
 	"res://ui/screens/combat/PickupHitRules.gd", "res://ui/screens/combat/PickupDetailsCard.gd",
 	"res://ui/components/ItemDetailsBlock.gd", "res://ui/screens/combat/PickupDetailsPlan.gd", "res://ui/screens/combat/PickupPackStrip.gd", "res://ui/screens/combat/PickupEventStage.gd",
-	"res://ui/screens/combat/PickupSwapBar.gd", "res://ui/screens/combat/PickupFocusPlan.gd",
+	"res://ui/screens/combat/PickupSwapBar.gd", "res://ui/screens/combat/PickupFocusPlan.gd", "res://ui/screens/combat/PickupChoiceBar.gd",
 ]
 const _BANNED_WORDS: Array = ["dispatch", "FlowContext", "Node.new", "StyleBoxFlat.new", "add_child", "Color(", ".new("]
 
@@ -91,6 +91,7 @@ static func register(runner: CoreTestRunner) -> void:
 	t.call("swap_preview_draws_two_ghosts_and_dims_the_rest_from_config", "_t_preview_look")
 	t.call("swap_preview_ghosts_leave_with_the_preview", "_t_preview_leave")
 	t.call("swap_preview_confirm_bar_is_two_shared_buttons_that_relay_the_snapshot_actions", "_t_preview_bar")
+	t.call("swap_confirm_bar_is_the_shared_choice_bar_and_shows_a_line_only_when_set", "_t_choice_bar")
 	t.call("swap_preview_confirm_bar_stands_right_of_the_strip_clear_of_the_echo_bar", "_t_preview_place")
 	t.call("swap_preview_taps_on_items_and_open_board_do_nothing", "_t_preview_taps")
 	t.call("swap_trade_plan_is_a_pure_function_of_the_preview_the_confirm_and_the_config", "_t_trade_plan")
@@ -2356,8 +2357,8 @@ static func _t_preview_bar() -> Dictionary:
 	const ACTION := "res://ui/components/ItemActionButton.tscn"
 	if confirm.scene_file_path != ACTION or keep.scene_file_path != ACTION:
 		errors.append("the buttons come from '%s' and '%s', wanted the shared %s" % [confirm.scene_file_path, keep.scene_file_path, ACTION])
-	if panel.theme_type_variation != &"PickupBar" or (panel.get_child(0) as HBoxContainer).get_theme_constant("separation") != 8:
-		errors.append("the bar is %s with separation %s, wanted PickupBar and 8" % [panel.theme_type_variation, (panel.get_child(0) as HBoxContainer).get_theme_constant("separation")])
+	if panel.theme_type_variation != &"PickupBar" or (panel.get_node("%Buttons") as HBoxContainer).get_theme_constant("separation") != 8:
+		errors.append("the bar is %s with separation %s, wanted PickupBar and 8" % [panel.theme_type_variation, (panel.get_node("%Buttons") as HBoxContainer).get_theme_constant("separation")])
 	if confirm.text != PickupUiText.line("btn.swap_confirm") or confirm.theme_type_variation != &"ItemButtonGold" or confirm.custom_minimum_size.y != 56.0:
 		errors.append("the confirm button is '%s', %s, min height %s" % [confirm.text, confirm.theme_type_variation, confirm.custom_minimum_size.y])
 	if keep.text != PickupUiText.line("btn.keep") or keep.theme_type_variation != &"ItemButtonOutline" or keep.get_combined_minimum_size().y != 48.0:
@@ -2390,6 +2391,37 @@ static func _t_preview_bar() -> Dictionary:
 	if (o["sent"] as Array) != [want_back, want_back]:
 		errors.append("Back and Esc sent %s, wanted the back action twice" % [o["sent"]])
 	return _done(o, errors)
+
+
+static func _t_choice_bar() -> Dictionary:
+	var errors: Array = []
+	var bar := (load("res://ui/screens/combat/PickupSwapBar.tscn") as PackedScene).instantiate() as PickupSwapBar
+	var host := Control.new()
+	host.add_child(bar)
+	if not _mount_host(host):
+		host.free()
+		return { "ok": false, "error": "no UISnapshotRenderer host" }
+	const CHOICE := "res://ui/screens/combat/PickupChoiceBar.tscn"
+	var panel := bar.confirm_bar()
+	if panel.scene_file_path != CHOICE:
+		errors.append("the confirm bar comes from '%s', wanted the shared %s" % [panel.scene_file_path, CHOICE])
+	if panel.line_label().visible or panel.line_label().get_parent().get_child(0) != panel.line_label():
+		errors.append("the line of the confirm bar shows with no text, or is not above the buttons")
+	panel.setup({ "line_text": "Leave these behind?" })
+	if not panel.line_label().visible or panel.line_label().text != "Leave these behind?":
+		errors.append("the line shows '%s' (visible %s) after it was set" % [panel.line_label().text, panel.line_label().visible])
+	panel.setup({ "line_text": "" })
+	if panel.line_label().visible:
+		errors.append("the line still shows after it was set empty")
+	var seen: Array = []
+	panel.primary_pressed.connect(func() -> void: seen.append("primary"))
+	panel.secondary_pressed.connect(func() -> void: seen.append("secondary"))
+	panel.primary_button().pressed.emit()
+	panel.secondary_button().pressed.emit()
+	if seen != ["primary", "secondary"]:
+		errors.append("the two signals sent %s" % [seen])
+	host.free()
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
 
 
 static func _t_preview_place() -> Dictionary:

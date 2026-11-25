@@ -17,6 +17,7 @@ const _NEW_FILES: Array = [
 	"res://ui/screens/combat/PickupEventStage.gd",
 	"res://ui/screens/combat/PickupDebugContinue.gd",
 	"res://ui/screens/combat/PickupSwapBar.gd",
+	"res://ui/screens/combat/PickupChoiceBar.gd",
 ]
 const _BANNED_WORDS: Array = ["dispatch", "FlowContext", "Node.new", "StyleBoxFlat.new", "add_child"]
 const _HUD_NODES: Array = ["RoundLabel", "ObjectiveLabel", "ObjectiveBanner", "StallPanel", "SpeedBar",
