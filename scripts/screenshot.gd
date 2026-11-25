@@ -313,6 +313,11 @@ func _fixtures() -> Dictionary:
 		# Clip (real time, the intro plays and ends by itself): ECHOES_CLIP_EXTRA=450 godot --path <checkout> --resolution 1280x720 --write-movie <out>.avi --fixed-fps 30 --script res://scripts/screenshot.gd -- pickup_intro_natural_end_clip <out_dir>
 		"pickup_intro_natural_end": ["real_pickup:many:intro:seed=0", "relay_skip", "pointer_at_total"],
 		"pickup_intro_natural_end_clip": ["real_pickup:many:intro:seed=0", "relay_skip"],
+		# The leave prompt (U9 step 4). `press_continue` presses the real Continue control (after its arm guard): the default Directive asks, so the prompt shows and nothing is sent.
+		# `press_stay` then presses Stay: idle again with Continue. `_960`: render with `--resolution 960x540`.
+		"pickup_leave_prompt": ["real_pickup:many:idle", "press_continue"],
+		"pickup_leave_prompt_960": ["real_pickup:many:idle", "press_continue"],
+		"pickup_leave_stay": ["real_pickup:many:idle", "press_continue", "press_stay"],
 		"pickup_hit_overlay": ["real_pickup:many:idle:none", "hit_overlay"],
 		"pickup_hit_overlay_floor": ["real_pickup:many:idle:none", "cam_zoom_by:0.05", "hit_overlay"],
 		"pickup_select_clip": ["real_pickup:many:idle:none", "wait:20", "select_find:0", "wait:40", "select_find:1", "wait:40", "select_pack:0", "wait:40",
@@ -522,6 +527,12 @@ func _run_pickup_input_step(harness: Node, parts: PackedStringArray) -> void:
 				push_error("step next_snapshot: no stashed snapshot")
 			else:
 				board.call("set_snapshot", (PickupRealBoard.stash[0] as Dictionary).duplicate(true))
+		"press_continue":
+			var controls := (stage as PickupEventStage).controls()
+			controls.advance(1.0)
+			controls.continue_button().pressed.emit()
+		"press_stay":
+			(stage as PickupEventStage).swap_bar().leave_bar().primary_button().pressed.emit()
 		"relay_skip":
 			board.connect("action_requested", func(action: Dictionary) -> void:
 				if str(action.get("type", "")) == "pickup.skip" and not PickupRealBoard.stash.is_empty():
@@ -617,7 +628,7 @@ func _run_step(harness: Node, step: String) -> void:
 		if board_camera != null and board_camera.owner != null and parts[0] == "cam_frame":
 			board_camera.owner.call("frame_pickup_camera", false)
 			print("CAM zoom after reframe: %s" % board_camera.zoom.x)
-	if parts[0] in ["select_find", "select_pack", "select_none", "focus_at", "hit_overlay", "cam_zoom_by", "swap_tab", "swap_tap", "next_snapshot", "trade_at", "pulse_at", "relay_skip"]:
+	if parts[0] in ["select_find", "select_pack", "select_none", "focus_at", "hit_overlay", "cam_zoom_by", "swap_tab", "swap_tap", "next_snapshot", "trade_at", "pulse_at", "relay_skip", "press_continue", "press_stay"]:
 		_run_pickup_input_step(harness, parts)
 	if parts[0] == "reduced":
 		# reduced:1 sets the project's reduced-motion flag (before the snapshot, so the plan is built reduced); it is cleared after the shot.

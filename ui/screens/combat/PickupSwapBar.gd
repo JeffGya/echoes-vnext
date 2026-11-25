@@ -5,9 +5,13 @@ extends Control
 ## picked, or a short line (the twin refusal) that returns to the prompt after its hold time. The line text and hold come from the caller.
 ## The line takes no mouse and sends no action. The confirm bar (`ConfirmBar`, step 6) shows in `swap_preview` only, right of the Travel pack strip
 ## on the strip's bottom edge like the played mockup's `#swapbar`; its two buttons send the snapshot's own `cta.confirm` and `back`.
+## The leave prompt (`LeaveBar`, U9 step 4) is a second instance of the same bar in the same place, over a full-rect shield that takes every press as Stay.
 
 ## Taps on the buttons: the snapshot's action, never built here.
 signal choice_requested(action: Dictionary)
+
+## The answer to the leave prompt: `stay` is true for Stay and for a press anywhere else, false for Leave. The host decides what follows.
+signal leave_answered(stay: bool)
 
 ## The `ui/AGENTS.md` 16 unit safe zone, the same top margin the round label uses.
 const TOP_MARGIN := 16.0
@@ -17,6 +21,8 @@ const STRIP_GAP := 16.0
 @onready var _pill: PanelContainer = %LinePill
 @onready var _text: Label = %LineText
 @onready var _confirm_bar: PickupChoiceBar = %ConfirmBar
+@onready var _leave_bar: PickupChoiceBar = %LeaveBar
+@onready var _shield: Control = %LeaveShield
 
 var _prompt := ""
 var _line := ""
@@ -31,6 +37,11 @@ func _ready() -> void:
 	_confirm_bar.setup({ "primary_text": PickupUiText.line("btn.swap_confirm"), "secondary_text": PickupUiText.line("btn.keep") })
 	_confirm_bar.primary_pressed.connect(func() -> void: _send(_confirm_action))
 	_confirm_bar.secondary_pressed.connect(func() -> void: _send(_keep_action))
+	_leave_bar.setup({ "line_text": PickupUiText.line("leave.prompt"), "primary_text": PickupUiText.line("btn.stay"),
+		"secondary_text": PickupUiText.line("btn.leave"), "primary_last": true })
+	_leave_bar.primary_pressed.connect(func() -> void: leave_answered.emit(true))
+	_leave_bar.secondary_pressed.connect(func() -> void: leave_answered.emit(false))
+	_shield.gui_input.connect(_on_shield_input)
 	_refresh()
 	_place()
 
@@ -86,6 +97,25 @@ func place_confirm(strip_rect: Rect2) -> void:
 	_place()
 
 
+## Shows the leave prompt with its shield, or hides both.
+func set_leave(shown: bool) -> void:
+	_leave_bar.visible = shown
+	_shield.visible = shown
+	_place()
+
+
+func is_leave_shown() -> bool:
+	return _leave_bar.visible
+
+
+func leave_bar() -> PickupChoiceBar:
+	return _leave_bar
+
+
+func shield() -> Control:
+	return _shield
+
+
 func confirm_bar() -> PickupChoiceBar:
 	return _confirm_bar
 
@@ -124,8 +154,16 @@ func _send(action: Dictionary) -> void:
 		choice_requested.emit(action)
 
 
+func _on_shield_input(event: InputEvent) -> void:
+	var press := event is InputEventScreenTouch or (event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT)
+	if press and event.is_pressed():
+		leave_answered.emit(true)
+
+
+## One rule for both bars: they stand on the strip's bottom edge, `STRIP_GAP` to its right. Never both at once.
 func _place() -> void:
 	if not is_node_ready():
 		return
-	_confirm_bar.reset_size()
-	_confirm_bar.global_position = Vector2(_strip_rect.end.x + STRIP_GAP, _strip_rect.end.y - _confirm_bar.size.y)
+	for bar: PickupChoiceBar in [_confirm_bar, _leave_bar]:
+		bar.reset_size()
+		bar.global_position = Vector2(_strip_rect.end.x + STRIP_GAP, _strip_rect.end.y - bar.size.y)

@@ -8,6 +8,7 @@ signal primary_pressed
 signal secondary_pressed
 
 @onready var _line: Label = %LineText
+@onready var _buttons: HBoxContainer = %Buttons
 @onready var _primary: ItemActionButton = %PrimaryButton
 @onready var _secondary: ItemActionButton = %SecondaryButton
 
@@ -17,7 +18,8 @@ func _ready() -> void:
 	_secondary.pressed.connect(secondary_pressed.emit)
 
 
-## Keys, all optional: `primary_text`, `secondary_text`, `line_text` (empty hides the line), `primary_height`, `primary_name` (screen reader name).
+## Keys, all optional: `primary_text`, `secondary_text`, `line_text` (empty hides the line), `primary_height`, `primary_name` (screen reader name),
+## `primary_last` (true puts the primary button after the secondary one: the leave prompt ends on its safe answer).
 func setup(cfg: Dictionary) -> void:
 	if cfg.has("primary_text"):
 		_primary.setup({ "label": cfg["primary_text"] })
@@ -25,6 +27,8 @@ func setup(cfg: Dictionary) -> void:
 		_secondary.setup({ "label": cfg["secondary_text"], "variation": &"ItemButtonOutline" })
 	if cfg.has("primary_height"):
 		_primary.custom_minimum_size.y = float(cfg["primary_height"])
+	if cfg.has("primary_last"):
+		_buttons.move_child(_primary, -1 if bool(cfg["primary_last"]) else 0)
 	if cfg.has("primary_name"):
 		set_primary_name(str(cfg["primary_name"]))
 	if cfg.has("line_text"):

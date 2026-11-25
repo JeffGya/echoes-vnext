@@ -11,6 +11,7 @@ extends Control
 signal clock_ticked(t: float)
 ## `pickup.select` for a chosen pack tile or a closed card, the snapshot's `cta.swap` for an enabled Swap, `pickup.swap.pick` for a tap in the swap pick (`tap_swap`),
 ## the snapshot's `cta.confirm` or `back` from the two buttons of the swap preview, and its `overlay.skip` or `cta.continue` from the Skip and Continue controls.
+## A Continue press that needs the leave prompt (`PickupLeaveRules`) sends nothing: the prompt shows, and only Leave sends the snapshot's own `cta.continue`.
 ## The intro clock sends the snapshot's `overlay.skip` once when it ends: core leaves `intro` only on `pickup.skip`.
 ## Finds are chosen by the board (`PickupHitRules`).
 signal action_requested(action: Dictionary)
@@ -40,6 +41,9 @@ var _t: float = 0.0
 var _running: bool = false
 ## True once `overlay.skip` went out for this event (the clock end or a Skip press); a new identity clears it.
 var _skip_sent: bool = false
+## The leave prompt shows now, and whether it showed in this event (UI only: core has no leave phase). A new identity and `clear` reset both.
+var _leave_open: bool = false
+var _leave_asked: bool = false
 var _trade: Dictionary = {}
 var _trade_t: float = 0.0
 var _trade_on: bool = false
@@ -53,6 +57,8 @@ func _ready() -> void:
 	# A CanvasLayer does not follow the visibility of this Control or of its ancestors (a hidden board hides the card layer too).
 	visibility_changed.connect(func() -> void: _card_layer.visible = is_visible_in_tree())
 	_pack_strip.pack_chosen.connect(func(id: String) -> void:
+		if absorb_tap():
+			return
 		action_requested.emit(PickupHitRules.select_action("pack", id) if not id.is_empty() else PickupHitRules.close_action()))
 	_pack_strip.pack_tapped.connect(tap_swap)
 	_pack_strip.token_shown.connect(_tooltip.show_for)
@@ -62,9 +68,8 @@ func _ready() -> void:
 	_card.swap_button().reason_shown.connect(_tooltip.show_for)
 	_card.swap_button().reason_hidden.connect(_tooltip.release)
 	_swap_bar.choice_requested.connect(func(action: Dictionary) -> void: action_requested.emit(action))
-	_controls.control_requested.connect(func(action: Dictionary) -> void:
-		_skip_sent = _skip_sent or str(action.get("type", "")) == "pickup.skip"
-		action_requested.emit(action))
+	_swap_bar.leave_answered.connect(_on_leave_answered)
+	_controls.control_requested.connect(_on_control)
 
 
 func _process(delta: float) -> void:
@@ -84,6 +89,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	_snapshot = snapshot
 	var data_v: Variant = snapshot.get("data", {})
 	var data: Dictionary = data_v if data_v is Dictionary else {}
+	if _leave_open and str(data.get("phase", "")) != "idle":
+		_set_leave(false)
 	_swap_bar.set_prompt(PickupUiText.line("line.pick") if str(data.get("phase", "")) == PickupSwapPlan.PHASE_PICK else "")
 	_show_confirm(snapshot, str(data.get("phase", "")) == PickupSwapPlan.PHASE_PREVIEW)
 	_start_trade(prev, snapshot)
@@ -98,6 +105,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	_identity = next
 	_starts += 1
 	_skip_sent = false
+	_leave_asked = false
+	_set_leave(false)
 	_stop()
 	var built := PickupEventPlan.build(snapshot, PickupEventPlan.board_opts())
 	_buttons_look = (built["buttons_look"] as Dictionary) if bool(built.get("valid", false)) else {}
@@ -110,6 +119,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 func clear() -> void:
 	_identity = ""
 	_skip_sent = false
+	_leave_asked = false
+	_set_leave(false)
 	_snapshot = {}
 	_swap_bar.set_prompt("")
 	_swap_bar.set_confirm(false, {}, "", "")
@@ -121,6 +132,19 @@ func clear() -> void:
 	_controls.clear()
 	_card.hide_card()
 	_tooltip.hide_tooltip()
+
+
+## True while the leave prompt shows: the board and the strip take no input meanwhile.
+func is_leave_open() -> bool:
+	return _leave_open
+
+
+## A tap that reaches the board or the strip while the leave prompt shows counts as Stay (the played mockup's `outsideClick`). True when it did, so the caller drops the tap.
+func absorb_tap() -> bool:
+	if not _leave_open:
+		return false
+	_on_leave_answered(true)
+	return true
 
 
 ## A tap or key on an item while a swap is picked (`PickupSwapPlan.tap`): a legal partner sends `pickup.swap.pick`; a twin shows the twin line and
@@ -145,6 +169,41 @@ func advance(delta: float) -> void:
 	if _t >= total:
 		_stop()
 		_send_skip()
+
+
+func _on_control(action: Dictionary) -> void:
+	var type := str(action.get("type", ""))
+	_skip_sent = _skip_sent or type == "pickup.skip"
+	if type == "pickup.continue" and PickupLeaveRules.needs_prompt(_data(), _leave_asked):
+		_leave_asked = true
+		finish_trade(false)
+		_swap_bar.hide_line()
+		_card.hide_card()
+		_set_leave(true)
+		return
+	action_requested.emit(action)
+
+
+## Stay (or a press anywhere else) closes the prompt and sends nothing. Leave sends the snapshot's own `cta.continue`.
+func _on_leave_answered(stay: bool) -> void:
+	if not _leave_open:
+		return
+	_set_leave(false)
+	var actions_v: Variant = _snapshot.get("actions", {})
+	var action_v: Variant = (actions_v as Dictionary).get("cta.continue") if actions_v is Dictionary else null
+	if not stay and action_v is Dictionary and not (action_v as Dictionary).is_empty():
+		action_requested.emit(action_v)
+
+
+func _set_leave(shown: bool) -> void:
+	_leave_open = shown
+	_swap_bar.set_leave(shown)
+	_controls.hold_continue(shown)
+
+
+func _data() -> Dictionary:
+	var data_v: Variant = _snapshot.get("data", {})
+	return data_v if data_v is Dictionary else {}
 
 
 ## The snapshot's own `overlay.skip` (core gives it only in `intro`). The clock is stopped first: the reply may be a snapshot that rebuilds this stage.

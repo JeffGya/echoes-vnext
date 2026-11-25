@@ -2161,7 +2161,7 @@ func _pickup_selected_id() -> String:
 ## closes an open card and does nothing else (D-73). The camera is never released here.
 func _on_pickup_tap(viewport_point: Vector2) -> void:
 	_clear_pickup_keyboard_focus()
-	if _pickup_stage.is_trading():
+	if _pickup_stage.is_trading() or _pickup_stage.absorb_tap():
 		return
 	var i := _pickup_find_at(viewport_point)
 	if i >= 0:
@@ -2196,7 +2196,7 @@ func _pickup_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton or event is InputEventScreenTouch:
 		_clear_pickup_keyboard_focus()
 		return
-	if not (event is InputEventKey or event is InputEventJoypadButton) or not event.is_pressed() or event.is_echo() or _pickup_stage.is_trading():
+	if not (event is InputEventKey or event is InputEventJoypadButton) or not event.is_pressed() or event.is_echo() or _pickup_stage.is_trading() or _pickup_stage.is_leave_open():
 		return
 	var owner_control := get_viewport().gui_get_focus_owner()
 	if owner_control != null and not _pickup_owns_focus(owner_control):

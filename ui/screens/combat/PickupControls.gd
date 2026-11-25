@@ -19,6 +19,7 @@ var _continue_action: Dictionary = {}
 var _skip_o := 0.0
 var _cont_o := 0.0
 var _arm_left := 0.0
+var _held := false
 var _bar_top := NAN
 var _right_inset := 0.0
 
@@ -93,6 +94,12 @@ func set_right_inset(inset: float) -> void:
 	_place()
 
 
+## True hides Continue while the leave prompt asks; the controls keep following the snapshot underneath.
+func hold_continue(held: bool) -> void:
+	_held = held
+	_refresh()
+
+
 func is_shown() -> bool:
 	return _skip.visible or _continue.visible
 
@@ -131,7 +138,7 @@ func _refresh() -> void:
 	if not is_node_ready():
 		return
 	_skip.visible = _phase == "intro" and not _skip_action.is_empty() and _skip_o > 0.0
-	_continue.visible = (_phase == "idle" and not _continue_action.is_empty()) or (_phase == "intro" and _cont_o > 0.0)
+	_continue.visible = not _held and ((_phase == "idle" and not _continue_action.is_empty()) or (_phase == "intro" and _cont_o > 0.0))
 	_skip.modulate.a = _skip_o
 	_continue.modulate.a = _cont_o
 	# Before the flip to idle Continue only fades in: it takes no press and must not swallow a tap on the board.

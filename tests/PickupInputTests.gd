@@ -15,6 +15,7 @@ const _NEW_FILES: Array = [
 	"res://ui/screens/combat/PickupHitRules.gd", "res://ui/screens/combat/PickupDetailsCard.gd",
 	"res://ui/components/ItemDetailsBlock.gd", "res://ui/screens/combat/PickupDetailsPlan.gd", "res://ui/screens/combat/PickupPackStrip.gd", "res://ui/screens/combat/PickupEventStage.gd",
 	"res://ui/screens/combat/PickupSwapBar.gd", "res://ui/screens/combat/PickupFocusPlan.gd", "res://ui/screens/combat/PickupChoiceBar.gd",
+	"res://ui/screens/combat/PickupLeaveRules.gd",
 ]
 const _BANNED_WORDS: Array = ["dispatch", "FlowContext", "Node.new", "StyleBoxFlat.new", "add_child", "Color(", ".new("]
 
@@ -111,6 +112,14 @@ static func register(runner: CoreTestRunner) -> void:
 	t.call("swap_trade_in_reduced_motion_is_a_plain_fade_and_the_line_still_shows", "_t_trade_reduced")
 	t.call("swap_first_snapshot_after_a_reload_draws_the_end_state_at_once", "_t_trade_reload")
 	t.call("swap_token_pulse_runs_once_from_config_and_stops_in_reduced_motion", "_t_pulse_scene")
+	t.call("leave_rule_asks_once_in_idle_when_the_directive_asks_and_the_swap_is_on_offer", "_t_leave_rule")
+	t.call("leave_continue_without_the_rule_sends_the_snapshot_continue_at_once", "_t_leave_no_prompt")
+	t.call("leave_continue_with_the_rule_shows_the_prompt_sends_nothing_hides_continue_and_closes_the_card", "_t_leave_opens")
+	t.call("leave_stay_sends_nothing_and_the_next_continue_goes_straight_through", "_t_leave_stay")
+	t.call("leave_sends_exactly_the_snapshot_continue", "_t_leave_leave")
+	t.call("leave_a_tap_on_the_board_the_strip_or_a_find_counts_as_stay_and_sends_nothing", "_t_leave_taps")
+	t.call("leave_prompt_is_a_second_shared_bar_with_stay_last_standing_where_the_confirm_bar_stands", "_t_leave_bar")
+	t.call("leave_prompt_follows_the_snapshot_a_new_event_and_clear", "_t_leave_lifecycle")
 	t.call("source_scan", "_t_scan")
 	runner.register_test("inventory_ui/item_tile_setup_without_the_new_ring_option_is_unchanged", Callable(PickupInputTests, "_t_tile_no_ring"))
 	runner.register_test("inventory_ui/details_block_is_one_component_for_the_panels_and_the_pickup_card", Callable(PickupInputTests, "_t_one_block"))
@@ -699,6 +708,8 @@ static func _t_hidden() -> Dictionary:
 	var open_controls := (open["stage"] as PickupEventStage).controls()
 	open_controls.advance(1.0)
 	open_controls.continue_button().pressed.emit()
+	# The Directive asks before the event ends: Leave sends the Continue.
+	(open["stage"] as PickupEventStage).swap_bar().leave_bar().secondary_button().pressed.emit()
 	((open["fx"] as Dictionary)["realm"] as RealmShell).set_snapshot(snap)
 	open["sent"] = (open["sent"] as Array).filter(func(a: Dictionary) -> bool: return str(a.get("type", "")) != "pickup.continue")
 	var st := open["stage"] as PickupEventStage
@@ -2517,6 +2528,9 @@ static func _t_controls_arm() -> Dictionary:
 	var cont := controls.continue_button()
 	var sent: Array = o["sent"]
 	var errors: Array = []
+	# This test is about the guard alone: with no leave prompt a press that passes the guard sends the Continue at once.
+	(snap["data"] as Dictionary)["confirm_leave_items"] = false
+	((o["fx"] as Dictionary)["realm"] as RealmShell).set_snapshot(snap)
 	if arm <= 0.1:
 		errors.append("the look has no usable cont_arm_len (%s)" % arm)
 	if not cont.visible or controls.skip_button().visible or absf(cont.modulate.a - 1.0) > 0.001:
@@ -2649,6 +2663,266 @@ static func _t_end_rearms() -> Dictionary:
 	if sent.size() != 2 or sent[1] != (next["actions"] as Dictionary)["overlay.skip"]:
 		errors.append("the second event sent %s, wanted its own overlay.skip as the second action" % [sent])
 	return _done(o, errors)
+
+
+# ── Leave prompt (U9 step 4) ────────────────────────────────────────────────
+
+## `many` in idle with the default Directive: the swap is on offer and the Directive asks, so a Continue press shows the prompt. The Continue guard is over.
+static func _leave_open_event() -> Dictionary:
+	var o := _open("many", "idle", "")
+	if o.has("error"):
+		return o
+	var data: Dictionary = (o["snap"] as Dictionary)["data"]
+	if not PickupLeaveRules.needs_prompt(data, false):
+		PickupUiHostTests._free(o["fx"])
+		return { "error": "premise: the real many/idle snapshot does not need the prompt (confirm_leave_items %s, swap %s)" % [data.get("confirm_leave_items"), data.get("swap")] }
+	(o["stage"] as PickupEventStage).controls().advance(1.0)
+	return o
+
+
+static func _continue_action(o: Dictionary) -> Dictionary:
+	return ((o["snap"] as Dictionary)["actions"] as Dictionary)["cta.continue"]
+
+
+static func _t_leave_rule() -> Dictionary:
+	var errors: Array = []
+	var base := { "phase": "idle", "confirm_leave_items": true, "swap": { "offered": true } }
+	var cases: Array = [
+		["Scout Carefully, swap on offer", base, false, true],
+		["asked once already", base, true, false],
+		["Seek Signs (the Directive does not ask)", _with(base, "confirm_leave_items", false), false, false],
+		["no confirm_leave_items key", _without(base, "confirm_leave_items"), false, false],
+		["swap not offered (frozen chooser, spent swap, pack with room, nothing left, all twins)", _with(base, "swap", { "offered": false }), false, false],
+		["no swap key", _without(base, "swap"), false, false],
+		["phase intro", _with(base, "phase", "intro"), false, false],
+		["phase swap_pick", _with(base, "phase", "swap_pick"), false, false],
+		["phase swap_preview", _with(base, "phase", "swap_preview"), false, false],
+	]
+	for c: Array in cases:
+		var got := PickupLeaveRules.needs_prompt(c[1] as Dictionary, bool(c[2]))
+		if got != bool(c[3]):
+			errors.append("%s: %s, wanted %s" % [c[0], got, c[3]])
+	# The real builder: many is the Scout case, near (room) and twins give no swap, intro is not idle.
+	for real: Array in [["many", "idle", true], ["near", "idle", false], ["empty", "idle", false], ["twins", "idle", false], ["many", "intro", false]]:
+		var snap := _snap(str(real[0]), str(real[1]), "")
+		if snap.is_empty():
+			errors.append("no real snapshot for %s" % [real])
+			continue
+		var got_real := PickupLeaveRules.needs_prompt(snap["data"] as Dictionary, false)
+		if got_real != bool(real[2]):
+			errors.append("real %s/%s: %s, wanted %s" % [real[0], real[1], got_real, real[2]])
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+static func _with(data: Dictionary, key: String, value: Variant) -> Dictionary:
+	var copy := data.duplicate(true)
+	copy[key] = value
+	return copy
+
+
+static func _without(data: Dictionary, key: String) -> Dictionary:
+	var copy := data.duplicate(true)
+	copy.erase(key)
+	return copy
+
+
+static func _t_leave_no_prompt() -> Dictionary:
+	# `near`: the pack has room, core offers no swap, so the rule is false whatever the Directive says.
+	var o := _open("near", "idle", "")
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	var errors: Array = []
+	stage.controls().advance(1.0)
+	stage.controls().continue_button().pressed.emit()
+	if o["sent"] != [_continue_action(o)]:
+		errors.append("Continue sent %s, wanted the snapshot's cta.continue at once" % [o["sent"]])
+	if stage.swap_bar().is_leave_shown() or stage.is_leave_open():
+		errors.append("the prompt shows although the rule is false")
+	return _done(o, errors)
+
+
+static func _t_leave_opens() -> Dictionary:
+	var o := _leave_open_event()
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	var bar := stage.swap_bar()
+	var errors: Array = []
+	_select(o, "find", _first_find_id(o))
+	if not stage.card().is_open():
+		errors.append("premise: the card did not open")
+	o["sent"].clear()
+	stage.controls().continue_button().pressed.emit()
+	if not (o["sent"] as Array).is_empty():
+		errors.append("the prompt case sent %s, wanted nothing" % [o["sent"]])
+	if not bar.is_leave_shown() or not bar.shield().visible or not stage.is_leave_open():
+		errors.append("the prompt or its shield does not show")
+	if bar.leave_bar().line_label().text != PickupUiText.line("leave.prompt") or not bar.leave_bar().line_label().visible:
+		errors.append("the prompt line is '%s'" % bar.leave_bar().line_label().text)
+	if bar.leave_bar().primary_button().text != PickupUiText.line("btn.stay") or bar.leave_bar().secondary_button().text != PickupUiText.line("btn.leave"):
+		errors.append("the buttons read '%s' and '%s'" % [bar.leave_bar().primary_button().text, bar.leave_bar().secondary_button().text])
+	if stage.controls().continue_button().visible:
+		errors.append("Continue still shows under the prompt")
+	if stage.card().is_open():
+		errors.append("the details card is still open when the prompt shows")
+	if bar.confirm_bar().visible:
+		errors.append("the confirm bar shows with the prompt")
+	return _done(o, errors)
+
+
+static func _t_leave_stay() -> Dictionary:
+	var o := _leave_open_event()
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	var cont := stage.controls().continue_button()
+	var errors: Array = []
+	cont.pressed.emit()
+	stage.swap_bar().leave_bar().primary_button().pressed.emit()
+	if not (o["sent"] as Array).is_empty():
+		errors.append("Stay sent %s, wanted nothing" % [o["sent"]])
+	if stage.swap_bar().is_leave_shown() or stage.swap_bar().shield().visible or stage.is_leave_open():
+		errors.append("the prompt or the shield stays after Stay")
+	if not cont.visible:
+		errors.append("Continue does not come back after Stay")
+	cont.pressed.emit()
+	if o["sent"] != [_continue_action(o)] or stage.swap_bar().is_leave_shown():
+		errors.append("the second Continue sent %s (prompt %s), wanted the snapshot's cta.continue at once" % [o["sent"], stage.swap_bar().is_leave_shown()])
+	return _done(o, errors)
+
+
+static func _t_leave_leave() -> Dictionary:
+	var o := _leave_open_event()
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	var errors: Array = []
+	stage.controls().continue_button().pressed.emit()
+	stage.swap_bar().leave_bar().secondary_button().pressed.emit()
+	if o["sent"] != [_continue_action(o)]:
+		errors.append("Leave sent %s, wanted exactly the snapshot's cta.continue" % [o["sent"]])
+	if stage.swap_bar().is_leave_shown() or stage.swap_bar().shield().visible:
+		errors.append("the prompt or the shield stays after Leave")
+	return _done(o, errors)
+
+
+## Every way a press can reach the event while the prompt shows. Each case gets its own event: the prompt asks once.
+static func _t_leave_taps() -> Dictionary:
+	var errors: Array = []
+	for how: String in ["a real click on the open board", "a real click on a find", "a real click on a pack tile", "the board tap", "the strip signal"]:
+		var o := _leave_open_event()
+		if o.has("error"):
+			return _fail(o)
+		var stage: PickupEventStage = o["stage"]
+		var combat: CombatBoardScreen = o["combat"]
+		var vp := o["vp"] as SubViewport
+		var find_at: Vector2 = (o["layer"] as PickupFindsLayer).screen_centers()[0]
+		var slot_id := str((((o["snap"] as Dictionary)["data"] as Dictionary)["pack"] as Dictionary)["slots"][0]["id"])
+		stage.controls().continue_button().pressed.emit()
+		o["sent"].clear()
+		match how:
+			"a real click on the open board":
+				_click(o, Vector2(float(vp.size.x) * 0.5, float(vp.size.y) * 0.12))
+			"a real click on a find":
+				_click(o, find_at)
+			"a real click on a pack tile":
+				_click(o, _stripof(o).slot_global_center(0))
+			"the board tap":
+				combat.call("_on_pickup_tap", find_at)
+			_:
+				_stripof(o).pack_chosen.emit(slot_id)
+		if not (o["sent"] as Array).is_empty():
+			errors.append("%s sent %s, wanted nothing" % [how, o["sent"]])
+		if stage.is_leave_open() or stage.swap_bar().is_leave_shown() or not stage.controls().continue_button().visible:
+			errors.append("%s did not count as Stay (open %s, Continue %s)" % [how, stage.is_leave_open(), stage.controls().continue_button().visible])
+		_done(o, [])
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+static func _t_leave_bar() -> Dictionary:
+	var o := _leave_open_event()
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	var combat: CombatBoardScreen = o["combat"]
+	var bar := stage.swap_bar()
+	const CHOICE := "res://ui/screens/combat/PickupChoiceBar.tscn"
+	var errors: Array = []
+	if bar.leave_bar().scene_file_path != CHOICE or bar.confirm_bar().scene_file_path != CHOICE or bar.leave_bar() == bar.confirm_bar():
+		errors.append("the prompt ('%s') and the confirm bar ('%s') must be two instances of %s" % [bar.leave_bar().scene_file_path, bar.confirm_bar().scene_file_path, CHOICE])
+	var stay := bar.leave_bar().primary_button()
+	var leave := bar.leave_bar().secondary_button()
+	if stay.get_index() < leave.get_index() or bar.confirm_bar().primary_button().get_index() > bar.confirm_bar().secondary_button().get_index():
+		errors.append("order: the prompt must end on Stay (gold) and the confirm bar keep its primary first")
+	if stay.custom_minimum_size.y < 56.0 or leave.get_combined_minimum_size().y < 48.0 or leave.theme_type_variation != &"ItemButtonOutline":
+		errors.append("Stay is %s, Leave %s (%s): wanted 56 gold and 48 outline" % [stay.custom_minimum_size, leave.get_combined_minimum_size(), leave.theme_type_variation])
+	stage.controls().continue_button().pressed.emit()
+	var view := (o["vp"] as SubViewport).size
+	for profile: StringName in [&"standard", &"compact"]:
+		combat.set_layout({ "profile": profile, "safe_insets": Vector4.ZERO, "logical_size": Vector2(1280, 720) })
+		combat.call("_place_pickup_strip")
+		var strip := _stripof(o).get_global_rect()
+		var rect := bar.leave_bar().get_global_rect()
+		var echo_top := float(combat.call("_echo_bar_top"))
+		if absf(rect.position.x - (strip.end.x + PickupSwapBar.STRIP_GAP)) > 0.5 or absf(rect.end.y - strip.end.y) > 0.5:
+			errors.append("%s: the prompt is %s, the strip %s: wanted its left %s right of the strip and its bottom on the strip's" % [profile, rect, strip, PickupSwapBar.STRIP_GAP])
+		if rect.intersects(strip):
+			errors.append("%s: the prompt %s overlaps the strip %s" % [profile, rect, strip])
+		if not is_nan(echo_top) and rect.end.y > echo_top - PickupPackStrip.GAP_ABOVE_BAR + 0.5:
+			errors.append("%s: the prompt bottom %s is under the EchoBar gap (EchoBar top %s)" % [profile, rect.end.y, echo_top])
+		if rect.end.x > float(view.x) - 16.0 or rect.position.y < 0.0:
+			errors.append("%s: the prompt %s leaves the %s frame or its 16 unit margin" % [profile, rect, view])
+	var gap := (bar.leave_bar().get_node("Box/Buttons") as HBoxContainer).get_theme_constant("separation")
+	if gap != 8:
+		errors.append("the two buttons are %d apart, wanted 8" % gap)
+	return _done(o, errors)
+
+
+static func _t_leave_lifecycle() -> Dictionary:
+	var errors: Array = []
+	# A snapshot that is no longer idle hides the prompt.
+	var o := _leave_open_event()
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	stage.controls().continue_button().pressed.emit()
+	var next := _snap("many", "idle", "swap_pick")
+	if str((next.get("data", {}) as Dictionary).get("phase", "")) != "swap_pick":
+		_done(o, [])
+		return { "ok": false, "error": "premise: no real swap_pick snapshot" }
+	_publish(o, next)
+	if stage.is_leave_open() or stage.swap_bar().is_leave_shown() or stage.swap_bar().shield().visible:
+		errors.append("a swap_pick snapshot leaves the prompt or the shield up")
+	_done(o, [])
+	# A new event asks again, a repeat of the same event does not.
+	var again := _leave_open_event()
+	var again_stage: PickupEventStage = again["stage"]
+	again_stage.controls().continue_button().pressed.emit()
+	again_stage.swap_bar().leave_bar().primary_button().pressed.emit()
+	_publish(again, (again["snap"] as Dictionary).duplicate(true))
+	again_stage.controls().continue_button().pressed.emit()
+	if again["sent"] != [_continue_action(again)]:
+		errors.append("after Stay and a repeat snapshot Continue sent %s, wanted the Continue at once" % [again["sent"]])
+	again["sent"].clear()
+	var fresh: Dictionary = (again["snap"] as Dictionary).duplicate(true)
+	(fresh["data"] as Dictionary)["run_count"] = int((fresh["data"] as Dictionary).get("run_count", 0)) + 1
+	_publish(again, fresh)
+	again_stage.controls().advance(1.0)
+	again_stage.controls().continue_button().pressed.emit()
+	if not again_stage.is_leave_open() or not (again["sent"] as Array).is_empty():
+		errors.append("a new event did not ask again (open %s, sent %s)" % [again_stage.is_leave_open(), again["sent"]])
+	# `clear` takes the prompt down and asks again at the next entry.
+	again_stage.clear()
+	if again_stage.is_leave_open() or again_stage.swap_bar().shield().visible or again_stage.swap_bar().is_leave_shown():
+		errors.append("clear leaves the prompt or the shield up")
+	again["sent"].clear()
+	_publish(again, fresh)
+	again_stage.controls().advance(1.0)
+	again_stage.controls().continue_button().pressed.emit()
+	if not again_stage.is_leave_open() or not (again["sent"] as Array).is_empty():
+		errors.append("after clear the same event did not ask again (open %s, sent %s)" % [again_stage.is_leave_open(), again["sent"]])
+	return _done(again, errors)
 
 
 static func _t_controls_place() -> Dictionary:
