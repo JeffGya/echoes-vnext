@@ -11,6 +11,7 @@ extends Control
 signal clock_ticked(t: float)
 ## `pickup.select` for a chosen pack tile or a closed card, the snapshot's `cta.swap` for an enabled Swap, `pickup.swap.pick` for a tap in the swap pick (`tap_swap`),
 ## the snapshot's `cta.confirm` or `back` from the two buttons of the swap preview, and its `overlay.skip` or `cta.continue` from the Skip and Continue controls.
+## The intro clock sends the snapshot's `overlay.skip` once when it ends: core leaves `intro` only on `pickup.skip`.
 ## Finds are chosen by the board (`PickupHitRules`).
 signal action_requested(action: Dictionary)
 ## One tick of the trade: `PickupSwapPlan.trade_frame` at the clock time, and the plan. The board fills the ground mark of the dropped item from it.
@@ -37,6 +38,8 @@ var _buttons_look: Dictionary = {}
 var _snapshot: Dictionary = {}
 var _t: float = 0.0
 var _running: bool = false
+## True once `overlay.skip` went out for this event (the clock end or a Skip press); a new identity clears it.
+var _skip_sent: bool = false
 var _trade: Dictionary = {}
 var _trade_t: float = 0.0
 var _trade_on: bool = false
@@ -59,7 +62,9 @@ func _ready() -> void:
 	_card.swap_button().reason_shown.connect(_tooltip.show_for)
 	_card.swap_button().reason_hidden.connect(_tooltip.release)
 	_swap_bar.choice_requested.connect(func(action: Dictionary) -> void: action_requested.emit(action))
-	_controls.control_requested.connect(func(action: Dictionary) -> void: action_requested.emit(action))
+	_controls.control_requested.connect(func(action: Dictionary) -> void:
+		_skip_sent = _skip_sent or str(action.get("type", "")) == "pickup.skip"
+		action_requested.emit(action))
 
 
 func _process(delta: float) -> void:
@@ -92,6 +97,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		return
 	_identity = next
 	_starts += 1
+	_skip_sent = false
 	_stop()
 	var built := PickupEventPlan.build(snapshot, PickupEventPlan.board_opts())
 	_buttons_look = (built["buttons_look"] as Dictionary) if bool(built.get("valid", false)) else {}
@@ -103,6 +109,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 ## Called when the board leaves the event. The next event starts fresh even with the same identity.
 func clear() -> void:
 	_identity = ""
+	_skip_sent = false
 	_snapshot = {}
 	_swap_bar.set_prompt("")
 	_swap_bar.set_confirm(false, {}, "", "")
@@ -126,7 +133,8 @@ func tap_swap(id: String) -> void:
 		_swap_bar.show_line(PickupUiText.refusal(PickupSwapPlan.REFUSAL_SAME), float(PickupEventPlan.swap_look(_snapshot).get("line_hold", 0.0)))
 
 
-## The intro clock: runs from 0 to `plan.total`, then stops. Public so tests drive time without frames.
+## The intro clock: runs from 0 to `plan.total`, then stops and sends `overlay.skip` once. Public so tests drive time without frames.
+## With no valid plan nothing runs and nothing is sent: Skip shows at once and the player presses it.
 func advance(delta: float) -> void:
 	if not _running:
 		return
@@ -136,6 +144,17 @@ func advance(delta: float) -> void:
 	clock_ticked.emit(_t)
 	if _t >= total:
 		_stop()
+		_send_skip()
+
+
+## The snapshot's own `overlay.skip` (core gives it only in `intro`). The clock is stopped first: the reply may be a snapshot that rebuilds this stage.
+func _send_skip() -> void:
+	var actions_v: Variant = _snapshot.get("actions", {})
+	var skip_v: Variant = (actions_v as Dictionary).get("overlay.skip") if actions_v is Dictionary else null
+	if _skip_sent or not (skip_v is Dictionary) or (skip_v as Dictionary).is_empty():
+		return
+	_skip_sent = true
+	action_requested.emit(skip_v)
 
 
 ## Moves the trade clock on. Public so tests and stills drive time without frames. The trade ends at `plan.total`.

@@ -95,6 +95,10 @@ static func register(runner: CoreTestRunner) -> void:
 	t.call("swap_preview_confirm_bar_stands_right_of_the_strip_clear_of_the_echo_bar", "_t_preview_place")
 	t.call("controls_fade_by_the_planner_frame_and_skip_sends_the_snapshot_action", "_t_controls_look")
 	t.call("controls_continue_ignores_presses_for_the_arm_length_after_the_flip_to_idle", "_t_controls_arm")
+	t.call("intro_end_sends_the_snapshot_skip_once_and_a_repeat_intro_does_not_send_again", "_t_end_sends_once")
+	t.call("intro_end_sends_nothing_after_a_skip_press_or_a_phase_change_or_without_the_action", "_t_end_sends_nothing")
+	t.call("intro_end_sends_nothing_on_a_reload_or_without_a_plan", "_t_end_no_clock")
+	t.call("intro_end_send_is_armed_again_by_a_new_event_identity", "_t_end_rearms")
 	t.call("controls_stand_on_the_strip_line_clear_of_the_strip_and_the_echo_bar_and_block_the_card", "_t_controls_place")
 	t.call("controls_are_hidden_in_the_swap_pick_and_preview", "_t_controls_swap")
 	t.call("swap_preview_taps_on_items_and_open_board_do_nothing", "_t_preview_taps")
@@ -2528,6 +2532,122 @@ static func _t_controls_arm() -> Dictionary:
 	cont.pressed.emit()
 	if sent != [(snap["actions"] as Dictionary)["cta.continue"]]:
 		errors.append("after the guard Continue sent %s, wanted the snapshot's cta.continue" % [sent])
+	return _done(o, errors)
+
+
+## The intro clock end sends the snapshot's own `overlay.skip`: core leaves `intro` only on `pickup.skip`.
+static func _t_end_sends_once() -> Dictionary:
+	var o := _open("many", "intro", "")
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	var snap: Dictionary = o["snap"]
+	var sent: Array = o["sent"]
+	var total := float(stage.plan().get("total", 0.0))
+	var errors: Array = []
+	if total <= 0.0:
+		return _done(o, ["the real intro snapshot gave no plan"])
+	stage.advance(total * 0.5)
+	if not sent.is_empty():
+		errors.append("sent %s before the intro ended" % [sent])
+	stage.advance(total)
+	var want: Dictionary = (snap["actions"] as Dictionary)["overlay.skip"]
+	if sent != [want]:
+		errors.append("the clock end sent %s, wanted the snapshot's own overlay.skip" % [sent])
+	stage.advance(1.0)
+	stage.call("_send_skip")
+	((o["fx"] as Dictionary)["realm"] as RealmShell).set_snapshot(snap)
+	stage.advance(1.0)
+	if sent.size() != 1 or stage.is_clock_running():
+		errors.append("a later tick, a direct second send or a repeated intro snapshot sent again: %d sends, clock running %s" % [sent.size(), stage.is_clock_running()])
+	return _done(o, errors)
+
+
+static func _t_end_sends_nothing() -> Dictionary:
+	var errors: Array = []
+	# A Skip press whose reply has not come yet: the end of the clock must not send a second one.
+	var pressed := _open("many", "intro", "")
+	if pressed.has("error"):
+		return _fail(pressed)
+	var stage: PickupEventStage = pressed["stage"]
+	var look: Dictionary = stage.plan()["buttons_look"]
+	var total := float(stage.plan()["total"])
+	stage.advance(float(look["skip_in_to"]))
+	stage.controls().skip_button().pressed.emit()
+	stage.advance(total)
+	if (pressed["sent"] as Array).size() != 1:
+		errors.append("press then clock end sent %d actions, wanted the one press" % (pressed["sent"] as Array).size())
+	_done(pressed, [])
+	# The phase leaves `intro` (the snapshot keeps its actions on purpose): the pending send is cancelled.
+	var flipped := _open("many", "intro", "")
+	var flip_stage: PickupEventStage = flipped["stage"]
+	var idle: Dictionary = (flipped["snap"] as Dictionary).duplicate(true)
+	(idle["data"] as Dictionary)["phase"] = "idle"
+	flip_stage.advance(float(flip_stage.plan()["total"]) * 0.5)
+	((flipped["fx"] as Dictionary)["realm"] as RealmShell).set_snapshot(idle)
+	flip_stage.advance(float(flip_stage.plan()["total"]))
+	if not (flipped["sent"] as Array).is_empty():
+		errors.append("a phase change before the end still sent %s" % [flipped["sent"]])
+	_done(flipped, [])
+	# No `overlay.skip` in the snapshot: nothing to send, and nothing is built by hand.
+	var bare := _open("many", "intro", "")
+	var bare_stage: PickupEventStage = bare["stage"]
+	var no_skip: Dictionary = (bare["snap"] as Dictionary).duplicate(true)
+	(no_skip["actions"] as Dictionary).erase("overlay.skip")
+	((bare["fx"] as Dictionary)["realm"] as RealmShell).set_snapshot(no_skip)
+	bare_stage.advance(float(bare_stage.plan()["total"]))
+	if not (bare["sent"] as Array).is_empty():
+		errors.append("sent %s without overlay.skip in the snapshot" % [bare["sent"]])
+	return _done(bare, errors)
+
+
+## No clock, no send: a reload that starts in idle, and an intro with no plan (Skip shows at once and the player presses it).
+static func _t_end_no_clock() -> Dictionary:
+	var errors: Array = []
+	var reload := _open("many", "idle", "")
+	if reload.has("error"):
+		return _fail(reload)
+	var reload_stage: PickupEventStage = reload["stage"]
+	reload_stage.advance(1000.0)
+	reload_stage.call("_send_skip")
+	if reload_stage.is_clock_running() or not (reload["sent"] as Array).is_empty():
+		errors.append("a reload in idle ran a clock or sent %s" % [reload["sent"]])
+	_done(reload, [])
+	var snap := PickupUiHostTests._pickup("sit_a", 1, "intro")
+	var fx := PickupUiHostTests._mount(snap)
+	if fx.is_empty():
+		return { "ok": false, "error": "mount failed" }
+	var sent: Array = []
+	(fx["combat"] as CombatBoardScreen).action_requested.connect(func(a: Dictionary) -> void: sent.append(a))
+	var stage := PickupUiHostTests._stage(fx)
+	if bool(stage.plan().get("valid", false)):
+		errors.append("the hand-built intro was meant to have no plan")
+	stage.advance(1000.0)
+	if stage.is_clock_running() or not sent.is_empty():
+		errors.append("an intro with no plan ran a clock or sent %s" % [sent])
+	PickupUiHostTests._free(fx)
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+static func _t_end_rearms() -> Dictionary:
+	var o := _open("many", "intro", "")
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	var sent: Array = o["sent"]
+	var errors: Array = []
+	stage.advance(float(stage.plan()["total"]))
+	var next: Dictionary = (o["snap"] as Dictionary).duplicate(true)
+	var data: Dictionary = next["data"]
+	data["run_count"] = int(data.get("run_count", 0)) + 1
+	# A marker only the snapshot's own action has: a hand-built action would lack it.
+	((next["actions"] as Dictionary)["overlay.skip"] as Dictionary)["marker"] = "second event"
+	((o["fx"] as Dictionary)["realm"] as RealmShell).set_snapshot(next)
+	if not stage.is_clock_running():
+		errors.append("a new event identity did not start the clock")
+	stage.advance(float(stage.plan()["total"]))
+	if sent.size() != 2 or sent[1] != (next["actions"] as Dictionary)["overlay.skip"]:
+		errors.append("the second event sent %s, wanted its own overlay.skip as the second action" % [sent])
 	return _done(o, errors)
 
 

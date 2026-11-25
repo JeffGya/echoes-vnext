@@ -308,6 +308,11 @@ func _fixtures() -> Dictionary:
 		"pickup_continue_idle": ["real_pickup:empty:idle:none"],
 		"pickup_continue_idle_swap": ["real_pickup:many:idle:none"],
 		"pickup_continue_idle_swap_960": ["real_pickup:many:idle:none"],
+		# The intro ends by itself (U9 step 3). `relay_skip` stands in for AppRoot: the board's relayed `pickup.skip` publishes the stashed real idle snapshot.
+		# `pickup_intro_natural_end`: the clock is run to the plan total in one tick, the stage sends the snapshot's own overlay.skip, the idle picture shows with Continue.
+		# Clip (real time, the intro plays and ends by itself): ECHOES_CLIP_EXTRA=450 godot --path <checkout> --resolution 1280x720 --write-movie <out>.avi --fixed-fps 30 --script res://scripts/screenshot.gd -- pickup_intro_natural_end_clip <out_dir>
+		"pickup_intro_natural_end": ["real_pickup:many:intro:seed=0", "relay_skip", "pointer_at_total"],
+		"pickup_intro_natural_end_clip": ["real_pickup:many:intro:seed=0", "relay_skip"],
 		"pickup_hit_overlay": ["real_pickup:many:idle:none", "hit_overlay"],
 		"pickup_hit_overlay_floor": ["real_pickup:many:idle:none", "cam_zoom_by:0.05", "hit_overlay"],
 		"pickup_select_clip": ["real_pickup:many:idle:none", "wait:20", "select_find:0", "wait:40", "select_find:1", "wait:40", "select_pack:0", "wait:40",
@@ -517,6 +522,11 @@ func _run_pickup_input_step(harness: Node, parts: PackedStringArray) -> void:
 				push_error("step next_snapshot: no stashed snapshot")
 			else:
 				board.call("set_snapshot", (PickupRealBoard.stash[0] as Dictionary).duplicate(true))
+		"relay_skip":
+			board.connect("action_requested", func(action: Dictionary) -> void:
+				if str(action.get("type", "")) == "pickup.skip" and not PickupRealBoard.stash.is_empty():
+					print("RELAY pickup.skip -> the stashed idle snapshot")
+					board.call("set_snapshot", (PickupRealBoard.stash[0] as Dictionary).duplicate(true)))
 		"trade_at":
 			# Stops the trade clock at a moment and the done line's clock with it, so the PNG shows that exact moment.
 			var st := stage as PickupEventStage
@@ -607,7 +617,7 @@ func _run_step(harness: Node, step: String) -> void:
 		if board_camera != null and board_camera.owner != null and parts[0] == "cam_frame":
 			board_camera.owner.call("frame_pickup_camera", false)
 			print("CAM zoom after reframe: %s" % board_camera.zoom.x)
-	if parts[0] in ["select_find", "select_pack", "select_none", "focus_at", "hit_overlay", "cam_zoom_by", "swap_tab", "swap_tap", "next_snapshot", "trade_at", "pulse_at"]:
+	if parts[0] in ["select_find", "select_pack", "select_none", "focus_at", "hit_overlay", "cam_zoom_by", "swap_tab", "swap_tap", "next_snapshot", "trade_at", "pulse_at", "relay_skip"]:
 		_run_pickup_input_step(harness, parts)
 	if parts[0] == "reduced":
 		# reduced:1 sets the project's reduced-motion flag (before the snapshot, so the plan is built reduced); it is cleared after the shot.

@@ -35,6 +35,7 @@ The design record is `decisions.md` (D-01 onward). The cross-story design is `do
 - Notion rows for 001b, the reaction story and the catalogue (D-72 built the placement in 001b, so there is no placement story). Each needs Jeff's yes.
 - Short notes on the Notion rows of V2-ITEM-001, V2-ITEM-002 and the other target stories, pointing at the design document. Only with Jeff's yes.
 - Jeff reviews ALL player-facing copy in one pass at the end (D-56).
+- U9 step 3 (D-93 a): the stage sends `overlay.skip` once at the clock end and does not retry. If core refuses it, the event stays in `intro` with Skip faded out and no clock. Core refuses only in a wrong phase, which the stage's one-shot rule avoids; a retry rule is not built.
 
 ## Convention for a new unwired part
 1. Add one marker line at the seam: `# UNWIRED (target: <story code or NEW "title">): <what>`.
