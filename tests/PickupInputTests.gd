@@ -93,6 +93,10 @@ static func register(runner: CoreTestRunner) -> void:
 	t.call("swap_preview_confirm_bar_is_two_shared_buttons_that_relay_the_snapshot_actions", "_t_preview_bar")
 	t.call("swap_confirm_bar_is_the_shared_choice_bar_and_shows_a_line_only_when_set", "_t_choice_bar")
 	t.call("swap_preview_confirm_bar_stands_right_of_the_strip_clear_of_the_echo_bar", "_t_preview_place")
+	t.call("controls_fade_by_the_planner_frame_and_skip_sends_the_snapshot_action", "_t_controls_look")
+	t.call("controls_continue_ignores_presses_for_the_arm_length_after_the_flip_to_idle", "_t_controls_arm")
+	t.call("controls_stand_on_the_strip_line_clear_of_the_strip_and_the_echo_bar_and_block_the_card", "_t_controls_place")
+	t.call("controls_are_hidden_in_the_swap_pick_and_preview", "_t_controls_swap")
 	t.call("swap_preview_taps_on_items_and_open_board_do_nothing", "_t_preview_taps")
 	t.call("swap_trade_plan_is_a_pure_function_of_the_preview_the_confirm_and_the_config", "_t_trade_plan")
 	t.call("swap_trade_frame_crosses_two_arcs_lands_lights_the_slot_and_fades_in_reduced_motion", "_t_trade_frame")
@@ -641,14 +645,14 @@ static func _t_tab_wrap() -> Dictionary:
 	var layer: PickupFindsLayer = o["layer"]
 	var vp := o["vp"] as SubViewport
 	var errors: Array = []
-	var cont: Button = combat._pickup_debug.continue_button()
+	var cont: Button = (o["stage"] as PickupEventStage).controls().continue_button()
 	cont.grab_focus()
 	_key(o, KEY_TAB)
 	if layer.focus_index() != 0 or vp.gui_get_focus_owner() != null:
 		errors.append("Tab from Continue: find %d, owner %s" % [layer.focus_index(), vp.gui_get_focus_owner()])
-	# Without the debug buttons the last pack tile is the last target.
+	# Without the Continue control the last pack tile is the last target.
 	layer.set_focus_index(-1)
-	combat._pickup_debug.hide()
+	cont.hide()
 	var last := _stripof(o).focus_targets().back() as Control
 	last.grab_focus()
 	_key(o, KEY_TAB)
@@ -688,7 +692,9 @@ static func _t_hidden() -> Dictionary:
 	_select(open, "find", _first_find_id(open))
 	open["sent"].clear()
 	# Continue goes out through the board; then the Resolve snapshot opens over the board, which stays mounted.
-	(open["combat"] as CombatBoardScreen)._pickup_debug.continue_button().pressed.emit()
+	var open_controls := (open["stage"] as PickupEventStage).controls()
+	open_controls.advance(1.0)
+	open_controls.continue_button().pressed.emit()
 	((open["fx"] as Dictionary)["realm"] as RealmShell).set_snapshot(snap)
 	open["sent"] = (open["sent"] as Array).filter(func(a: Dictionary) -> bool: return str(a.get("type", "")) != "pickup.continue")
 	var st := open["stage"] as PickupEventStage
@@ -2431,7 +2437,7 @@ static func _t_preview_place() -> Dictionary:
 	var errors: Array = []
 	var combat := o["combat"] as CombatBoardScreen
 	var panel := (o["stage"] as PickupEventStage).swap_bar().confirm_bar()
-	var debug := combat.get_node_or_null("%PickupDebugContinue") as Control
+	var controls := (o["stage"] as PickupEventStage).controls()
 	for profile: StringName in [&"standard", &"compact"]:
 		combat.set_layout({ "profile": profile, "safe_insets": Vector4.ZERO, "logical_size": Vector2(1280, 720) })
 		combat.call("_place_pickup_strip")
@@ -2445,11 +2451,129 @@ static func _t_preview_place() -> Dictionary:
 			errors.append("%s: the bar bottom %s is under the EchoBar gap (EchoBar top %s)" % [profile, rect.end.y, echo_top])
 		if rect.end.x > float(view.x) - 16.0 or rect.position.y < 0.0:
 			errors.append("%s: the bar %s leaves the %s frame or its 16 unit margin" % [profile, rect, view])
-		if debug != null and debug.visible and debug.get_global_rect().intersects(rect):
-			errors.append("%s: the bar %s covers the debug buttons %s" % [profile, rect, debug.get_global_rect()])
-	if debug != null and debug.visible:
-		errors.append("the debug buttons show in the swap preview (core gives no skip or continue there)")
+	# Core gives neither Skip nor Continue in the preview, so the bar and the controls never share the screen.
+	if controls.is_shown():
+		errors.append("the controls show in the swap preview (core gives no skip or continue there)")
 	return _done(o, errors)
+
+
+static func _t_controls_look() -> Dictionary:
+	var o := _open("many", "intro", "")
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	var plan := stage.plan()
+	if not bool(plan.get("valid", false)):
+		return _done(o, ["the real intro snapshot gave no plan"])
+	var look: Dictionary = plan["buttons_look"]
+	var controls := stage.controls()
+	var skip := controls.skip_button()
+	var cont := controls.continue_button()
+	var sent: Array = o["sent"]
+	var errors: Array = []
+	if skip.visible or cont.visible:
+		errors.append("a control shows at the start of the intro (Skip fades in from %s s)" % look["skip_in_from"])
+	var mid := (float(look["skip_in_from"]) + float(look["skip_in_to"])) * 0.5
+	stage.advance(mid)
+	var want := float(PickupEventPlan.frame_at(plan, mid)["skip_o"])
+	if want <= 0.0 or want >= 1.0 or not skip.visible or absf(skip.modulate.a - want) > 0.001 or cont.visible:
+		errors.append("mid fade-in: Skip visible %s at %s, wanted %s; Continue visible %s" % [skip.visible, skip.modulate.a, want, cont.visible])
+	stage.advance(float(look["skip_in_to"]) - mid)
+	if not skip.visible or absf(skip.modulate.a - 1.0) > 0.001 or cont.visible:
+		errors.append("after the fade-in: Skip %s at %s, Continue visible %s" % [skip.visible, skip.modulate.a, cont.visible])
+	skip.pressed.emit()
+	if sent != [((o["snap"] as Dictionary)["actions"] as Dictionary)["overlay.skip"]]:
+		errors.append("Skip sent %s, wanted the snapshot's overlay.skip" % [sent])
+	# The cross-fade at the end of the intro follows the frame.
+	var total := float(plan["total"])
+	var at := total - float(look["skip_out_len"]) * 0.5
+	stage.advance(at - stage.clock_time())
+	var frame := PickupEventPlan.frame_at(plan, at)
+	if absf(skip.modulate.a - float(frame["skip_o"])) > 0.001 or absf(cont.modulate.a - float(frame["cont_o"])) > 0.001 or not skip.visible or not cont.visible:
+		errors.append("cross-fade at %s: Skip %s/%s, Continue %s/%s, wanted %s/%s" % [at, skip.visible, skip.modulate.a, cont.visible, cont.modulate.a, frame["skip_o"], frame["cont_o"]])
+	stage.advance(total)
+	if skip.visible or not cont.visible or absf(cont.modulate.a - 1.0) > 0.001:
+		errors.append("at the end of the intro: Skip visible %s, Continue %s at %s" % [skip.visible, cont.visible, cont.modulate.a])
+	cont.pressed.emit()
+	if sent.size() != 1:
+		errors.append("Continue sent an action in the intro: %s" % [sent])
+	if cont.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		errors.append("the fading Continue takes the mouse in the intro")
+	return _done(o, errors)
+
+
+static func _t_controls_arm() -> Dictionary:
+	var o := _open("many", "idle", "")
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	var snap: Dictionary = o["snap"]
+	var arm := float(PickupEventPlan.build(snap)["buttons_look"]["cont_arm_len"])
+	var controls := stage.controls()
+	var cont := controls.continue_button()
+	var sent: Array = o["sent"]
+	var errors: Array = []
+	if arm <= 0.1:
+		errors.append("the look has no usable cont_arm_len (%s)" % arm)
+	if not cont.visible or controls.skip_button().visible or absf(cont.modulate.a - 1.0) > 0.001:
+		errors.append("idle must show Continue only, at full opacity")
+	cont.pressed.emit()
+	controls.advance(arm - 0.05)
+	cont.pressed.emit()
+	if not sent.is_empty():
+		errors.append("Continue sent %s before its guard of %s s ended" % [sent, arm])
+	# A repeat snapshot of the same idle must not start the guard again.
+	((o["fx"] as Dictionary)["realm"] as RealmShell).set_snapshot(snap)
+	controls.advance(0.06)
+	cont.pressed.emit()
+	if sent != [(snap["actions"] as Dictionary)["cta.continue"]]:
+		errors.append("after the guard Continue sent %s, wanted the snapshot's cta.continue" % [sent])
+	return _done(o, errors)
+
+
+static func _t_controls_place() -> Dictionary:
+	var o := _open("many", "idle", "")
+	if o.has("error"):
+		return _fail(o)
+	var combat := o["combat"] as CombatBoardScreen
+	var controls := (o["stage"] as PickupEventStage).controls()
+	var view := (o["vp"] as SubViewport).size
+	var errors: Array = []
+	for layout_case: Array in [[&"standard", 0.0], [&"compact", 0.0], [&"standard", 20.0]]:
+		var tag := "%s, right inset %s" % [layout_case[0], layout_case[1]]
+		combat.set_layout({ "profile": layout_case[0], "safe_insets": Vector4(0.0, 0.0, float(layout_case[1]), 0.0), "logical_size": Vector2(1280, 720) })
+		combat.call("_place_pickup_strip")
+		var rect := controls.get_global_rect()
+		var strip := _stripof(o).panel_global_rect()
+		var echo_top := float(combat.call("_echo_bar_top"))
+		if not controls.continue_button().visible:
+			errors.append("%s: Continue is not shown in idle" % tag)
+		if absf(rect.end.y - (echo_top - PickupPackStrip.GAP_ABOVE_BAR)) > 0.5 or absf(rect.end.y - strip.end.y) > 0.5:
+			errors.append("%s: the controls %s are not on the strip's bottom line (%s, EchoBar top %s)" % [tag, rect, strip.end.y, echo_top])
+		if absf(rect.end.x - (float(view.x) - PickupControls.MARGIN_RIGHT - float(layout_case[1]))) > 0.5:
+			errors.append("%s: the controls %s are not %s plus the inset from the right edge" % [tag, rect, PickupControls.MARGIN_RIGHT])
+		if rect.intersects(strip) or rect.end.y > echo_top:
+			errors.append("%s: the controls %s overlap the strip %s or the EchoBar (top %s)" % [tag, rect, strip, echo_top])
+		if rect.size.x < 96.0 or rect.size.y < 56.0:
+			errors.append("%s: the controls are %s, under 96x56" % [tag, rect.size])
+		var rects: Array = combat._pickup_obstacles("", true).map(func(d: Dictionary) -> Rect2: return d["rect"])
+		if not rects.has(rect):
+			errors.append("%s: the controls are no obstacle of the details card" % tag)
+	return _done(o, errors)
+
+
+static func _t_controls_swap() -> Dictionary:
+	var errors: Array = []
+	for variant: String in ["swap_pick", "swap_preview_find"]:
+		var o := _open("many", "idle", variant)
+		if o.has("error"):
+			errors.append("%s: %s" % [variant, o["error"]])
+			continue
+		var controls := (o["stage"] as PickupEventStage).controls()
+		if controls.is_shown():
+			errors.append("%s: the controls show (Skip %s, Continue %s)" % [variant, controls.skip_button().visible, controls.continue_button().visible])
+		_done(o, [])
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
 
 
 static func _t_preview_taps() -> Dictionary:

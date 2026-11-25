@@ -10,7 +10,7 @@ extends Control
 ## One tick of the intro clock, with the time in seconds. The host places the pointer mote from it.
 signal clock_ticked(t: float)
 ## `pickup.select` for a chosen pack tile or a closed card, the snapshot's `cta.swap` for an enabled Swap, `pickup.swap.pick` for a tap in the swap pick (`tap_swap`),
-## and the snapshot's `cta.confirm` or `back` from the two buttons of the swap preview.
+## the snapshot's `cta.confirm` or `back` from the two buttons of the swap preview, and its `overlay.skip` or `cta.continue` from the Skip and Continue controls.
 ## Finds are chosen by the board (`PickupHitRules`).
 signal action_requested(action: Dictionary)
 ## One tick of the trade: `PickupSwapPlan.trade_frame` at the clock time, and the plan. The board fills the ground mark of the dropped item from it.
@@ -25,12 +25,15 @@ const ItemUiText := preload("res://ui/components/ItemUiText.gd")
 @onready var _card_layer: CanvasLayer = %CardLayer
 @onready var _card: PickupDetailsCard = %PickupDetailsCard
 @onready var _swap_bar: PickupSwapBar = %PickupSwapBar
+@onready var _controls: PickupControls = %PickupControls
 @onready var _trade_in: Button = %TradeIn
 @onready var _trade_out: Button = %TradeOut
 
 var _identity: String = ""
 var _starts: int = 0
 var _plan: Dictionary = {}
+## `buttons_look` of the plan of this event, or {} when no intro can be drawn. Built at the new identity in every phase: a reload that starts in idle has no `_plan`.
+var _buttons_look: Dictionary = {}
 var _snapshot: Dictionary = {}
 var _t: float = 0.0
 var _running: bool = false
@@ -56,6 +59,7 @@ func _ready() -> void:
 	_card.swap_button().reason_shown.connect(_tooltip.show_for)
 	_card.swap_button().reason_hidden.connect(_tooltip.release)
 	_swap_bar.choice_requested.connect(func(action: Dictionary) -> void: action_requested.emit(action))
+	_controls.control_requested.connect(func(action: Dictionary) -> void: action_requested.emit(action))
 
 
 func _process(delta: float) -> void:
@@ -84,12 +88,16 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	if next == _identity:
 		if str(data.get("phase", "")) != "intro":
 			_stop()
+		_sync_controls()
 		return
 	_identity = next
 	_starts += 1
 	_stop()
+	var built := PickupEventPlan.build(snapshot, PickupEventPlan.board_opts())
+	_buttons_look = (built["buttons_look"] as Dictionary) if bool(built.get("valid", false)) else {}
 	if str(data.get("phase", "")) == "intro":
-		_start(snapshot)
+		_start(built)
+	_sync_controls()
 
 
 ## Called when the board leaves the event. The next event starts fresh even with the same identity.
@@ -102,6 +110,8 @@ func clear() -> void:
 	finish_trade(false)
 	_pack_strip.stop_pulse()
 	_stop()
+	_buttons_look = {}
+	_controls.clear()
 	_card.hide_card()
 	_tooltip.hide_tooltip()
 
@@ -122,6 +132,7 @@ func advance(delta: float) -> void:
 		return
 	var total := float(_plan["total"])
 	_t = minf(_t + delta, total)
+	_paint_controls()
 	clock_ticked.emit(_t)
 	if _t >= total:
 		_stop()
@@ -254,8 +265,20 @@ func _refresh_process() -> void:
 	set_process(_running or _trade_on)
 
 
-func _start(snapshot: Dictionary) -> void:
-	var plan := PickupEventPlan.build(snapshot, PickupEventPlan.board_opts())
+## The controls follow the snapshot, and in a timed intro the planner frame at the clock time.
+func _sync_controls() -> void:
+	_controls.apply_snapshot(_snapshot, _buttons_look)
+	_paint_controls()
+
+
+func _paint_controls() -> void:
+	if _buttons_look.is_empty() or _plan.is_empty():
+		return
+	var frame := PickupEventPlan.frame_at(_plan, _t)
+	_controls.set_opacity(float(frame["skip_o"]), float(frame["cont_o"]))
+
+
+func _start(plan: Dictionary) -> void:
 	if not bool(plan.get("valid", false)):
 		return
 	_plan = plan
@@ -280,7 +303,9 @@ func start_count() -> int:
 func set_layout(layout: Dictionary) -> void:
 	var profile: StringName = layout.get("profile", &"standard")
 	_pack_strip.set_profile(profile)
-	_swap_bar.set_top_inset(ceilf((layout.get("safe_insets", Vector4.ZERO) as Vector4).y))
+	var insets: Vector4 = layout.get("safe_insets", Vector4.ZERO)
+	_swap_bar.set_top_inset(ceilf(insets.y))
+	_controls.set_right_inset(ceilf(insets.z))
 	_swap_bar.place_confirm(_pack_strip.get_global_rect())
 
 
@@ -288,6 +313,7 @@ func set_layout(layout: Dictionary) -> void:
 func place_pack_strip(bar_top_global: float) -> void:
 	_pack_strip.place(bar_top_global)
 	_swap_bar.place_confirm(_pack_strip.get_global_rect())
+	_controls.place(bar_top_global)
 
 
 func pack_strip() -> PickupPackStrip:
@@ -300,6 +326,10 @@ func card() -> PickupDetailsCard:
 
 func swap_bar() -> PickupSwapBar:
 	return _swap_bar
+
+
+func controls() -> PickupControls:
+	return _controls
 
 
 func tooltip() -> CauseTooltip:

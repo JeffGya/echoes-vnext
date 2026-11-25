@@ -88,7 +88,6 @@ const StopShortMotion := preload("res://ui/screens/combat/CombatStopShortMotion.
 # _reset_transient_ui, so the pickup branch hides it and every other snapshot shows it again.
 @onready var _speed_bar: HBoxContainer              = %SpeedBar
 @onready var _pickup_stage: PickupEventStage        = %PickupEventStage
-@onready var _pickup_debug: PickupDebugContinue     = %PickupDebugContinue
 
 # Clay floor tile: source 0, atlas position (0, 0)
 const _TILE_SOURCE_ID:    int       = 0
@@ -266,7 +265,6 @@ func _ready() -> void:
 	# Camera controls (all modes): recenter-on-party button. Hidden until combat is drawn.
 	_recenter_button.visible = false
 	_recenter_button.pressed.connect(_on_recenter_pressed)
-	_pickup_debug.action_requested.connect(_on_action)
 	_pickup_stage.clock_ticked.connect(_on_pickup_clock)
 	_pickup_stage.action_requested.connect(_on_action)
 	_pickup_stage.trade_ticked.connect(_on_pickup_trade)
@@ -414,8 +412,6 @@ func _render_pickup(snap: Dictionary, data: Dictionary) -> void:
 	if new_event:
 		_pickup_frame_due = true
 		call_deferred("frame_pickup_camera", true)
-	if is_instance_valid(_pickup_debug):
-		_pickup_debug.apply_actions(snap.get("actions", {}))
 
 
 ## The swap pick and preview on the board (D-87): the rings and the dim of the finds, the ghost of the dropped item in the preview, the Back button, and the
@@ -883,8 +879,6 @@ func _leave_pickup() -> void:
 			_bark_popup_layer.clear_all()
 	_pickup_stage.visible = false
 	_pickup_stage.clear()
-	if is_instance_valid(_pickup_debug):
-		_pickup_debug.apply_actions({})
 
 
 func _sync_world_visibility() -> void:
@@ -2281,15 +2275,15 @@ func _pickup_swap_input(event: InputEvent, owner_control: Control) -> void:
 	get_viewport().set_input_as_handled()
 
 
-## True for a Control that belongs to the pickup event: the stage (strip, card) or the debug buttons.
+## True for a Control that belongs to the pickup event: the stage (strip, card, Skip and Continue).
 func _pickup_owns_focus(control: Control) -> bool:
-	return _pickup_stage.is_ancestor_of(control) or (is_instance_valid(_pickup_debug) and _pickup_debug.is_ancestor_of(control))
+	return _pickup_stage.is_ancestor_of(control)
 
 
 ## The last focus target: the Continue button while it shows, else the last pack tile.
 func _pickup_last_target(targets: Array[Control]) -> Control:
-	if is_instance_valid(_pickup_debug) and _pickup_debug.visible and _pickup_debug.continue_button().visible:
-		return _pickup_debug.continue_button()
+	if _pickup_stage.controls().continue_button().visible:
+		return _pickup_stage.controls().continue_button()
 	return targets[targets.size() - 1] if not targets.is_empty() else null
 
 
@@ -2298,7 +2292,7 @@ func _pickup_focus_end(step: int, targets: Array[Control]) -> void:
 	if step > 0:
 		if not targets.is_empty():
 			targets[0].grab_focus()
-	elif not (is_instance_valid(_pickup_debug) and _pickup_debug.focus_continue()) and not targets.is_empty():
+	elif not _pickup_stage.controls().focus_continue() and not targets.is_empty():
 		targets[targets.size() - 1].grab_focus()
 
 
@@ -2353,8 +2347,8 @@ func _pickup_usable_rect() -> Rect2:
 
 
 ## What the card should not cover, in screen px. A find card: the Echo tokens as drawn now, the other finds, the pack strip with its tokens,
-## the EchoBar, the debug buttons and the bark popups (weighted by `PickupDetailsPlan.BARK_WEIGHT`); `own_find` is its find id. A pack card
-## covers the board, the barks and the strip header on purpose (Jeff, D-84 n, D-86 g): only the EchoBar and the debug buttons count.
+## the EchoBar, the Skip and Continue controls and the bark popups (weighted by `PickupDetailsPlan.BARK_WEIGHT`); `own_find` is its find id. A pack card
+## covers the board, the barks and the strip header on purpose (Jeff, D-84 n, D-86 g): only the EchoBar and the Skip and Continue controls count.
 func _pickup_obstacles(own_find: String, pack_card: bool = false) -> Array:
 	var out: Array = []
 	if not pack_card:
@@ -2375,8 +2369,8 @@ func _pickup_obstacles(own_find: String, pack_card: bool = false) -> Array:
 	var bar := _echo_bar_top()
 	if not is_nan(bar):
 		out.append(PickupDetailsPlan.obstacle(Rect2(get_viewport_rect().position.x, bar, get_viewport_rect().size.x, get_viewport_rect().end.y - bar)))
-	if is_instance_valid(_pickup_debug) and _pickup_debug.visible:
-		out.append(PickupDetailsPlan.obstacle(_pickup_debug.get_global_rect()))
+	if _pickup_stage.controls().is_shown():
+		out.append(PickupDetailsPlan.obstacle(_pickup_stage.controls().get_global_rect()))
 	if _bark_popup_layer != null and not pack_card:
 		for r in _bark_popup_layer.popup_rects():
 			out.append(PickupDetailsPlan.obstacle(r, PickupDetailsPlan.BARK_WEIGHT))
@@ -2443,9 +2437,6 @@ func _apply_responsive_layout() -> void:
 	var speed_bar := $SpeedBar as HBoxContainer
 	speed_bar.offset_top = -bottom - 168.0
 	speed_bar.offset_bottom = -bottom - 120.0
-	if is_instance_valid(_pickup_debug):
-		_pickup_debug.offset_top = -bottom - 56.0
-		_pickup_debug.offset_bottom = -bottom - 8.0
 	_initiative_panel.offset_top = 150.0 + top
 	_initiative_panel.offset_bottom = -bottom - 62.0
 	if is_instance_valid(_pickup_stage) and _pickup_stage.visible:

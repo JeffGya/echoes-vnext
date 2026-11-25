@@ -301,6 +301,13 @@ func _fixtures() -> Dictionary:
 		"pickup_swap_trade_clip": ["real_pickup:many:idle:swap_preview_find", "wait:20", "next_snapshot"],
 		"pickup_swap_trade_clip_gathered": ["real_pickup:gathered:idle:swap_preview_gathered", "wait:20", "next_snapshot"],
 		"pickup_swap_trade_clip_reduced": ["reduced:1", "real_pickup:many:idle:swap_preview_find", "wait:20", "next_snapshot"],
+		# Skip and Continue (U9 step 2). `pickup_skip_intro`: intro clock stopped at 2.5 s, Skip fully shown. `pickup_continue_idle`: idle, no swap on offer, Continue shown.
+		# `pickup_continue_idle_swap`: idle with the swap offered, Continue beside the Travel pack. The `_960` stills: render with `--resolution 960x540`.
+		"pickup_skip_intro": ["real_pickup:many:intro:seed=0", "pointer_at:2.5"],
+		"pickup_skip_intro_960": ["real_pickup:many:intro:seed=0", "pointer_at:2.5"],
+		"pickup_continue_idle": ["real_pickup:empty:idle:none"],
+		"pickup_continue_idle_swap": ["real_pickup:many:idle:none"],
+		"pickup_continue_idle_swap_960": ["real_pickup:many:idle:none"],
 		"pickup_hit_overlay": ["real_pickup:many:idle:none", "hit_overlay"],
 		"pickup_hit_overlay_floor": ["real_pickup:many:idle:none", "cam_zoom_by:0.05", "hit_overlay"],
 		"pickup_select_clip": ["real_pickup:many:idle:none", "wait:20", "select_find:0", "wait:40", "select_find:1", "wait:40", "select_pack:0", "wait:40",

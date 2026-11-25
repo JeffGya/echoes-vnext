@@ -677,7 +677,7 @@ func _run_tests(parts: Array) -> void:
 	PickupDebugTests.register(runner)  # V2-ITEM-001b step C10: debug producer modes event and arm, scene check and apply
 	PickupProbeTests.register(runner)  # V2-ITEM-001b step C11: probes P1 finds chance, P2 pick rule Standing 1 vs 9, P3 real freeze rate (env-gated)
 	PickupUnwiredTests.register(runner)  # V2-ITEM-001b step C12: code markers of the unwired register match follow-ups.md
-	PickupUiHostTests.register(runner)  # V2-ITEM-001b step U1: flow.pickup routes to the combat board, the empty stage, the debug placeholder
+	PickupUiHostTests.register(runner)  # V2-ITEM-001b step U1: flow.pickup routes to the combat board, the empty stage, the Skip and Continue controls (U9-2; the debug placeholder is gone)
 	PickupUiTextTests.register(runner)  # V2-ITEM-001b step U2: pickup text module, proposed-copy fixture, theme variations, contrast
 	PickupPlannerTests.register(runner)  # V2-ITEM-001b step U3: pure intro timeline and swap planners
 	PickupPackStripTests.register(runner)  # V2-ITEM-001b step U4: the Travel pack strip, tone, tokens, 24 px above the EchoBar

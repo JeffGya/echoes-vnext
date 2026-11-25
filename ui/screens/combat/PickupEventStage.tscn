@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://ui/screens/combat/PickupDetailsCard.tscn" id="4_card"]
 [ext_resource type="PackedScene" path="res://ui/screens/combat/PickupSwapBar.tscn" id="5_bar"]
 [ext_resource type="PackedScene" path="res://ui/components/ItemTile.tscn" id="6_tile"]
+[ext_resource type="PackedScene" path="res://ui/screens/combat/PickupControls.tscn" id="7_controls"]
 
 [node name="PickupEventStage" type="Control"]
 layout_mode = 3
@@ -22,6 +23,10 @@ unique_name_in_owner = true
 layout_mode = 1
 
 [node name="PickupSwapBar" parent="." instance=ExtResource("5_bar")]
+unique_name_in_owner = true
+layout_mode = 1
+
+[node name="PickupControls" parent="." instance=ExtResource("7_controls")]
 unique_name_in_owner = true
 layout_mode = 1
 

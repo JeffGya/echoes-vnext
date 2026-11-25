@@ -219,9 +219,16 @@ static func _t_position() -> Dictionary:
 			errors.append("%s: gap is %s, want %s" % [str(profile_case[0]), str(bar.position.y - rect.end.y), str(_GAP)])
 		if rect.intersects(bar):
 			errors.append("%s: the strip overlaps the EchoBar" % str(profile_case[0]))
-		var debug := (fx["combat"] as Node).get_node("%PickupDebugContinue") as Control
-		if debug != null and debug.visible and rect.intersects(debug.get_global_rect()):
-			errors.append("%s: the strip overlaps the debug Continue" % str(profile_case[0]))
+		var controls := _stage(fx).controls()
+		var ctl: Rect2 = controls.get_global_rect()
+		if not controls.continue_button().visible:
+			errors.append("%s: Continue is not shown in idle" % str(profile_case[0]))
+		if rect.intersects(ctl) or bar.intersects(ctl):
+			errors.append("%s: Continue %s overlaps the strip %s or the EchoBar %s" % [str(profile_case[0]), ctl, rect, bar])
+		if absf(ctl.end.y - rect.end.y) > 0.5 or absf(ctl.end.x - (float((profile_case[0] as Vector2i).x) - PickupControls.MARGIN_RIGHT)) > 0.5:
+			errors.append("%s: Continue %s is not on the strip's bottom line %s, %s from the right edge" % [str(profile_case[0]), ctl, rect.end.y, PickupControls.MARGIN_RIGHT])
+		if ctl.size.x < 96.0 or ctl.size.y < 56.0:
+			errors.append("%s: Continue is %s, under 96x56" % [str(profile_case[0]), ctl.size])
 		var centre: float = rect.position.x + rect.size.x * 0.5
 		if absf(centre - float((profile_case[0] as Vector2i).x) * 0.5) > 1.0:
 			errors.append("%s: the strip is not centred (%s)" % [str(profile_case[0]), str(centre)])

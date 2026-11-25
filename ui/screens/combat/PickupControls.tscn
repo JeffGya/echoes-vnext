@@ -1,0 +1,31 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/screens/combat/PickupControls.gd" id="1_controls"]
+
+[node name="PickupControls" type="MarginContainer"]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+script = ExtResource("1_controls")
+
+[node name="SkipButton" type="Button" parent="."]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(96, 48)
+layout_mode = 2
+size_flags_vertical = 8
+theme_type_variation = &"PickupControlButton"
+
+[node name="ContinueButton" type="Button" parent="."]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(96, 56)
+layout_mode = 2
+size_flags_vertical = 8
+theme_type_variation = &"PickupControlButton"
