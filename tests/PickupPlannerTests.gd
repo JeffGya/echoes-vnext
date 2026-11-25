@@ -298,7 +298,7 @@ static func _t_bark_after_last() -> Dictionary:
 static func _t_missing_look_keys() -> Dictionary:
 	var groups := { "reduced": PickupEventPlan.LOOK_REDUCED_KEYS, "items": PickupEventPlan.LOOK_ITEMS_KEYS, "buttons": PickupEventPlan.LOOK_BUTTONS_KEYS,
 		"mote": PickupEventPlan.LOOK_MOTE_KEYS, "path": PickupEventPlan.LOOK_PATH_KEYS, "timing": PickupEventPlan.LOOK_TIMING_KEYS,
-		"tempo": PickupEventPlan.LOOK_TEMPO_KEYS, "swap": PickupEventPlan.LOOK_SWAP_KEYS }
+		"tempo": PickupEventPlan.LOOK_TEMPO_KEYS, "swap": PickupEventPlan.LOOK_SWAP_KEYS, "close": PickupEventPlan.LOOK_CLOSE_KEYS }
 	var reason_keys: Array = []
 	for reason: String in PickupEventPlan.REASONS:
 		for field: String in PickupEventPlan.LOOK_REASON_FIELDS:
@@ -310,7 +310,7 @@ static func _t_missing_look_keys() -> Dictionary:
 			((snap["data"]["pointer_look"] as Dictionary)[group] as Dictionary).erase(key)
 			if bool(PickupEventPlan.build(snap)["valid"]):
 				return _fail("a pointer_look with no %s.%s should give no plan" % [group, key])
-	for gone: String in ["reduced", "buttons", "timing", "tempo", "reasons", "swap"]:
+	for gone: String in ["reduced", "buttons", "timing", "tempo", "reasons", "swap", "close"]:
 		var snap := _case("C1", "intro")
 		(snap["data"]["pointer_look"] as Dictionary).erase(gone)
 		if bool(PickupEventPlan.build(snap)["valid"]):
@@ -1290,7 +1290,7 @@ static func _t_constants() -> Dictionary:
 	var rules: Dictionary = PickupSnapshotBuilder.POINTER_LOOK_RULES
 	var keys := { "path": PickupEventPlan.LOOK_PATH_KEYS, "mote": PickupEventPlan.LOOK_MOTE_KEYS, "items": PickupEventPlan.LOOK_ITEMS_KEYS,
 		"buttons": PickupEventPlan.LOOK_BUTTONS_KEYS, "reduced": PickupEventPlan.LOOK_REDUCED_KEYS, "timing": PickupEventPlan.LOOK_TIMING_KEYS,
-		"tempo": PickupEventPlan.LOOK_TEMPO_KEYS, "swap": PickupEventPlan.LOOK_SWAP_KEYS }
+		"tempo": PickupEventPlan.LOOK_TEMPO_KEYS, "swap": PickupEventPlan.LOOK_SWAP_KEYS, "close": PickupEventPlan.LOOK_CLOSE_KEYS }
 	var reason_keys: Array = []
 	for reason: String in PickupEventPlan.REASONS:
 		for field: String in PickupEventPlan.LOOK_REASON_FIELDS:

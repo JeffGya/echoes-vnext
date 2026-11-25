@@ -44,10 +44,12 @@ const LOOK_MOTE_KEYS: Array = ["rise", "fade_scale_from", "above_head", "arc_min
 	"brighten_len", "shadow_scale_y", "shadow_alpha_drop", "shadow_scale_drop", "shadow_radius", "skip_fade"]
 const LOOK_ITEMS_KEYS: Array = ["arc_px", "shadow_scale_drop", "reveal_len", "carry_len", "carry_hold", "carry_above", "fly_len", "step_gap", "try_lift_extra",
 	"try_bark_gap", "bark_after_last", "lit_fade"]
-const LOOK_BUTTONS_KEYS: Array = ["skip_in_from", "skip_in_to", "skip_out_len", "cont_in_len"]
+const LOOK_BUTTONS_KEYS: Array = ["skip_in_from", "skip_in_to", "skip_out_len", "cont_in_len", "cont_arm_len"]
 const LOOK_REDUCED_KEYS: Array = ["step_len", "reveal_len", "leg_len", "carry_len", "fly_len", "frozen_wait", "trade_len"]
 const LOOK_SWAP_KEYS: Array = ["dim_pick", "dim_preview", "trade_len", "trade_arc", "trade_settle", "line_hold", "token_pulse_len", "token_pulse_scale",
 	"token_pulse_ring_px", "token_pulse_ring_alpha", "trade_scale"]
+const LOOK_CLOSE_KEYS: Array = ["close_len", "walk_from", "walk_to", "tag_from", "tag_to", "echoes_from", "echoes_to", "echoes_rest_alpha", "echoes_rise_px",
+	"flight_from", "flight_to", "items_from", "items_to", "items_sink_px", "bark_from", "bark_to"]
 const LOOK_TIMING_KEYS: Array = ["step_len", "walk_cap", "type_cps", "dist_scale_min", "dist_scale_max", "worth_dwell", "safe_pre_extra", "frozen_step",
 	"frozen_wait", "idle_after_bark", "idle_after_deposit", "pulse_len", "ref_tiles_first", "ref_tiles_next"]
 const LOOK_TEMPO_KEYS: Array = ["pre_1", "pre_5", "pre_9", "hitch_1", "hitch_5", "hitch_9", "pace_1", "pace_5", "pace_9", "delay_1", "delay_5", "delay_9"]
@@ -732,6 +734,10 @@ static func _pointer_look(d: Dictionary) -> Dictionary:
 	var swap := _d(look.get("swap", {}))
 	for key: String in LOOK_SWAP_KEYS:
 		if not (typeof(swap.get(key, null)) in [TYPE_INT, TYPE_FLOAT]):
+			return {}
+	var close := _d(look.get("close", {}))
+	for key: String in LOOK_CLOSE_KEYS:
+		if not (typeof(close.get(key, null)) in [TYPE_INT, TYPE_FLOAT]):
 			return {}
 	var reasons := _d(look.get("reasons", {}))
 	for reason: String in REASONS:

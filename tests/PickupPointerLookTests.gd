@@ -72,6 +72,12 @@ static func _t_defaults() -> Dictionary:
 	if float(sw["swap"]["dim_pick"]) != 1.0 or float(sw["swap"]["trade_len"]) != 0.001 or float(sw["swap"]["line_hold"]) != 2.8 \
 			or float(sw["swap"]["trade_arc"]) != 40.0 or float(sw["reduced"]["trade_len"]) != 0.3:
 		m.append("swap clamps: %s" % str(sw["swap"]))
+	# The close group and buttons.cont_arm_len: a given value is read, a missing or odd one reads its default, an out-of-range one clamps.
+	var cl: Dictionary = PickupSnapshotBuilder.pointer_look(_cfg({ "close": { "close_len": 0, "echoes_rest_alpha": 2, "bark_to": "x", "echoes_rise_px": 12 },
+			"buttons": { "cont_arm_len": 0.4 } }))
+	if float(cl["close"]["close_len"]) != 0.001 or float(cl["close"]["echoes_rest_alpha"]) != 1.0 or float(cl["close"]["bark_to"]) != 0.2 \
+			or float(cl["close"]["echoes_rise_px"]) != 12.0 or float(cl["buttons"]["cont_arm_len"]) != 0.4:
+		m.append("close clamps: %s" % str(cl["close"]))
 	# A given tables block replaces the defaults; an entry that is not an Array of numbers is dropped.
 	var tb := PickupSnapshotBuilder.pointer_look(_cfg({ "tables": { "3:1": [1, 2, 3, 4, 5, 6, 7], "4:0": "x", "2:1": [1, "a"] } }))
 	if str(tb["tables"]) != str({ "3:1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0] }):
@@ -108,11 +114,13 @@ static func _t_snapshot() -> Dictionary:
 	if str(d0.get("pointer_look")) != str(_want_defaults()):
 		m.append("default pointer_look %s" % str(d0.get("pointer_look")))
 	var inv: Dictionary = ctx.config_service.get("inv")
-	inv["pickup"] = { "pointer_look": { "path": { "pointer_start": 0.8 }, "mote": { "halo_alpha": 0.4 }, "swap": { "trade_arc": 33 } } }
+	inv["pickup"] = { "pointer_look": { "path": { "pointer_start": 0.8 }, "mote": { "halo_alpha": 0.4 }, "swap": { "trade_arc": 33 },
+			"close": { "close_len": 0.9 }, "buttons": { "cont_arm_len": 0.3 } } }
 	var d1: Dictionary = PickupSnapshotTests._build(ctx)["data"]
 	var got: Dictionary = d1.get("pointer_look", {})
 	if float(got.get("path", {}).get("pointer_start", -1)) != 0.8 or float(got.get("mote", {}).get("halo_alpha", -1)) != 0.4 \
-			or float(got.get("swap", {}).get("trade_arc", -1)) != 33.0:
+			or float(got.get("swap", {}).get("trade_arc", -1)) != 33.0 \
+			or float(got.get("close", {}).get("close_len", -1)) != 0.9 or float(got.get("buttons", {}).get("cont_arm_len", -1)) != 0.3:
 		m.append("a config change did not reach the snapshot: %s" % str(got))
 	for group: String in PickupSnapshotBuilder.POINTER_LOOK_RULES:
 		for key: String in PickupSnapshotBuilder.POINTER_LOOK_RULES[group]:
@@ -197,6 +205,21 @@ static func _t_validator() -> Dictionary:
 		["swap string", { "swap": { "trade_arc": "28" } }],
 		["swap unknown key", { "swap": { "glow": 1 } }],
 		["reduced zero trade time", { "reduced": { "trade_len": 0 } }],
+		["continue arm negative", { "buttons": { "cont_arm_len": -0.1 } }],
+		["continue arm string", { "buttons": { "cont_arm_len": "0.25" } }],
+		["close zero total", { "close": { "close_len": 0 } }],
+		["close zero walk end", { "close": { "walk_to": 0 } }],
+		["close negative tag start", { "close": { "tag_from": -0.1 } }],
+		["close zero echoes end", { "close": { "echoes_to": 0 } }],
+		["close rest alpha above 1", { "close": { "echoes_rest_alpha": 1.5 } }],
+		["close rest alpha below 0", { "close": { "echoes_rest_alpha": -0.1 } }],
+		["close negative rise", { "close": { "echoes_rise_px": -1 } }],
+		["close zero flight end", { "close": { "flight_to": 0 } }],
+		["close negative items start", { "close": { "items_from": -1 } }],
+		["close negative sink", { "close": { "items_sink_px": -1 } }],
+		["close zero bark end", { "close": { "bark_to": 0 } }],
+		["close string", { "close": { "walk_from": "0.05" } }],
+		["close unknown key", { "close": { "reduced_len": 0.1 } }],
 		["table first time not after the lead", { "tables": { "3:1": [0.2, 0.96, 1.42, 1.72, 2.06, 2.70, 3.60] } }],
 	]
 	for b: Array in bad:
