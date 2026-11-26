@@ -829,23 +829,10 @@ func _input(event: InputEvent) -> void:
 		skip_motion()
 
 
-## The item tile row: `data.items` on a leave card and a stage-clear card,
-## or the lost items of the `packs_lost` ledger row on a defeat card. Nothing is built without rows.
+## The item tile row: the merge of `data.items`, the `packs_lost` row and `data.pickup_result`
+## (ResolveItemBlocks). Nothing is built without rows.
 func _item_blocks(data: Dictionary) -> Dictionary:
-	var items_v: Variant = data.get("items", null)
-	if items_v is Dictionary:
-		var kept_v: Variant = (items_v as Dictionary).get("kept", [])
-		var lost_v: Variant = (items_v as Dictionary).get("lost", [])
-		return { "kept": kept_v if kept_v is Array else [], "lost": lost_v if lost_v is Array else [] }
-	var rows_v: Variant = data.get("reward_breakdown", [])
-	if rows_v is Array:
-		for row_v in (rows_v as Array):
-			if row_v is Dictionary and str((row_v as Dictionary).get("cause", "")) == "packs_lost":
-				var params_v: Variant = (row_v as Dictionary).get("params", {})
-				var lost_items: Variant = (params_v as Dictionary).get("items", []) if params_v is Dictionary else []
-				if lost_items is Array and not (lost_items as Array).is_empty():
-					return { "kept": [], "lost": lost_items }
-	return {}
+	return ResolveItemBlocks.blocks(data)
 
 
 func _present_items(data: Dictionary, same_result: bool) -> void:
