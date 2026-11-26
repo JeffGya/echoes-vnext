@@ -318,6 +318,18 @@ func _fixtures() -> Dictionary:
 		"pickup_leave_prompt": ["real_pickup:many:idle", "press_continue"],
 		"pickup_leave_prompt_960": ["real_pickup:many:idle", "press_continue"],
 		"pickup_leave_stay": ["real_pickup:many:idle", "press_continue", "press_stay"],
+		# The close at Continue (U9 step 5). `many`: the Directive asks, so `press_continue` then `press_leave` start the close (kind `many`: pack full, three finds on the ground,
+		# the chooser holds one up; the board draws no held item, see follow-ups). `close_at:mid` stops the close clock a quarter into the close, `close_at:end` runs it to the end:
+		# the stage content hides, the board is bare, then the stage sends its `cta.continue`. `relay_resolve:<kind>` stands in for AppRoot: it builds the real Resolve snapshot of that kind
+		# and opens it (the resolve modal over the board) when the board relays `pickup.continue`. The `_960` still: render with `--resolution 960x540`.
+		# `pickup_close_reduced`: reduced motion, a cut: the bare board at once.
+		# Clip (the close, then Resolve opening, real time): ECHOES_CLIP_EXTRA=90 godot --path <checkout> --resolution 1280x720 --write-movie <out>.avi --fixed-fps 30 --script res://scripts/screenshot.gd -- pickup_close_clip <out_dir>
+		"pickup_close_mid": ["real_pickup:many:idle", "press_continue", "press_leave", "close_at:mid"],
+		"pickup_close_960": ["real_pickup:many:idle", "press_continue", "press_leave", "close_at:mid"],
+		"pickup_close_end": ["real_pickup:many:idle", "press_continue", "press_leave", "close_at:end"],
+		"pickup_handover": ["real_pickup:many:idle", "relay_resolve:many", "press_continue", "press_leave", "close_at:end"],
+		"pickup_close_reduced": ["reduced:1", "real_pickup:many:idle", "press_continue", "press_leave"],
+		"pickup_close_clip": ["real_pickup:many:idle", "relay_resolve:many", "wait:20", "press_continue", "press_leave"],
 		"pickup_hit_overlay": ["real_pickup:many:idle:none", "hit_overlay"],
 		"pickup_hit_overlay_floor": ["real_pickup:many:idle:none", "cam_zoom_by:0.05", "hit_overlay"],
 		"pickup_select_clip": ["real_pickup:many:idle:none", "wait:20", "select_find:0", "wait:40", "select_find:1", "wait:40", "select_pack:0", "wait:40",
@@ -533,6 +545,29 @@ func _run_pickup_input_step(harness: Node, parts: PackedStringArray) -> void:
 			controls.continue_button().pressed.emit()
 		"press_stay":
 			(stage as PickupEventStage).swap_bar().leave_bar().primary_button().pressed.emit()
+		"press_leave":
+			(stage as PickupEventStage).swap_bar().leave_bar().secondary_button().pressed.emit()
+		"close_at":
+			# Stops the close clock at a moment, so the PNG shows that exact moment: `mid` = a quarter of the close, `end` = its end (the stage then sends its cta.continue), or seconds.
+			var closing_stage := stage as PickupEventStage
+			var close_plan := closing_stage.close_plan()
+			if close_plan.is_empty():
+				push_error("step close_at: no close started (press_continue, and press_leave when the prompt shows)")
+			else:
+				var close_len := float(close_plan["total"])
+				var close_to := close_len * 0.25 if parts[1] == "mid" else (close_len if parts[1] == "end" else float(parts[1]))
+				closing_stage.advance_close(maxf(close_to - closing_stage.close_time(), 0.0))
+				closing_stage.set_process(false)
+		"relay_resolve":
+			var resolve_snap: Dictionary = PickupRealBoard.snapshot(parts[1], "resolve", "", "")
+			if resolve_snap.is_empty():
+				push_error("step relay_resolve: no real resolve snapshot for %s" % parts[1])
+			else:
+				var realm_shell := harness.get_node("ContentLayer/RealmShell")
+				board.connect("action_requested", func(action: Dictionary) -> void:
+					if str(action.get("type", "")) == "pickup.continue":
+						print("RELAY pickup.continue -> the real Resolve snapshot")
+						realm_shell.call("set_snapshot", resolve_snap.duplicate(true)))
 		"relay_skip":
 			board.connect("action_requested", func(action: Dictionary) -> void:
 				if str(action.get("type", "")) == "pickup.skip" and not PickupRealBoard.stash.is_empty():
@@ -628,7 +663,7 @@ func _run_step(harness: Node, step: String) -> void:
 		if board_camera != null and board_camera.owner != null and parts[0] == "cam_frame":
 			board_camera.owner.call("frame_pickup_camera", false)
 			print("CAM zoom after reframe: %s" % board_camera.zoom.x)
-	if parts[0] in ["select_find", "select_pack", "select_none", "focus_at", "hit_overlay", "cam_zoom_by", "swap_tab", "swap_tap", "next_snapshot", "trade_at", "pulse_at", "relay_skip", "press_continue", "press_stay"]:
+	if parts[0] in ["select_find", "select_pack", "select_none", "focus_at", "hit_overlay", "cam_zoom_by", "swap_tab", "swap_tap", "next_snapshot", "trade_at", "pulse_at", "relay_skip", "press_continue", "press_stay", "press_leave", "close_at", "relay_resolve"]:
 		_run_pickup_input_step(harness, parts)
 	if parts[0] == "reduced":
 		# reduced:1 sets the project's reduced-motion flag (before the snapshot, so the plan is built reduced); it is cleared after the shot.

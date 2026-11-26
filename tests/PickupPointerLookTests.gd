@@ -73,10 +73,10 @@ static func _t_defaults() -> Dictionary:
 			or float(sw["swap"]["trade_arc"]) != 40.0 or float(sw["reduced"]["trade_len"]) != 0.3:
 		m.append("swap clamps: %s" % str(sw["swap"]))
 	# The close group and buttons.cont_arm_len: a given value is read, a missing or odd one reads its default, an out-of-range one clamps.
-	var cl: Dictionary = PickupSnapshotBuilder.pointer_look(_cfg({ "close": { "close_len": 0, "echoes_rest_alpha": 2, "bark_to": "x", "echoes_rise_px": 12 },
+	var cl: Dictionary = PickupSnapshotBuilder.pointer_look(_cfg({ "close": { "close_len": 0, "walk_to": 0, "bark_to": "x", "items_sink_px": 12 },
 			"buttons": { "cont_arm_len": 0.4 } }))
-	if float(cl["close"]["close_len"]) != 0.001 or float(cl["close"]["echoes_rest_alpha"]) != 1.0 or float(cl["close"]["bark_to"]) != 0.2 \
-			or float(cl["close"]["echoes_rise_px"]) != 12.0 or float(cl["buttons"]["cont_arm_len"]) != 0.4:
+	if float(cl["close"]["close_len"]) != 0.001 or float(cl["close"]["walk_to"]) != 0.001 or float(cl["close"]["bark_to"]) != 0.2 \
+			or float(cl["close"]["items_sink_px"]) != 12.0 or float(cl["buttons"]["cont_arm_len"]) != 0.4:
 		m.append("close clamps: %s" % str(cl["close"]))
 	# A given tables block replaces the defaults; an entry that is not an Array of numbers is dropped.
 	var tb := PickupSnapshotBuilder.pointer_look(_cfg({ "tables": { "3:1": [1, 2, 3, 4, 5, 6, 7], "4:0": "x", "2:1": [1, "a"] } }))
@@ -209,12 +209,6 @@ static func _t_validator() -> Dictionary:
 		["continue arm string", { "buttons": { "cont_arm_len": "0.25" } }],
 		["close zero total", { "close": { "close_len": 0 } }],
 		["close zero walk end", { "close": { "walk_to": 0 } }],
-		["close negative tag start", { "close": { "tag_from": -0.1 } }],
-		["close zero echoes end", { "close": { "echoes_to": 0 } }],
-		["close rest alpha above 1", { "close": { "echoes_rest_alpha": 1.5 } }],
-		["close rest alpha below 0", { "close": { "echoes_rest_alpha": -0.1 } }],
-		["close negative rise", { "close": { "echoes_rise_px": -1 } }],
-		["close zero flight end", { "close": { "flight_to": 0 } }],
 		["close negative items start", { "close": { "items_from": -1 } }],
 		["close negative sink", { "close": { "items_sink_px": -1 } }],
 		["close zero bark end", { "close": { "bark_to": 0 } }],

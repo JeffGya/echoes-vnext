@@ -37,6 +37,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("pickup_ui/real_won_fight_snapshot_draws_its_row", Callable(PickupUiHostTests, "_t_real_snapshot"))
 	runner.register_test("pickup_ui/controls_send_the_snapshot_actions", Callable(PickupUiHostTests, "_t_controls"))
 	runner.register_test("pickup_ui/controls_are_real_buttons_in_every_build", Callable(PickupUiHostTests, "_t_controls_build"))
+	runner.register_test("pickup_ui/close_without_a_plan_is_a_cut_and_sends_the_snapshot_continue_at_once", Callable(PickupUiHostTests, "_t_close_cut"))
 	runner.register_test("pickup_ui/stage_relays_actions_and_nodes_below_it_send_none", Callable(PickupUiHostTests, "_t_stage_relays_only"))
 	runner.register_test("pickup_ui/new_ui_files_pass_the_source_scan", Callable(PickupUiHostTests, "_t_source_scan"))
 	runner.register_test("pickup_ui/back_slot_is_absent_so_back_does_nothing", Callable(PickupUiHostTests, "_t_no_back_slot"))
@@ -438,6 +439,27 @@ static func _t_controls() -> Dictionary:
 	realm.set_snapshot(_encounter())
 	if controls.is_shown() or skip.visible or cont.visible:
 		errors.append("the controls stay visible after the event")
+	_free(fx)
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+## The hand-built snapshot has no `pointer_look`, so no plan and no close can be drawn: Continue is relayed at once and the stage content hides.
+static func _t_close_cut() -> Dictionary:
+	var idle := _pickup("sit_a", 1, "idle")
+	var fx := _mount(idle)
+	if fx.is_empty():
+		return { "ok": false, "error": "mount failed" }
+	var realm := fx["realm"] as RealmShell
+	var stage := _stage(fx)
+	var sent: Array = []
+	realm.action_requested.connect(func(action: Dictionary) -> void: sent.append(action))
+	var errors: Array = []
+	stage.controls().advance(1.0)
+	stage.controls().continue_button().pressed.emit()
+	if sent != [(idle["actions"] as Dictionary)["cta.continue"]]:
+		errors.append("sent %s, wanted the snapshot's cta.continue at once" % [sent])
+	if stage.is_closing() or not stage.is_closed() or stage.is_processing() or stage.pack_strip().visible or stage.controls().visible:
+		errors.append("a cut left a clock or the content (closing %s, closed %s, strip %s, controls %s)" % [stage.is_closing(), stage.is_closed(), stage.pack_strip().visible, stage.controls().visible])
 	_free(fx)
 	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
 

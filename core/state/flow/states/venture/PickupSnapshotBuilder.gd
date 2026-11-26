@@ -228,10 +228,6 @@ const POINTER_LOOK_RULES := {
 	"close": {
 		"close_len": [0.7, 0.001, INF, false],
 		"walk_from": [0.05, 0.0, INF, false], "walk_to": [0.55, 0.001, INF, false],
-		"tag_from": [0.0, 0.0, INF, false], "tag_to": [0.2, 0.001, INF, false],
-		"echoes_from": [0.2, 0.0, INF, false], "echoes_to": [0.5, 0.001, INF, false],
-		"echoes_rest_alpha": [0.65, 0.0, 1.0, false], "echoes_rise_px": [8.0, 0.0, INF, false],
-		"flight_from": [0.0, 0.0, INF, false], "flight_to": [0.3, 0.001, INF, false],
 		"items_from": [0.0, 0.0, INF, false], "items_to": [0.35, 0.001, INF, false], "items_sink_px": [7.0, 0.0, INF, false],
 		"bark_from": [0.0, 0.0, INF, false], "bark_to": [0.2, 0.001, INF, false],
 	},

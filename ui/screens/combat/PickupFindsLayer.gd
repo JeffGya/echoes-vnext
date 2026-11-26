@@ -221,6 +221,12 @@ static func item_pose(item: Dictionary, status: String, center: Vector2, look: D
 	return out
 
 
+## The close of the event (U9 step 5): the whole layer, marks and shadows, fades and sinks together. `set_close(1.0, 0.0)` gives the plain look back.
+func set_close(alpha: float, sink_px: float) -> void:
+	modulate.a = alpha
+	position.y = sink_px
+
+
 func clear() -> void:
 	if _sig.is_empty():
 		return

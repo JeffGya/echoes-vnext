@@ -120,6 +120,13 @@ static func register(runner: CoreTestRunner) -> void:
 	t.call("leave_a_tap_on_the_board_the_strip_or_a_find_counts_as_stay_and_sends_nothing", "_t_leave_taps")
 	t.call("leave_prompt_is_a_second_shared_bar_with_stay_last_standing_where_the_confirm_bar_stands", "_t_leave_bar")
 	t.call("leave_prompt_follows_the_snapshot_a_new_event_and_clear", "_t_leave_lifecycle")
+	t.call("close_continue_closes_first_then_sends_the_snapshot_continue_exactly_once", "_t_close_continue")
+	t.call("close_leave_in_the_prompt_closes_first_and_stay_does_not", "_t_close_leave")
+	t.call("close_ignores_every_press_and_key_until_it_ends", "_t_close_inert")
+	t.call("close_in_reduced_motion_is_a_cut_that_sends_at_once_and_hides_the_stage_content", "_t_close_reduced")
+	t.call("close_draws_the_walk_back_the_fade_of_the_finds_and_the_bark_and_ends_bare", "_t_close_board")
+	t.call("close_cut_short_by_a_snapshot_a_new_event_or_clear_sends_nothing_and_leaves_nothing", "_t_close_cancel")
+	t.call("close_ends_with_the_stage_content_hidden_and_a_new_event_shows_it_and_closes_again", "_t_close_rearm")
 	t.call("source_scan", "_t_scan")
 	runner.register_test("inventory_ui/item_tile_setup_without_the_new_ring_option_is_unchanged", Callable(PickupInputTests, "_t_tile_no_ring"))
 	runner.register_test("inventory_ui/details_block_is_one_component_for_the_panels_and_the_pickup_card", Callable(PickupInputTests, "_t_one_block"))
@@ -710,6 +717,8 @@ static func _t_hidden() -> Dictionary:
 	open_controls.continue_button().pressed.emit()
 	# The Directive asks before the event ends: Leave sends the Continue.
 	(open["stage"] as PickupEventStage).swap_bar().leave_bar().secondary_button().pressed.emit()
+	# Leave closes the event first; the Continue goes out when the close ends.
+	(open["stage"] as PickupEventStage).advance_close(10.0)
 	((open["fx"] as Dictionary)["realm"] as RealmShell).set_snapshot(snap)
 	open["sent"] = (open["sent"] as Array).filter(func(a: Dictionary) -> bool: return str(a.get("type", "")) != "pickup.continue")
 	var st := open["stage"] as PickupEventStage
@@ -2528,7 +2537,7 @@ static func _t_controls_arm() -> Dictionary:
 	var cont := controls.continue_button()
 	var sent: Array = o["sent"]
 	var errors: Array = []
-	# This test is about the guard alone: with no leave prompt a press that passes the guard sends the Continue at once.
+	# This test is about the guard alone: with no leave prompt a press that passes the guard closes the event and sends the Continue.
 	(snap["data"] as Dictionary)["confirm_leave_items"] = false
 	((o["fx"] as Dictionary)["realm"] as RealmShell).set_snapshot(snap)
 	if arm <= 0.1:
@@ -2544,6 +2553,9 @@ static func _t_controls_arm() -> Dictionary:
 	((o["fx"] as Dictionary)["realm"] as RealmShell).set_snapshot(snap)
 	controls.advance(0.06)
 	cont.pressed.emit()
+	if not sent.is_empty() or not stage.is_closing():
+		errors.append("a press after the guard must start the close and send nothing yet (sent %s, closing %s)" % [sent, stage.is_closing()])
+	stage.advance_close(10.0)
 	if sent != [(snap["actions"] as Dictionary)["cta.continue"]]:
 		errors.append("after the guard Continue sent %s, wanted the snapshot's cta.continue" % [sent])
 	return _done(o, errors)
@@ -2735,10 +2747,13 @@ static func _t_leave_no_prompt() -> Dictionary:
 	var errors: Array = []
 	stage.controls().advance(1.0)
 	stage.controls().continue_button().pressed.emit()
-	if o["sent"] != [_continue_action(o)]:
-		errors.append("Continue sent %s, wanted the snapshot's cta.continue at once" % [o["sent"]])
 	if stage.swap_bar().is_leave_shown() or stage.is_leave_open():
 		errors.append("the prompt shows although the rule is false")
+	if not stage.is_closing() or not (o["sent"] as Array).is_empty():
+		errors.append("Continue without the prompt must close first and send nothing yet (closing %s, sent %s)" % [stage.is_closing(), o["sent"]])
+	stage.advance_close(10.0)
+	if o["sent"] != [_continue_action(o)]:
+		errors.append("Continue sent %s, wanted the snapshot's cta.continue after the close" % [o["sent"]])
 	return _done(o, errors)
 
 
@@ -2787,8 +2802,9 @@ static func _t_leave_stay() -> Dictionary:
 	if not cont.visible:
 		errors.append("Continue does not come back after Stay")
 	cont.pressed.emit()
+	stage.advance_close(10.0)
 	if o["sent"] != [_continue_action(o)] or stage.swap_bar().is_leave_shown():
-		errors.append("the second Continue sent %s (prompt %s), wanted the snapshot's cta.continue at once" % [o["sent"], stage.swap_bar().is_leave_shown()])
+		errors.append("the second Continue sent %s (prompt %s), wanted the snapshot's cta.continue after the close" % [o["sent"], stage.swap_bar().is_leave_shown()])
 	return _done(o, errors)
 
 
@@ -2800,6 +2816,9 @@ static func _t_leave_leave() -> Dictionary:
 	var errors: Array = []
 	stage.controls().continue_button().pressed.emit()
 	stage.swap_bar().leave_bar().secondary_button().pressed.emit()
+	if not (o["sent"] as Array).is_empty() or not stage.is_closing():
+		errors.append("Leave must close first and send nothing yet (closing %s, sent %s)" % [stage.is_closing(), o["sent"]])
+	stage.advance_close(10.0)
 	if o["sent"] != [_continue_action(o)]:
 		errors.append("Leave sent %s, wanted exactly the snapshot's cta.continue" % [o["sent"]])
 	if stage.swap_bar().is_leave_shown() or stage.swap_bar().shield().visible:
@@ -2902,8 +2921,9 @@ static func _t_leave_lifecycle() -> Dictionary:
 	again_stage.swap_bar().leave_bar().primary_button().pressed.emit()
 	_publish(again, (again["snap"] as Dictionary).duplicate(true))
 	again_stage.controls().continue_button().pressed.emit()
+	again_stage.advance_close(10.0)
 	if again["sent"] != [_continue_action(again)]:
-		errors.append("after Stay and a repeat snapshot Continue sent %s, wanted the Continue at once" % [again["sent"]])
+		errors.append("after Stay and a repeat snapshot Continue sent %s, wanted the Continue after the close" % [again["sent"]])
 	again["sent"].clear()
 	var fresh: Dictionary = (again["snap"] as Dictionary).duplicate(true)
 	(fresh["data"] as Dictionary)["run_count"] = int((fresh["data"] as Dictionary).get("run_count", 0)) + 1
@@ -2923,6 +2943,259 @@ static func _t_leave_lifecycle() -> Dictionary:
 	if not again_stage.is_leave_open() or not (again["sent"] as Array).is_empty():
 		errors.append("after clear the same event did not ask again (open %s, sent %s)" % [again_stage.is_leave_open(), again["sent"]])
 	return _done(again, errors)
+
+
+# ── Close (U9 step 5) ───────────────────────────────────────────────────────
+# Continue, or Leave in the prompt, closes the event first (`PickupEventPlan.close_frame` on the stage's close clock); the snapshot's own `cta.continue` goes out when it ends.
+
+static func _close_len(o: Dictionary) -> float:
+	return float(PickupEventPlan.build(o["snap"] as Dictionary)["close_look"]["close_len"])
+
+
+static func _bark_layer(o: Dictionary) -> BarkPopupLayer:
+	return (o["combat"] as CombatBoardScreen).get("_bark_popup_layer") as BarkPopupLayer
+
+
+static func _t_close_continue() -> Dictionary:
+	# `near`: the pack has room, core offers no swap, so the Directive does not ask and Continue goes straight to the close.
+	var o := _open("near", "idle", "")
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	var sent: Array = o["sent"]
+	var cont := stage.controls().continue_button()
+	var errors: Array = []
+	stage.controls().advance(1.0)
+	var total := _close_len(o)
+	cont.pressed.emit()
+	if not stage.is_closing() or not sent.is_empty() or not stage.is_processing() or cont.visible or stage.is_leave_open():
+		errors.append("the press must start the close with nothing sent, the clock running and Continue hidden (closing %s, sent %s, processing %s, Continue %s)" % [stage.is_closing(), sent, stage.is_processing(), cont.visible])
+	if total <= 0.0 or absf(float(stage.close_plan()["total"]) - total) > 0.0001:
+		errors.append("the close lasts %s, the config says close_len %s" % [stage.close_plan().get("total"), total])
+	stage.advance_close(total * 0.5)
+	if not sent.is_empty() or not stage.is_closing():
+		errors.append("half way through the close: sent %s, closing %s; wanted nothing sent and still closing" % [sent, stage.is_closing()])
+	cont.pressed.emit()
+	stage.advance_close(total * 0.5 - 0.001)
+	if not sent.is_empty():
+		errors.append("the Continue went out before close_len: %s" % [sent])
+	stage.advance_close(0.002)
+	if sent != [_continue_action(o)]:
+		errors.append("after close_len the board sent %s, wanted exactly the snapshot's own cta.continue" % [sent])
+	if stage.is_closing() or not stage.is_closed() or stage.is_processing():
+		errors.append("after the close: closing %s, closed %s, processing %s" % [stage.is_closing(), stage.is_closed(), stage.is_processing()])
+	stage.advance_close(5.0)
+	cont.pressed.emit()
+	if sent.size() != 1:
+		errors.append("a later tick or press sent again: %s" % [sent])
+	return _done(o, errors)
+
+
+static func _t_close_leave() -> Dictionary:
+	var errors: Array = []
+	var o := _leave_open_event()
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	stage.controls().continue_button().pressed.emit()
+	if stage.is_closing() or not stage.is_leave_open():
+		errors.append("Continue with the rule must show the prompt and not close (closing %s)" % [stage.is_closing()])
+	stage.swap_bar().leave_bar().primary_button().pressed.emit()
+	if stage.is_closing() or not (o["sent"] as Array).is_empty():
+		errors.append("Stay closed the event or sent %s" % [o["sent"]])
+	stage.controls().continue_button().pressed.emit()
+	if not stage.is_closing() or not (o["sent"] as Array).is_empty():
+		errors.append("the second Continue (no more prompt) must close (closing %s, sent %s)" % [stage.is_closing(), o["sent"]])
+	_done(o, [])
+	var l := _leave_open_event()
+	var ls: PickupEventStage = l["stage"]
+	ls.controls().continue_button().pressed.emit()
+	ls.swap_bar().leave_bar().secondary_button().pressed.emit()
+	if not ls.is_closing() or ls.is_leave_open() or ls.swap_bar().is_leave_shown() or ls.swap_bar().shield().visible or ls.controls().continue_button().visible:
+		errors.append("Leave must hide the prompt and Continue and start the close (closing %s)" % [ls.is_closing()])
+	ls.advance_close(_close_len(l) + 0.01)
+	if l["sent"] != [_continue_action(l)]:
+		errors.append("Leave sent %s after the close, wanted the snapshot's cta.continue" % [l["sent"]])
+	return _done(l, errors)
+
+
+static func _t_close_inert() -> Dictionary:
+	var o := _leave_open_event()
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	var combat: CombatBoardScreen = o["combat"]
+	var vp := o["vp"] as SubViewport
+	var errors: Array = []
+	var find_at: Vector2 = (o["layer"] as PickupFindsLayer).screen_centers()[0]
+	var slot_id := str((((o["snap"] as Dictionary)["data"] as Dictionary)["pack"] as Dictionary)["slots"][0]["id"])
+	stage.controls().continue_button().pressed.emit()
+	stage.swap_bar().leave_bar().secondary_button().pressed.emit()
+	var at := stage.close_time()
+	stage.controls().continue_button().pressed.emit()
+	stage.controls().skip_button().pressed.emit()
+	_click(o, Vector2(float(vp.size.x) * 0.5, float(vp.size.y) * 0.12))
+	_click(o, find_at)
+	_click(o, _stripof(o).slot_global_center(0))
+	combat.call("_on_pickup_tap", find_at)
+	_stripof(o).pack_chosen.emit(slot_id)
+	for code: int in [KEY_ESCAPE, KEY_TAB, KEY_ENTER, KEY_RIGHT]:
+		_key(o, code as Key)
+	if not (o["sent"] as Array).is_empty() or stage.card().is_open() or (o["layer"] as PickupFindsLayer).focus_index() != -1:
+		errors.append("an input got through while the event closes: sent %s, card %s, focus %d" % [o["sent"], stage.card().is_open(), (o["layer"] as PickupFindsLayer).focus_index()])
+	if not stage.is_closing() or stage.close_time() != at:
+		errors.append("an ignored input changed the close (closing %s, time %s, was %s)" % [stage.is_closing(), stage.close_time(), at])
+	stage.advance_close(_close_len(o) + 0.01)
+	if o["sent"] != [_continue_action(o)]:
+		errors.append("after the close the board sent %s, wanted the one cta.continue" % [o["sent"]])
+	return _done(o, errors)
+
+
+static func _t_close_reduced() -> Dictionary:
+	var o := _leave_open_event()
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	var layer: PickupFindsLayer = o["layer"]
+	var errors: Array = []
+	StopMarkMotion.reduced = true
+	stage.controls().continue_button().pressed.emit()
+	stage.swap_bar().leave_bar().secondary_button().pressed.emit()
+	StopMarkMotion.reduced = false
+	if o["sent"] != [_continue_action(o)]:
+		errors.append("reduced motion sent %s at once, wanted exactly the snapshot's cta.continue" % [o["sent"]])
+	if stage.is_closing() or not stage.is_closed() or stage.is_processing():
+		errors.append("a cut left the clock running (closing %s, closed %s, processing %s)" % [stage.is_closing(), stage.is_closed(), stage.is_processing()])
+	if _stripof(o).visible or stage.swap_bar().visible or stage.controls().visible or stage.card().is_open() or layer.visible:
+		errors.append("the stage content shows after the cut (strip %s, bars %s, controls %s, finds %s)" % [_stripof(o).visible, stage.swap_bar().visible, stage.controls().visible, layer.visible])
+	return _done(o, errors)
+
+
+## The board side, on `many` (three finds left on the ground, the chooser steps out and holds one): the walk back, the fade of the finds and the bark, and the bare board at the end.
+static func _t_close_board() -> Dictionary:
+	var o := _leave_open_event()
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	var combat: CombatBoardScreen = o["combat"]
+	var layer: PickupFindsLayer = o["layer"]
+	var bark := _bark_layer(o)
+	var plan := PickupEventPlan.build(o["snap"] as Dictionary)
+	var chooser := str(plan["chooser_id"])
+	var errors: Array = []
+	var had_bark := bark.has_popup(chooser)
+	stage.controls().continue_button().pressed.emit()
+	stage.swap_bar().leave_bar().secondary_button().pressed.emit()
+	if not layer.visible or not stage.is_closing() or (plan["legs"] as Array).is_empty():
+		_done(o, [])
+		return { "ok": false, "error": "premise: no close, no finds on the ground or no chooser walk (closing %s, finds %s)" % [stage.is_closing(), layer.visible] }
+	var total := _close_len(o)
+	stage.advance_close(total * 0.25)
+	var frame := PickupEventPlan.close_frame(stage.close_plan(), stage.close_time())
+	if float(frame["items_alpha"]) >= 0.999 or float(frame["bark_alpha"]) >= 0.999 or not bool(frame["walk_started"]) or bool(frame["walk_done"]):
+		errors.append("premise: a quarter in, the frame is not mid-close: %s" % [frame])
+	if absf(layer.modulate.a - float(frame["items_alpha"])) > 0.001 or absf(layer.position.y - float(frame["items_sink"])) > 0.001:
+		errors.append("the finds show alpha %s and sink %s, the frame says %s and %s" % [layer.modulate.a, layer.position.y, frame["items_alpha"], frame["items_sink"]])
+	if absf(bark.modulate.a - float(frame["bark_alpha"])) > 0.001:
+		errors.append("the bark shows alpha %s, the frame says %s" % [bark.modulate.a, frame["bark_alpha"]])
+	var walk: Dictionary = stage.close_plan()["walk"]
+	var back: Dictionary = {}
+	for a_v: Variant in combat.get("_last_actors"):
+		if str((a_v as Dictionary).get("id", "")) == chooser:
+			back = a_v
+	var row_cell: Dictionary = plan["chooser_cell"]
+	if back.is_empty() or int((back["grid_pos"] as Dictionary)["col"]) != int(row_cell["col"]) or int((back["grid_pos"] as Dictionary)["row"]) != int(row_cell["row"]):
+		errors.append("the chooser was not sent back to its row tile %s: %s" % [row_cell, back.get("grid_pos")])
+	if absf(float(back.get("move_duration", 0.0)) - (float(walk["t1"]) - float(walk["t0"]))) > 0.0001 or absf(float(back.get("move_ease", -1.0)) - float(plan["walk_ease"])) > 0.0001:
+		errors.append("the walk back takes %s with ease %s, wanted %s and %s" % [back.get("move_duration"), back.get("move_ease"), float(walk["t1"]) - float(walk["t0"]), plan["walk_ease"]])
+	# A repeat of the idle snapshot in the middle of the close must not bring anything back.
+	((o["fx"] as Dictionary)["realm"] as RealmShell).set_snapshot((o["snap"] as Dictionary).duplicate(true))
+	if not stage.is_closing() or absf(layer.modulate.a - float(frame["items_alpha"])) > 0.001 or not layer.visible or not _stripof(o).visible:
+		errors.append("a repeat snapshot mid-close reset the picture (closing %s, alpha %s)" % [stage.is_closing(), layer.modulate.a])
+	stage.advance_close(total)
+	if layer.visible or absf(layer.modulate.a - 1.0) > 0.001 or absf(layer.position.y) > 0.001 or absf(bark.modulate.a - 1.0) > 0.001 or bark.has_popup(chooser):
+		errors.append("the board is not bare after the close (finds %s, alpha %s, sink %s, bark %s, popup %s, had %s)" % [layer.visible, layer.modulate.a, layer.position.y, bark.modulate.a, bark.has_popup(chooser), had_bark])
+	var after := PickupEventPlan.close_frame(stage.close_plan(), total)
+	if not bool(after["done"]) or float(after["items_alpha"]) > 0.0001:
+		errors.append("the frame at the end is not done: %s" % [after])
+	# A repeat of the idle snapshot after the close shows nothing either.
+	((o["fx"] as Dictionary)["realm"] as RealmShell).set_snapshot((o["snap"] as Dictionary).duplicate(true))
+	if layer.visible or _stripof(o).visible:
+		errors.append("a repeat snapshot after the close brought the finds (%s) or the strip (%s) back" % [layer.visible, _stripof(o).visible])
+	return _done(o, errors)
+
+
+## A snapshot that is not idle, a new event and `clear` each cut the close short: no late send, no stale look, no lock, no new node.
+static func _t_close_cancel() -> Dictionary:
+	var errors: Array = []
+	for how: String in ["a swap_pick snapshot", "a new event", "clear"]:
+		var o := _leave_open_event()
+		if o.has("error"):
+			return _fail(o)
+		var stage: PickupEventStage = o["stage"]
+		var layer: PickupFindsLayer = o["layer"]
+		var ended: Array = []
+		stage.close_ended.connect(func(completed: bool) -> void: ended.append(completed))
+		var kids := stage.get_child_count()
+		stage.controls().continue_button().pressed.emit()
+		stage.swap_bar().leave_bar().secondary_button().pressed.emit()
+		stage.advance_close(_close_len(o) * 0.4)
+		if not stage.is_closing() or layer.modulate.a >= 0.999:
+			errors.append("%s: premise: the close does not run (closing %s, alpha %s)" % [how, stage.is_closing(), layer.modulate.a])
+		match how:
+			"a swap_pick snapshot":
+				var next := _snap("many", "idle", "swap_pick")
+				if str((next.get("data", {}) as Dictionary).get("phase", "")) != "swap_pick":
+					errors.append("premise: no real swap_pick snapshot")
+				_publish(o, next)
+			"a new event":
+				var fresh: Dictionary = (o["snap"] as Dictionary).duplicate(true)
+				(fresh["data"] as Dictionary)["run_count"] = int((fresh["data"] as Dictionary).get("run_count", 0)) + 1
+				_publish(o, fresh)
+			_:
+				stage.clear()
+		stage.advance_close(10.0)
+		if not (o["sent"] as Array).is_empty():
+			errors.append("%s: the cancelled close sent %s (never late)" % [how, o["sent"]])
+		if stage.is_closing() or stage.is_closed() or stage.is_processing() or stage.absorb_tap() or ended != [false]:
+			errors.append("%s: left a lock or a clock (closing %s, closed %s, processing %s, ended %s)" % [how, stage.is_closing(), stage.is_closed(), stage.is_processing(), ended])
+		if absf(layer.modulate.a - 1.0) > 0.001 or absf(layer.position.y) > 0.001 or absf(_bark_layer(o).modulate.a - 1.0) > 0.001:
+			errors.append("%s: the fade stays (finds alpha %s, sink %s, bark %s)" % [how, layer.modulate.a, layer.position.y, _bark_layer(o).modulate.a])
+		if stage.get_child_count() != kids or not _stripof(o).visible or not stage.swap_bar().visible:
+			errors.append("%s: the stage has %d children (was %d), strip %s" % [how, stage.get_child_count(), kids, _stripof(o).visible])
+		if how == "a new event" and not stage.controls().continue_button().visible:
+			errors.append("a new event does not show Continue again")
+		_done(o, [])
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+static func _t_close_rearm() -> Dictionary:
+	var o := _open("near", "idle", "")
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	var sent: Array = o["sent"]
+	var errors: Array = []
+	stage.controls().advance(1.0)
+	stage.controls().continue_button().pressed.emit()
+	stage.advance_close(10.0)
+	if _stripof(o).visible or stage.swap_bar().visible or stage.controls().visible or stage.card().is_open():
+		errors.append("the stage content shows after the close (strip %s, bars %s, controls %s)" % [_stripof(o).visible, stage.swap_bar().visible, stage.controls().visible])
+	var next: Dictionary = (o["snap"] as Dictionary).duplicate(true)
+	(next["data"] as Dictionary)["run_count"] = int((next["data"] as Dictionary).get("run_count", 0)) + 1
+	# A marker only the snapshot's own action has: a hand-built action would lack it.
+	((next["actions"] as Dictionary)["cta.continue"] as Dictionary)["marker"] = "second event"
+	_publish(o, next)
+	if stage.is_closed() or not _stripof(o).visible or not stage.controls().visible or not stage.controls().continue_button().visible:
+		errors.append("a new event does not show the stage again (closed %s, strip %s, Continue %s)" % [stage.is_closed(), _stripof(o).visible, stage.controls().continue_button().visible])
+	stage.controls().advance(1.0)
+	stage.controls().continue_button().pressed.emit()
+	if not stage.is_closing() or sent.size() != 1:
+		errors.append("the second event did not close (closing %s, sent %d)" % [stage.is_closing(), sent.size()])
+	stage.advance_close(10.0)
+	if sent.size() != 2 or sent[1] != (next["actions"] as Dictionary)["cta.continue"]:
+		errors.append("the second event sent %s, wanted its own cta.continue as the second action" % [sent])
+	return _done(o, errors)
 
 
 static func _t_controls_place() -> Dictionary:

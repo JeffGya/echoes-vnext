@@ -55,6 +55,10 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("pickup_ui/planner_pulse_ends_before_the_plan_total", Callable(PickupPlannerTests, "_t_pulse_ends_before_total"))
 	runner.register_test("pickup_ui/planner_probe_stand_tiles_stay_off_echo_and_find_tiles_env_gated", Callable(PickupPlannerTests, "_t_probe_stand_tiles"))
 	runner.register_test("pickup_ui/planner_plans_over_real_snapshots", Callable(PickupPlannerTests, "_t_plan_over_real_snapshots"))
+	runner.register_test("pickup_ui/close_plan_walks_the_intro_path_back_and_reads_every_number_from_the_config", Callable(PickupPlannerTests, "_t_close_plan"))
+	runner.register_test("pickup_ui/close_frame_is_the_mockup_order_at_the_start_the_middle_and_the_end", Callable(PickupPlannerTests, "_t_close_frame"))
+	runner.register_test("pickup_ui/close_frame_moves_with_every_config_key", Callable(PickupPlannerTests, "_t_close_keys"))
+	runner.register_test("pickup_ui/close_is_a_cut_in_reduced_motion_and_without_a_plan", Callable(PickupPlannerTests, "_t_close_cut"))
 	runner.register_test("pickup_ui/planner_files_pass_the_source_scan", Callable(PickupPlannerTests, "_t_source_scan"))
 
 
@@ -1521,6 +1525,116 @@ static func _t_pulse_ends_before_total() -> Dictionary:
 			var diff := _first_diff(PickupEventPlan.skip_to_idle(snap, { "reduced": rm }), PickupEventPlan.frame_at(plan, float(plan["total"])))
 			if diff != "":
 				return _fail("%s reduced=%s: skip differs from the last frame at %s" % [key, str(rm), diff])
+	return { "ok": true }
+
+
+## Odd numbers, none of them the shipping ones, so a value that is written in the code instead of read from the config shows.
+static func _close_look() -> Dictionary:
+	return { "close_len": 2.0, "walk_from": 0.2, "walk_to": 1.0, "items_from": 0.0, "items_to": 1.0,
+		"items_sink_px": 20.0, "bark_from": 0.0, "bark_to": 0.5 }
+
+
+static func _close_plan_of(key: String, look: Dictionary, reduced: bool = false) -> Dictionary:
+	var snap := _case(key)
+	snap["data"]["pointer_look"]["close"] = look.duplicate()
+	var plan := PickupEventPlan.build(snap)
+	return PickupEventPlan.close_plan(plan, reduced)
+
+
+static func _cell_eq(a: Variant, b: Variant) -> bool:
+	return int((a as Dictionary)["col"]) == int((b as Dictionary)["col"]) and int((a as Dictionary)["row"]) == int((b as Dictionary)["row"])
+
+
+static func _t_close_plan() -> Dictionary:
+	for key: String in ["C1", "C2", "C4", "frozen"]:
+		var snap := _case(key)
+		snap["data"]["pointer_look"]["close"] = _close_look()
+		var plan := PickupEventPlan.build(snap)
+		var cp := PickupEventPlan.close_plan(plan, false)
+		if not bool(plan["valid"]) or not bool(cp["valid"]) or absf(float(cp["total"]) - 2.0) > _EPS:
+			return _fail("%s: no close plan, or close_len not read from the config (total %s)" % [key, cp.get("total")])
+		var walk: Dictionary = cp["walk"]
+		if absf(float(walk["t0"]) - 0.2) > _EPS or absf(float(walk["t1"]) - 1.0) > _EPS or absf(float(walk["ease"]) - float(plan["walk_ease"])) > _EPS:
+			return _fail("%s: the walk is %s, wanted 0.2 to 1.0 with the intro walk ease %s" % [key, walk, plan["walk_ease"]])
+		var cells: Array = walk["cells"]
+		if (plan["legs"] as Array).is_empty():
+			if not cells.is_empty():
+				return _fail("%s: the chooser never moved but the close walks %s" % [key, cells])
+		else:
+			if cells.size() < 2 or not _cell_eq(cells[0], plan["chooser_end_cell"]) or not _cell_eq(cells[cells.size() - 1], plan["chooser_cell"]):
+				return _fail("%s: the walk back is %s, wanted the end tile %s back to the row tile %s" % [key, cells, plan["chooser_end_cell"], plan["chooser_cell"]])
+			for i in range(1, cells.size()):
+				if _cell_eq(cells[i], cells[i - 1]):
+					return _fail("%s: the walk back stands twice on %s" % [key, cells[i]])
+		if not _same(cp, PickupEventPlan.close_plan(plan, false)):
+			return _fail("%s: the close plan is not pure" % key)
+	return { "ok": true }
+
+
+static func _t_close_frame() -> Dictionary:
+	var cp := _close_plan_of("C1", _close_look())
+	var start := PickupEventPlan.close_frame(cp, 0.0)
+	var want_start := { "t": 0.0, "done": false, "walk_started": false, "walk_done": false, "walk_k": 0.0,
+		"items_alpha": 1.0, "items_sink": 0.0, "bark_alpha": 1.0 }
+	if not _same(start, want_start):
+		return _fail("t=0: %s, wanted %s" % [start, want_start])
+	var i := PickupEventPlan.eased("in", 0.6)
+	var mid := PickupEventPlan.close_frame(cp, 0.6)
+	var want_mid := { "t": 0.6, "done": false, "walk_started": true, "walk_done": false, "walk_k": 0.5,
+		"items_alpha": 1.0 - i, "items_sink": 20.0 * i, "bark_alpha": 0.0 }
+	if not _same(mid, want_mid):
+		return _fail("t=0.6: %s, wanted %s" % [mid, want_mid])
+	if i <= 0.0 or i >= 1.0 or absf(i - PickupEventPlan.eased("smooth", 0.6)) < 0.01:
+		return _fail("premise: the ease of the items must differ from the smooth ease at 0.6 (in %s, smooth %s)" % [i, PickupEventPlan.eased("smooth", 0.6)])
+	var end := PickupEventPlan.close_frame(cp, 2.0)
+	var want_end := { "t": 2.0, "done": true, "walk_started": true, "walk_done": true, "walk_k": 1.0,
+		"items_alpha": 0.0, "items_sink": 20.0, "bark_alpha": 0.0 }
+	if not _same(end, want_end):
+		return _fail("t=2.0: %s, wanted %s" % [end, want_end])
+	if not _same(PickupEventPlan.close_frame(cp, 99.0), end) or not _same(PickupEventPlan.close_frame(cp, -5.0), start) or not _same(PickupEventPlan.close_frame(cp, NAN), start):
+		return _fail("the frame is not total: after the end, before the start or NaN")
+	# Each element keeps to its own window: at 0.25 the walk runs, the bark is half gone (smooth) and the items still show.
+	var early := PickupEventPlan.close_frame(cp, 0.25)
+	if absf(float(early["bark_alpha"]) - 0.5) > _EPS or not bool(early["walk_started"]) or float(early["items_alpha"]) <= 0.5:
+		return _fail("t=0.25 is not in the mockup order: %s" % [early])
+	return { "ok": true }
+
+
+## Every key of the group moves the frames: a key that the code ignores (or that a literal replaces) leaves them equal.
+static func _t_close_keys() -> Dictionary:
+	var base := _close_plan_of("C1", _close_look())
+	var grid: Array = []
+	for k in 19:
+		grid.append(0.1 * float(k))
+	for key: String in PickupEventPlan.LOOK_CLOSE_KEYS:
+		var look := _close_look()
+		look[key] = float(look[key]) + 0.3
+		var moved := _close_plan_of("C1", look)
+		var differs := not _same(moved["walk"], base["walk"]) or not _same(moved["total"], base["total"])
+		for t: float in grid:
+			if not _same(PickupEventPlan.close_frame(moved, t), PickupEventPlan.close_frame(base, t)):
+				differs = true
+		if not differs:
+			return _fail("changing %s changes neither the plan nor any frame" % key)
+	return { "ok": true }
+
+
+static func _t_close_cut() -> Dictionary:
+	var cp := _close_plan_of("C1", _close_look(), true)
+	var frame := PickupEventPlan.close_frame(cp, 0.0)
+	if not bool(cp["valid"]) or float(cp["total"]) != 0.0 or float(cp["walk"]["t0"]) != 0.0 or float(cp["walk"]["t1"]) != 0.0 or (cp["walk"]["cells"] as Array).size() < 2:
+		return _fail("a reduced close must have no time and still carry the way back for the snap: %s" % [cp])
+	if not bool(frame["done"]) or not bool(frame["walk_done"]) or float(frame["items_alpha"]) != 0.0 or float(frame["bark_alpha"]) != 0.0:
+		return _fail("a reduced close must be done at once, bare: %s" % [frame])
+	for bad: Dictionary in [{}, PickupEventPlan.build({}), { "valid": false }]:
+		var none := PickupEventPlan.close_plan(bad, false)
+		if bool(none["valid"]) or float(none["total"]) != 0.0 or not (none["walk"]["cells"] as Array).is_empty() or not bool(PickupEventPlan.close_frame(none, 0.0)["done"]):
+			return _fail("a plan that is not valid must give a cut: %s" % [none])
+	var bare := _case("C1")
+	(bare["data"]["pointer_look"] as Dictionary).erase("close")
+	var no_look := PickupEventPlan.close_plan(PickupEventPlan.build(bare), false)
+	if bool(no_look["valid"]) or float(no_look["total"]) != 0.0:
+		return _fail("a snapshot with no close group must give a cut")
 	return { "ok": true }
 
 

@@ -219,6 +219,8 @@ var _pickup_swap_origin: String = ""
 var _swap_focus_id: String = ""
 # The trade after a confirmed swap (U8 step 7): the dropped item has landed on its ground mark and settled into the lost look.
 var _pickup_trade_settled: bool = false
+# The close at Continue (U9 step 5): the chooser's walk back was started (once per close).
+var _pickup_close_walked: bool = false
 # Bark bubbles stay in screen space, so they are re-anchored whenever the camera view changes.
 var _last_canvas_xform: Transform2D = Transform2D.IDENTITY
 
@@ -269,6 +271,8 @@ func _ready() -> void:
 	_pickup_stage.action_requested.connect(_on_action)
 	_pickup_stage.trade_ticked.connect(_on_pickup_trade)
 	_pickup_stage.trade_ended.connect(_on_pickup_trade_ended)
+	_pickup_stage.close_ticked.connect(_on_pickup_close)
+	_pickup_stage.close_ended.connect(_on_pickup_close_ended)
 	_pickup_stage.set_locator(_locate_pickup_tile)
 
 	# CanvasLayer visibility and Camera2D.enabled do not follow this Control. A hidden screen must
@@ -300,6 +304,10 @@ func set_snapshot(snap: Dictionary) -> void:
 	assert(snap.has("type"), "CombatBoardScreen: snapshot missing 'type'")
 	assert(snap.has("data"), "CombatBoardScreen: snapshot missing 'data'")
 	var data: Dictionary = snap["data"]
+	# A repeat of the idle snapshot while the event closes, or after it closed, draws nothing: it would clear the board and bring the finds and the chooser back.
+	if str(snap["type"]) == PICKUP_TYPE and (_pickup_stage.is_closing() or _pickup_stage.is_closed()) and str(data.get("phase", "")) == "idle" \
+			and PickupEventStage.identity_of(data) == _pickup_stage.identity():
+		return
 	if _should_reset_presentation(data):
 		_reset_presentation_state()
 	_reset_transient_ui()
@@ -473,6 +481,43 @@ func _on_pickup_trade_ended() -> void:
 	_finds_layer.set_hold("", 1.0)
 	_finds_layer.finish_settle()
 	_pickup_trade_settled = false
+
+
+## The close at Continue (U9 step 5, D-93 b), from `PickupEventPlan.close_frame`: the chooser walks back along its way, the finds fade and sink, the bark fades.
+func _on_pickup_close(frame: Dictionary, plan: Dictionary) -> void:
+	var walk: Dictionary = plan["walk"]
+	var cells: Array = walk["cells"]
+	if cells.size() > 1 and bool(frame["walk_started"]) and not _pickup_close_walked and not _pickup_chooser_id.is_empty():
+		_pickup_close_walked = true
+		var animate := not bool(frame["walk_done"])
+		var actors := pickup_actors_at(_pickup_base_actors, _pickup_chooser_id, { "cell": cells[cells.size() - 1], "snap": not animate,
+			"seconds": float(walk["t1"]) - float(walk["t0"]), "ease": float(walk["ease"]) })
+		_last_actors = actors
+		_draw_tokens(actors, "", { "last_actor_action": { "action_type": "pickup.walk", "source_id": _pickup_chooser_id, "path": cells.slice(1) } } if animate else {})
+	_finds_layer.set_close(float(frame["items_alpha"]), float(frame["items_sink"]))
+	if _bark_popup_layer != null:
+		_bark_popup_layer.modulate.a = float(frame["bark_alpha"])
+
+
+## The close is over. Completed: the board is bare (the chooser on its row tile, no finds, no bark) before the Resolve card opens over it (D-14). Cancelled: the plain look comes back.
+func _on_pickup_close_ended(completed: bool) -> void:
+	_pickup_close_walked = false
+	_finds_layer.set_close(1.0, 0.0)
+	if _bark_popup_layer != null:
+		_bark_popup_layer.modulate.a = 1.0
+	if not completed:
+		return
+	if bool(_pickup_plan.get("valid", false)) and not _pickup_chooser_id.is_empty():
+		var actors := pickup_actors_at(_pickup_base_actors, _pickup_chooser_id, { "cell": _pickup_plan["chooser_cell"], "snap": true })
+		_last_actors = actors
+		_draw_tokens(actors, "", {})
+	_hide_pickup_mote()
+	_pickup_skip_left = -1.0
+	_pickup_last_pose = {}
+	_pickup_bark_key = ""
+	_finds_layer.clear()
+	if _bark_popup_layer != null:
+		_bark_popup_layer.clear_all()
 
 
 ## Where a tile is on screen, for the two tiles of the trade.
@@ -2196,7 +2241,7 @@ func _pickup_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton or event is InputEventScreenTouch:
 		_clear_pickup_keyboard_focus()
 		return
-	if not (event is InputEventKey or event is InputEventJoypadButton) or not event.is_pressed() or event.is_echo() or _pickup_stage.is_trading() or _pickup_stage.is_leave_open():
+	if not (event is InputEventKey or event is InputEventJoypadButton) or not event.is_pressed() or event.is_echo() or _pickup_stage.is_trading() or _pickup_stage.is_leave_open() or _pickup_stage.is_closing():
 		return
 	var owner_control := get_viewport().gui_get_focus_owner()
 	if owner_control != null and not _pickup_owns_focus(owner_control):

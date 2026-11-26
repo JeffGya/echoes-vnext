@@ -11,7 +11,8 @@ extends Control
 signal clock_ticked(t: float)
 ## `pickup.select` for a chosen pack tile or a closed card, the snapshot's `cta.swap` for an enabled Swap, `pickup.swap.pick` for a tap in the swap pick (`tap_swap`),
 ## the snapshot's `cta.confirm` or `back` from the two buttons of the swap preview, and its `overlay.skip` or `cta.continue` from the Skip and Continue controls.
-## A Continue press that needs the leave prompt (`PickupLeaveRules`) sends nothing: the prompt shows, and only Leave sends the snapshot's own `cta.continue`.
+## A Continue press that needs the leave prompt (`PickupLeaveRules`) sends nothing: the prompt shows, and only Leave goes on. Continue and Leave do not send at once: the event
+## closes first (U9 step 5, `close_ticked`), then the snapshot's own `cta.continue` goes out, once. A reduced-motion close, or one with no plan, is a cut: it goes out at once.
 ## The intro clock sends the snapshot's `overlay.skip` once when it ends: core leaves `intro` only on `pickup.skip`.
 ## Finds are chosen by the board (`PickupHitRules`).
 signal action_requested(action: Dictionary)
@@ -19,6 +20,11 @@ signal action_requested(action: Dictionary)
 signal trade_ticked(frame: Dictionary, plan: Dictionary)
 ## The trade is over (landed, or cut short): every motion is at its end state.
 signal trade_ended()
+## One tick of the close: `PickupEventPlan.close_frame` at the close clock, and the close plan. The board draws the chooser's walk back, the fade of the finds and of the bark from it.
+signal close_ticked(frame: Dictionary, plan: Dictionary)
+## The close is over. `completed` true: it ran to its end (or was a cut), the stage content is hidden and the board shows its plain look; the `cta.continue` follows this signal.
+## `completed` false: a snapshot or `clear` cancelled it; nothing was sent.
+signal close_ended(completed: bool)
 
 const ItemUiText := preload("res://ui/components/ItemUiText.gd")
 
@@ -34,6 +40,8 @@ const ItemUiText := preload("res://ui/components/ItemUiText.gd")
 var _identity: String = ""
 var _starts: int = 0
 var _plan: Dictionary = {}
+## The plan built at the new identity in any phase, the source of the close: `_plan` is only set by a timed intro and can be left over from an earlier event.
+var _event_plan: Dictionary = {}
 ## `buttons_look` of the plan of this event, or {} when no intro can be drawn. Built at the new identity in every phase: a reload that starts in idle has no `_plan`.
 var _buttons_look: Dictionary = {}
 var _snapshot: Dictionary = {}
@@ -48,6 +56,12 @@ var _trade: Dictionary = {}
 var _trade_t: float = 0.0
 var _trade_on: bool = false
 var _trade_landed: bool = false
+## The close: its plan, its clock, and the snapshot's own `cta.continue` taken at the press. `_closed` stays true after it ended, until a new event or `clear`.
+var _close: Dictionary = {}
+var _close_t: float = 0.0
+var _close_action: Dictionary = {}
+var _closing: bool = false
+var _closed: bool = false
 ## Callable(tile: Dictionary) -> { center: Vector2 (screen), edge: float (screen px) }, set by the board; read on every tick, so a camera move shows.
 var _locate: Callable = Callable()
 
@@ -75,6 +89,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	advance(delta)
 	advance_trade(delta)
+	advance_close(delta)
 
 
 static func identity_of(data: Dictionary) -> String:
@@ -85,6 +100,13 @@ static func identity_of(data: Dictionary) -> String:
 func apply_snapshot(snapshot: Dictionary) -> void:
 	finish_trade()
 	var prev := _snapshot
+	var arriving: Dictionary = (snapshot.get("data", {}) as Dictionary) if snapshot.get("data", {}) is Dictionary else {}
+	if _closing and (str(arriving.get("phase", "")) != "idle" or identity_of(arriving) != _identity):
+		_cancel_close()
+	if _closed and (str(arriving.get("phase", "")) != "idle" or identity_of(arriving) != _identity):
+		_closed = false
+		_set_content_hidden(false)
+		_controls.hold_continue(_leave_open)
 	_pack_strip.apply_snapshot(snapshot)
 	_snapshot = snapshot
 	var data_v: Variant = snapshot.get("data", {})
@@ -109,6 +131,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	_set_leave(false)
 	_stop()
 	var built := PickupEventPlan.build(snapshot, PickupEventPlan.board_opts())
+	_event_plan = built
 	_buttons_look = (built["buttons_look"] as Dictionary) if bool(built.get("valid", false)) else {}
 	if str(data.get("phase", "")) == "intro":
 		_start(built)
@@ -117,6 +140,10 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 
 ## Called when the board leaves the event. The next event starts fresh even with the same identity.
 func clear() -> void:
+	_cancel_close()
+	_closed = false
+	_set_content_hidden(false)
+	_event_plan = {}
 	_identity = ""
 	_skip_sent = false
 	_leave_asked = false
@@ -139,8 +166,21 @@ func is_leave_open() -> bool:
 	return _leave_open
 
 
+## True from the press of Continue (or Leave) until the close ends: the board and the strip take no input meanwhile, and a second press does nothing.
+func is_closing() -> bool:
+	return _closing
+
+
+## True from the end of the close until a new event or `clear`: the stage content is hidden and the board keeps its plain look.
+func is_closed() -> bool:
+	return _closed
+
+
 ## A tap that reaches the board or the strip while the leave prompt shows counts as Stay (the played mockup's `outsideClick`). True when it did, so the caller drops the tap.
+## While the event closes every tap is taken and dropped, the one rule for both.
 func absorb_tap() -> bool:
+	if _closing:
+		return true
 	if not _leave_open:
 		return false
 	_on_leave_answered(true)
@@ -172,6 +212,8 @@ func advance(delta: float) -> void:
 
 
 func _on_control(action: Dictionary) -> void:
+	if _closing:
+		return
 	var type := str(action.get("type", ""))
 	_skip_sent = _skip_sent or type == "pickup.skip"
 	if type == "pickup.continue" and PickupLeaveRules.needs_prompt(_data(), _leave_asked):
@@ -180,6 +222,9 @@ func _on_control(action: Dictionary) -> void:
 		_swap_bar.hide_line()
 		_card.hide_card()
 		_set_leave(true)
+		return
+	if type == "pickup.continue":
+		_begin_close(action)
 		return
 	action_requested.emit(action)
 
@@ -192,7 +237,7 @@ func _on_leave_answered(stay: bool) -> void:
 	var actions_v: Variant = _snapshot.get("actions", {})
 	var action_v: Variant = (actions_v as Dictionary).get("cta.continue") if actions_v is Dictionary else null
 	if not stay and action_v is Dictionary and not (action_v as Dictionary).is_empty():
-		action_requested.emit(action_v)
+		_begin_close(action_v as Dictionary)
 
 
 func _set_leave(shown: bool) -> void:
@@ -340,7 +385,78 @@ func _end_trade() -> void:
 
 
 func _refresh_process() -> void:
-	set_process(_running or _trade_on)
+	set_process(_running or _trade_on or _closing)
+
+
+## The close (U9 step 5): Continue, or Leave in the prompt, locks the input, hides Continue and the prompt, and plays `PickupEventPlan.close_frame` on a clock of its own.
+## `action` is the snapshot's own `cta.continue`; it goes out once, when the close ends. A cut (reduced motion, no plan) ends it here and now.
+func _begin_close(action: Dictionary) -> void:
+	finish_trade(false)
+	_swap_bar.hide_line()
+	_card.hide_card()
+	_tooltip.hide_tooltip()
+	_set_leave(false)
+	_controls.hold_continue(true)
+	_close_action = action.duplicate(true)
+	_closing = true
+	_close = PickupEventPlan.close_plan(_event_plan, bool(PickupEventPlan.board_opts()["reduced"]))
+	_close_t = 0.0
+	if float(_close["total"]) <= 0.0:
+		_end_close()
+		return
+	close_ticked.emit(PickupEventPlan.close_frame(_close, 0.0), _close)
+	_refresh_process()
+
+
+## Moves the close clock on. Public so tests and stills drive time without frames. The close ends at `plan.total`.
+func advance_close(delta: float) -> void:
+	if not _closing:
+		return
+	_close_t = minf(_close_t + delta, float(_close["total"]))
+	close_ticked.emit(PickupEventPlan.close_frame(_close, _close_t), _close)
+	if _close_t >= float(_close["total"]):
+		_end_close()
+
+
+## The end: the content is hidden and the board is told first, then the stored action goes out. Every flag is set before the send, because the reply can rebuild this stage.
+func _end_close() -> void:
+	var action := _close_action
+	_close_action = {}
+	_closing = false
+	_closed = true
+	_set_content_hidden(true)
+	_refresh_process()
+	close_ended.emit(true)
+	if not action.is_empty():
+		action_requested.emit(action)
+
+
+## A snapshot or `clear` while the close runs: stop the clock, drop the action (it is never sent late), show the controls the snapshot says.
+func _cancel_close() -> void:
+	if not _closing:
+		return
+	_closing = false
+	_close = {}
+	_close_t = 0.0
+	_close_action = {}
+	_controls.hold_continue(_leave_open)
+	_refresh_process()
+	close_ended.emit(false)
+
+
+## The strip, the bars and the Skip and Continue slot, hidden after the close so nothing of the event shows under the Resolve card (D-14). The card and the trade tiles are already closed.
+func _set_content_hidden(hidden: bool) -> void:
+	_pack_strip.visible = not hidden
+	_swap_bar.visible = not hidden
+	_controls.visible = not hidden
+
+
+func close_plan() -> Dictionary:
+	return _close
+
+
+func close_time() -> float:
+	return _close_t
 
 
 ## The controls follow the snapshot, and in a timed intro the planner frame at the clock time.
