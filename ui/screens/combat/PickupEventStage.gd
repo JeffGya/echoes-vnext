@@ -92,18 +92,14 @@ func _process(delta: float) -> void:
 	advance_close(delta)
 
 
-static func identity_of(data: Dictionary) -> String:
-	return "%s#%d" % [str(data.get("situation_id", "")), int(data.get("run_count", 0))]
-
-
 ## The strip gets every snapshot: it is idempotent and must follow a swap inside the same event.
 func apply_snapshot(snapshot: Dictionary) -> void:
 	finish_trade()
 	var prev := _snapshot
 	var arriving: Dictionary = (snapshot.get("data", {}) as Dictionary) if snapshot.get("data", {}) is Dictionary else {}
-	if _closing and (str(arriving.get("phase", "")) != "idle" or identity_of(arriving) != _identity):
+	if _closing and (str(arriving.get("phase", "")) != "idle" or PickupSwapPlan.identity_of(arriving) != _identity):
 		_cancel_close()
-	if _closed and (str(arriving.get("phase", "")) != "idle" or identity_of(arriving) != _identity):
+	if _closed and (str(arriving.get("phase", "")) != "idle" or PickupSwapPlan.identity_of(arriving) != _identity):
 		_closed = false
 		_set_content_hidden(false)
 		_controls.hold_continue(_leave_open)
@@ -118,7 +114,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	_start_trade(prev, snapshot)
 	if not bool(PickupEventPlan.board_opts()["reduced"]) and PickupSwapPlan.pulse_due(prev, snapshot):
 		_pack_strip.play_token_pulse(PickupEventPlan.swap_look(snapshot))
-	var next := identity_of(data)
+	var next := PickupSwapPlan.identity_of(data)
 	if next == _identity:
 		if str(data.get("phase", "")) != "intro":
 			_stop()
@@ -212,15 +208,15 @@ func advance(delta: float) -> void:
 
 
 func _on_control(action: Dictionary) -> void:
-	if _closing:
+	if _closing or _closed:
 		return
 	var type := str(action.get("type", ""))
 	_skip_sent = _skip_sent or type == "pickup.skip"
 	if type == "pickup.continue" and PickupLeaveRules.needs_prompt(_data(), _leave_asked):
 		_leave_asked = true
-		finish_trade(false)
 		_swap_bar.hide_line()
 		_card.hide_card()
+		_tooltip.hide_tooltip()
 		_set_leave(true)
 		return
 	if type == "pickup.continue":
@@ -229,11 +225,15 @@ func _on_control(action: Dictionary) -> void:
 	action_requested.emit(action)
 
 
-## Stay (or a press anywhere else) closes the prompt and sends nothing. Leave sends the snapshot's own `cta.continue`.
+## Stay (or a tap anywhere else) closes the prompt and clears a selection made before Continue (one `pickup.select` with no id, only when `data.selected` is set); it sends nothing else.
+## Leave sends the snapshot's own `cta.continue`.
 func _on_leave_answered(stay: bool) -> void:
 	if not _leave_open:
 		return
 	_set_leave(false)
+	var selected_v: Variant = _data().get("selected", {})
+	if stay and selected_v is Dictionary and not (selected_v as Dictionary).is_empty():
+		action_requested.emit(PickupHitRules.close_action())
 	var actions_v: Variant = _snapshot.get("actions", {})
 	var action_v: Variant = (actions_v as Dictionary).get("cta.continue") if actions_v is Dictionary else null
 	if not stay and action_v is Dictionary and not (action_v as Dictionary).is_empty():

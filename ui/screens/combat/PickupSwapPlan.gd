@@ -290,7 +290,7 @@ static func trade(prev: Dictionary, snapshot: Dictionary, look: Dictionary, redu
 	for key: String in TRADE_KEYS:
 		if not (typeof(look.get(key, null)) in [TYPE_INT, TYPE_FLOAT]):
 			return none
-	if str(_data(prev).get("phase", "")) != PHASE_PREVIEW or str(_data(snapshot).get("phase", "")) != PHASE_IDLE or _identity(prev) != _identity(snapshot):
+	if str(_data(prev).get("phase", "")) != PHASE_PREVIEW or str(_data(snapshot).get("phase", "")) != PHASE_IDLE or identity_of(_data(prev)) != identity_of(_data(snapshot)):
 		return none
 	var sw := _swap(prev)
 	var pv := preview(prev, str(sw.get("origin", "")), str(sw.get("target", "")))
@@ -341,7 +341,7 @@ static func trade_frame(plan: Dictionary, t: float) -> Dictionary:
 ## of the event: a reload or a first view never pulses). It is offered now in `idle`, and it was not before: the intro was on, or `prev` was an idle
 ## snapshot with no offer. A return from the swap pick or preview never pulses.
 static func pulse_due(prev: Dictionary, snapshot: Dictionary) -> bool:
-	if prev.is_empty() or _identity(prev) != _identity(snapshot):
+	if prev.is_empty() or identity_of(_data(prev)) != identity_of(_data(snapshot)):
 		return false
 	if str(_data(snapshot).get("phase", "")) != PHASE_IDLE or not bool(_swap(snapshot).get("offered", false)):
 		return false
@@ -370,8 +370,14 @@ static func lost_find_id(snapshot: Dictionary) -> String:
 # Snapshot readers
 # ---------------------------------------------------------------------------
 
-static func _identity(snapshot: Dictionary) -> String:
-	return "%s#%d" % [str(_data(snapshot).get("situation_id", "")), int(_data(snapshot).get("run_count", 0))]
+## The name of an event: situation_id + run_count of a snapshot's `data`.
+static func identity_of(data: Dictionary) -> String:
+	return "%s#%d" % [str(data.get("situation_id", "")), int(data.get("run_count", 0))]
+
+
+## The dim of the finds and tiles that are not partners: `dim_pick` in the swap pick, `dim_preview` in the preview (1.0 without the look values).
+static func dim_of(snapshot: Dictionary, picking: bool) -> float:
+	return float(PickupEventPlan.swap_look(snapshot).get("dim_pick" if picking else "dim_preview", 1.0))
 
 
 static func _data(snapshot: Dictionary) -> Dictionary:

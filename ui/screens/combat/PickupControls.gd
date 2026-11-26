@@ -36,12 +36,12 @@ func _ready() -> void:
 ## `look`: the planner's `buttons_look`, or {} when no intro can be drawn: Skip then shows at once, so the event cannot dead-end, and Continue has no guard.
 ## In a timed intro the opacity stays 0 until `set_opacity`.
 func apply_snapshot(snapshot: Dictionary, look: Dictionary) -> void:
-	var data := _dict(snapshot.get("data"))
-	var actions := _dict(snapshot.get("actions"))
+	var data := PickupPackStrip.dict_of(snapshot.get("data"))
+	var actions := PickupPackStrip.dict_of(snapshot.get("actions"))
 	var before := _phase
 	_phase = str(data.get("phase", ""))
-	_skip_action = _dict(actions.get("overlay.skip"))
-	_continue_action = _dict(actions.get("cta.continue"))
+	_skip_action = PickupPackStrip.dict_of(actions.get("overlay.skip"))
+	_continue_action = PickupPackStrip.dict_of(actions.get("cta.continue"))
 	# The guard starts at the flip from the intro (or at the first snapshot of a reload), not when a swap ends.
 	if _phase == "idle" and not _continue_action.is_empty() and (before.is_empty() or before == "intro"):
 		_arm_left = float(look.get("cont_arm_len", 0.0))
@@ -118,10 +118,6 @@ func focus_continue() -> bool:
 		return false
 	_continue.grab_focus()
 	return true
-
-
-static func _dict(v: Variant) -> Dictionary:
-	return v if v is Dictionary else {}
 
 
 func _on_skip_pressed() -> void:

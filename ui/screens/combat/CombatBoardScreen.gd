@@ -306,7 +306,7 @@ func set_snapshot(snap: Dictionary) -> void:
 	var data: Dictionary = snap["data"]
 	# A repeat of the idle snapshot while the event closes, or after it closed, draws nothing: it would clear the board and bring the finds and the chooser back.
 	if str(snap["type"]) == PICKUP_TYPE and (_pickup_stage.is_closing() or _pickup_stage.is_closed()) and str(data.get("phase", "")) == "idle" \
-			and PickupEventStage.identity_of(data) == _pickup_stage.identity():
+			and PickupSwapPlan.identity_of(data) == _pickup_stage.identity():
 		return
 	if _should_reset_presentation(data):
 		_reset_presentation_state()
@@ -344,7 +344,7 @@ func _render_pickup(snap: Dictionary, data: Dictionary) -> void:
 	_pickup_stage.finish_trade()
 	_flush_held_barks()
 	_pickup_ended = false
-	var new_event := PickupEventStage.identity_of(data) != _pickup_stage.identity()
+	var new_event := PickupSwapPlan.identity_of(data) != _pickup_stage.identity()
 	if new_event:
 		_pickup_fit_cap = INF
 		camera.deselect()
@@ -368,7 +368,7 @@ func _render_pickup(snap: Dictionary, data: Dictionary) -> void:
 	var terrain_v: Variant = data.get("terrain", {})
 	_draw_board(_current_cols, _current_rows, terrain_v if terrain_v is Dictionary else {})
 	_center_board(_current_cols, _current_rows)
-	var identity := PickupEventStage.identity_of(data)
+	var identity := PickupSwapPlan.identity_of(data)
 	if identity != _pickup_plan_identity:
 		_pickup_plan = PickupEventPlan.build(snap, PickupEventPlan.board_opts())
 		_pickup_plan_identity = identity
@@ -434,7 +434,7 @@ func _update_pickup_swap(snap: Dictionary) -> void:
 	var left_origin := _pickup_swap_origin if not picking and _pickup_phase() == PickupSwapPlan.PHASE_IDLE else ""
 	var ghosts: Array = PickupSwapPlan.ghosts(snap) if previewing else []
 	_pickup_swap_modes = items
-	_finds_layer.set_swap(items, float(PickupEventPlan.swap_look(snap).get("dim_pick" if picking else "dim_preview", 1.0)) if picking or previewing else 1.0,
+	_finds_layer.set_swap(items, PickupSwapPlan.dim_of(snap, picking) if picking or previewing else 1.0,
 			(ghosts[0] as Dictionary)["item"] if not ghosts.is_empty() else {})
 	if picking and origin != _pickup_swap_origin:
 		_swap_focus_id = origin if _pickup_key_input else ""
@@ -873,7 +873,7 @@ func _show_pickup_bark(data: Dictionary, actors: Array, intro_t: float = 0.0) ->
 			_bark_popup_layer.clear_all()
 			_pickup_bark_key = ""
 		return
-	var key := "%s|%s|%s" % [PickupEventStage.identity_of(data), chooser_id, text]
+	var key := "%s|%s|%s" % [PickupSwapPlan.identity_of(data), chooser_id, text]
 	if key == _pickup_bark_key and _bark_popup_layer.has_popup(chooser_id):
 		return
 	for actor_v in actors:
@@ -1407,8 +1407,6 @@ func _min_zoom_for_span(span: Vector2) -> float:
 
 
 func _on_back_pressed() -> void:
-	if is_instance_valid(_pickup_stage) and _pickup_stage.is_trading():
-		return
 	if not _nav_back_action.is_empty():
 		action_requested.emit(_nav_back_action)
 
@@ -2159,7 +2157,8 @@ func _on_board_tap(viewport_point: Vector2) -> void:
 # BoardCameraController._unhandled_input.
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and _pickup_active():
-		var over := _pickup_find_at(get_global_transform_with_canvas() * (event as InputEventMouseMotion).position)
+		var locked := _pickup_stage.is_closing() or _pickup_stage.is_trading() or _pickup_stage.is_leave_open()
+		var over := -1 if locked else _pickup_find_at(get_global_transform_with_canvas() * (event as InputEventMouseMotion).position)
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if over >= 0 else Control.CURSOR_ARROW
 	if _pointer.handle_event(event):
 		accept_event()

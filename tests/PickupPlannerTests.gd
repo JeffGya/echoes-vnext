@@ -35,6 +35,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("pickup_ui/planner_skip_state_equals_the_last_frame", Callable(PickupPlannerTests, "_t_skip"))
 	runner.register_test("pickup_ui/planner_frame_is_total_finite_and_pure", Callable(PickupPlannerTests, "_t_total_and_pure"))
 	runner.register_test("pickup_ui/planner_reduced_motion_is_shorter_and_still_valid", Callable(PickupPlannerTests, "_t_reduced"))
+	runner.register_test("pickup_ui/swap_identity_and_dim_have_one_owner_in_the_planner", Callable(PickupPlannerTests, "_t_identity_dim"))
 	runner.register_test("pickup_ui/swap_legal_targets_from_either_side", Callable(PickupPlannerTests, "_t_swap_targets"))
 	runner.register_test("pickup_ui/swap_twin_is_refused", Callable(PickupPlannerTests, "_t_swap_twin"))
 	runner.register_test("pickup_ui/swap_preview_shows_the_trade_as_ghosts", Callable(PickupPlannerTests, "_t_swap_preview"))
@@ -1229,6 +1230,19 @@ static func _t_swap_look() -> Dictionary:
 			return _fail("a missing %s.%s is not reported" % [group_key[0], group_key[1]])
 	if not PickupEventPlan.swap_look({}).is_empty():
 		return _fail("an empty snapshot has swap look values")
+	return { "ok": true }
+
+
+static func _t_identity_dim() -> Dictionary:
+	if PickupSwapPlan.identity_of({ "situation_id": "s1", "run_count": 3.0 }) != "s1#3" or PickupSwapPlan.identity_of({}) != "#0":
+		return _fail("identity_of gives '%s' and '%s', wanted 's1#3' and '#0'" % [PickupSwapPlan.identity_of({ "situation_id": "s1", "run_count": 3.0 }), PickupSwapPlan.identity_of({})])
+	var snap := _case("C4")
+	snap["data"]["pointer_look"]["swap"]["dim_pick"] = 0.31
+	snap["data"]["pointer_look"]["swap"]["dim_preview"] = 0.62
+	if absf(PickupSwapPlan.dim_of(snap, true) - 0.31) > _EPS or absf(PickupSwapPlan.dim_of(snap, false) - 0.62) > _EPS:
+		return _fail("dim_of gives %s (pick) and %s (preview), wanted 0.31 and 0.62" % [PickupSwapPlan.dim_of(snap, true), PickupSwapPlan.dim_of(snap, false)])
+	if PickupSwapPlan.dim_of({}, true) != 1.0:
+		return _fail("with no look values the dim must be 1.0")
 	return { "ok": true }
 
 

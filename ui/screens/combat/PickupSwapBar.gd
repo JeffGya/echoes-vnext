@@ -5,12 +5,12 @@ extends Control
 ## picked, or a short line (the twin refusal) that returns to the prompt after its hold time. The line text and hold come from the caller.
 ## The line takes no mouse and sends no action. The confirm bar (`ConfirmBar`, step 6) shows in `swap_preview` only, right of the Travel pack strip
 ## on the strip's bottom edge like the played mockup's `#swapbar`; its two buttons send the snapshot's own `cta.confirm` and `back`.
-## The leave prompt (`LeaveBar`, U9 step 4) is a second instance of the same bar in the same place, over a full-rect shield that takes every press as Stay.
+## The leave prompt (`LeaveBar`, U9 step 4) is a second instance of the same bar in the same place, over a full-rect shield. A tap on the shield (press and release, no drag) means Stay.
 
 ## Taps on the buttons: the snapshot's action, never built here.
 signal choice_requested(action: Dictionary)
 
-## The answer to the leave prompt: `stay` is true for Stay and for a press anywhere else, false for Leave. The host decides what follows.
+## The answer to the leave prompt: `stay` is true for Stay and for a tap anywhere else, false for Leave. The host decides what follows.
 signal leave_answered(stay: bool)
 
 ## The `ui/AGENTS.md` 16 unit safe zone, the same top margin the round label uses.
@@ -30,6 +30,12 @@ var _left := 0.0
 var _confirm_action: Dictionary = {}
 var _keep_action: Dictionary = {}
 var _strip_rect := Rect2()
+## The one pointer that owns the shield gesture ("mouse" or "touchN"), where it went down, and whether it moved past the tap slop or a second finger came.
+var _shield_owner := ""
+var _shield_from := Vector2.ZERO
+var _shield_moved := false
+## After a tap answered Stay the shield stays up to the end of the frame: the emulated twin of the release (project.godot emulates touch from mouse and mouse from touch) must not reach the board.
+var _shield_held := false
 
 
 func _ready() -> void:
@@ -100,7 +106,9 @@ func place_confirm(strip_rect: Rect2) -> void:
 ## Shows the leave prompt with its shield, or hides both.
 func set_leave(shown: bool) -> void:
 	_leave_bar.visible = shown
-	_shield.visible = shown
+	_shield.visible = shown or _shield_held
+	if shown:
+		_shield_owner = ""
 	_place()
 
 
@@ -154,10 +162,51 @@ func _send(action: Dictionary) -> void:
 		choice_requested.emit(action)
 
 
+## Every pointer event stops here. The first press owns the gesture and its emulated twin is ignored (as in `BoardPointerTracker`); the release of the owner answers Stay, unless the pointer moved past
+## `BoardPointerTracker.DRAG_THRESHOLD` or a second finger came (a drag or a pinch).
 func _on_shield_input(event: InputEvent) -> void:
-	var press := event is InputEventScreenTouch or (event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT)
-	if press and event.is_pressed():
-		leave_answered.emit(true)
+	if not (event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag):
+		return
+	accept_event()
+	var source := _pointer_source(event)
+	if source.is_empty():
+		return
+	var at: Vector2 = event.get("position")
+	if event is InputEventMouseMotion or event is InputEventScreenDrag:
+		if source == _shield_owner and _shield_from.distance_to(at) >= BoardPointerTracker.DRAG_THRESHOLD:
+			_shield_moved = true
+	elif bool(event.get("pressed")):
+		if _shield_owner.is_empty():
+			_shield_owner = source
+			_shield_from = at
+			_shield_moved = false
+		elif event is InputEventScreenTouch and source != _shield_owner and not (source == BoardPointerTracker.touch_pointer(0) and _shield_owner == BoardPointerTracker.MOUSE_POINTER):
+			_shield_moved = true
+	elif source == _shield_owner:
+		_shield_owner = ""
+		_shield_held = true
+		if not get_tree().process_frame.is_connected(_release_shield):
+			get_tree().process_frame.connect(_release_shield, CONNECT_ONE_SHOT)
+		if not _shield_moved:
+			leave_answered.emit(true)
+
+
+## "" for a pointer event that is no part of a left-button or touch gesture.
+static func _pointer_source(event: InputEvent) -> String:
+	if event is InputEventMouseButton:
+		return BoardPointerTracker.MOUSE_POINTER if (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT else ""
+	if event is InputEventMouseMotion:
+		return BoardPointerTracker.MOUSE_POINTER if ((event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT) != 0 else ""
+	if event is InputEventScreenTouch:
+		return BoardPointerTracker.touch_pointer((event as InputEventScreenTouch).index)
+	if event is InputEventScreenDrag:
+		return BoardPointerTracker.touch_pointer((event as InputEventScreenDrag).index)
+	return ""
+
+
+func _release_shield() -> void:
+	_shield_held = false
+	_shield.visible = _leave_bar.visible
 
 
 ## One rule for both bars: they stand on the strip's bottom edge, `STRIP_GAP` to its right. Never both at once.

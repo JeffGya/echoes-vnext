@@ -102,14 +102,14 @@ func _ready() -> void:
 ## Idempotent: the same content draws nothing again.
 func apply_snapshot(snapshot: Dictionary) -> void:
 	_frame_key = ""
-	var data := _dict(snapshot.get("data", {}))
+	var data := dict_of(snapshot.get("data", {}))
 	_phase = str(data.get("phase", ""))
-	var sel := _dict(data.get("selected", {}))
+	var sel := dict_of(data.get("selected", {}))
 	_selected_id = str(sel.get("id", "")) if str(sel.get("side", "")) == "pack" else ""
 	var picking := _phase == PickupSwapPlan.PHASE_PICK
 	var swapping := picking or _phase == PickupSwapPlan.PHASE_PREVIEW
-	_swap_items = _dict(PickupSwapPlan.modes(snapshot).get("items", {})) if swapping else {}
-	_swap_dim = float(PickupEventPlan.swap_look(snapshot).get("dim_pick" if picking else "dim_preview", 1.0)) if swapping else 1.0
+	_swap_items = dict_of(PickupSwapPlan.modes(snapshot).get("items", {})) if swapping else {}
+	_swap_dim = PickupSwapPlan.dim_of(snapshot, picking) if swapping else 1.0
 	_pack_ghost = PickupSwapPlan.pack_ghost(snapshot)
 	_view = view_of(snapshot)
 	if is_node_ready():
@@ -121,7 +121,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 ## A gathered slot shows its item once its find has landed; before that the slot is empty, in the place it has in the idle strip, so
 ## the strip at the end of the intro equals the strip of the idle snapshot. Idempotent.
 func apply_intro_frame(snapshot: Dictionary, landed: Array, tone: String, appear: Dictionary = {}) -> void:
-	var data := _dict(snapshot.get("data", {}))
+	var data := dict_of(snapshot.get("data", {}))
 	var key := "%s#%d|%s|%s|%s" % [str(data.get("situation_id", "")), int(data.get("run_count", 0)), ",".join(PackedStringArray(landed)), tone,
 		JSON.stringify(appear)]
 	if key == _frame_key:
@@ -151,14 +151,14 @@ func bed_size() -> float:
 ## Pure: find id -> slot index of its item in the idle strip of this snapshot.
 static func slot_map_of(snapshot: Dictionary) -> Dictionary:
 	var idle := snapshot.duplicate(false)
-	var data := _dict(snapshot.get("data", {})).duplicate(false)
+	var data := dict_of(snapshot.get("data", {})).duplicate(false)
 	data["phase"] = "idle"
 	idle["data"] = data
 	var out := {}
 	var cells: Array = _arr(view_of(idle).get("cells", []))
 	for i in cells.size():
-		var cell: Dictionary = _dict(cells[i])
-		var fid := str(_dict(cell.get("row", {})).get("find_id", ""))
+		var cell: Dictionary = dict_of(cells[i])
+		var fid := str(dict_of(cell.get("row", {})).get("find_id", ""))
 		if str(cell.get("kind", "")) == "item" and not fid.is_empty():
 			out[fid] = i
 	return out
@@ -195,7 +195,7 @@ func slot_global_center(index: int) -> Vector2:
 func slot_index_of_pack(pack_id: String) -> int:
 	var cells: Array = _arr(_view.get("cells", []))
 	for i in cells.size():
-		if str(_dict(_dict(cells[i]).get("row", {})).get("id", "")) == pack_id and not pack_id.is_empty():
+		if str(dict_of(dict_of(cells[i]).get("row", {})).get("id", "")) == pack_id and not pack_id.is_empty():
 			return i
 	return -1
 
@@ -314,20 +314,20 @@ func view() -> Dictionary:
 ## `frame` ({ landed, tone, appear }, optional; `appear` is find id -> alpha of a slot that is fading in) is the intro at a time: a gathered slot whose find has not landed is an empty cell
 ## in its idle place, and the tone is the frame's.
 static func view_of(snapshot: Dictionary, frame: Dictionary = {}) -> Dictionary:
-	var data: Dictionary = _dict(snapshot.get("data", {}))
-	var pack: Dictionary = _dict(data.get("pack", {}))
+	var data: Dictionary = dict_of(snapshot.get("data", {}))
+	var pack: Dictionary = dict_of(data.get("pack", {}))
 	var intro: bool = str(data.get("phase", "")) == "intro"
 	var listed: Array = _arr(pack.get("slots", []))
 	var cells: Array = []
 	for s_v: Variant in listed:
-		var s: Dictionary = _dict(s_v)
+		var s: Dictionary = dict_of(s_v)
 		if intro and not str(s.get("find_id", "")).is_empty():
 			if frame.is_empty():
 				continue
 			if not _arr(frame.get("landed", [])).has(str(s.get("find_id", ""))):
 				cells.append({ "kind": "empty", "row": {} })
 				continue
-			var appear: Dictionary = _dict(frame.get("appear", {}))
+			var appear: Dictionary = dict_of(frame.get("appear", {}))
 			if appear.has(str(s.get("find_id", ""))):
 				cells.append({ "kind": "item", "row": s, "alpha": float(appear[str(s.get("find_id", ""))]) })
 				continue
@@ -352,7 +352,7 @@ static func bottom_edge(bar_top_global: float) -> float:
 	return bar_top_global - GAP_ABOVE_BAR
 
 
-static func _dict(v: Variant) -> Dictionary:
+static func dict_of(v: Variant) -> Dictionary:
 	return v if v is Dictionary else {}
 
 
@@ -380,17 +380,17 @@ func _render() -> void:
 		slot.visible = i < count
 		if i >= count:
 			continue
-		var cell: Dictionary = _dict(cells[i])
+		var cell: Dictionary = dict_of(cells[i])
 		var kind: String = str(cell.get("kind", "empty"))
 		slot.modulate.a = float(cell.get("alpha", 1.0))
 		var back: Panel = slot.get_node("Back") as Panel
 		slot.call("setup", "pack", i, _bed)
 		if kind == "item":
-			var row: Dictionary = _dict(cell.get("row", {}))
+			var row: Dictionary = dict_of(cell.get("row", {}))
 			var source: String = str(SOURCE_TILE.get(str(row.get("source", "")), ""))
 			var ghosted := not _pack_ghost.is_empty() and i == int(_pack_ghost["slot"])
 			back.theme_type_variation = &"ItemSlotPack"
-			var shown: Dictionary = _dict(_pack_ghost["item"]) if ghosted else row
+			var shown: Dictionary = dict_of(_pack_ghost["item"]) if ghosted else row
 			slot.call("set_content", shown,
 					{ "bed": _bed, "source": "gathered" if ghosted else source, "ring": true, "state": "lost" if ghosted else "" })
 			var tile := slot.call("tile") as Button
@@ -428,7 +428,7 @@ func _paint_trade() -> void:
 
 func _cell_alpha(index: int) -> float:
 	var cells := _arr(_view.get("cells", []))
-	return float(_dict(cells[index] if index < cells.size() else {}).get("alpha", 1.0))
+	return float(dict_of(cells[index] if index < cells.size() else {}).get("alpha", 1.0))
 
 
 ## The token at pulse progress `p`: scaled round its middle, with the cream ring just outside its (scaled) edge.
@@ -453,10 +453,10 @@ func _fit_ring(ring: Control, rect: Rect2, grow: float) -> void:
 func _paint_rings() -> void:
 	var cells := _arr(_view.get("cells", []))
 	for i in mini(_slots.size(), cells.size()):
-		var cell := _dict(cells[i])
+		var cell := dict_of(cells[i])
 		if str(cell.get("kind", "")) != "item":
 			continue
-		var id := str(_dict(cell.get("row", {})).get("id", ""))
+		var id := str(dict_of(cell.get("row", {})).get("id", ""))
 		var mode := _pick_mode(id)
 		var on := id == _selected_id or id == _pick_focus or mode in [PickupSwapPlan.MODE_ORIGIN, PickupSwapPlan.MODE_LEGAL]
 		(_slots[i].call("tile") as Button).call("set_selected", on and not id.is_empty())
@@ -464,7 +464,7 @@ func _paint_rings() -> void:
 
 ## The `PickupSwapPlan` mode of a pack item in `swap_pick` (a missing id is "dim"); "" outside it.
 func _pick_mode(pack_id: String) -> String:
-	return str(_dict(_swap_items.get(pack_id, {})).get("mode", PickupSwapPlan.MODE_DIM)) if not _swap_items.is_empty() else ""
+	return str(dict_of(_swap_items.get(pack_id, {})).get("mode", PickupSwapPlan.MODE_DIM)) if not _swap_items.is_empty() else ""
 
 
 func _token(token: PanelContainer, count_label: Label, left: int, line: String) -> void:
@@ -481,7 +481,7 @@ func _on_slot_chosen(_box: String, index: int) -> void:
 	if _trade_locked:
 		return
 	var cells := _arr(_view.get("cells", []))
-	var id := str(_dict(_dict(cells[index] if index >= 0 and index < cells.size() else {}).get("row", {})).get("id", ""))
+	var id := str(dict_of(dict_of(cells[index] if index >= 0 and index < cells.size() else {}).get("row", {})).get("id", ""))
 	if _phase == PickupSwapPlan.PHASE_PICK:
 		if not id.is_empty():
 			pack_tapped.emit(id)

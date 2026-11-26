@@ -118,6 +118,12 @@ static func register(runner: CoreTestRunner) -> void:
 	t.call("leave_stay_sends_nothing_and_the_next_continue_goes_straight_through", "_t_leave_stay")
 	t.call("leave_sends_exactly_the_snapshot_continue", "_t_leave_leave")
 	t.call("leave_a_tap_on_the_board_the_strip_or_a_find_counts_as_stay_and_sends_nothing", "_t_leave_taps")
+	t.call("leave_a_click_as_the_engine_sends_it_with_its_touch_twin_answers_stay_on_the_release_and_reaches_nothing_behind", "_t_leave_pair")
+	t.call("leave_a_drag_or_a_pinch_on_the_shield_is_not_stay_and_a_small_wobble_is", "_t_leave_drag")
+	t.call("leave_stay_clears_the_selection_made_before_continue_with_one_close_action", "_t_leave_stay_clears")
+	t.call("leave_prompt_hides_a_open_tooltip", "_t_leave_tooltip")
+	t.call("cursor_is_an_arrow_over_finds_while_the_prompt_shows_or_the_event_closes", "_t_cursor_locked")
+	t.call("controls_guard_arms_at_the_flip_from_the_intro_to_idle", "_t_controls_arm_flip")
 	t.call("leave_prompt_is_a_second_shared_bar_with_stay_last_standing_where_the_confirm_bar_stands", "_t_leave_bar")
 	t.call("leave_prompt_follows_the_snapshot_a_new_event_and_clear", "_t_leave_lifecycle")
 	t.call("close_continue_closes_first_then_sends_the_snapshot_continue_exactly_once", "_t_close_continue")
@@ -193,6 +199,22 @@ static func _click(o: Dictionary, point: Vector2) -> void:
 		ev.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
 		ev.pressed = pressed
 		(o["vp"] as SubViewport).push_input(ev, true)
+
+
+## One click as the engine sends it with `emulate_touch_from_mouse`: the mouse event and its touch twin, for the press (`pressed` true) or the release.
+static func _click_pair(o: Dictionary, point: Vector2, pressed: bool) -> void:
+	var mouse := InputEventMouseButton.new()
+	mouse.position = point
+	mouse.global_position = point
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	mouse.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+	mouse.pressed = pressed
+	(o["vp"] as SubViewport).push_input(mouse, true)
+	var touch := InputEventScreenTouch.new()
+	touch.index = 0
+	touch.position = point
+	touch.pressed = pressed
+	(o["vp"] as SubViewport).push_input(touch, true)
 
 
 static func _key(o: Dictionary, code: Key, shift: bool = false) -> void:
@@ -2859,6 +2881,202 @@ static func _t_leave_taps() -> Dictionary:
 	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
 
 
+## The realistic click: the mouse event and its touch twin, press pair then release pair. Stay comes on the release; nothing reaches the board, a find or a tile.
+static func _t_leave_pair() -> Dictionary:
+	var errors: Array = []
+	for how: String in ["the open board", "a find", "a pack tile", "the open board with a selection made before Continue"]:
+		var o := _leave_open_event()
+		if o.has("error"):
+			return _fail(o)
+		var stage: PickupEventStage = o["stage"]
+		var vp := o["vp"] as SubViewport
+		var point := Vector2(float(vp.size.x) * 0.5, float(vp.size.y) * 0.12)
+		if how == "a find":
+			point = (o["layer"] as PickupFindsLayer).screen_centers()[0]
+		elif how == "a pack tile":
+			point = _stripof(o).slot_global_center(0)
+		var selected := how.contains("selection")
+		if selected:
+			_select(o, "find", _first_find_id(o))
+		var chosen := [0]
+		_stripof(o).pack_chosen.connect(func(_id: String) -> void: chosen[0] += 1)
+		stage.controls().continue_button().pressed.emit()
+		o["sent"].clear()
+		_click_pair(o, point, true)
+		if not stage.is_leave_open() or not (o["sent"] as Array).is_empty():
+			errors.append("%s: the press answered or sent (open %s, sent %s); Stay comes on the release" % [how, stage.is_leave_open(), o["sent"]])
+		_click_pair(o, point, false)
+		var want: Array = [PickupHitRules.close_action()] if selected else []
+		if stage.is_leave_open() or stage.swap_bar().is_leave_shown() or not stage.controls().continue_button().visible:
+			errors.append("%s: the click did not answer Stay (open %s)" % [how, stage.is_leave_open()])
+		if o["sent"] != want or chosen[0] != 0 or not _selects(o["sent"]).filter(func(a: Dictionary) -> bool: return not (a["payload"] as Dictionary).is_empty()).is_empty():
+			errors.append("%s: sent %s with %d pack_chosen, wanted %s and nothing else" % [how, o["sent"], chosen[0], want])
+		if stage.card().is_open() or stage.is_closing():
+			errors.append("%s: a card opened or the event closed" % how)
+		if not stage.swap_bar().shield().visible:
+			errors.append("%s: the shield went down before the twin of the release was taken" % how)
+		_done(o, [])
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+## The shield takes a tap as Stay, never a drag or a pinch. Events go straight to the shield signal: a headless viewport does not carry a drag.
+static func _t_leave_drag() -> Dictionary:
+	var o := _leave_open_event()
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	var shield := stage.swap_bar().shield()
+	var errors: Array = []
+	stage.controls().continue_button().pressed.emit()
+	o["sent"].clear()
+	var start := Vector2(200.0, 200.0)
+	var far := start + Vector2(BoardPointerTracker.DRAG_THRESHOLD + 4.0, 0.0)
+	var near := start + Vector2(BoardPointerTracker.DRAG_THRESHOLD - 4.0, 0.0)
+	var mouse_button := func(at: Vector2, pressed: bool) -> void:
+		var ev := InputEventMouseButton.new()
+		ev.position = at
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+		ev.pressed = pressed
+		shield.gui_input.emit(ev)
+	var mouse_move := func(at: Vector2) -> void:
+		var ev := InputEventMouseMotion.new()
+		ev.position = at
+		ev.button_mask = MOUSE_BUTTON_MASK_LEFT
+		shield.gui_input.emit(ev)
+	var touch := func(index: int, at: Vector2, pressed: bool) -> void:
+		var ev := InputEventScreenTouch.new()
+		ev.index = index
+		ev.position = at
+		ev.pressed = pressed
+		shield.gui_input.emit(ev)
+	var touch_move := func(index: int, at: Vector2) -> void:
+		var ev := InputEventScreenDrag.new()
+		ev.index = index
+		ev.position = at
+		shield.gui_input.emit(ev)
+	mouse_button.call(start, true)
+	mouse_move.call(far)
+	mouse_button.call(far, false)
+	if not stage.is_leave_open():
+		errors.append("a mouse drag past the slop answered Stay")
+	touch.call(0, start, true)
+	touch_move.call(0, far)
+	touch.call(0, far, false)
+	if not stage.is_leave_open():
+		errors.append("a touch drag past the slop answered Stay")
+	touch.call(0, start, true)
+	touch.call(1, start + Vector2(60.0, 0.0), true)
+	touch.call(1, start + Vector2(60.0, 0.0), false)
+	touch.call(0, start, false)
+	if not stage.is_leave_open():
+		errors.append("a pinch answered Stay")
+	mouse_button.call(start, true)
+	touch.call(0, start, true)
+	mouse_move.call(near)
+	touch.call(0, near, false)
+	mouse_button.call(near, false)
+	if stage.is_leave_open() or not (o["sent"] as Array).is_empty():
+		errors.append("a tap that wobbled inside the slop did not answer Stay (open %s, sent %s)" % [stage.is_leave_open(), o["sent"]])
+	return _done(o, errors)
+
+
+## Stay with an item selected before Continue sends one `pickup.select` with no id; with nothing selected it sends nothing; Leave never sends it.
+static func _t_leave_stay_clears() -> Dictionary:
+	var errors: Array = []
+	for how: String in ["stay_selected", "stay_nothing", "leave_selected"]:
+		var o := _leave_open_event()
+		if o.has("error"):
+			return _fail(o)
+		var stage: PickupEventStage = o["stage"]
+		if how != "stay_nothing":
+			_select(o, "find", _first_find_id(o))
+		stage.controls().continue_button().pressed.emit()
+		o["sent"].clear()
+		if how == "leave_selected":
+			stage.swap_bar().leave_bar().secondary_button().pressed.emit()
+			if not (o["sent"] as Array).is_empty():
+				errors.append("Leave sent %s before the close ended" % [o["sent"]])
+			stage.advance_close(10.0)
+			if o["sent"] != [_continue_action(o)]:
+				errors.append("Leave with a selection sent %s, wanted only the snapshot's cta.continue" % [o["sent"]])
+		else:
+			stage.swap_bar().leave_bar().primary_button().pressed.emit()
+			var want: Array = [PickupHitRules.close_action()] if how == "stay_selected" else []
+			if o["sent"] != want:
+				errors.append("%s: Stay sent %s, wanted %s" % [how, o["sent"], want])
+		_done(o, [])
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+static func _t_leave_tooltip() -> Dictionary:
+	var o := _leave_open_event()
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	var errors: Array = []
+	(_stripof(o).get_node("%SwapToken") as PanelContainer).mouse_entered.emit()
+	if not stage.tooltip().is_open():
+		errors.append("premise: the token tooltip did not open")
+	stage.controls().continue_button().pressed.emit()
+	if not stage.is_leave_open() or stage.tooltip().is_open():
+		errors.append("the tooltip stays up under the leave prompt (prompt %s, tooltip %s)" % [stage.is_leave_open(), stage.tooltip().is_open()])
+	return _done(o, errors)
+
+
+## The hand cursor never shows over a find while the prompt shows or the event closes (the trade is checked in `_t_trade_scene`).
+static func _t_cursor_locked() -> Dictionary:
+	var errors: Array = []
+	for how: String in ["the leave prompt", "the close"]:
+		var o := _leave_open_event()
+		if o.has("error"):
+			return _fail(o)
+		var stage: PickupEventStage = o["stage"]
+		var combat: CombatBoardScreen = o["combat"]
+		var at: Vector2 = (o["layer"] as PickupFindsLayer).screen_centers()[0]
+		if int(combat.call("_pickup_find_at", at)) < 0:
+			errors.append("premise: no selectable find under the first mark")
+		stage.controls().continue_button().pressed.emit()
+		if how == "the close":
+			stage.swap_bar().leave_bar().secondary_button().pressed.emit()
+		if not (stage.is_leave_open() if how == "the leave prompt" else stage.is_closing()):
+			errors.append("premise: %s is not on" % how)
+		var hover := InputEventMouseMotion.new()
+		hover.position = at
+		hover.global_position = at
+		combat.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		combat._gui_input(hover)
+		if combat.mouse_default_cursor_shape != Control.CURSOR_ARROW:
+			errors.append("the hand shows over a find during %s" % how)
+		_done(o, [])
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+## The Continue guard arms at the flip from the intro, not only at a reload that starts in idle.
+static func _t_controls_arm_flip() -> Dictionary:
+	var o := _open("many", "intro", "")
+	if o.has("error"):
+		return _fail(o)
+	var stage: PickupEventStage = o["stage"]
+	var idle := _snap("many", "idle", "")
+	var arm := float(PickupEventPlan.build(idle)["buttons_look"]["cont_arm_len"])
+	(idle["data"] as Dictionary)["confirm_leave_items"] = false
+	var sent: Array = o["sent"]
+	var errors: Array = []
+	if arm <= 0.1:
+		errors.append("premise: the look has no usable cont_arm_len (%s)" % arm)
+	_publish(o, idle)
+	var cont := stage.controls().continue_button()
+	cont.pressed.emit()
+	if stage.is_closing() or not sent.is_empty():
+		errors.append("a Continue press right after the flip from the intro went through (closing %s, sent %s)" % [stage.is_closing(), sent])
+	stage.controls().advance(arm + 0.01)
+	cont.pressed.emit()
+	if not stage.is_closing():
+		errors.append("a Continue press after the guard did not start the close")
+	return _done(o, errors)
+
+
 static func _t_leave_bar() -> Dictionary:
 	var o := _leave_open_event()
 	if o.has("error"):
@@ -2986,8 +3204,9 @@ static func _t_close_continue() -> Dictionary:
 		errors.append("after the close: closing %s, closed %s, processing %s" % [stage.is_closing(), stage.is_closed(), stage.is_processing()])
 	stage.advance_close(5.0)
 	cont.pressed.emit()
-	if sent.size() != 1:
-		errors.append("a later tick or press sent again: %s" % [sent])
+	stage.advance_close(10.0)
+	if sent.size() != 1 or stage.is_closing():
+		errors.append("a later tick or press sent again or closed again: %s (closing %s)" % [sent, stage.is_closing()])
 	return _done(o, errors)
 
 
@@ -3495,7 +3714,7 @@ static func _t_trade_scene() -> Dictionary:
 			errors.append("%s: at the start both tiles must fly and both places stay empty (slot alpha %s, mark alpha %s)" % [tag, slot.modulate.a, mark.modulate.a])
 		if (strip.get_node("%SwapCount") as Label).text != "0" or (strip.get_node("%SwapToken") as Control).theme_type_variation != &"PickupAllowanceSpent":
 			errors.append("%s: the swap token must show 0 and the spent look after the swap" % tag)
-		# Input is ignored until the trade lands: every mark, every pack tile, Esc and the Back control.
+		# Input is ignored until the trade lands: every mark, every pack tile and Esc.
 		var touched := false
 		for i in layer.mark_count():
 			_click(o, layer.screen_centers()[i] as Vector2)
@@ -3504,11 +3723,21 @@ static func _t_trade_scene() -> Dictionary:
 				_click(o, (strip.get_node("%Slots").get_child(i).call("tile") as Button).get_global_rect().get_center())
 				touched = true
 		_key(o, KEY_ESCAPE)
-		combat.set("_nav_back_action", { "type": "pickup.swap.cancel", "payload": {} })
-		combat.call("_on_back_pressed")
 		if not (o["sent"] as Array).is_empty() or not touched:
 			errors.append("%s: input during the trade sent %s (a pack tile was tapped: %s)" % [tag, o["sent"], touched])
-		combat.set("_nav_back_action", {})
+		# The Back control has no action in idle, so a trade never meets a Back press. The hand cursor stays off the finds meanwhile.
+		if (combat.get_node("%BackButton") as Button).visible or not (combat.get("_nav_back_action") as Dictionary).is_empty():
+			errors.append("%s: the Back control shows or holds an action during the trade" % tag)
+		for i in layer.mark_count():
+			if int(combat.call("_pickup_find_at", layer.screen_centers()[i])) >= 0:
+				var hover := InputEventMouseMotion.new()
+				hover.position = layer.screen_centers()[i]
+				hover.global_position = hover.position
+				combat.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+				combat._gui_input(hover)
+				if combat.mouse_default_cursor_shape != Control.CURSOR_ARROW:
+					errors.append("%s: the hand shows over a find during the trade" % tag)
+				break
 		# The middle: two crossing arcs, both tiles at 1 + grow / 2.
 		stage.advance_trade(fly * 0.5)
 		var from_in := combat.call("_locate_pickup_tile", plan["in_tile"]) as Dictionary
