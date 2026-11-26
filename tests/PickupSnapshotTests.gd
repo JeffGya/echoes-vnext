@@ -571,6 +571,9 @@ static func _t_dropped() -> Dictionary:
 	if not (_build(ctx)["data"]["swap"]["dropped"] as Dictionary).is_empty():
 		m.append("dropped before any swap")
 	var inv_cfg := ConfigService.get_inventory_cfg(ctx.config_service)
+	var no_swap := PickupSnapshotBuilder.result_of(PickupEventService.record_of(ItemPacksTests._stage(ctx)))
+	if not (no_swap["dropped"] as Dictionary).is_empty():
+		m.append("result_of dropped before any swap: %s" % str(no_swap["dropped"]))
 	var done := PickupEventService.commit_swap(ctx, "f1", "it.1", 11)
 	var want := { "id": "it.1", "type_id": "ph_armor_a", "name": InventoryService.name_of(inv_cfg, "ph_armor_a"),
 		"kind": InventoryServiceTests._kind_of("ph_armor_a"), "grade": "g1", "quantity": 1 }
@@ -583,6 +586,11 @@ static func _t_dropped() -> Dictionary:
 			m.append("%s: dropped %s, expected %s" % [round, str(got), str(want)])
 		if (d["pack"]["slots"] as Array).any(func(s): return str(s["id"]) == "it.1"):
 			m.append("%s: the dropped piece is still a pack slot" % round)
+		# D-97 f: a held piece is not a find of the event: `of_event` false and nothing in `left` from the swap.
+		var pr := PickupSnapshotBuilder.result_of(PickupEventService.record_of(ItemPacksTests._stage(ctx)))
+		if (pr["dropped"] as Dictionary).get("of_event", null) != false or (pr["dropped"] as Dictionary).size() != 6 \
+				or (pr["left"] as Array).any(func(r): return str(r["type_id"]) == "ph_armor_a"):
+			m.append("%s: result_of dropped %s, left %s" % [round, str(pr["dropped"]), str(pr["left"])])
 	return _result(m)
 
 

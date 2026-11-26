@@ -235,6 +235,12 @@ static func _t_full_event() -> Dictionary:
 			or _row_types(pr.get("left", [])) != [_type_of_find(rec, x)] or str((pr.get("dropped", {}) as Dictionary).get("type_id", "")) != _type_of_find(rec, x) \
 			or not (pr.get("lost", []) as Array).is_empty():
 		m.append("pickup_result %s" % _json(pr))
+	# D-97 f: the swapped-out item is a find of this event, so it is in `left` AND flagged `of_event`.
+	if (pr.get("dropped", {}) as Dictionary).get("of_event", null) != true:
+		m.append("dropped.of_event for an event find: %s" % _json(pr.get("dropped", {})))
+	var stored_pr: Variant = (_pending(fc).get("resolve_data", {}) as Dictionary).get("pickup_result", {})
+	if not (stored_pr is Dictionary) or ((stored_pr as Dictionary).get("dropped", {}) as Dictionary).get("of_event", null) != true:
+		m.append("the stored pickup_result lost dropped.of_event: %s" % _json(stored_pr))
 	var card := (res["data"] as Dictionary).duplicate(true)
 	card.erase("pickup_result")
 	if _json(card) != _json(ectx.final_snapshot["data"]):
@@ -550,7 +556,8 @@ static func _t_reload_after_swap() -> Dictionary:
 	var pr: Dictionary = pr_v if pr_v is Dictionary else {}
 	if str(res.get("type", "")) != FlowStateIds.RESOLVE or not bool(pr.get("swap_used", false)) \
 			or _row_types(pr.get("taken", [])) != [_type_of_find(rec, y)] or _row_types(pr.get("left", [])) != [_type_of_find(rec, x)] \
-			or str((pr.get("dropped", {}) as Dictionary).get("type_id", "")) != _type_of_find(rec, x):
+			or str((pr.get("dropped", {}) as Dictionary).get("type_id", "")) != _type_of_find(rec, x) \
+			or (pr.get("dropped", {}) as Dictionary).get("of_event", null) != true:
 		m.append("final card after the reload: type '%s', pickup_result %s" % [res.get("type", ""), _json(pr)])
 	_done(env)
 	return _result(m)

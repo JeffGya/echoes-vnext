@@ -200,11 +200,10 @@ static func commit_swap(flow_ctx: FlowContext, find_id: String, pack_id: String,
 		e["reason_key"] = "swapped"
 		dropped_type = str(e.get("type_id", ""))
 		# A find of this event goes back onto the field and is lost when the event ends (design 6.2).
-		for f: Dictionary in finds:
-			var fid := str(f["find_id"])
-			if pack_id == EarningsService.item_id(sit, fid) and (record["taken"] as Array).has(fid):
-				(record["taken"] as Array).erase(fid)
-				(record["left"] as Array).append(fid)
+		var fid := find_of_item(record, pack_id)
+		if not fid.is_empty() and (record["taken"] as Array).has(fid):
+			(record["taken"] as Array).erase(fid)
+			(record["left"] as Array).append(fid)
 	else:
 		for p: Dictionary in InventoryService.remove_held(flow_ctx.save_data, [pack_id]):
 			EarningsService.put_held_fate(stage, EarningsService.held_record(p,
@@ -225,6 +224,16 @@ static func commit_swap(flow_ctx: FlowContext, find_id: String, pack_id: String,
 		flow_ctx.logger.info(t, "inventory.pickup.swap", "Pickup swap committed", {
 			"stage_id": flow_ctx.stage_id, "situation_id": sit, "find_id": find_id, "dropped_type_id": dropped_type })
 	return res
+
+
+## The find id of this event whose item row id is `pack_id`, or "" when `pack_id` is not a find of the event.
+static func find_of_item(record: Dictionary, pack_id: String) -> String:
+	var sit := str(record.get("situation_id", ""))
+	for f: Dictionary in record.get("finds", []):
+		var fid := str(f.get("find_id", ""))
+		if pack_id == EarningsService.item_id(sit, fid):
+			return fid
+	return ""
 
 
 ## What a swap drops, read before the removal: { id, type_id, name, kind, grade, quantity }; {} when `pack_id` is

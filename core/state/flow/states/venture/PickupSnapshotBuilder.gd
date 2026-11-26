@@ -313,6 +313,7 @@ static func _selected(id: String, phase: String, record: Dictionary, pack: Dicti
 ## The final items of an event for the Resolve card (`data.pickup_result`): { taken, left, lost, dropped, swap_used }.
 ## Rows are { type_id, name, kind, grade, quantity }, no ids. The buckets are the snapshot statuses: a tried find
 ## is `left`, every find of a frozen chooser is `lost` (D-43). `dropped` is the pack item the swap lost, or {}.
+## A non-empty `dropped` has `of_event`: true when it is a find of this event (then it is also in `left`).
 ## {} for no record.
 static func result_of(record: Dictionary) -> Dictionary:
 	if record.is_empty():
@@ -324,7 +325,10 @@ static func result_of(record: Dictionary) -> Dictionary:
 		(out[bucket] as Array).append(_item_row(f))
 	var dropped := _dropped(record)
 	if not dropped.is_empty():
-		out["dropped"] = _item_row(dropped)
+		var row := _item_row(dropped)
+		var dropped_id := str((record["swap"] as Dictionary).get("dropped_id", ""))
+		row["of_event"] = not PickupEventService.find_of_item(record, dropped_id).is_empty()
+		out["dropped"] = row
 	return out
 
 
