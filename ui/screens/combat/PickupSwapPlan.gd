@@ -311,7 +311,7 @@ static func trade(prev: Dictionary, snapshot: Dictionary, look: Dictionary, redu
 		"in_tile": in_tile, "out_tile": out_tile, "from_slot": int(pv["from_slot"]), "to_slot": int(res["slot"]) if int(res["slot"]) >= 0 else int(pv["slot"]),
 		"out_mark_id": str(gone["find_id"]) if bool(gone["was_find"]) else str(gone["id"]),
 		"len": fly, "arc": float(look["trade_arc"]), "grow": float(look["trade_scale"]), "settle": settle, "lit_fade": lit,
-		"line_hold": float(look["line_hold"]), "ring_px": float(look["token_pulse_ring_px"]), "total": fly + maxf(settle, lit) }
+		"line_hold": float(look["line_hold"]), "ring_px": float(look["token_pulse_ring_px"]), "total": fly if reduced else fly + maxf(settle, lit) }
 
 
 ## The trade at time `t` (seconds from the confirm). Pure.
@@ -319,13 +319,13 @@ static func trade(prev: Dictionary, snapshot: Dictionary, look: Dictionary, redu
 ##     vertical offset in px (the find rises, the dropped item dips); in_scale / out_scale: the size factor (the find grows, the dropped item shrinks back);
 ##   fly_alpha: the alpha of the two flying tiles; dest_alpha: the alpha of the pack slot of the find and of the ground mark of the dropped item;
 ##   lit: the cream ring of the pack slot (1 at the landing, 0 after `lit_fade`); landed: the items have arrived (the done line shows from here).
-## Reduced motion: no path, no arc, no scale; the two tiles stay where they are and fade out while their places fade in over `len`.
+## Reduced motion: no path, no arc, no scale, no lit ring; the two tiles stay where they are and fade out while their places fade in over `len`.
 static func trade_frame(plan: Dictionary, t: float) -> Dictionary:
 	var fly := float(plan["len"])
 	var u := clampf(t / maxf(fly, 0.0001), 0.0, 1.0)
 	var landed := t >= fly
 	var lit := 0.0
-	if landed:
+	if landed and not bool(plan["reduced"]):
 		lit = 1.0 - PickupEventPlan.eased("out", clampf((t - fly) / maxf(float(plan["lit_fade"]), 0.0001), 0.0, 1.0))
 	if bool(plan["reduced"]):
 		return { "landed": landed, "in_k": 0.0, "out_k": 0.0, "in_arc": 0.0, "out_arc": 0.0, "in_scale": 1.0, "out_scale": 1.0,

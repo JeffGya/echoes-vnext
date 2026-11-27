@@ -104,6 +104,7 @@ static func register(runner: CoreTestRunner) -> void:
 	t.call("controls_are_hidden_in_the_swap_pick_and_preview", "_t_controls_swap")
 	t.call("swap_preview_taps_on_items_and_open_board_do_nothing", "_t_preview_taps")
 	t.call("swap_trade_plan_is_a_pure_function_of_the_preview_the_confirm_and_the_config", "_t_trade_plan")
+	t.call("reduced_trade_has_no_lit_ring", "_t_reduced_trade_no_lit")
 	t.call("swap_trade_frame_crosses_two_arcs_lands_lights_the_slot_and_fades_in_reduced_motion", "_t_trade_frame")
 	t.call("swap_token_pulses_once_when_the_swap_becomes_offered_and_never_on_a_reload", "_t_pulse_rule")
 	t.call("swap_given_up_item_is_one_lost_look_mark_never_twice", "_t_lost_rows")
@@ -3602,6 +3603,20 @@ static func _t_trade_frame() -> Dictionary:
 	var end := PickupSwapPlan.trade_frame(plan, 0.15)
 	if not bool(end["landed"]) or float(end["fly_alpha"]) != 0.0 or float(end["dest_alpha"]) != 1.0:
 		errors.append("the end of the reduced fade is %s" % [end])
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+static func _t_reduced_trade_no_lit() -> Dictionary:
+	var errors: Array = []
+	var plan := { "reduced": true, "len": 0.15, "arc": 28.0, "grow": 0.45, "lit_fade": 0.25 }
+	for i: int in 13:
+		var at := 0.05 * float(i)
+		if float(PickupSwapPlan.trade_frame(plan, at)["lit"]) != 0.0:
+			errors.append("reduced trade shows a lit ring at %s" % at)
+	plan["reduced"] = false
+	plan["len"] = 0.6
+	if float(PickupSwapPlan.trade_frame(plan, 0.6)["lit"]) <= 0.0:
+		errors.append("the normal trade has no lit ring at the landing")
 	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
 
 
