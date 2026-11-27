@@ -50,6 +50,7 @@
  "COUNT_MORE": "One more",
  "CARD_SURVIVED": "Made it through.",
  "CARD_LOST": "Lost",
+ "CARD_LEFT": "Left behind.",
  "KIND gear": "Gear",
  "KIND relic": "Relic",
  "KIND consumable": "Supply",

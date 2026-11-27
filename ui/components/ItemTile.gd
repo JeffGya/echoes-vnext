@@ -2,7 +2,7 @@ extends Button
 
 ## One item tile for every surface (panels, details, modal, result cards, leave confirmation).
 ## A tile shows a plate on its own bed, at most three marks (grade pips, twin notch, source leaf) and a
-## count capsule for a stack. States: in the Sanctum, carried, at risk, kept, lost. The tile never shows an
+## count number for a stack (bottom-right, no frame). States: in the Sanctum, carried, at risk, kept, lost. The tile never shows an
 ## id; `display_name()` is the row `name`, else the kind word.
 ## It reads one snapshot row: kind, name, grade ("g1".."g3"), mark_index, count or quantity, stack_limit, at_limit.
 
@@ -21,7 +21,6 @@ signal drag_began(tile: Control)
 @onready var _edge: Panel = %PlateEdge
 @onready var _plate: Panel = %Plate
 @onready var _glyphs: Control = %Glyphs
-@onready var _capsule: PanelContainer = %Capsule
 @onready var _count: RichTextLabel = %CountLabel
 @onready var _selected: Panel = %SelectedRing
 
@@ -32,6 +31,8 @@ var state := ""
 var drag_enabled := false
 ## Set by `setup` (opts `ring`): the cream ring shows for selection and for keyboard focus, on any bed.
 var ring := false
+## Height of the lost look's lift. `setup` opts `lift` replaces it (the result row sets 0: ghosts sit on the baseline of kept tiles).
+var lift := LIFT
 var _on := false
 ## Set by the owning ItemSlot: a drop on the tile is a drop on the slot.
 var drop_check: Callable = Callable()
@@ -47,13 +48,14 @@ func _ready() -> void:
 
 
 ## opts: box ("sanctum"|"pack"|""), slot, state ("", "at_risk", "kept", "lost"), source ("held"|"gathered"|""),
-## bed (edge length, 72 or 80), drag (bool), ring (bool, default false).
+## bed (edge length, 72 or 80), drag (bool), ring (bool, default false), lift (lost look lift, default LIFT).
 func setup(new_row: Dictionary, opts: Dictionary = {}) -> void:
 	row = new_row
 	box = str(opts.get("box", ""))
 	slot = int(opts.get("slot", -1))
 	drag_enabled = bool(opts.get("drag", false))
 	ring = bool(opts.get("ring", false))
+	lift = float(opts.get("lift", LIFT))
 	var bed := float(opts.get("bed", 72))
 	custom_minimum_size = Vector2(bed, bed)
 	var kind := str(row.get("kind", ""))
@@ -77,12 +79,11 @@ func setup(new_row: Dictionary, opts: Dictionary = {}) -> void:
 	_plate.offset_top = inset
 	_plate.offset_right = -(inset + 4.0 if stack else inset)
 	_plate.offset_bottom = -(inset + 4.0 if stack else inset)
-	_capsule.visible = stack
+	_count.visible = stack
 	if stack:
 		var n := stack_count_of(row)
 		var at_limit := bool(row.get("at_limit", false))
-		_count.text = "[u]x%d[/u]" % n if at_limit else "x%d" % n
-		_capsule.theme_type_variation = &"ItemCapsuleLimit" if at_limit else &"ItemCapsule"
+		_count.text = "[right][u]%d[/u][/right]" % n if at_limit else "[right]%d[/right]" % n
 	tooltip_text = display_name()
 	if "accessibility_name" in self:
 		set("accessibility_name", describe())
@@ -148,20 +149,20 @@ func apply_state(new_state: String) -> void:
 	_edge.theme_type_variation = &"ItemPlateEdgeLost" if lost else &"ItemPlateEdge"
 	_plate.modulate.a = 1.0
 	_edge.modulate.a = 1.0
-	_capsule.modulate.a = 0.8 if lost else 1.0
-	_body.position.y = -LIFT if lost else 0.0
+	_count.modulate.a = 0.8 if lost else 1.0
+	_body.position.y = -lift if lost else 0.0
 
 
 ## Plays the lost motion: the fill goes to 35 percent, the marks to 60 percent, the dashed outline appears and the
-## body rises LIFT units. `lift` is 0 for reduced motion. Ends in the same state as apply_state("lost").
-func play_lost(seconds: float, lift: float = LIFT) -> void:
+## body rises `rise` units (default: the tile's own `lift`). Ends in the same state as apply_state("lost").
+func play_lost(seconds: float, rise: float = -1.0) -> void:
 	_kill_ghost()
 	if seconds <= 0.0 or not is_inside_tree():
 		apply_state("lost")
 		return
 	state = "lost"
 	_ghost = create_tween()
-	_ghost.tween_method(_ghost_step.bind(lift), 0.0, 1.0, seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_ghost.tween_method(_ghost_step.bind(lift if rise < 0.0 else rise), 0.0, 1.0, seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_ghost.tween_callback(apply_state.bind("lost"))
 
 
@@ -190,12 +191,12 @@ func finish_motion() -> void:
 		apply_state("lost")
 
 
-func _ghost_step(t: float, lift: float) -> void:
+func _ghost_step(t: float, rise: float) -> void:
 	_glyphs.lost = t
 	_plate.modulate.a = lerpf(1.0, LOST_PLATE_ALPHA, t)
 	_edge.modulate.a = lerpf(1.0, LOST_PLATE_ALPHA, t)
-	_capsule.modulate.a = lerpf(1.0, 0.8, t)
-	_body.position.y = -lift * t
+	_count.modulate.a = lerpf(1.0, 0.8, t)
+	_body.position.y = -rise * t
 
 
 func _kill_ghost() -> void:

@@ -93,6 +93,19 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 				push_error("real_pickup fixture %s did not reach the pickup event" % real_parts[1])
 			else:
 				shell.call("set_snapshot", real_snap)
+		elif snap is String and (snap as String).begins_with("real_resolve:"):
+			var res_parts: PackedStringArray = (snap as String).split(":")
+			var res_snap: Dictionary = PickupRealBoard.snapshot(res_parts[1], "resolve", res_parts[2] if res_parts.size() > 2 else "", "")
+			var res_event_v: Variant = (res_snap.get("data", {}) as Dictionary).get("pickup_result", null)
+			if res_snap.is_empty() or not (res_event_v is Dictionary):
+				push_error("real_resolve fixture %s did not reach a Resolve card with pickup_result" % res_parts[1])
+			else:
+				var res_event: Dictionary = res_event_v
+				print("REAL pickup_result: taken %d, left %d, lost %d, dropped %s" % [(res_event["taken"] as Array).size(),
+					(res_event["left"] as Array).size(), (res_event["lost"] as Array).size(), "yes" if not (res_event["dropped"] as Dictionary).is_empty() else "no"])
+				if res_parts[1] == "frozen" and (res_event["lost"] as Array).is_empty():
+					push_error("real_resolve:frozen: the chooser did not freeze, so this still is NOT a frozen card")
+				shell.call("set_snapshot", res_snap)
 		elif snap is String and (snap as String).begins_with("wait:"):
 			for _w in range(int((snap as String).substr(5))):
 				await process_frame
@@ -182,6 +195,17 @@ func _fixtures() -> Dictionary:
 		"resolve_stage_home_all": [_combat(6, recover), _payout_stage_all_home(), "skip_motion"],
 		"resolve_midstage_win_no_rows": [_combat(6, recover), _payout_midstage_win(), "skip_motion"],
 		"resolve_midstage_event": [_combat(6, recover), _payout_midstage_event(), "skip_motion"],
+		# U10-3: the REAL held Resolve snapshot that `pickup.continue` returns after a real won fight (PickupRealBoard, scene[:variant]), with its real `data.pickup_result`.
+		# The step prints the real bucket counts. Neighbours to compare: invr_stage_clear_items, invr_defeat_items, resolve_midstage_win_no_rows.
+		# Render each at 1920x1080 and at 960x540 (--resolution 960x540, another out_dir). Run with ECHOES_TEST_SAVE_DIR=<fresh dir>.
+		"resolve_pickup_taken_midpath": [_combat(6, recover), "real_resolve:empty", "skip_motion", "wait:4", "scroll_top"],
+		"resolve_pickup_left_mixed": [_combat(6, recover), "real_resolve:gathered", "skip_motion", "wait:4", "scroll_top"],
+		"resolve_pickup_left_only": [_combat(6, recover), "real_resolve:many", "skip_motion", "wait:4", "scroll_top"],
+		"resolve_pickup_frozen": [_combat(6, recover), "real_resolve:frozen", "skip_motion", "wait:4", "scroll_top"],
+		"resolve_pickup_swapped": [_combat(6, recover), "real_resolve:gathered:swapped_gathered", "skip_motion", "wait:4", "scroll_top"],
+		"resolve_pickup_stage_clear": [_combat(6, recover), "real_resolve:stage_clear", "skip_motion", "wait:4", "scroll_top"],
+		"resolve_pickup_many": [_combat(6, recover), "real_resolve:eight", "skip_motion", "wait:4", "scroll_top"],
+		"resolve_pickup_reduced": ["reduced:1", _combat(6, recover), "real_resolve:gathered", "wait:4", "scroll_top"],
 		"resolve_defeat_consolation": [_combat(7, recover), _payout_defeat()],
 		"resolve_retreat_zero": [_combat(7, recover), _payout_retreat_zero()],
 		"carry_return_home": [_combat(6, recover), _return_home_modal({ "ase": 4, "ekwan": 2, "overcome": 1, "total": 3, "nothing_new": false })],
@@ -726,6 +750,11 @@ func _run_step(harness: Node, step: String) -> void:
 		for node in harness.find_children("*", "Control", true, false):
 			if node.has_method("skip_motion") and node.get("_motion") != null:
 				(node.get("_motion") as Tween).pause()
+	if parts[0] == "scroll_top":
+		# The first-time ledger scrolls the card body down to the Echo rows; the item row sits above them.
+		for node in harness.find_children("ScrollContainer", "ScrollContainer", true, false):
+			if (node as Control).is_visible_in_tree():
+				(node as ScrollContainer).scroll_vertical = 0
 	if parts[0] == "skip_motion":
 		for node in harness.find_children("*", "Control", true, false):
 			if node.has_method("skip_motion"):

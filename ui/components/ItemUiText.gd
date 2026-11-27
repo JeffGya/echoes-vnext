@@ -3,7 +3,8 @@ extends RefCounted
 ## Every player-facing string of the item screens (panels, tile names, modal, result cards).
 ## Wording is Jeff's (docs/stories/v2-item-001/copy-approval-jeff.md, D-51). Rule for this file: each string line ends with
 ## `# APPROVED (Jeff 2026-11-08)`. A test compares every string with tests/fixtures/ItemUiApprovedCopy.json. Change a word only
-## with a new approval. No id is ever shown as text.
+## with a new approval. No id is ever shown as text. A line ending `# PROPOSED` is a new word that waits for
+## Jeff's copy review (D-56); the fixture holds it as it stands.
 
 # ── Rail, panel titles ─────────────────────────────────────────
 const RAIL_LABEL := "Storehouse"  # APPROVED (Jeff 2026-11-08)
@@ -76,6 +77,7 @@ const COUNT_MORE := "One more"  # APPROVED (Jeff 2026-11-08)
 # ── Leave confirmation and result cards ────────────────────────
 const CARD_SURVIVED := "Made it through."  # APPROVED (Jeff 2026-11-08)
 const CARD_LOST := "Lost"  # APPROVED (Jeff 2026-11-08)
+const CARD_LEFT := "Left behind."  # PROPOSED (D-97 d, Jeff reviews at the end, D-56)
 
 ## Refusal reason key -> line. `box` is the target container of a move ("sanctum" or "pack"). `not_in_pack` has no
 ## line of its own (Jeff: it should not be possible), so it gives the unknown line.

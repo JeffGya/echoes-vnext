@@ -2354,35 +2354,37 @@ static func _pr(extra: Dictionary) -> Dictionary:
 static func _t_item_blocks_table() -> Dictionary:
 	var packs_row := { "cause": "packs_lost", "params": { "items": [_ib("p1")] } }
 	var cases: Array = [
-		# [label, data, expected kept ids, expected lost ids, expect empty]
-		["leave card, data.items only", { "items": { "kept": [_ib("a")], "lost": [_ib("b")] } }, ["a"], ["b"], false],
+		# [label, data, expected kept ids, expected left ids (the event), expected lost ids (the stage), expect empty]
+		["leave card, data.items only", { "items": { "kept": [_ib("a")], "lost": [_ib("b")] } }, ["a"], [], ["b"], false],
 		["stage clear: items and pickup_result, kept not doubled",
 			{ "items": { "kept": [_ib("a")], "lost": [_ib("b")] }, "pickup_result": _pr({ "taken": [_ib("a")], "left": [_ib("l")], "lost": [_ib("x")] }) },
-			["a"], ["b", "l", "x"], false],
-		["mid path: pickup_result only", { "pickup_result": _pr({ "taken": [_ib("t")], "left": [_ib("l")], "lost": [_ib("x")] }) }, ["t"], ["l", "x"], false],
-		["frozen chooser: all lost", { "pickup_result": _pr({ "left": [_ib("l1"), _ib("l2")] }) }, [], ["l1", "l2"], false],
-		["swapped-out event find: once", { "pickup_result": _pr({ "taken": [_ib("h")], "left": [_ib("e")], "dropped": _ib("e", 1, { "of_event": true }) }) }, ["h"], ["e"], false],
-		["swapped-out held piece: dropped once", { "pickup_result": _pr({ "taken": [_ib("e")], "dropped": _ib("h", 1, { "of_event": false }) }) }, ["e"], ["h"], false],
-		["no of_event key counts as false", { "pickup_result": _pr({ "dropped": _ib("h") }) }, [], ["h"], false],
-		["defeat packs_lost row, no event", { "reward_breakdown": [packs_row] }, [], ["p1"], false],
-		["defeat packs_lost row with empty items", { "reward_breakdown": [{ "cause": "packs_lost", "params": { "items": [] } }] }, [], [], true],
-		["no event, nothing else", { "reward_breakdown": [] }, [], [], true],
-		["pickup_result all empty", { "pickup_result": _pr({}) }, [], [], true],
-		["data.items all empty, no event", { "items": { "kept": [], "lost": [] } }, [], [], true],
-		["empty dropped dictionary adds nothing", { "pickup_result": _pr({ "left": [_ib("l")], "dropped": {} }) }, [], ["l"], false],
+			["a"], ["l", "x"], ["b"], false],
+		["mid path: pickup_result only", { "pickup_result": _pr({ "taken": [_ib("t")], "left": [_ib("l")], "lost": [_ib("x")] }) }, ["t"], ["l", "x"], [], false],
+		["frozen chooser: all left", { "pickup_result": _pr({ "left": [_ib("l1"), _ib("l2")] }) }, [], ["l1", "l2"], [], false],
+		["swapped-out event find: once", { "pickup_result": _pr({ "taken": [_ib("h")], "left": [_ib("e")], "dropped": _ib("e", 1, { "of_event": true }) }) }, ["h"], ["e"], [], false],
+		["swapped-out held piece: dropped once", { "pickup_result": _pr({ "taken": [_ib("e")], "dropped": _ib("h", 1, { "of_event": false }) }) }, ["e"], ["h"], [], false],
+		["no of_event key counts as false", { "pickup_result": _pr({ "dropped": _ib("h") }) }, [], ["h"], [], false],
+		["defeat packs_lost row, no event", { "reward_breakdown": [packs_row] }, [], [], ["p1"], false],
+		["defeat packs_lost row with empty items", { "reward_breakdown": [{ "cause": "packs_lost", "params": { "items": [] } }] }, [], [], [], true],
+		["no event, nothing else", { "reward_breakdown": [] }, [], [], [], true],
+		["pickup_result all empty", { "pickup_result": _pr({}) }, [], [], [], true],
+		["data.items all empty, no event", { "items": { "kept": [], "lost": [] } }, [], [], [], true],
+		["empty dropped dictionary adds nothing", { "pickup_result": _pr({ "left": [_ib("l")], "dropped": {} }) }, [], ["l"], [], false],
+		["defeat card with an event: packs and event stay apart", { "reward_breakdown": [packs_row], "pickup_result": _pr({ "left": [_ib("l")] }) }, [], ["l"], ["p1"], false],
 	]
 	var m: Array = []
 	for c in cases:
 		var out := ResolveItemBlocks.blocks(c[1])
-		if bool(c[4]):
+		if bool(c[5]):
 			if not out.is_empty():
 				m.append("%s: expected {}, got %s" % [c[0], str(out)])
 			continue
 		if out.is_empty():
 			m.append("%s: got {}" % c[0])
 			continue
-		if _ids(out["kept"]) != c[2] or _ids(out["lost"]) != c[3]:
-			m.append("%s: kept %s lost %s, expected %s and %s" % [c[0], str(_ids(out["kept"])), str(_ids(out["lost"])), str(c[2]), str(c[3])])
+		if _ids(out["kept"]) != c[2] or _ids(out["left"]) != c[3] or _ids(out["lost"]) != c[4]:
+			m.append("%s: kept %s left %s lost %s, expected %s, %s and %s" % [c[0], str(_ids(out["kept"])), str(_ids(out["left"])),
+				str(_ids(out["lost"])), str(c[2]), str(c[3]), str(c[4])])
 	return { "ok": m.is_empty(), "error": "; ".join(m) }
 
 
@@ -2396,12 +2398,14 @@ static func _t_item_blocks_safety() -> Dictionary:
 	var out := ResolveItemBlocks.blocks(data)
 	if data != before:
 		m.append("the input changed")
-	if _ids(out.get("lost", [])) != ["b", "l", "x", "d"]:
-		m.append("order of lost is %s, expected b, l, x, d" % str(_ids(out.get("lost", []))))
+	if _ids(out.get("left", [])) != ["l", "x", "d"]:
+		m.append("order of left is %s, expected l, x, d" % str(_ids(out.get("left", []))))
+	if _ids(out.get("lost", [])) != ["b"]:
+		m.append("lost is %s, expected b only" % str(_ids(out.get("lost", []))))
 	var left_row: Dictionary = (data["pickup_result"] as Dictionary)["left"][0]
-	if not is_same(out["lost"][1], left_row):
+	if not is_same(out["left"][0], left_row):
 		m.append("a left row was copied, not passed through")
-	if (out["lost"][1] as Dictionary).has("id"):
+	if (out["left"][0] as Dictionary).has("id"):
 		m.append("a row gained an id field")
 	var bad := ResolveItemBlocks.blocks({ "items": { "kept": "no", "lost": 5 },
 		"pickup_result": { "taken": 3, "left": "no", "lost": null, "dropped": [_ib("z")] } })
@@ -2411,7 +2415,7 @@ static func _t_item_blocks_safety() -> Dictionary:
 	if not worse.is_empty():
 		m.append("wrong top-level types gave %s, expected {}" % str(worse))
 	var mixed := ResolveItemBlocks.blocks({ "pickup_result": { "taken": [_ib("t"), 4], "left": [_ib("l")] } })
-	if _ids(mixed.get("kept", []).filter(func(r): return r is Dictionary)) != ["t"] or _ids(mixed.get("lost", [])) != ["l"]:
+	if _ids(mixed.get("kept", []).filter(func(r): return r is Dictionary)) != ["t"] or _ids(mixed.get("left", [])) != ["l"]:
 		m.append("a good row next to a bad one was lost")
 	return { "ok": m.is_empty(), "error": "; ".join(m) }
 

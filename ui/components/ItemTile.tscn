@@ -74,7 +74,7 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("2_glyphs")
 
-[node name="Capsule" type="PanelContainer" parent="Body"]
+[node name="CountLabel" type="RichTextLabel" parent="Body"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
@@ -83,25 +83,17 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -36.0
-offset_top = -24.0
-offset_right = -8.0
-offset_bottom = -8.0
+offset_left = -34.0
+offset_top = -25.0
+offset_right = -10.0
+offset_bottom = -9.0
 grow_horizontal = 0
 grow_vertical = 0
 mouse_filter = 2
-theme_type_variation = &"ItemCapsule"
-
-[node name="CountLabel" type="RichTextLabel" parent="Body/Capsule"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 2
-theme_type_variation = &"ItemCapsuleRich"
+theme_type_variation = &"ItemCountRich"
 bbcode_enabled = true
-fit_content = true
 scroll_active = false
 autowrap_mode = 0
-text = "x1"
 
 [node name="SelectedRing" type="Panel" parent="Body"]
 unique_name_in_owner = true

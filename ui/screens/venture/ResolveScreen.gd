@@ -135,6 +135,8 @@ var _motion_final: Callable = Callable()
 # The retreat and standoff cards have no body: the card shrinks to its header and button.
 var _compact_card := false
 var _compact_size := Vector2(600, 320)
+const CARD_BASE_HEIGHT := 476.0
+const CARD_INNER_WIDTH := 632.0  # the 680 card less its 24 side margins
 
 
 # ─────────────────────────────────────────────────────────────
@@ -830,7 +832,7 @@ func _input(event: InputEvent) -> void:
 
 
 ## The item tile row: the merge of `data.items`, the `packs_lost` row and `data.pickup_result`
-## (ResolveItemBlocks). Nothing is built without rows.
+## (ResolveItemBlocks: kept, left, lost). Nothing is built without rows.
 func _item_blocks(data: Dictionary) -> Dictionary:
 	return ResolveItemBlocks.blocks(data)
 
@@ -839,7 +841,7 @@ func _present_items(data: Dictionary, same_result: bool) -> void:
 	var blocks := _item_blocks(data)
 	if blocks.is_empty():
 		return
-	_item_row.show_report(blocks["kept"], blocks["lost"])
+	_item_row.show_report(blocks["kept"], blocks["lost"], _item_row.BED, blocks["left"])
 	if same_result:
 		_item_row.finish()
 	else:
@@ -1189,7 +1191,11 @@ func _apply_profile_size() -> void:
 	if _compact_card:
 		_set_result_card_size(_compact_size)
 		return
-	var items_grow := 84.0 if _item_row.visible else 0.0
+	var items_grow := 0.0
+	if _item_row.visible:
+		var frame := size.y - _safe_frame.get_theme_constant("margin_top") - _safe_frame.get_theme_constant("margin_bottom")
+		var room := frame - CARD_BASE_HEIGHT if size.y > 0.0 else INF
+		items_grow = grow_for(_item_row.line_count(CARD_INNER_WIDTH), _item_row.line_step(), room)
 	match profile:
 		&"wide":
 			_set_result_card_size(Vector2(840, 700))
@@ -1198,8 +1204,16 @@ func _apply_profile_size() -> void:
 			_set_result_card_size(Vector2(760, 600))
 			_body_viewport.custom_minimum_size = Vector2(0, 320)
 		_:
-			_set_result_card_size(Vector2(680, 476.0 + items_grow))
+			_set_result_card_size(Vector2(680, CARD_BASE_HEIGHT + items_grow))
 			_body_viewport.custom_minimum_size = Vector2(0, 210.0 + items_grow)
+
+## Card growth for `lines` lines of item tiles: `line_units` each, at most `room` (the safe frame less the base
+## card), never below 0. The card body scrolls for the rest. Pure.
+static func grow_for(lines: int, line_units: float, room: float) -> float:
+	if lines <= 0:
+		return 0.0
+	return maxf(0.0, minf(line_units * float(lines), room))
+
 
 func _set_result_card_size(card_size: Vector2) -> void:
 	_result_card.offset_left = -card_size.x * 0.5

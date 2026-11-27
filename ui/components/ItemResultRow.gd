@@ -1,8 +1,9 @@
 extends VBoxContainer
 
-## The item tiles inside a result card or the leave confirmation: ONE row, survivors first (state kept), then lost
-## (ghost outline). It names no place and carries no lane title (D-42). A name shows on focus or tap.
-## Motion: every tile appears in turn; a lost tile then fades to its ghost. The whole sequence ends within
+## The item tiles inside a result card or the leave confirmation: ONE row, survivors first (state kept), then the
+## pickup event's left items, then lost (both ghost outline; the tap caption tells them apart). It names no place
+## and carries no lane title (D-42). A name shows on focus or tap.
+## Motion: every tile appears in turn; a lost tile then fades to its ghost (no lift here: ghosts share the baseline of kept tiles). The whole sequence ends within
 ## SEQ_CAP seconds. Reduced motion (`StopMarkMotion.reduced`) is a 0.15 s fade for each beat. `finish()` jumps to the
 ## final state. `absorb_continue()` makes the first tap finish the motion and ignores Continue for 0.25 s after it.
 ## Report rows: { type_id, kind, grade, quantity, source, mark_index, reason_key, lost_quantity?, name? }.
@@ -21,6 +22,8 @@ const LOST_SECONDS := 0.5
 const RM_FADE := 0.15
 const RM_STAGGER := 0.1
 const CONTINUE_GUARD_MSEC := 250
+## Tile edge in this row: 75 percent of the 72 of the item panels (Jeff 2026-11-27). Presentation only; above the 48 touch minimum.
+const BED := 54
 
 @onready var _tiles: HFlowContainer = %Tiles
 @onready var _name_line: Label = %NameLine
@@ -32,6 +35,7 @@ var _motion: Tween = null
 var _running := false
 var _final_msec := -100000
 var _on_dark := false
+var _bed := BED
 
 
 ## Timing of the sequence for `n` tiles. Pure; tests read it.
@@ -70,10 +74,12 @@ func clear() -> void:
 	visible = false
 
 
-## Builds the row from a report: `kept` rows first, then `lost` rows. A kept stack with `lost_quantity` adds a
-## ghost tile for the part that was lost. No motion: call `play()` or `finish()`.
-func show_report(kept: Array, lost: Array, bed: int = 72) -> void:
+## Builds the row from a report: `kept` rows, then `left` rows (the event's items: caption "Left behind."), then
+## `lost` rows (caption "Lost"). A kept stack with `lost_quantity` adds a ghost tile for the part that was lost.
+## No motion: call `play()` or `finish()`.
+func show_report(kept: Array, lost: Array, bed: int = BED, left: Array = []) -> void:
 	clear()
+	_bed = bed
 	for r in kept:
 		if not (r is Dictionary):
 			continue
@@ -84,15 +90,37 @@ func show_report(kept: Array, lost: Array, bed: int = 72) -> void:
 			ghost["quantity"] = lq
 			ghost.erase("lost_quantity")
 			_add_tile(ghost, "lost", bed)
+	for r in left:
+		if r is Dictionary:
+			_add_tile(r, "lost", bed, ItemUiText.CARD_LEFT)
 	for r in lost:
 		if r is Dictionary:
 			_add_tile(r, "lost", bed)
 	visible = not _tile_nodes.is_empty()
 
 
+## Lines the tile flow needs in a row of `width` units. Pure; the Resolve card reads it to size itself.
+static func lines_for(n: int, width: float, tile: float, sep: float) -> int:
+	if n <= 0:
+		return 0
+	var per_line := maxi(1, int(floor((width + sep) / (tile + sep))))
+	return ceili(float(n) / float(per_line))
+
+
+## Lines of the row now on screen, for a flow of `width` units (separation read from the scene).
+func line_count(width: float) -> int:
+	return lines_for(_tile_nodes.size(), width, float(_bed), float(_tiles.get_theme_constant("h_separation")))
+
+
+## Height one more line of tiles adds: tile edge plus the flow's row gap (read from the scene).
+func line_step() -> float:
+	return float(_bed + _tiles.get_theme_constant("v_separation"))
+
+
 ## The leave confirmation: at-risk tiles with the leaf, a line that names no place. Rows have no `reason_key`.
-func show_at_risk(rows: Array, bed: int = 72) -> void:
+func show_at_risk(rows: Array, bed: int = BED) -> void:
 	clear()
+	_bed = bed
 	for r in rows:
 		if r is Dictionary:
 			_add_tile(r, "at_risk", bed)
@@ -117,24 +145,20 @@ func is_running() -> bool:
 	return _running
 
 
-func _add_tile(row: Dictionary, fate: String, bed: int) -> void:
+func _add_tile(row: Dictionary, fate: String, bed: int, word: String = "") -> void:
 	var tile := TileScene.instantiate() as Button
 	_tiles.add_child(tile)
-	tile.setup(row, { "state": fate, "source": str(row.get("source", "")), "bed": bed })
+	tile.setup(row, { "state": fate, "source": str(row.get("source", "")), "bed": bed, "lift": 0.0 })
 	tile.get_node("%Glyphs").bracket_light = _on_dark
-	tile.focus_entered.connect(_show_name.bind(tile, fate))
-	tile.pressed.connect(_show_name.bind(tile, fate))
+	if word.is_empty():
+		word = ItemUiText.CARD_SURVIVED if fate == "kept" else (ItemUiText.CARD_LOST if fate == "lost" else "")
+	tile.focus_entered.connect(_show_name.bind(tile, word))
+	tile.pressed.connect(_show_name.bind(tile, word))
 	_tile_nodes.append(tile)
 	_fates.append(fate)
 
 
-func _show_name(tile: Button, fate: String) -> void:
-	var word := ""
-	match fate:
-		"kept":
-			word = ItemUiText.CARD_SURVIVED
-		"lost":
-			word = ItemUiText.CARD_LOST
+func _show_name(tile: Button, word: String) -> void:
 	_name_line.text = tile.describe() if word.is_empty() else "%s: %s" % [tile.describe(), word]
 
 
@@ -165,7 +189,7 @@ func _play_tile(i: int, reduced: bool) -> void:
 		return
 	if _fates[i] == "lost":
 		tile.reveal(RM_FADE if reduced else REVEAL_SECONDS, 0.0)
-		tile.play_lost(RM_FADE if reduced else LOST_SECONDS, 0.0 if reduced else tile.LIFT)
+		tile.play_lost(RM_FADE if reduced else LOST_SECONDS)
 	else:
 		tile.reveal(RM_FADE if reduced else REVEAL_SECONDS, 0.0 if reduced else tile.REVEAL_RISE)
 

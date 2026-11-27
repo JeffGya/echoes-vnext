@@ -13,6 +13,12 @@ const SCENES := {
 	"twins": { "held": ["ph_weapon_a", "ph_weapon_a", "ph_weapon_a", "ph_weapon_a"], "finds": ["ph_weapon_a"], "cap": 1 },
 	"many": { "held": ["ph_armor_a", "ph_charm_a", "ph_relic_a", "ph_weapon_a"], "finds": ["ph_consumable_a", "ph_weapon_a", "ph_relic_a"], "cap": 3 },
 	"gathered": { "held": ["ph_armor_a", "ph_charm_a", "ph_relic_a"], "finds": ["ph_consumable_a", "ph_weapon_a"], "cap": 2 },
+	# Resolve stills (U10-3). `stage_clear`: the objective fight clears the stage, so the held card is a stage-clearing one with an event (pack 2, three finds: two taken, one left).
+	# `eight`: eight finds, the empty pack takes four, so the card holds eight tiles. `frozen`: the drawn chooser starts at fear 95 and morale 0, so core may freeze it
+	# (the step that renders it checks that `pickup_result.lost` is not empty and says so when it is).
+	"stage_clear": { "held": [], "finds": ["ph_weapon_a", "ph_relic_a", "ph_charm_a"], "cap": 3, "pack": 2, "objective": true },
+	"eight": { "held": [], "finds": ["ph_weapon_a", "ph_relic_a", "ph_armor_a", "ph_charm_a", "ph_consumable_a", "ph_weapon_a", "ph_relic_a", "ph_armor_a"], "cap": 8 },
+	"frozen": { "held": [], "finds": ["ph_weapon_a", "ph_relic_a"], "cap": 2, "fear": 95 },
 }
 
 
@@ -43,25 +49,28 @@ static func snapshot(kind: String, phase: String = "idle", variant: String = "",
 	if not (spec_v is Dictionary) or (spec_v as Dictionary).is_empty():
 		return {}
 	var spec: Dictionary = spec_v
-	var held: Array = spec["held"]
-	var finds: Array = spec["finds"]
-	var cfg := PickupFlowTests._cfg(4, int(spec["cap"]))
-	var prepare := func(env: Dictionary) -> void:
-		PickupFlowTests._prepare(env, cfg, PickupStateTests._finds(finds), false, -1)
-		var fc_prepare: FlowContext = env["flow_ctx"]
-		for i in held.size():
-			ItemPacksTests._hold(fc_prepare, 1, i + 1, str(held[i]))
-	var env := PickupCharacterizationTests._won_fight("pickup_shot_" + kind, prepare)
+	var cfg := PickupFlowTests._cfg(int(spec.get("pack", 4)), int(spec["cap"]))
+	# A scene with `fear` freezes its chooser. The chooser is drawn by core, so a first fight with the same seed and no fear names it,
+	# and the second fight scares only that Echo (a party at fear 95 would not win the fight).
+	var fear_id := ""
+	if spec.has("fear"):
+		var probe := _fight(kind, spec, cfg, "")
+		if bool(probe.get("ok", false)):
+			fear_id = str(PickupFlowTests._record(probe["fc"] as FlowContext).get("chooser", ""))
+		PickupFlowTests._done(probe)
+	var env := _fight(kind, spec, cfg, fear_id)
 	if not bool(env.get("ok", false)):
 		return {}
 	var rt: FlowRuntime = env["rt"]
 	var fc: FlowContext = env["fc"]
 	if phase != "intro":
 		rt.dispatch({ "type": "pickup.skip", "payload": {} })
+	if variant.begins_with("swapped") and phase == "resolve":
+		_swap_once(rt, fc, variant == "swapped_gathered")
 	if phase == "resolve":
 		rt.dispatch({ "type": "pickup.continue", "payload": {} })
-	if variant == "swapped":
-		_swap_once(rt, fc)
+	if variant.begins_with("swapped") and phase != "resolve":
+		_swap_once(rt, fc, variant == "swapped_gathered")
 	if variant.begins_with("swap_pick") and not _pick_start(rt, fc, variant):
 		PickupFlowTests._done(env)
 		return {}
@@ -80,8 +89,23 @@ static func snapshot(kind: String, phase: String = "idle", variant: String = "",
 	PickupFlowTests._done(env)
 	if str(snap.get("type", "")) != (FlowStateIds.RESOLVE if phase == "resolve" else FlowStateIds.PICKUP):
 		return {}
-	_vary(snap, variant)
+	if phase != "resolve":
+		_vary(snap, variant)
 	return snap
+
+
+## A real won fight for the scene `spec`. `fear_id` (an Echo id) starts that Echo at fear 95 and morale 0, the values the dev freeze scene writes.
+static func _fight(kind: String, spec: Dictionary, cfg: ConfigService, fear_id: String) -> Dictionary:
+	var held: Array = spec["held"]
+	var prepare := func(env: Dictionary) -> void:
+		PickupFlowTests._prepare(env, cfg, PickupStateTests._finds(spec["finds"]), bool(spec.get("objective", false)), -1)
+		var fc_prepare: FlowContext = env["flow_ctx"]
+		for echo: Dictionary in fc_prepare.save_data["sanctum"]["roster"]:
+			if fear_id != "" and str(echo.get("id", "")) == fear_id:
+				echo["emotion"] = { "morale_current": 0, "fear_current": int(spec["fear"]) }
+		for i in held.size():
+			ItemPacksTests._hold(fc_prepare, 1, i + 1, str(held[i]))
+	return PickupCharacterizationTests._won_fight("pickup_shot_" + kind, prepare)
 
 
 ## The snapshot the next real action publishes (see `stash`): the confirm of a swap preview, or the skip of the intro. [] for any other fixture.
@@ -102,12 +126,17 @@ static func _next_snapshots(rt: FlowRuntime, fc: FlowContext, phase: String, var
 
 
 ## The first find with a legal partner is swapped with its first partner, through the real actions of the UI.
-static func _swap_once(rt: FlowRuntime, fc: FlowContext) -> void:
+## `of_event`: only a partner that is a find of this event in the pack counts (the swapped-out item then goes back to `left`).
+static func _swap_once(rt: FlowRuntime, fc: FlowContext, of_event: bool = false) -> void:
 	var data: Dictionary = fc.last_snapshot["data"]
 	var targets: Dictionary = (data["swap"] as Dictionary)["targets"]
+	var gathered_ids: Array = (data["pack"] as Dictionary)["slots"].filter(func(slot: Dictionary) -> bool: return str(slot.get("find_id", "")) != "") \
+		.map(func(slot: Dictionary) -> String: return str(slot["id"]))
 	for f: Dictionary in data["finds"]:
 		var find_id := str(f["find_id"])
 		var partners: Array = targets.get(find_id, [])
+		if of_event:
+			partners = partners.filter(func(id: Variant) -> bool: return gathered_ids.has(str(id)))
 		if partners.is_empty():
 			continue
 		for step: Array in [["pickup.select", { "find_id": find_id }], ["pickup.swap.start", {}],
