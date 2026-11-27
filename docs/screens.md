@@ -111,6 +111,26 @@ the cross-shell responsive/layering pass.
   copy must ship with an authored/profile wrap width and compact/wide regression.
 - Debug-panel redesign remains outside this pass.
 
+## F1 Debug Menu
+
+Debug builds only. Built in V2-ITEM-001b U11a (decisions D-100 and D-101).
+
+- **Where it sits.** It is a section inside `DebugPanel` in `ui/Approot.tscn` (node `DebugSceneMenu`, scene `ui/components/DebugSceneMenu.tscn`). `DebugPanel` is anchored to the right edge: width 560, full height. F1 and the `DBG` button open and close it.
+- **`DBG` button.** Node `DebugToggle` on the overlay layer, bottom-right, 40 by 40. It is visible only when `OS.is_debug_build()`. The menu also hides itself in a release build (`DebugSceneMenu.apply_build`).
+- **No 48 px rule.** The 48 px touch rule does not apply to this panel (D-101 g). Mouse and touch only (D-91).
+- **Places and tabs.** Three tabs: Sanctum, Path, Combat. The tab of the current place opens first (`DebugScenarios.place_of_snapshot_type`). An unknown snapshot type opens the Path tab. The `keeper_*` snapshot types are not listed, so they open the Path tab.
+- **Scenarios are data.** One record in `ui/components/DebugScenarios.gd` is one scenario. The menu draws any record. A new scenario is one new record. Kinds:
+  - `scene`: Check and Apply through AppRoot, with options (toggles and a stepper) and a two-press confirm. The Path tab has `event_now` and `arm`.
+  - `commands`: a list of console commands. Each command has its own Run button. A command must need no typed argument.
+- **Signals to AppRoot.** `DebugSceneMenu` emits `scene_check_requested(scene, options)`, `scene_apply_requested(scene, options)` and `command_run_requested(command)`. The apply signal comes only after the "Yes, apply" press. AppRoot dispatches (`_dispatch_pickup_scene`), reads the log lines (`pickup_scene_result`), and hands the result back to the menu. The menu never reads logs or dispatches.
+- **After Apply.** `event_now` closes the panel so the board shows. `arm` keeps it open (`_set_debug_overlay_open`).
+- **Sanctum and Combat tab lists are PROPOSALS.** They list existing console commands. Jeff edits them.
+- **Files.** `DebugScenarios.gd` (data), `DebugSceneMenu.gd` (view), `DebugSceneState.gd` (confirm state machine), `DebugSceneReport.gd` (result to block, dedupe of run commands).
+- **Tests.** Suites `PickupDebugMenuTests` (logic) and `PickupDebugMenuSceneTests` (scene).
+- **Screenshot fixtures** (real `Approot.tscn` over a real path board): `debugmenu_idle`, `debugmenu_checked_ok`, `debugmenu_confirm`, `debugmenu_failed`, `debugmenu_arm`, `debugmenu_tab_sanctum`, `debugmenu_tab_combat`, `debugmenu_worst` (all options on, confirm state: the tallest case). Steps: `dbg:open`, `dbg:sanctum`, `dbg:press:<UniqueName>`, `dbg:tab:<place>`, `dbg:scenario:<1-4>`, `dbg:toggle:<cell 1-4>`. Run with a fresh `ECHOES_TEST_SAVE_DIR`:
+  `godot --path <checkout> --resolution 1280x720 --script res://scripts/screenshot.gd -- debugmenu_idle <out_dir>` (also 960x540).
+- **Known issues:** see `docs/stories/v2-item-001b/follow-ups.md`, "U11a notes".
+
 ## Sanctum Hub
 
 ### Scope

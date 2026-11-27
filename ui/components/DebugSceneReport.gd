@@ -3,7 +3,7 @@ extends RefCounted
 
 ## What one F1 debug scene block shows (V2-ITEM-001b U11a, D-100). Pure: it turns the result of
 ## `AppRoot._dispatch_pickup_scene` into a block of plain data. No node, no dispatch.
-## Block: { state, status, errors: [String], setup: [String], commands: [{ text, command }], freeze_warning,
+## Block: { state, status, errors: [String], setup: [String], commands: [{ command }], freeze_warning,
 ## scene, reason_key }. Debug-only texts: they are proposals until Jeff approves them.
 
 const STATE_IDLE := "idle"
@@ -89,8 +89,7 @@ static func status_for(state: String, scene: String, reason_key: String) -> Stri
 	return TEXT_IDLE
 
 
-## One entry per distinct command string, in setup order. `text` is the text of the first row that carries it;
-## `command` goes unchanged to the console command path.
+## One entry per distinct command string, in setup order. `command` goes unchanged to the console command path.
 static func commands_of(rows: Array) -> Array:
 	var out: Array = []
 	var seen: Dictionary = {}
@@ -101,7 +100,7 @@ static func commands_of(rows: Array) -> Array:
 			if command == "" or seen.has(command):
 				continue
 			seen[command] = true
-			out.append({ "text": str(row.get("text", "")), "command": command })
+			out.append({ "command": command })
 	return out
 
 

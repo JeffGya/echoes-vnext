@@ -19,7 +19,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("pickup_ui/debug_menu_confirm_machine_transitions", Callable(PickupDebugMenuTests, "_t_machine"))
 	runner.register_test("pickup_ui/debug_menu_no_path_applies_without_the_confirm_state", Callable(PickupDebugMenuTests, "_t_machine_exhaustive"))
 	runner.register_test("pickup_ui/debug_menu_console_lines_stay_the_same", Callable(PickupDebugMenuTests, "_t_console_lines"))
-	runner.register_test("pickup_ui/debug_menu_not_opened_log_makes_an_apply_denied", Callable(PickupDebugMenuTests, "_t_not_opened"))
+	runner.register_test("pickup_ui/debug_menu_not_opened_log_decides_denied_or_applied_and_the_console_line_follows", Callable(PickupDebugMenuTests, "_t_not_opened"))
+	runner.register_test("pickup_ui/debug_menu_event_now_apply_that_leaves_no_pickup_snapshot_is_denied", Callable(PickupDebugMenuTests, "_t_snapshot_check"))
 	runner.register_test("pickup_ui/debug_menu_pure_files_hold_no_dispatch_or_node_building", Callable(PickupDebugMenuTests, "_t_source_scan"))
 	runner.register_test("pickup_ui/debug_menu_scenarios_for_place_returns_the_records_of_that_place", Callable(PickupDebugMenuTests, "_t_for_place"))
 	runner.register_test("pickup_ui/debug_menu_scenarios_every_record_has_the_required_keys", Callable(PickupDebugMenuTests, "_t_record_shape"))
@@ -143,8 +144,6 @@ static func _t_dedupe() -> Dictionary:
 	var cmds: Array = got.map(func(c: Dictionary) -> String: return str(c["command"]))
 	if str(cmds) != str(["emotion set e2 fear 95", "emotion set e2 morale 0", run]):
 		m.append("expected fear, morale, run once: %s" % str(cmds))
-	if got.size() == 3 and str((got[2] as Dictionary)["text"]) != "Fill the pack.":
-		m.append("the entry takes the text of the first row that carries the command: %s" % str(got[2]))
 	if not DebugSceneReport.commands_of([]).is_empty() or not DebugSceneReport.commands_of([_row("x", "t", [""])]).is_empty():
 		m.append("no rows or an empty command give no entry")
 	if DebugSceneReport.commands_of([_row("a", "t", ["x y"]), _row("b", "u", ["x z"])]).size() != 2:
@@ -207,6 +206,8 @@ static func _t_machine() -> Dictionary:
 	_do(sm, "check_pressed", "idle", m)
 	sm.check_result(false)
 	_is(sm, "a failed check", "failed", m)
+	sm.check_result(true)
+	_is(sm, "a late passing result after a failed check", "failed", m)
 	_do(sm, "press_apply", "failed", m)
 	if sm.press_yes() != "" or sm.state != "failed":
 		m.append("Yes after a failed check must send nothing")
@@ -353,8 +354,47 @@ static func _t_not_opened() -> Dictionary:
 		m.append("a check never reads the not_opened log")
 	if str(app.pickup_scene_result("apply", [not_opened, apply_log], 1).get("kind", "")) != "report":
 		m.append("a not_opened line before the start index must be ignored")
-	if str(app.pickup_scene_result("apply", [apply_log], 0).get("kind", "")) != "report":
+	var plain: Dictionary = app.pickup_scene_result("apply", [apply_log], 0)
+	if str(plain.get("kind", "")) != "report":
 		m.append("an apply without the not_opened log stays a report")
+	var old_lines: Array = ["pickup scene apply event_now: ready", "  - Open the event now.", "      command: inventory produce event"]
+	if str(app.pickup_scene_lines("apply", true, plain)) != str(old_lines):
+		m.append("an apply without not_opened keeps the old console lines: %s" % str(app.pickup_scene_lines("apply", true, plain)))
+	return _result(m)
+
+
+## The snapshot the apply returned decides, not only the log. Mutation: skipping the check leaves the first case a report;
+## checking the arm scene, a check, an unapplied report or a denial changes one of the unchanged cases; a check that ignores
+## the snapshot type denies the open pickup case. A missing call in `_dispatch_pickup_scene` fails the source scan.
+static func _t_snapshot_check() -> Dictionary:
+	var m: Array = []
+	var app: GDScript = load("res://ui/AppRoot.gd")
+	var applied := _res(_rep("event_now", true, [], [], { "applied": true, "confirmed": true }))
+	var denied: Dictionary = app.pickup_scene_checked("apply", "event_now", applied, FlowStateIds.STAGE_EXPLORE)
+	if str(denied.get("kind", "")) != "denied" or str((denied["report"] as Dictionary).get("reason_key", "")) != "not_opened":
+		m.append("an applied event_now with no pickup snapshot must be denied not_opened: %s" % str(denied))
+	var block := DebugSceneReport.block_of("apply", denied)
+	if str(block["state"]) != "denied" or str(block["status"]) != "Refused: not_opened.":
+		m.append("the block of that denial: %s" % str(block))
+	var same_cases := [
+		["open pickup snapshot", "apply", "event_now", applied, FlowStateIds.PICKUP],
+		["arm scene", "apply", "arm", _res(_rep("arm", true, [], [], { "applied": true, "confirmed": true })), FlowStateIds.STAGE_EXPLORE],
+		["check verb", "check", "event_now", applied, FlowStateIds.STAGE_EXPLORE],
+		["not applied", "apply", "event_now", _res(_rep("event_now", false, ["x"], [], { "applied": false, "confirmed": true })), FlowStateIds.STAGE_EXPLORE],
+		["a denial", "apply", "event_now", { "kind": "denied", "report": { "reason_key": "bad_scene" }, "frozen_not_reached": {} }, FlowStateIds.STAGE_EXPLORE],
+		["the gate", "apply", "event_now", { "kind": "gate", "report": {}, "frozen_not_reached": {} }, ""],
+	]
+	for c_v in same_cases:
+		var c: Array = c_v
+		if str(app.pickup_scene_checked(str(c[1]), str(c[2]), c[3], str(c[4]))) != str(c[3]):
+			m.append("%s must stay unchanged" % c[0])
+	var src := FileAccess.get_file_as_string(_APP)
+	var start := src.find("func _dispatch_pickup_scene(")
+	var end := src.find("\nfunc ", start + 1)
+	var body := src.substr(start, end - start if end > 0 else -1)
+	var call_at := body.find("pickup_scene_checked(")
+	if start < 0 or call_at < 0 or call_at < body.find("runtime.dispatch"):
+		m.append("_dispatch_pickup_scene must pass its result through pickup_scene_checked after the dispatch")
 	return _result(m)
 
 
@@ -416,9 +456,12 @@ static func _t_record_shape() -> Dictionary:
 	for place in DebugScenarios.PLACES:
 		if DebugScenarios.for_place(place).is_empty():
 			m.append("place %s has no record" % place)
-		for rec_v in DebugScenarios.for_place(place):
+		var place_records := DebugScenarios.for_place(place)
+		if place_records.size() > DebugSceneMenu.SCENARIO_SLOTS:
+			m.append("place %s has %d records; the menu draws %d" % [place, place_records.size(), DebugSceneMenu.SCENARIO_SLOTS])
+		for rec_v in place_records:
 			var rec: Dictionary = rec_v
-			for key in ["id", "place", "label", "kind", "options", "check_verb", "apply_verb", "commands"]:
+			for key in ["id", "place", "label", "kind", "options", "commands"]:
 				if not rec.has(key):
 					m.append("%s lacks %s" % [str(rec.get("id", "?")), key])
 			var id := str(rec.get("id", ""))
@@ -427,13 +470,17 @@ static func _t_record_shape() -> Dictionary:
 			ids[id] = true
 			var kind := str(rec.get("kind", ""))
 			if kind == DebugScenarios.KIND_SCENE:
-				if str(rec["check_verb"]) == "" or str(rec["apply_verb"]) == "" or not (rec["commands"] as Array).is_empty():
-					m.append("scene %s needs both verbs and no commands" % id)
+				if not (rec["commands"] as Array).is_empty():
+					m.append("scene %s needs no commands" % id)
 			elif kind == DebugScenarios.KIND_COMMANDS:
 				if (rec["commands"] as Array).is_empty() or not (rec["options"] as Array).is_empty():
 					m.append("commands record %s needs commands and no options" % id)
 			else:
 				m.append("%s has the unknown kind '%s'" % [id, kind])
+			if (rec["commands"] as Array).size() > DebugSceneMenu.COMMAND_SLOTS:
+				m.append("%s has %d commands; the menu draws %d" % [id, (rec["commands"] as Array).size(), DebugSceneMenu.COMMAND_SLOTS])
+			if (rec["options"] as Array).size() > DebugSceneMenu.OPTION_SLOTS:
+				m.append("%s has %d options; the menu draws %d" % [id, (rec["options"] as Array).size(), DebugSceneMenu.OPTION_SLOTS])
 			var toggles: Array = []
 			for opt_v in rec.get("options", []):
 				var opt: Dictionary = opt_v
@@ -452,10 +499,48 @@ static func _t_record_shape() -> Dictionary:
 	return _result(m)
 
 
+## The full argument forms the console accepts for each shipped menu command, read from the `_run_*` branch of each head.
+## A new command needs a line here.
+const _VALID_FORMS: Dictionary = {
+	"summon": ["^summon( [0-9]+)?$"],
+	"ase": ["^ase show$", "^ase add [0-9]+$"],
+	"rankup": ["^rankup$"],
+	"institution": ["^institution unlock (hearth|training_grounds|all)$"],
+	"force_recruit": ["^force_recruit (success|fail|clear)$"],
+	"force_claimant_combat": ["^force_claimant_combat$"],
+	"spawn_ally": ["^spawn_ally$"],
+	"force_charge_pressure": ["^force_charge_pressure (on|off)$"],
+	"guide": ["^guide (hold|advance|protect|withdraw|engage|show|clear)$"],
+	"stopshort": ["^stopshort( on| off)?$"],
+	"combat_objective": ["^combat_objective show$"],
+	"realm": ["^realm show$", "^realm select realm\\.0[12]$"],
+}
+
+
+static func _command_form_ok(command: String) -> bool:
+	var head: String = command.split(" ", false)[0].to_lower() if not command.strip_edges().is_empty() else ""
+	if not _VALID_FORMS.has(head):
+		return false
+	for pattern_v in _VALID_FORMS[head]:
+		var re := RegEx.create_from_string(str(pattern_v))
+		if re.search(command) != null:
+			return true
+	return false
+
+
 ## Mutation: a command whose first word has no `head ==` branch in AppRoot (a typo or a removed command) fails; a command
-## with a placeholder (<id>, [x]) fails because the menu has no text field.
+## whose full text is not a valid form (`realm select realm.99`, `force_recruit maybe`, `guide hodl`) fails; a command with
+## a placeholder (<id>, [x]) fails because the menu has no text field. The checker is tried on bad strings first, so a
+## table that accepts everything fails too.
 static func _t_command_heads() -> Dictionary:
 	var m: Array = []
+	for bad in ["realm select realm.99", "realm.99", "force_recruit maybe", "guide hodl", "ase add x", "summon x", "institution unlock x",
+			"force_charge_pressure maybe", "combat_objective nothing", "rankup now", "realm select", "unknown_head"]:
+		if _command_form_ok(bad):
+			m.append("the form table accepts the bad command '%s'" % bad)
+	for good in ["realm select realm.01", "guide clear", "summon", "summon 3", "ase add 100"]:
+		if not _command_form_ok(good):
+			m.append("the form table refuses the good command '%s'" % good)
 	var heads: Dictionary = {}
 	var re := RegEx.new()
 	re.compile('head == "([a-z_]+)"')
@@ -475,6 +560,8 @@ static func _t_command_heads() -> Dictionary:
 					m.append("'%s' has no console branch for '%s'" % [command, head])
 				if command.contains("<") or command.contains("[") or command != command.strip_edges():
 					m.append("'%s' needs a typed argument or has stray space" % command)
+				if not _command_form_ok(command):
+					m.append("'%s' is not a valid full form of its command" % command)
 	if count == 0:
 		m.append("no commands record was checked")
 	return _result(m)

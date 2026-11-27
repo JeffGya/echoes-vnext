@@ -12,7 +12,8 @@ const _APP_SCENE := "res://ui/Approot.tscn"
 const _MIN_ROW := 24.0
 const _MAX_ROW := 32.0
 const _MAX_GAP := 8
-const _FIT_HEIGHT := 420.0
+# Measured worst case 447 (all options on, confirm state). The 960x540 still `debugmenu_worst` shows that height ends above the debug input row (about 470), so 460 is the real room.
+const _FIT_HEIGHT := 460.0
 const _WRAP_WIDTH := 500.0
 const _RUN_CMD := "inventory produce event ids=ph_weapon_a count=1 rank=B"
 ## The cells of the option grid, 1-based, as DebugScenarios lists event_now: full pack, swap used, frozen, standing.
@@ -30,12 +31,13 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("pickup_ui/debug_menu_scene_any_change_resets_the_confirm", Callable(PickupDebugMenuSceneTests, "_t_resets"))
 	runner.register_test("pickup_ui/debug_menu_scene_shows_each_block_state", Callable(PickupDebugMenuSceneTests, "_t_blocks"))
 	runner.register_test("pickup_ui/debug_menu_scene_hidden_outside_debug_builds", Callable(PickupDebugMenuSceneTests, "_t_release"))
+	runner.register_test("pickup_ui/debug_console_and_overlay_are_gated_for_release_builds", Callable(PickupDebugMenuSceneTests, "_t_release_gate"))
 	runner.register_test("pickup_ui/debug_menu_scene_compact_layout_and_corner_button", Callable(PickupDebugMenuSceneTests, "_t_layout"))
 	runner.register_test("pickup_ui/debug_menu_scene_source_scan_and_app_wiring", Callable(PickupDebugMenuSceneTests, "_t_source"))
 	runner.register_test("pickup_ui/debug_menu_draws_two_records_from_data", Callable(PickupDebugMenuSceneTests, "_t_two_records"))
 	runner.register_test("pickup_ui/debug_menu_run_emits_the_exact_command_string", Callable(PickupDebugMenuSceneTests, "_t_run_exact"))
 	runner.register_test("pickup_ui/debug_menu_draws_a_record_added_in_a_test", Callable(PickupDebugMenuSceneTests, "_t_new_record"))
-	runner.register_test("pickup_ui/debug_menu_pickup_scene_fits_560_by_420_without_scroll", Callable(PickupDebugMenuSceneTests, "_t_fit"))
+	runner.register_test("pickup_ui/debug_menu_pickup_scene_fits_560_by_460_without_scroll", Callable(PickupDebugMenuSceneTests, "_t_fit"))
 
 
 static func _result(m: Array) -> Dictionary:
@@ -46,15 +48,17 @@ static func _result(m: Array) -> Dictionary:
 # Helpers
 # ---------------------------------------------------------------------------
 
-## { menu, host, rec } or {} when the test host is missing. `rec` holds what the menu emitted.
-static func _mount() -> Dictionary:
+## { menu, host, rec } or {} when the test host is missing. `rec` holds what the menu emitted. `apply_build_now` false
+## leaves the menu as its own `_ready` made it.
+static func _mount(apply_build_now: bool = true) -> Dictionary:
 	var menu := (load(_SCENE) as PackedScene).instantiate() as DebugSceneMenu
 	var host := Control.new()
 	host.add_child(menu)
 	if not PickupInputTests._mount_host(host):
 		host.free()
 		return {}
-	menu.apply_build(true)
+	if apply_build_now:
+		menu.apply_build(true)
 	var rec := { "check": [], "apply": [], "run": [] }
 	menu.scene_check_requested.connect(func(s: String, o: Dictionary) -> void: (rec["check"] as Array).append([s, o]))
 	menu.scene_apply_requested.connect(func(s: String, o: Dictionary) -> void: (rec["apply"] as Array).append([s, o]))
@@ -415,14 +419,31 @@ static func _t_blocks() -> Dictionary:
 	return _result(m)
 
 
+## The text of one function: from its signature to the next `func` line. "" when the signature is missing.
+static func _body_of(src: String, signature: String) -> String:
+	var start := src.find(signature)
+	if start < 0:
+		return ""
+	var end := src.find("\nfunc ", start + 1)
+	return src.substr(start, (end - start) if end >= 0 else -1)
+
+
+## Mutation: removing `apply_build(OS.is_debug_build())` from the menu's `_ready` fails the scan (the mount here does not
+## call apply_build itself); an apply_build that ignores its argument fails the hidden case; a DBG button not set from the
+## build kind fails the AppRoot scan.
 static func _t_release() -> Dictionary:
 	var m: Array = []
-	if DebugSceneMenu.visible_for_build(false) or not DebugSceneMenu.visible_for_build(true):
-		m.append("visible_for_build must follow the build kind")
-	var ctx := _mount()
+	var ready_body := _body_of(FileAccess.get_file_as_string(_MENU_FILES[0]), "func _ready()")
+	if not ready_body.contains("\tapply_build(OS.is_debug_build())"):
+		m.append("the menu's _ready must call apply_build(OS.is_debug_build())")
+	if not FileAccess.get_file_as_string(_APP).contains("debug_toggle.visible = OS.is_debug_build()"):
+		m.append("AppRoot must set the DBG button from OS.is_debug_build()")
+	var ctx := _mount(false)
 	if ctx.is_empty():
 		return { "ok": false, "error": "no UISnapshotRenderer host" }
 	var menu: DebugSceneMenu = ctx["menu"]
+	if menu.visible != OS.is_debug_build():
+		m.append("after _ready alone the menu must follow the build kind")
 	menu.apply_build(false)
 	if menu.visible:
 		m.append("the menu must be hidden in a release build")
@@ -430,6 +451,37 @@ static func _t_release() -> Dictionary:
 	if not menu.visible:
 		m.append("the menu must show in a debug build")
 	_free(ctx)
+	return _result(m)
+
+
+## The release gate of the whole debug console. Mutation: removing `debug_allowed` from `_on_debug_command` or from
+## `_set_debug_overlay_open`, or moving it after the first effect, fails the order lines; a debug_allowed that returns true
+## in a release build fails the pure line; an F1 or DBG path that writes the overlay itself fails the writer lines.
+static func _t_release_gate() -> Dictionary:
+	var m: Array = []
+	var app: GDScript = load(_APP)
+	if app.debug_allowed(false) or not app.debug_allowed(true):
+		m.append("debug_allowed must follow the build kind")
+	var src := FileAccess.get_file_as_string(_APP)
+	var console := _body_of(src, "func _on_debug_command(")
+	var gate := console.find("debug_allowed(OS.is_debug_build())")
+	var first_effect := console.length()
+	for effect in ["_log_debug_cmd_in(", "_run_", "runtime.", "logger."]:
+		var at := console.find(effect)
+		if at >= 0:
+			first_effect = mini(first_effect, at)
+	if console == "" or gate < 0 or gate > first_effect:
+		m.append("_on_debug_command must check debug_allowed before any command runs (gate %d, first effect %d)" % [gate, first_effect])
+	var overlay := _body_of(src, "func _set_debug_overlay_open(")
+	var overlay_gate := overlay.find("debug_allowed(OS.is_debug_build())")
+	if overlay == "" or overlay_gate < 0 or overlay_gate > overlay.find("debug_overlay.visible =") or overlay_gate > overlay.find("show_place("):
+		m.append("_set_debug_overlay_open must check debug_allowed before it shows the overlay or opens a place")
+	var toggle := _body_of(src, "func _toggle_debug_overlay(")
+	if not toggle.contains("_set_debug_overlay_open(") or toggle.contains("debug_overlay.visible ="):
+		m.append("_toggle_debug_overlay must go through _set_debug_overlay_open")
+	var input := _body_of(src, "func _unhandled_input(")
+	if not input.contains("_toggle_debug_overlay()") or input.replace("_toggle_debug_overlay", "").contains("debug_overlay"):
+		m.append("the F1 key must go through _toggle_debug_overlay and touch no overlay itself")
 	return _result(m)
 
 
@@ -506,8 +558,15 @@ static func _t_source() -> Dictionary:
 				if t.contains(str(word)):
 					m.append("%s holds '%s': %s" % [path, word, t])
 	var app := FileAccess.get_file_as_string(_APP)
-	if app.count("debug_overlay.visible =") != 1:
-		m.append("the overlay must open and close through one function, found %d writers" % app.count("debug_overlay.visible ="))
+	var writers := 0
+	for writer in ["debug_overlay.visible =", "debug_overlay.show(", "debug_overlay.hide(", "debug_overlay.set_visible("]:
+		writers += app.count(writer)
+	if writers != 1:
+		m.append("the overlay must open and close through one function, found %d writers" % writers)
+	for handler in ["func _on_scene_check_requested(", "func _on_scene_apply_requested("]:
+		var handler_body := _body_of(app, handler)
+		if handler_body == "" or handler_body.contains("runtime.") or handler_body.contains("dispatch("):
+			m.append("%s must send only through _dispatch_pickup_scene" % handler)
 	for need in ["debug_scene_menu.scene_check_requested.connect(_on_scene_check_requested)", "debug_scene_menu.scene_apply_requested.connect(_on_scene_apply_requested)",
 			"debug_scene_menu.command_run_requested.connect(_on_debug_command)", "debug_toggle.pressed.connect(_toggle_debug_overlay)",
 			"debug_scene_menu.show_place(DebugScenarios.place_of_snapshot_type(",
@@ -605,12 +664,12 @@ static func _t_new_record() -> Dictionary:
 	var menu: DebugSceneMenu = ctx["menu"]
 	var rec: Dictionary = ctx["rec"]
 	var m: Array = []
-	var scene_record := { "id": "test_scene", "place": "combat", "label": "Test scene", "kind": "scene", "check_verb": "check", "apply_verb": "apply", "commands": [],
+	var scene_record := { "id": "test_scene", "place": "combat", "label": "Test scene", "kind": "scene", "commands": [],
 		"options": [
 			{ "key": "big", "label": "Big one", "type": "toggle", "min": 0, "max": 1, "default": false, "requires": "" },
 			{ "key": "amount", "label": "Amount", "type": "stepper", "min": 0, "max": 3, "default": 2, "requires": "big" },
 		] }
-	var commands_record := { "id": "test_commands", "place": "combat", "label": "Test list", "kind": "commands", "check_verb": "", "apply_verb": "", "options": [],
+	var commands_record := { "id": "test_commands", "place": "combat", "label": "Test list", "kind": "commands", "options": [],
 		"commands": ["seed show", "ase show"] }
 	menu.show_place("combat", [scene_record, commands_record])
 	if _scenario(menu, 1).text != "Test scene" or _scenario(menu, 2).text != "Test list" or _scenario(menu, 3).visible:
@@ -639,8 +698,8 @@ static func _t_new_record() -> Dictionary:
 
 
 ## Mutation: a row, gap or label that grows (a 48 px minimum back, a larger font, a gap over 4) pushes the content over
-## 420 and fails. Two tall pickup states are measured: event_now with all four options in confirm (two setup lines, three
-## command rows), and the same scene after an apply with the freeze warning.
+## 460 and fails. Four tall pickup states are measured: event_now with all four options in confirm and after an apply with
+## the freeze warning, each once with made-up rows and once with the rows of a real PickupDebug check (all four options on).
 static func _t_fit() -> Dictionary:
 	var ctx := _mount()
 	if ctx.is_empty():
@@ -648,12 +707,34 @@ static func _t_fit() -> Dictionary:
 	var menu: DebugSceneMenu = ctx["menu"]
 	var m: Array = []
 	menu.size = Vector2(560, 100)
+	_toggle(menu, _CELL_FULL)
+	_toggle(menu, _CELL_SWAP)
 	_toggle(menu, _CELL_FROZEN)
+	_step(menu, _CELL_STANDING, "Plus")
+	_step(menu, _CELL_STANDING, "Plus")
+	var frozen := { "chooser": "e2", "standing": 3 }
+	var heights: Array = []
 	_to_confirm(menu)
-	var confirm_height := _content_height(menu)
-	menu.show_apply_block(_apply_block("event_now", true, { "chooser": "e2", "standing": 3 }))
-	var applied_height := _content_height(menu)
-	for h in [confirm_height, applied_height]:
+	heights.append(_content_height(menu))
+	menu.show_apply_block(_apply_block("event_now", true, frozen))
+	heights.append(_content_height(menu))
+	var real := PickupDebugTests._ctx(2, 4)
+	var rep := PickupDebugTests._check(real, "event_now", { "ids": ["ph_weapon_a", "ph_charm_a"], "count": 2, "chooser_standing": 3,
+		"held": ["ph_relic_a"], "swap_used": true, "frozen": true })
+	var real_block := DebugSceneReport.block_of("check", { "kind": "report", "report": rep, "frozen_not_reached": {} })
+	if str(real_block["state"]) != "ok":
+		m.append("the real check did not pass: %s" % str(real_block))
+	else:
+		_answer(menu, real_block)
+		_press(menu, "ApplyButton")
+		heights.append(_content_height(menu))
+		var done: Dictionary = rep.duplicate(true)
+		done.merge({ "applied": true, "confirmed": true }, true)
+		menu.show_apply_block(DebugSceneReport.block_of("apply", { "kind": "report", "report": done, "frozen_not_reached": frozen }))
+		heights.append(_content_height(menu))
+	if heights.size() != 4 and m.is_empty():
+		m.append("expected four measures, got %d" % heights.size())
+	for h in heights:
 		if float(h) > _FIT_HEIGHT:
 			m.append("the pickup scene needs %d high; at most %d" % [int(h), int(_FIT_HEIGHT)])
 		if float(h) < 120.0:

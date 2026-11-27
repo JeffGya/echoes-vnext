@@ -3,8 +3,8 @@ extends RefCounted
 
 ## The data of the F1 debug menu (V2-ITEM-001b U11a). Pure: static functions, no node, no dispatch.
 ## One record per scenario; the menu draws any record, so a new scenario is one new record here.
-##   { id, place, label, kind, options: [option], check_verb, apply_verb, commands: [String] }
-##   kind "scene":    Check and Apply through AppRoot (verbs `check_verb`, `apply_verb`), two-press confirm.
+##   { id, place, label, kind, options: [option], commands: [String] }
+##   kind "scene":    Check and Apply through AppRoot, two-press confirm.
 ##   kind "commands": one Run row per console command string; each command must need no typed argument.
 ##   option: { key, label, type: "toggle"|"stepper", min, max, default, requires }
 ##     `requires` is "" or the key of a toggle that must be on for this option to show and to be sent.
@@ -50,12 +50,12 @@ static func _all() -> Array:
 			"id": "event_now", "place": PLACE_PATH, "label": "Pickup event now (from the path)", "kind": KIND_SCENE,
 			"options": [_toggle("full_pack", "Full pack"), _toggle("swap_used", "Swap already used"), _toggle("frozen", "Frozen chooser"),
 				_stepper("chooser_standing", "Chooser Standing", 1, 9, 1, "frozen")],
-			"check_verb": "check", "apply_verb": "apply", "commands": [],
+			"commands": [],
 		},
 		{
 			"id": "arm", "place": PLACE_PATH, "label": "Arm finds for the next real fight", "kind": KIND_SCENE,
 			"options": [_toggle("full_pack", "Full pack"), _toggle("swap_used", "Swap already used")],
-			"check_verb": "check", "apply_verb": "apply", "commands": [],
+			"commands": [],
 		},
 		_commands("path_realm", PLACE_PATH, "Realm", ["realm show", "realm select realm.01", "realm select realm.02"]),
 		_commands("combat_force", PLACE_COMBAT, "Force a fight (path view only)", ["force_claimant_combat", "spawn_ally", "force_charge_pressure on", "force_charge_pressure off"]),
@@ -65,7 +65,7 @@ static func _all() -> Array:
 
 static func _commands(id: String, place: String, label: String, commands: Array) -> Dictionary:
 	return { "id": id, "place": place, "label": label, "kind": KIND_COMMANDS, "options": [],
-		"check_verb": "", "apply_verb": "", "commands": commands }
+		"commands": commands }
 
 
 static func _toggle(key: String, label: String) -> Dictionary:

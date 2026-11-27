@@ -231,7 +231,17 @@ func _sync_econ_bank_timer() -> void:
 		econ_bank_timer.stop()
 		logger.debug(-1, "economy.bank_timer.stopped", "Bank timer stopped", { "snapshot_type": snap_type })
 	
+## Debug tools work in debug builds only. The build kind is a parameter so a test can pass false.
+static func debug_allowed(is_debug_build: bool) -> bool:
+	return is_debug_build
+
+
+## The one entry for typed commands and the Run buttons. The gate comes first: a release build runs nothing.
 func _on_debug_command(command: String) -> void:
+	if not debug_allowed(OS.is_debug_build()):
+		_debug_print("debug: the console works in debug builds only.")
+		_flush_logs_to_console()
+		return
 	var cmd := command.strip_edges()
 	_log_debug_cmd_in(cmd)
 	if cmd.is_empty():
@@ -399,9 +409,11 @@ func _toggle_debug_overlay() -> void:
 	_set_debug_overlay_open(not debug_overlay.visible)
 
 ## The only writer of the overlay's visibility (F1, the DBG button and the close after an apply all come here).
+## A release build never opens it.
 func _set_debug_overlay_open(open: bool) -> void:
-	debug_overlay.visible = open
-	if open:
+	var show_it := open and debug_allowed(OS.is_debug_build())
+	debug_overlay.visible = show_it
+	if show_it:
 		debug_scene_menu.show_place(DebugScenarios.place_of_snapshot_type(str(_last_snapshot.get("type", ""))))
 	else:
 		debug_scene_menu.reset()
@@ -411,7 +423,7 @@ func _on_scene_check_requested(scene: String, options: Dictionary) -> void:
 	debug_scene_menu.show_check_block(DebugSceneReport.block_of("check", result))
 	_flush_logs_to_console()
 
-## The menu emits this only after the Yes press, so `confirm` is true here and nowhere else.
+## The menu emits this only after the Yes press, so `confirm` is true here. The console path `pickup scene apply ... yes` also sends true.
 func _on_scene_apply_requested(scene: String, options: Dictionary) -> void:
 	var result := _dispatch_pickup_scene("apply", scene, options, true)
 	var block := DebugSceneReport.block_of("apply", result)
@@ -1293,7 +1305,18 @@ func _dispatch_pickup_scene(verb: String, scene: String, options: Dictionary, co
 		payload["confirm"] = confirm
 	var snap := runtime.dispatch({ "type": "debug.pickup.scene." + verb, "payload": payload })
 	_render_snapshot(snap)
-	return pickup_scene_result(verb, logger.get_logs(), start_idx)
+	var result := pickup_scene_result(verb, logger.get_logs(), start_idx)
+	return pickup_scene_checked(verb, scene, result, str(snap.get("type", "")))
+
+
+## An applied "event now" must leave the pickup snapshot open. If it did not, the result is a `not_opened` denial. Pure.
+static func pickup_scene_checked(verb: String, scene: String, result: Dictionary, snapshot_type: String) -> Dictionary:
+	if verb != "apply" or scene != DebugSceneReport.SCENE_EVENT_NOW or str(result.get("kind", "")) != "report":
+		return result
+	var report: Dictionary = result.get("report", {})
+	if not bool(report.get("applied", false)) or snapshot_type == FlowStateIds.PICKUP:
+		return result
+	return { "kind": "denied", "report": { "reason_key": "not_opened" }, "frozen_not_reached": {} }
 
 
 ## Reads the answer of one scene dispatch from the log lines at or after `from`. Pure.

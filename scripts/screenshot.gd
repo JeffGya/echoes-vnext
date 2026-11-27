@@ -293,6 +293,7 @@ func _fixtures() -> Dictionary:
 		"debugmenu_idle": ["dbg:open"],
 		"debugmenu_checked_ok": ["dbg:open", "dbg:toggle:3", "dbg:press:SceneCheckButton"],
 		"debugmenu_confirm": ["dbg:open", "dbg:press:SceneCheckButton", "dbg:press:ApplyButton"],
+		"debugmenu_worst": ["dbg:open", "dbg:toggle:1", "dbg:toggle:2", "dbg:toggle:3", "dbg:press:SceneCheckButton", "dbg:press:ApplyButton"],
 		"debugmenu_failed": ["dbg:sanctum", "dbg:open", "dbg:tab:path", "dbg:press:SceneCheckButton"],
 		"debugmenu_arm": ["dbg:open", "dbg:scenario:2", "dbg:press:SceneCheckButton"],
 		"debugmenu_tab_sanctum": ["dbg:open", "dbg:tab:sanctum"],

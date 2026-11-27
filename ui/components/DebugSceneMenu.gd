@@ -92,12 +92,8 @@ func _ready() -> void:
 
 
 ## The menu exists for debug builds only (D-100 a). The dispatch gate stays in AppRoot.
-static func visible_for_build(is_debug_build: bool) -> bool:
-	return is_debug_build
-
-
 func apply_build(is_debug_build: bool) -> void:
-	visible = visible_for_build(is_debug_build)
+	visible = is_debug_build
 
 
 ## Opens a place on its first scenario, with no block and no confirm. `records` is for tests: empty means the
@@ -109,8 +105,8 @@ func show_place(place: String, records: Array = []) -> void:
 	reset()
 
 
-## Back to the first state: no block, no confirm. The place, the scenario and the choices stay. AppRoot calls it on every
-## open and close.
+## Back to the first state: no block, no confirm. The place, the scenario and the choices stay. AppRoot calls it on close;
+## on open it calls `show_place`, which also returns to the first scenario.
 func reset() -> void:
 	_machine.reset()
 	_block = DebugSceneReport.idle_block()
@@ -251,7 +247,6 @@ func _render() -> void:
 		row.visible = i < _records.size()
 		if row.visible:
 			row.text = str((_records[i] as Dictionary)["label"])
-			row.set_pressed_no_signal(i == _scene_index)
 			_look(row, i == _scene_index)
 	_render_options()
 	var scene := _is_scene()
@@ -296,7 +291,6 @@ func _render_options() -> void:
 		var toggle := cell.get_node("Toggle") as Button
 		toggle.visible = is_toggle
 		if is_toggle:
-			toggle.set_pressed_no_signal(bool(value))
 			toggle.text = (TEXT_ON if bool(value) else TEXT_OFF) % str(opt["label"])
 			_look(toggle, bool(value))
 		for stepper_name in ["StepLabel", "Minus", "Value", "Plus"]:
