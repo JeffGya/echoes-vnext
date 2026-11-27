@@ -22,7 +22,7 @@ const LOST_SECONDS := 0.5
 const RM_FADE := 0.15
 const RM_STAGGER := 0.1
 const CONTINUE_GUARD_MSEC := 250
-## Tile edge in this row: 75 percent of the 72 of the item panels (Jeff 2026-11-27). Presentation only; above the 48 touch minimum.
+## Tile edge in this row: 75 percent of the 72 of the item panels. Presentation only; above the 48 touch minimum.
 const BED := 54
 
 @onready var _tiles: HFlowContainer = %Tiles
@@ -75,11 +75,13 @@ func clear() -> void:
 
 
 ## Builds the row from a report: `kept` rows, then `left` rows (the event's items: caption "Left behind."), then
-## `lost` rows (caption "Lost"). A kept stack with `lost_quantity` adds a ghost tile for the part that was lost.
+## `lost` rows (caption "Lost"). A kept stack with `lost_quantity` adds a ghost tile for the part that was lost,
+## after the `left` rows and before the `lost` rows.
 ## No motion: call `play()` or `finish()`.
 func show_report(kept: Array, lost: Array, bed: int = BED, left: Array = []) -> void:
 	clear()
 	_bed = bed
+	var surplus: Array = []
 	for r in kept:
 		if not (r is Dictionary):
 			continue
@@ -89,10 +91,12 @@ func show_report(kept: Array, lost: Array, bed: int = BED, left: Array = []) -> 
 			var ghost: Dictionary = (r as Dictionary).duplicate()
 			ghost["quantity"] = lq
 			ghost.erase("lost_quantity")
-			_add_tile(ghost, "lost", bed)
+			surplus.append(ghost)
 	for r in left:
 		if r is Dictionary:
 			_add_tile(r, "lost", bed, ItemUiText.CARD_LEFT)
+	for ghost in surplus:
+		_add_tile(ghost, "lost", bed)
 	for r in lost:
 		if r is Dictionary:
 			_add_tile(r, "lost", bed)
@@ -105,6 +109,11 @@ static func lines_for(n: int, width: float, tile: float, sep: float) -> int:
 		return 0
 	var per_line := maxi(1, int(floor((width + sep) / (tile + sep))))
 	return ceili(float(n) / float(per_line))
+
+
+## Width of the tile flow now laid out (0 before the first layout).
+func tiles_width() -> float:
+	return _tiles.size.x
 
 
 ## Lines of the row now on screen, for a flow of `width` units (separation read from the scene).

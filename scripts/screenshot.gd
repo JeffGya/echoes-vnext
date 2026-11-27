@@ -21,6 +21,7 @@
 # FlowRuntime (tests/fixtures/PickupRealBoard.gd) and publish its real flow.pickup snapshot. pickup_idle_* then set only
 # the event keys reaction (plus, none) or frozen; the board stays real. pickup_intro_* publish the real first (intro) snapshot. Run them with
 # ECHOES_TEST_SAVE_DIR=<fresh dir>; they write and delete save files there. ECHOES_CLIP_EXTRA=<frames> keeps the app running that many frames after the shot (for --write-movie recordings). Fixture pickup_host stays the hand-built U1 frame.
+# Step real_resolve:<scene>[:<variant>] publishes the real held Resolve card (after pickup.continue) of the same real fight (PickupRealBoard); step scroll_top scrolls its body up.
 # A fixture's snapshots are applied in order; a flow.resolve snapshot opens as the
 # resolve modal over the board before it. To add a screen state, add a FIXTURES entry.
 # A fixture copies the snapshot contract; update it when that contract changes.

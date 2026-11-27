@@ -56,6 +56,10 @@ const StandoffPresentation := preload("res://ui/components/StandoffPresentation.
 
 ## Fixed action the host dispatches once a first-time ledger is shown open (no slot, no payload).
 const LEDGER_SEEN_ACTION := { "type": "resolve.ledger.mark_seen" }
+## Height of the compact card without an item row: the ResultCard offsets of ResolveScreen.tscn (-238 to 238).
+const CARD_BASE_HEIGHT := 476.0
+## Tile flow width used only while the row has no layout yet (size 0): the 680 card less its 24 unit side margins.
+const ITEM_WIDTH_FALLBACK := 632.0
 
 @onready var _banner:            Label         = %BannerLabel
 @onready var _reason:            Label         = %ReasonLabel
@@ -135,8 +139,7 @@ var _motion_final: Callable = Callable()
 # The retreat and standoff cards have no body: the card shrinks to its header and button.
 var _compact_card := false
 var _compact_size := Vector2(600, 320)
-const CARD_BASE_HEIGHT := 476.0
-const CARD_INNER_WIDTH := 632.0  # the 680 card less its 24 side margins
+var _item_lines := 0
 
 
 # ─────────────────────────────────────────────────────────────
@@ -833,14 +836,11 @@ func _input(event: InputEvent) -> void:
 
 ## The item tile row: the merge of `data.items`, the `packs_lost` row and `data.pickup_result`
 ## (ResolveItemBlocks: kept, left, lost). Nothing is built without rows.
-func _item_blocks(data: Dictionary) -> Dictionary:
-	return ResolveItemBlocks.blocks(data)
-
-
 func _present_items(data: Dictionary, same_result: bool) -> void:
-	var blocks := _item_blocks(data)
+	var blocks := ResolveItemBlocks.blocks(data)
 	if blocks.is_empty():
 		return
+	# The explicit bed is only the way to reach the fourth argument.
 	_item_row.show_report(blocks["kept"], blocks["lost"], _item_row.BED, blocks["left"])
 	if same_result:
 		_item_row.finish()
@@ -1180,9 +1180,21 @@ func _build_vow_discovered_section(data: Dictionary) -> void:
 
 
 func _ready() -> void:
+	_item_row.resized.connect(_on_item_row_resized)
 	_summary_button.pressed.connect(_on_summary_pressed)
 	_sanctum_button.pressed.connect(_on_sanctum_pressed)
 	_next_stage_button.pressed.connect(_on_next_stage_pressed)
+
+## The scroll bar or a new card width changes the tile flow width: size the card again when the line count changed.
+func _on_item_row_resized() -> void:
+	if _item_row.visible and not _compact_card and _item_line_count() != _item_lines:
+		_apply_profile_size.call_deferred()
+
+
+func _item_line_count() -> int:
+	var width: float = _item_row.tiles_width()
+	return _item_row.line_count(width if width > 0.0 else ITEM_WIDTH_FALLBACK)
+
 
 func _apply_profile_size() -> void:
 	if _result_card == null or _body_viewport == null:
@@ -1195,7 +1207,8 @@ func _apply_profile_size() -> void:
 	if _item_row.visible:
 		var frame := size.y - _safe_frame.get_theme_constant("margin_top") - _safe_frame.get_theme_constant("margin_bottom")
 		var room := frame - CARD_BASE_HEIGHT if size.y > 0.0 else INF
-		items_grow = grow_for(_item_row.line_count(CARD_INNER_WIDTH), _item_row.line_step(), room)
+		_item_lines = _item_line_count()
+		items_grow = grow_for(_item_lines, _item_row.line_step(), room)
 	match profile:
 		&"wide":
 			_set_result_card_size(Vector2(840, 700))

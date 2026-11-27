@@ -3,7 +3,7 @@
 # through FlowRuntime (the same helpers the pickup tests use), with armed finds and held pieces, and returns the
 # snapshot the app would publish: real board size, terrain, placement seed, actors, pack, swap and allowances.
 # Nothing is hand-written. It writes save files under ECHOES_TEST_SAVE_DIR (or the test default) and removes them.
-# Run it only from tools that set ECHOES_TEST_SAVE_DIR to a fresh directory (scripts/screenshot.gd, step "real_pickup:").
+# Run it only from tools that set ECHOES_TEST_SAVE_DIR to a fresh directory (scripts/screenshot.gd, steps "real_pickup:" and "real_resolve:").
 extends RefCounted
 
 const SCENES := {

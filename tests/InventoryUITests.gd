@@ -36,6 +36,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("inventory_ui/no_id_or_core_text_reaches_a_label", Callable(InventoryUITests, "_t_no_ids"))
 	runner.register_test("inventory_ui/tile_marks_shapes_and_five_states", Callable(InventoryUITests, "_t_tile_states"))
 	runner.register_test("inventory_ui/stack_tile_has_edge_corner_number_and_limit_underline", Callable(InventoryUITests, "_t_stack_tile"))
+	runner.register_test("inventory_ui/count_number_theme_variation_has_ink_on_plate_contrast", Callable(InventoryUITests, "_t_count_theme"))
 	runner.register_test("inventory_ui/placeholder_strings_are_marked_and_scenes_hold_no_words", Callable(InventoryUITests, "_t_placeholders"))
 	runner.register_test("inventory_ui/panels_start_closed_and_open_alone", Callable(InventoryUITests, "_t_open_alone"))
 	runner.register_test("inventory_ui/pack_panel_shows_no_counts_and_level_words", Callable(InventoryUITests, "_t_pack_panel"))
@@ -321,6 +322,16 @@ static func _t_stack_tile() -> Dictionary:
 	var corner := Vector2(72, 72) + rect.position
 	if corner.x < 14.0 + 5.0 + 4.0 or corner.y < 14.0 + 5.0 + 4.0:
 		return _fail(m, "the number overlaps the leaf corner")
+	for bed in [40, 54, 64]:
+		tile.setup(FX.stack(0, "consumable", 3, 20, "Test potion"), { "box": "sanctum", "bed": bed })
+		var left_top := Vector2(bed, bed) + Vector2(count.offset_left, count.offset_top)
+		var right_edge: float = float(bed) + count.offset_right
+		if left_top.x < 0.0 or left_top.y < 0.0 or not is_equal_approx(right_edge, bed - 10.0) or count.anchor_left != 1.0 or count.anchor_bottom != 1.0:
+			return _fail(m, "at bed %d the number box starts at %s and ends %.0f from the left" % [bed, str(left_top), right_edge])
+		# Leaf of a stack tile: origin at the plate corner (2) plus 5, side 14.
+		var number_rect := Rect2(left_top, Vector2(count.offset_right - count.offset_left, count.offset_bottom - count.offset_top))
+		if bed >= 54 and number_rect.intersects(Rect2(7.0, 7.0, 14.0, 14.0)):
+			return _fail(m, "at bed %d the number box %s covers the leaf" % [bed, str(number_rect)])
 	tile.setup(FX.stack(0, "material", 20, 20, "Test fibre"), { "box": "sanctum", "bed": 72 })
 	if count.get_parsed_text() != "20" or not count.text.contains("[u]"):
 		return _fail(m, "at the limit the number needs the underline: '%s'" % count.text)
@@ -330,6 +341,24 @@ static func _t_stack_tile() -> Dictionary:
 	tile.setup(FX.piece(0, "gear", "g1", 0, "Test gear"), { "box": "sanctum" })
 	if count.visible or edge.visible:
 		return _fail(m, "a unique piece shows stack parts")
+	return _pass(m)
+
+
+static func _t_count_theme() -> Dictionary:
+	var m := _mount(TileScene)
+	var theme := ThemeDB.get_project_theme()
+	if theme.get_type_variation_base(&"ItemCountRich") != &"RichTextLabel":
+		return _fail(m, "the theme has no ItemCountRich variation of RichTextLabel")
+	if theme.get_font_size(&"normal_font_size", &"ItemCountRich") != 12 or not theme.has_color(&"default_color", &"ItemCountRich"):
+		return _fail(m, "ItemCountRich lost its size 12 or its ink colour")
+	var ink := theme.get_color(&"default_color", &"ItemCountRich")
+	var plate := Color8(0xF5, 0xE6, 0xD3)
+	var ratio := (_lum(plate) + 0.05) / (_lum(ink) + 0.05)
+	if ratio < 4.5:
+		return _fail(m, "the number ink on the plate has contrast %.2f, below 4.5" % ratio)
+	for gone in [&"ItemCapsule", &"ItemCapsuleLimit", &"ItemCapsuleText", &"ItemCapsuleRich"]:
+		if theme.get_type_variation_base(gone) != &"":
+			return _fail(m, "the theme still defines %s" % gone)
 	return _pass(m)
 
 
@@ -882,6 +911,19 @@ static func _t_row_left_captions() -> Dictionary:
 			return _fail(m, "an id shows in '%s'" % line)
 	if row.tiles()[1].state != row.tiles()[3].state:
 		return _fail(m, "left and lost tiles do not share the ghost look")
+	# A kept stack's lost part goes after the left rows and before the lost rows.
+	var potion := FX.report_row("consumable", "", -1, "gathered", "ok", 3, "Test potion")
+	potion["lost_quantity"] = 2
+	row.show_report([potion], lost, 72, [left[0]])
+	if row.fates() != ["kept", "lost", "lost", "lost"]:
+		return _fail(m, "the surplus order fates %s" % str(row.fates()))
+	var want_order := [["Test potion", ItemUiText.CARD_SURVIVED], ["Left relic", ItemUiText.CARD_LEFT], ["Test potion", ItemUiText.CARD_LOST], ["Stage gear", ItemUiText.CARD_LOST]]
+	for i in 4:
+		var l2 := _press_word(row, i)
+		if not l2.begins_with(str(want_order[i][0])) or not l2.ends_with(": " + str(want_order[i][1])):
+			return _fail(m, "order kept, left, surplus ghost, lost: tile %d says '%s'" % [i, l2])
+	if row.tiles()[2].stack_count_of(row.tiles()[2].row) != 2:
+		return _fail(m, "the surplus ghost does not hold the lost count")
 	# Two arguments still work: the default `left` is empty.
 	row.show_report(kept, lost)
 	if row.fates() != ["kept", "lost"] or not _press_word(row, 1).ends_with(": " + ItemUiText.CARD_LOST):
@@ -960,6 +1002,10 @@ static func _t_resolve_event_row() -> Dictionary:
 	return _pass(m)
 
 
+static func _left_result(left: Array) -> Dictionary:
+	return { "taken": [], "left": left, "lost": [], "dropped": {}, "swap_used": false }
+
+
 static func _t_row_lines_and_growth() -> Dictionary:
 	var w := 632.0
 	var tile := float(ItemResultRow.BED)
@@ -986,19 +1032,37 @@ static func _t_row_lines_and_growth() -> Dictionary:
 	var screen: ResolveScreen = m[1]
 	var row := screen.get_node("%ItemRow")
 	var many: Array = []
-	for i in 11:
+	for i in 40:
 		many.append(FX.report_row("gear", "g1", i, "held", "ok", 1, "Left %d" % i))
-	screen.set_snapshot(_event_snap({}, { "taken": [], "left": many, "lost": [], "dropped": {}, "swap_used": false }))
+	var card := screen.get_node("%ResultCard") as Control
+	# Explicit widths: 11 tiles need 2 lines and 10 tiles need 1 line at 632; a narrower flow (a scroll bar takes width)
+	# wraps 10 tiles into 2 lines.
+	screen.set_snapshot(_event_snap({}, _left_result(many.slice(0, 11))))
 	if row.line_count(w) != 2:
 		return _fail(m, "11 tiles count %d lines at the card width" % row.line_count(w))
-	var card := screen.get_node("%ResultCard") as Control
-	var h11 := card.offset_bottom - card.offset_top
-	screen.set_snapshot(_event_snap({}, { "taken": [], "left": many.slice(0, 10), "lost": [], "dropped": {}, "swap_used": false }))
-	var h10 := card.offset_bottom - card.offset_top
-	if row.line_count(w) != 1 or h11 < h10:
-		return _fail(m, "10 tiles: lines %d, card %.0f against %.0f for 11" % [row.line_count(w), h10, h11])
-	if screen.size.y - 32.0 - 476.0 >= 2.0 * row.line_step() and not is_equal_approx(h11 - h10, row.line_step()):
-		return _fail(m, "one more line must grow the card by one line step, got %.1f" % (h11 - h10))
+	screen.set_snapshot(_event_snap({}, _left_result(many.slice(0, 10))))
+	if row.line_count(w) != 1 or ItemResultRow.lines_for(10, 600.0, tile, 10.0) != 2 or row.line_count(600.0) != 2:
+		return _fail(m, "10 tiles: %d lines at %.0f, %d lines at 600; expected 1 and 2" % [row.line_count(w), w, row.line_count(600.0)])
+	if row.tiles_width() < 0.0:
+		return _fail(m, "the tile flow reports a negative width")
+	# The card sizes itself from the REAL flow width of the mount (the fallback when the row has no layout yet).
+	# Read before each snapshot: no layout pass runs between the read and the card sizing.
+	var real_w: float = row.tiles_width()
+	if real_w <= 0.0:
+		real_w = ResolveScreen.ITEM_WIDTH_FALLBACK
+	var per_line: int = int(floor((real_w + 10.0) / (tile + 10.0)))
+	if per_line < 1 or per_line + 1 > many.size():
+		return _fail(m, "the flow width %.0f gives %d tiles per line, outside the test rows" % [real_w, per_line])
+	screen.set_snapshot(_event_snap({}, _left_result(many.slice(0, per_line))))
+	var h_full := card.offset_bottom - card.offset_top
+	if row.line_count(real_w) != 1:
+		return _fail(m, "%d tiles at width %.0f count %d lines, expected 1" % [per_line, real_w, row.line_count(real_w)])
+	screen.set_snapshot(_event_snap({}, _left_result(many.slice(0, per_line + 1))))
+	var h_wrap := card.offset_bottom - card.offset_top
+	if row.line_count(real_w) != 2:
+		return _fail(m, "%d tiles at width %.0f count %d lines, expected 2" % [per_line + 1, real_w, row.line_count(real_w)])
+	if screen.size.y - 32.0 - 476.0 >= 2.0 * row.line_step() and not is_equal_approx(h_wrap - h_full, row.line_step()):
+		return _fail(m, "one more line must grow the card by one line step (%.0f), got %.1f" % [row.line_step(), h_wrap - h_full])
 	# The card never leaves the safe frame (the screen less the 16 unit margins). A card without items keeps 476.
 	var one := _event_snap({}, { "taken": [], "left": many.slice(0, 1), "lost": [], "dropped": {}, "swap_used": false })
 	var none := _event_snap({}, {})

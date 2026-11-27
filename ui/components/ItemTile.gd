@@ -48,7 +48,7 @@ func _ready() -> void:
 
 
 ## opts: box ("sanctum"|"pack"|""), slot, state ("", "at_risk", "kept", "lost"), source ("held"|"gathered"|""),
-## bed (edge length, 72 or 80), drag (bool), ring (bool, default false), lift (lost look lift, default LIFT).
+## bed (edge length: any; 40 to 96 in use), drag (bool), ring (bool, default false), lift (lost look lift, default LIFT).
 func setup(new_row: Dictionary, opts: Dictionary = {}) -> void:
 	row = new_row
 	box = str(opts.get("box", ""))
@@ -154,15 +154,15 @@ func apply_state(new_state: String) -> void:
 
 
 ## Plays the lost motion: the fill goes to 35 percent, the marks to 60 percent, the dashed outline appears and the
-## body rises `rise` units (default: the tile's own `lift`). Ends in the same state as apply_state("lost").
-func play_lost(seconds: float, rise: float = -1.0) -> void:
+## body rises the tile's `lift`. Ends in the same state as apply_state("lost").
+func play_lost(seconds: float) -> void:
 	_kill_ghost()
 	if seconds <= 0.0 or not is_inside_tree():
 		apply_state("lost")
 		return
 	state = "lost"
 	_ghost = create_tween()
-	_ghost.tween_method(_ghost_step.bind(lift if rise < 0.0 else rise), 0.0, 1.0, seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_ghost.tween_method(_ghost_step.bind(lift), 0.0, 1.0, seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_ghost.tween_callback(apply_state.bind("lost"))
 
 

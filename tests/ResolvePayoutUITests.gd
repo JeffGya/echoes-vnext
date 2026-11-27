@@ -2428,6 +2428,7 @@ static func _t_item_blocks_source() -> Dictionary:
 		if needle in code:
 			return { "ok": false, "error": "ResolveItemBlocks.gd holds \"%s\"" % needle }
 	var screen := FileAccess.get_file_as_string("res://ui/screens/venture/ResolveScreen.gd")
-	if "packs_lost\"" in screen.substr(screen.find("func _item_blocks"), 300):
-		return { "ok": false, "error": "ResolveScreen._item_blocks still holds the merge logic" }
+	var present := screen.substr(screen.find("func _present_items"), 500)
+	if "packs_lost\"" in present or not "ResolveItemBlocks.blocks(" in present:
+		return { "ok": false, "error": "ResolveScreen._present_items must call ResolveItemBlocks.blocks and hold no merge logic" }
 	return { "ok": true }
