@@ -22,6 +22,11 @@
 # the event keys reaction (plus, none) or frozen; the board stays real. pickup_intro_* publish the real first (intro) snapshot. Run them with
 # ECHOES_TEST_SAVE_DIR=<fresh dir>; they write and delete save files there. ECHOES_CLIP_EXTRA=<frames> keeps the app running that many frames after the shot (for --write-movie recordings). Fixture pickup_host stays the hand-built U1 frame.
 # Step real_resolve:<scene>[:<variant>] publishes the real held Resolve card (after pickup.continue) of the same real fight (PickupRealBoard); step scroll_top scrolls its body up.
+# EXCEPTION 2: the fixtures debugmenu_* instance the REAL ui/Approot.tscn (real DebugPanel, DebugSceneMenu, DBG button) over a real path board
+# (PickupDebugTests._live) and press the real buttons. Steps: dbg:open (DBG button), dbg:sanctum (move the runtime to the Sanctum), dbg:press:<UniqueName> (a menu button), dbg:tab:<sanctum|path|combat>, dbg:scenario:<1-4>, dbg:toggle:<option cell 1-4>.
+# The root file name gets the size: <fixture>_<W>x<H>.png. AppRoot boots its own runtime first (reads user://saves/slot_01.json, creates it when absent); the fixture then
+# swaps in the test runtime, so the playing save is not changed after boot. Run with ECHOES_TEST_SAVE_DIR=<fresh dir>.
+#   godot --path . --resolution 1280x720 --script res://scripts/screenshot.gd -- debugmenu_idle <out_dir>   (also 960x540)
 # A fixture's snapshots are applied in order; a flow.resolve snapshot opens as the
 # resolve modal over the board before it. To add a screen state, add a FIXTURES entry.
 # A fixture copies the snapshot contract; update it when that contract changes.
@@ -31,6 +36,7 @@ const InventoryUIFixtures := preload("res://tests/fixtures/InventoryUIFixtures.g
 const PickupRealBoard := preload("res://tests/fixtures/PickupRealBoard.gd")
 const HarnessScene := preload("res://scripts/screenshot_harness.tscn")
 const SanctumHarnessScene := preload("res://scripts/screenshot_harness_sanctum.tscn")
+const AppRootScene := preload("res://ui/Approot.tscn")
 const SETTLE_FRAMES := 45
 
 
@@ -58,6 +64,9 @@ func _run() -> void:
 
 
 func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, profile: String = "") -> void:
+	if fixture_name.begins_with("debugmenu_"):
+		await _render_debug_menu(fixture_name, snapshots, out_dir)
+		return
 	var layout := ResponsiveLayoutController.calculate_layout(Vector2(root.size))
 	if not profile.is_empty():
 		layout["profile"] = StringName(profile)
@@ -130,6 +139,53 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 	harness.queue_free()
 	StopMarkMotion.reduced = false
 	await process_frame
+
+
+## The real AppRoot over a real path board, driven through its own buttons. A step that cannot run pushes an error, so a wrong still is never silent.
+func _render_debug_menu(fixture_name: String, steps: Array, out_dir: String) -> void:
+	var env: Dictionary = PickupDebugTests._live(fixture_name, 4, 2)
+	if not bool(env["ok"]):
+		push_error("%s: no real path board (%s)" % [fixture_name, str(env.get("error", ""))])
+		return
+	var rt: FlowRuntime = env["rt"]
+	var app := AppRootScene.instantiate()
+	root.add_child(app)
+	await process_frame
+	app.set("runtime", rt)
+	app.set("logger", rt.logger)  # AppRoot reads the answers of a dispatch from its own logger: it must be the swapped runtime's
+	app.set("_last_log_index", rt.logger.get_logs().size())  # the read position belongs to that logger too
+	app.call("_render_snapshot", rt.flow_ctx.last_snapshot)
+	for _i in range(10):
+		await process_frame
+	var menu: Control = app.get("debug_scene_menu")
+	for step in steps:
+		var parts := str(step).split(":")
+		if parts[1] == "open":
+			(app.get("debug_toggle") as Button).pressed.emit()
+		elif parts[1] == "sanctum":
+			rt.dispatch({ "type": "flow.go_state", "to": FlowStateIds.SANCTUM })
+			app.call("_render_snapshot", rt.flow_ctx.last_snapshot)
+			if str(rt.flow_ctx.last_snapshot.get("type", "")) != FlowStateIds.SANCTUM:
+				push_error("%s: the runtime is not in the Sanctum" % fixture_name)
+		elif parts[1] == "tab":
+			(menu.get_node("%Tab" + parts[2].capitalize()) as Button).pressed.emit()
+		elif parts[1] == "scenario":
+			(menu.get_node("Body/ScenarioRows/Scenario" + parts[2]) as Button).pressed.emit()
+		elif parts[1] == "toggle":
+			(menu.get_node("Body/OptionGrid/Cell%s/Toggle" % parts[2]) as Button).pressed.emit()
+		elif parts[1] == "press":
+			(menu.get_node("%" + parts[2]) as Button).pressed.emit()
+			print("MENU %s after %s: %s" % [fixture_name, parts[2], (menu.get_node("%StatusLabel") as Label).text])
+		await process_frame
+	for _i in range(SETTLE_FRAMES):
+		await process_frame
+	var shot_size := Vector2i(root.size)
+	var path := out_dir.path_join("%s_%dx%d.png" % [fixture_name, shot_size.x, shot_size.y])
+	var err := root.get_texture().get_image().save_png(path)
+	print("SHOT %s -> %s (err=%d)" % [fixture_name, ProjectSettings.globalize_path(path), err])
+	app.queue_free()
+	await process_frame
+	PickupFlowTests._done(env)
 
 
 # ── Fixtures ────────────────────────────────────────────────────────────────
@@ -233,6 +289,14 @@ func _fixtures() -> Dictionary:
 		"standoff_froze_two": [_combat(6, recover), _standoff_card(2, true, "froze", ["Ama", "Kofi"], [])],
 		"standoff_calm": [_combat(6, recover), _standoff_card(3, true, "froze", ["Ama", "Kofi"], ["Ama", "Kofi"])],
 		"standoff_fight_gone": [_combat(6, recover), _standoff_card(3, true, "froze", ["Ama", "Kofi"], ["Ama", "Kofi"], false)],
+		# U11a S4: the F1 debug scene menu on the real AppRoot (see EXCEPTION 2 above). Render each at 1280x720 and 960x540.
+		"debugmenu_idle": ["dbg:open"],
+		"debugmenu_checked_ok": ["dbg:open", "dbg:toggle:3", "dbg:press:SceneCheckButton"],
+		"debugmenu_confirm": ["dbg:open", "dbg:press:SceneCheckButton", "dbg:press:ApplyButton"],
+		"debugmenu_failed": ["dbg:sanctum", "dbg:open", "dbg:tab:path", "dbg:press:SceneCheckButton"],
+		"debugmenu_arm": ["dbg:open", "dbg:scenario:2", "dbg:press:SceneCheckButton"],
+		"debugmenu_tab_sanctum": ["dbg:open", "dbg:tab:sanctum"],
+		"debugmenu_tab_combat": ["dbg:open", "dbg:tab:combat"],
 		"pickup_host": [_pickup_host()],
 		"pickup_pack_empty": ["real_pickup:empty"],
 		"pickup_pack_near": ["real_pickup:near"],

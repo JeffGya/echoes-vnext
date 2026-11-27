@@ -642,7 +642,8 @@ static func _t_names() -> Dictionary:
 static func _t_console() -> Dictionary:
 	var m: Array = []
 	var src := FileAccess.get_file_as_string("res://ui/AppRoot.gd")
-	for fn in ["func _run_inventory_command(", "func _run_pickup_command("]:
+	# `_run_pickup_command` sends through `_dispatch_pickup_scene`, which holds the gate and the dispatch (and the F1 menu uses it too).
+	for fn in ["func _run_inventory_command(", "func _dispatch_pickup_scene(", "func _run_pickup_command("]:
 		var start := src.find(fn)
 		if start < 0:
 			m.append("%s not found" % fn)
@@ -651,7 +652,10 @@ static func _t_console() -> Dictionary:
 		var body := src.substr(start, end - start if end > 0 else src.length() - start)
 		var gate := body.find("OS.is_debug_build()")
 		var dispatch := body.find("runtime.dispatch")
-		if gate < 0 or dispatch < 0 or gate > dispatch:
+		if fn == "func _run_pickup_command(":
+			if gate < 0 or body.contains("runtime.dispatch") or not body.contains("_dispatch_pickup_scene("):
+				m.append("%s: needs the debug-build check and must send only through _dispatch_pickup_scene" % fn)
+		elif gate < 0 or dispatch < 0 or gate > dispatch:
 			m.append("%s: the debug-build check must come before runtime.dispatch (gate %d, dispatch %d)" % [fn, gate, dispatch])
 	for path in ["res://core/runtime/controllers/DebugController.gd", "res://core/inventory/PickupDebug.gd"]:
 		if FileAccess.get_file_as_string(path).contains("is_debug_build"):
