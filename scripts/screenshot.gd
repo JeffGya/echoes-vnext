@@ -378,6 +378,11 @@ func _fixtures() -> Dictionary:
 		# `swap_done_*` is the first snapshot after a reload with the swap spent (no trade, no line). The `_960` stills: render with `--resolution 960x540`.
 		# Clip (whole trade, real time): ECHOES_CLIP_EXTRA=90 godot --path <checkout> --resolution 1280x720 --write-movie <out>.avi --fixed-fps 30 --script res://scripts/screenshot.gd -- pickup_swap_trade_clip <out_dir>
 		"pickup_swap_trade_mid": ["real_pickup:many:idle:swap_preview_find", "next_snapshot", "trade_at:fly_mid"],
+		"pickup_swap_trade_start_slot2": ["real_pickup:many:idle:swap_preview_mid", "next_snapshot", "trade_at:0.01"],
+		"pickup_swap_trade_start_packmid": ["real_pickup:many:idle:swap_preview_pack_mid", "next_snapshot", "trade_at:0.01"],
+		"pickup_swap_trade_mid_packmid": ["real_pickup:many:idle:swap_preview_pack_mid", "next_snapshot", "trade_at:fly_mid"],
+		"pickup_swap_trade_mid_slot2": ["real_pickup:many:idle:swap_preview_mid", "next_snapshot", "trade_at:fly_mid"],
+		"pickup_swap_done_slot2": ["real_pickup:many:idle:swap_preview_mid", "next_snapshot", "trade_at:end"],
 		"pickup_swap_trade_mid_gathered": ["real_pickup:gathered:idle:swap_preview_gathered", "next_snapshot", "trade_at:fly_mid"],
 		"pickup_swap_done_held": ["real_pickup:many:idle:swap_preview_find", "next_snapshot", "trade_at:end"],
 		"pickup_swap_done_gathered": ["real_pickup:gathered:idle:swap_preview_gathered", "next_snapshot", "trade_at:end"],

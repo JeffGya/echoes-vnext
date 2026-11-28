@@ -104,6 +104,7 @@ static func register(runner: CoreTestRunner) -> void:
 	t.call("controls_are_hidden_in_the_swap_pick_and_preview", "_t_controls_swap")
 	t.call("swap_preview_taps_on_items_and_open_board_do_nothing", "_t_preview_taps")
 	t.call("swap_trade_plan_is_a_pure_function_of_the_preview_the_confirm_and_the_config", "_t_trade_plan")
+	t.call("swap_of_a_later_pack_slot_puts_the_incoming_item_in_that_slot", "_t_swap_mid_slot")
 	t.call("reduced_trade_has_no_lit_ring", "_t_reduced_trade_no_lit")
 	t.call("swap_trade_frame_crosses_two_arcs_lands_lights_the_slot_and_fades_in_reduced_motion", "_t_trade_frame")
 	t.call("swap_token_pulses_once_when_the_swap_becomes_offered_and_never_on_a_reload", "_t_pulse_rule")
@@ -3549,6 +3550,8 @@ static func _t_trade_plan() -> Dictionary:
 			errors.append("%s: the ground mark of the dropped item is '%s'" % [tag, plan["out_mark_id"]])
 		if int(plan["from_slot"]) != int(pv["from_slot"]) or int(plan["to_slot"]) != int(res["slot"]) or int(res["slot"]) < 0:
 			errors.append("%s: slots %s -> %s, wanted %s -> %s" % [tag, plan["from_slot"], plan["to_slot"], pv["from_slot"], res["slot"]])
+		if int(plan["from_slot"]) != int(plan["to_slot"]) or int(pv["slot"]) != int(pv["from_slot"]):
+			errors.append("%s: the incoming item must take the dropped slot, got preview slot %s, from %s, to %s" % [tag, pv["slot"], plan["from_slot"], plan["to_slot"]])
 		if ItemUiText.display_name(plan["in_row"] as Dictionary) != ItemUiText.display_name(PickupSwapPlan.pack_ghost(prev)["item"]) \
 				or ItemUiText.display_name(plan["out_row"] as Dictionary) != ItemUiText.display_name(dropped):
 			errors.append("%s: the two tiles show '%s' and '%s'" % [tag, ItemUiText.display_name(plan["in_row"] as Dictionary), ItemUiText.display_name(plan["out_row"] as Dictionary)])
@@ -3572,6 +3575,46 @@ static func _t_trade_plan() -> Dictionary:
 			if bool((refused[why] as Dictionary).get("valid", false)):
 				errors.append("%s: %s must not start a trade" % [tag, why])
 	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+## Real fights where the dropped pack item is NOT slot 0 (D-105): the second slot, for a find as the origin and for a pack item as the origin.
+const _MID_VARIANTS: Array = [["many", "swap_preview_mid"], ["many", "swap_preview_pack_mid"]]
+
+
+static func _t_swap_mid_slot() -> Dictionary:
+	var errors: Array = []
+	for v: Array in _MID_VARIANTS:
+		var tag := str(v[1])
+		var fx := _pair(str(v[0]), tag)
+		if fx.is_empty():
+			errors.append("%s: the fixture fight gave no preview and confirm" % tag)
+			continue
+		var prev: Dictionary = fx[0]
+		var after: Dictionary = fx[1]
+		var sw: Dictionary = (prev["data"] as Dictionary)["swap"]
+		var pv := PickupSwapPlan.preview(prev, str(sw["origin"]), str(sw["target"]))
+		var res := PickupSwapPlan.after_confirm(after)
+		var plan := PickupSwapPlan.trade(prev, after, PickupEventPlan.swap_look(after), false)
+		if not bool(pv["ok"]) or not bool(res["ok"]) or not bool(plan.get("valid", false)) or int(pv["from_slot"]) < 1:
+			errors.append("%s premise: preview %s, confirm %s, plan %s, dropped slot %s (wanted 1 or more)" % [tag, pv.get("ok"), res.get("ok"), plan.get("valid"), pv.get("from_slot")])
+			continue
+		var at := int(pv["from_slot"])
+		if int(pv["slot"]) != at or int(res["slot"]) != at or int(plan["from_slot"]) != at or int(plan["to_slot"]) != at:
+			errors.append("%s: dropped slot %d, but preview slot %s, confirm slot %s, trade %s -> %s" % [tag, at, pv["slot"], res["slot"], plan["from_slot"], plan["to_slot"]])
+		var after_slots: Array = ((after["data"] as Dictionary)["pack"] as Dictionary)["slots"]
+		if str((after_slots[at] as Dictionary).get("find_id", "")) != str(pv["find_id"]):
+			errors.append("%s: the new snapshot does not list the incoming find at slot %d" % [tag, at])
+		var o := _preview_open(v)
+		if o.has("error"):
+			errors.append("%s: %s" % [tag, o["error"]])
+			continue
+		var strip := _stripof(o)
+		var pg := PickupSwapPlan.pack_ghost(o["snap"] as Dictionary)
+		if pg.is_empty() or int(pg["slot"]) != at or strip.slot_index_of_pack(str(pv["pack_id"])) != at:
+			errors.append("%s: in the preview the ghost is at slot %s and the dropped tile at slot %d, wanted %d" % [tag, pg.get("slot"), strip.slot_index_of_pack(str(pv["pack_id"])), at])
+		_done(o, [])
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
 
 
 static func _t_trade_frame() -> Dictionary:

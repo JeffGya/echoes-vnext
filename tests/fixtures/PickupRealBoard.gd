@@ -33,6 +33,7 @@ const SCENES := {
 ## "swap_preview_find" goes on from "swap_pick" and taps the first partner (real `pickup.swap.pick`): a find is the origin, a pack item is dropped;
 ## "swap_preview_pack" the same from "swap_pick_pack": a pack item is the origin, a find comes in; "swap_preview_gathered" is "swap_preview_find" with a partner
 ## that is a find of this event (scene `gathered`); {} when no such pair exists.
+## Two more variants: `swap_preview_mid` (the second partner of the origin find) and `swap_preview_pack_mid` (the second pack item with a partner is the origin).
 ## "swap_done_find" and "swap_done_gathered" go on from the two preview variants and press the preview's own `cta.confirm` (real `pickup.swap.confirm`): the snapshot is the
 ## first one a board sees after a reload with the swap spent (the held drop and the gathered drop);
 ## board, actors, terrain and the rest stay real.
@@ -150,7 +151,7 @@ static func _pick_start(rt: FlowRuntime, fc: FlowContext, variant: String) -> bo
 	var data: Dictionary = fc.last_snapshot["data"]
 	var targets: Dictionary = (data["swap"] as Dictionary)["targets"]
 	var cands: Array = []
-	if variant != "swap_pick_pack":
+	if variant != "swap_pick_pack" and variant != "swap_pick_pack_mid":
 		for f: Dictionary in data["finds"]:
 			if ["left", "tried"].has(str(f["status"])) and not (targets.get(str(f["find_id"]), []) as Array).is_empty():
 				cands.append({ "find_id": str(f["find_id"]) })
@@ -158,6 +159,8 @@ static func _pick_start(rt: FlowRuntime, fc: FlowContext, variant: String) -> bo
 		for slot: Dictionary in (data["pack"] as Dictionary)["slots"]:
 			if not (targets.get(str(slot["id"]), []) as Array).is_empty():
 				cands.append({ "pack_id": str(slot["id"]) })
+	if variant == "swap_pick_pack_mid" and cands.size() > 1:
+		cands = cands.slice(1)
 	for payload: Dictionary in cands:
 		rt.dispatch({ "type": "pickup.select", "payload": payload })
 		rt.dispatch({ "type": "pickup.swap.start", "payload": {} })
@@ -171,14 +174,18 @@ static func _pick_start(rt: FlowRuntime, fc: FlowContext, variant: String) -> bo
 ## Plays `_pick_start`, then taps the first partner of the origin (the first one that is a find of this event for the gathered variant), through the real
 ## `pickup.swap.pick`. False when core does not publish `swap_preview`.
 static func _preview_start(rt: FlowRuntime, fc: FlowContext, variant: String) -> bool:
-	if not _pick_start(rt, fc, "swap_pick_pack" if variant == "swap_preview_pack" else "swap_pick"):
+	if not _pick_start(rt, fc, "swap_pick_pack" if variant == "swap_preview_pack" else ("swap_pick_pack_mid" if variant == "swap_preview_pack_mid" else "swap_pick")):
 		return false
 	var data: Dictionary = fc.last_snapshot["data"]
 	var sw: Dictionary = data["swap"]
 	var gathered_ids: Array = (data["pack"] as Dictionary)["slots"].filter(func(slot: Dictionary) -> bool: return str(slot.get("find_id", "")) != "") \
 		.map(func(slot: Dictionary) -> String: return str(slot["id"]))
+	var skipped_first := false
 	for id: Variant in (sw["targets"] as Dictionary).get(str(sw["origin"]), []):
 		if variant == "swap_preview_gathered" and not gathered_ids.has(str(id)):
+			continue
+		if variant == "swap_preview_mid" and not skipped_first:
+			skipped_first = true
 			continue
 		rt.dispatch({ "type": "pickup.swap.pick", "payload": { "id": str(id) } })
 		return str((fc.last_snapshot["data"] as Dictionary).get("phase", "")) == "swap_preview"

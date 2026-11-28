@@ -856,25 +856,38 @@ static func _swap_pre() -> Dictionary:
 		"finds": [["f0", "t_a", "taken", 0], ["f1", "t_b", "taken", 1], ["f2", "t_c", "left", -1]] })
 
 
-## Post-swap snapshots in the core order (held pieces, then item rows in record order; the incoming find is last).
+## Post-swap snapshots in the core order: the incoming find (f2) sits at the index of the dropped entry (D-105).
+## The pre-swap pack is `_swap_pre`: held_0, item f0, item f1; slot 0, 1 or 2 is dropped.
 static func _swap_post(drop_slot: int) -> Dictionary:
+	var snap: Dictionary
 	if drop_slot == 0:
-		return _snap({ "case": "C4", "capacity": 3, "held": [], "spent": true,
+		snap = _snap({ "case": "C4", "capacity": 3, "held": [], "spent": true,
 			"dropped": { "id": "held_0", "type_id": "t_x", "name": "Name t_x", "kind": "gear", "grade": "", "quantity": 1 },
 			"finds": [["f0", "t_a", "taken", 0], ["f1", "t_b", "taken", 1], ["f2", "t_c", "taken", 2]] })
-	return _snap({ "case": "C4", "capacity": 3, "held": ["t_x"], "spent": true,
-		"dropped": { "id": "item:%s:f0" % _SIT, "type_id": "t_a", "name": "Name t_a", "kind": "gear", "grade": "common", "quantity": 1 },
-		"finds": [["f0", "t_a", "left", -1], ["f1", "t_b", "taken", 0], ["f2", "t_c", "taken", 1]] })
+	elif drop_slot == 1:
+		snap = _snap({ "case": "C4", "capacity": 3, "held": ["t_x"], "spent": true,
+			"dropped": { "id": "item:%s:f0" % _SIT, "type_id": "t_a", "name": "Name t_a", "kind": "gear", "grade": "common", "quantity": 1 },
+			"finds": [["f0", "t_a", "left", -1], ["f1", "t_b", "taken", 0], ["f2", "t_c", "taken", 1]] })
+	else:
+		snap = _snap({ "case": "C4", "capacity": 3, "held": ["t_x"], "spent": true,
+			"dropped": { "id": "item:%s:f1" % _SIT, "type_id": "t_b", "name": "Name t_b", "kind": "gear", "grade": "common", "quantity": 1 },
+			"finds": [["f0", "t_a", "taken", 0], ["f1", "t_b", "left", -1], ["f2", "t_c", "taken", 1]] })
+	var slots: Array = snap["data"]["pack"]["slots"]
+	for i in slots.size():
+		if str((slots[i] as Dictionary)["find_id"]) == "f2":
+			slots.insert(drop_slot, slots.pop_at(i))
+			break
+	return snap
 
 
 static func _t_swap_preview() -> Dictionary:
 	var snap := _swap_pre()
 	var f0_id := "item:%s:f0" % _SIT
-	for drop: int in [0, 1]:
-		var pack_id := "held_0" if drop == 0 else f0_id
+	for drop: int in [0, 1, 2]:
+		var pack_id: String = ["held_0", f0_id, "item:%s:f1" % _SIT][drop]
 		var pv := PickupSwapPlan.preview(snap, "f2", pack_id)
 		if not bool(pv["ok"]) or pv["find_id"] != "f2" or pv["pack_id"] != pack_id or int(pv["from_slot"]) != drop \
-				or int(pv["slot"]) != 2 or int(pv["cell"]) != 2:
+				or int(pv["slot"]) != drop or int(pv["cell"]) != 2:
 			return _fail("drop %d: preview ids wrong: %s" % [drop, str(pv)])
 		var pa: Array = pv["pack_after"]
 		var ids: Array = pa.map(func(e: Dictionary) -> String: return e["id"])
@@ -882,14 +895,14 @@ static func _t_swap_preview() -> Dictionary:
 		if ids != post_ids:
 			return _fail("drop %d: pack_after %s is not the core order %s" % [drop, str(ids), str(post_ids)])
 		for i in pa.size():
-			if int(pa[i]["slot"]) != i or bool(pa[i]["ghost"]) != (i == pa.size() - 1):
+			if int(pa[i]["slot"]) != i or bool(pa[i]["ghost"]) != (i == drop):
 				return _fail("drop %d: slot or ghost flag wrong at %d: %s" % [drop, i, str(pa)])
-		if pa[2]["from"] != "field" or int(PickupSwapPlan.after_confirm(_swap_post(drop))["slot"]) != 2:
-			return _fail("drop %d: the incoming find is not the last slot" % drop)
+		if pa[drop]["from"] != "field" or int(PickupSwapPlan.after_confirm(_swap_post(drop))["slot"]) != drop:
+			return _fail("drop %d: the incoming find is not at the dropped slot" % drop)
 		var fa: Array = pv["field_after"]
 		if fa.size() != 1 or fa[0]["id"] != pack_id or not bool(fa[0]["ghost"]) or int(fa[0]["cell"]) != 2:
 			return _fail("drop %d: the dropped item is not the only ghost on the incoming find's place: %s" % [drop, str(fa)])
-		if bool(pv["dropped"]["was_find"]) != (drop == 1) or pv["dropped"]["find_id"] != ("f0" if drop == 1 else "") \
+		if bool(pv["dropped"]["was_find"]) != (drop >= 1) or pv["dropped"]["find_id"] != ["", "f0", "f1"][drop] \
 				or not bool(pv["lost_at_end"]) or int(pv["swap_left_after"]) != 0:
 			return _fail("drop %d: dropped info wrong: %s" % [drop, str(pv["dropped"])])
 		var from_pack := PickupSwapPlan.preview(snap, pack_id, "f2")
@@ -904,22 +917,24 @@ static func _t_swap_preview() -> Dictionary:
 
 ## A plan built from the snapshot after a committed swap (the dropped find is back on the field, the incoming find is taken).
 static func _t_post_swap_plan() -> Dictionary:
-	for drop: int in [0, 1]:
+	for drop: int in [0, 1, 2]:
 		var snap := _swap_post(drop)
 		snap["data"]["phase"] = "idle"
 		var plan := PickupEventPlan.build(snap)
 		if not bool(plan["valid"]):
 			return _fail("drop %d: post-swap plan is not valid" % drop)
 		var ids: Array = (plan["walk"] as Array).map(func(w: Dictionary) -> String: return w["find_id"])
-		var want_ids: Array = ["f0", "f1", "f2"] if drop == 0 else ["f1", "f2"]
+		var want_ids: Array = [["f0", "f1", "f2"], ["f1", "f2"], ["f0", "f2"]][drop]
 		if ids != want_ids:
 			return _fail("drop %d: walk is %s, expected %s" % [drop, str(ids), str(want_ids)])
 		var after: Array = plan["pack"]["after"]
+		# The plan lists the picks in pick order; the strip draws the snapshot order (D-105), so only the members are compared.
 		var core_ids: Array = PickupSwapPlan.after_confirm(snap)["pack_ids"]
-		if after != core_ids:
-			return _fail("drop %d: plan pack %s differs from the snapshot order %s" % [drop, str(after), str(core_ids)])
-		if int(_item(plan, "f2")["slot"]) != after.size() - 1:
-			return _fail("drop %d: the incoming find is not in the last slot" % drop)
+		var sorted_after := after.duplicate()
+		sorted_after.sort()
+		core_ids.sort()
+		if sorted_after != core_ids:
+			return _fail("drop %d: plan pack %s has other entries than the snapshot %s" % [drop, str(after), str(core_ids)])
 		if _first_diff(PickupEventPlan.skip_to_idle(snap), PickupEventPlan.frame_at(plan, float(plan["total"]))) != "":
 			return _fail("drop %d: skip differs from the last frame" % drop)
 	return { "ok": true }
@@ -938,6 +953,9 @@ static func _t_swap_after() -> Dictionary:
 		return _fail("after_confirm incoming wrong: %s" % str(res))
 	if res["pack_ids"] != ["held_0", "held_1", "item:%s:f2" % _SIT]:
 		return _fail("after_confirm pack ids wrong")
+	for drop: int in [0, 1, 2]:
+		if int(PickupSwapPlan.after_confirm(_swap_post(drop))["slot"]) != drop:
+			return _fail("after_confirm: the incoming find is not at the dropped slot %d" % drop)
 	# Two taken finds: the first taken in find order (f0, pick 0) is not the incoming one (f1, highest pick_index).
 	var two := _snap({ "case": "C4", "capacity": 4, "held": ["t_y"], "spent": true,
 		"dropped": { "id": "held_9", "type_id": "t_x", "name": "Name t_x", "kind": "gear", "grade": "", "quantity": 1 },

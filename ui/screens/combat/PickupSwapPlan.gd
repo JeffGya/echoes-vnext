@@ -62,9 +62,9 @@ static func is_twin_refusal(snapshot: Dictionary, origin_id: String, target_id: 
 ## The trade of `origin_id` and `target_id` before it is confirmed. { ok, reason } when it is not a legal pair
 ## ("same" for a twin, "not_partner" otherwise). When ok:
 ##   find_id, pack_id, from_slot (index of the dropped entry in `pack.slots` now), slot (index of the incoming find in
-##   the NEW order), cell (the find's field place),
+##   the NEW order: the same index, D-105), cell (the find's field place),
 ##   pack_after: [{ id, type_id, name, ghost, from, slot }]  the pack panel in the order the core gives after the
-##     commit: the dropped entry is removed and the incoming find is APPENDED last (a ghost, id = its pack entry id),
+##     commit: the incoming find (a ghost, id = its pack entry id) takes the dropped entry's index; the others keep theirs (D-105),
 ##   field_after: [{ id, type_id, name, ghost, from, cell }]  finds still on the field, plus the dropped item as a ghost,
 ##   dropped: { id, type_id, name, was_find, find_id }  the pack item that goes to the field and is lost (D-27, D-28);
 ##     `was_find` = a find taken in this event; it goes back to left (design 6.2),
@@ -79,14 +79,16 @@ static func preview(snapshot: Dictionary, origin_id: String, target_id: String) 
 	var field: Dictionary = a if a["side"] == SIDE_FIELD else b
 	var pack: Dictionary = a if a["side"] == SIDE_PACK else b
 	var dropped := _dropped_of(snapshot, pack)
+	var from_slot := int(pack["slot"])
 	var pack_after: Array = []
 	for i in _slots(snapshot).size():
 		var s: Dictionary = _slots(snapshot)[i]
-		if i != int(pack["slot"]):
+		if i == from_slot:
+			pack_after.append({ "id": "item:%s:%s" % [str(_data(snapshot).get("situation_id", "")), str(field["id"])],
+				"type_id": str(field["type_id"]), "name": str(field["name"]), "ghost": true, "from": SIDE_FIELD, "slot": i })
+		else:
 			pack_after.append({ "id": str(s.get("id", "")), "type_id": str(s.get("type_id", "")), "name": str(s.get("name", "")),
-				"ghost": false, "from": SIDE_PACK, "slot": pack_after.size() })
-	pack_after.append({ "id": "item:%s:%s" % [str(_data(snapshot).get("situation_id", "")), str(field["id"])],
-		"type_id": str(field["type_id"]), "name": str(field["name"]), "ghost": true, "from": SIDE_FIELD, "slot": pack_after.size() })
+				"ghost": false, "from": SIDE_PACK, "slot": i })
 	var field_after: Array = []
 	for f: Dictionary in _field_finds(snapshot):
 		if str(f["find_id"]) != str(field["id"]):
@@ -95,7 +97,7 @@ static func preview(snapshot: Dictionary, origin_id: String, target_id: String) 
 	field_after.append({ "id": str(pack["id"]), "type_id": str(pack["type_id"]), "name": str(pack["name"]),
 		"ghost": true, "from": SIDE_PACK, "cell": int(field["cell"]) })
 	return { "ok": true, "reason": "", "find_id": str(field["id"]), "pack_id": str(pack["id"]),
-		"from_slot": int(pack["slot"]), "slot": pack_after.size() - 1,
+		"from_slot": from_slot, "slot": from_slot,
 		"cell": int(field["cell"]), "pack_after": pack_after, "field_after": field_after, "dropped": dropped,
 		"lost_at_end": true, "swap_left_after": 0 }
 

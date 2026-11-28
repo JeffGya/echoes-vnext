@@ -10,7 +10,8 @@ extends RefCounted
 ## fallen_names, frozen, reason, case, reaction, rank, realm_scale, finds[{ find_id, type_id, name, kind,
 ## grade, quantity, cell }], order, taken, left, tried, free, swap }. `order`, `taken`, `left` hold find ids.
 ## `free` = free pack slots before the seam call, saved in the record (the swap gate needs it).
-## `swap` = {} until a swap commits, then { find_id, dropped_id, dropped_type_id, dropped, t }.
+## `swap` = {} until a swap commits, then { find_id, dropped_id, dropped_type_id, dropped, t, slot }. `slot` = the
+## index the dropped entry had in `PickupSwapRules.pack_entries`; the incoming item takes that index in `pack.slots`.
 ## `phase` = "idle" while the event is open, "done" after Continue (the durable end mark: no action, no resume).
 
 const STAGE_KEY := "pickup"
@@ -183,10 +184,15 @@ static func commit_swap(flow_ctx: FlowContext, find_id: String, pack_id: String,
 	if record.is_empty():
 		return { "ok": false, "reason_key": "no_event" }
 	var finds: Array = record.get("finds", [])
-	var res := PickupSwapRules.pair(record, finds, PickupSwapRules.pack_entries(flow_ctx.save_data, stage),
-		swap_used(stage), find_id, pack_id)
+	var entries := PickupSwapRules.pack_entries(flow_ctx.save_data, stage)
+	var res := PickupSwapRules.pair(record, finds, entries, swap_used(stage), find_id, pack_id)
 	if not bool(res["ok"]):
 		return res
+	var slot := -1
+	for i in entries.size():
+		if str((entries[i] as Dictionary)["id"]) == pack_id:
+			slot = i
+			break
 
 	var sit := str(record["situation_id"])
 	var dropped_type := ""
@@ -218,6 +224,7 @@ static func commit_swap(flow_ctx: FlowContext, find_id: String, pack_id: String,
 		func(id: String) -> bool: return (record["left"] as Array).has(id))
 	record["swap"] = { "find_id": find_id, "dropped_id": pack_id, "dropped_type_id": dropped_type,
 		"dropped": dropped, "t": t }
+	(record["swap"] as Dictionary)["slot"] = slot
 	stage[SWAP_KEY] = true
 	flow_ctx.request_save("inventory.pickup.swap")
 	if flow_ctx.logger != null:

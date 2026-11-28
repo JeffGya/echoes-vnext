@@ -16,6 +16,8 @@ extends RefCounted
 ## { col, row }. `finds[].cell` stays the index in the record. `camera_frame` is the camera tunables (D-73).
 ## `pointer_look` is the feel values of the pointer mote (D-77): { path, tables, mote, items, reduced, buttons, timing, reasons, tempo, swap, close }, see `pointer_look`.
 ## `finds[]` and `pack.slots[]` of a stack kind also carry `stack_limit` (D-85), the value of a 001a stack row.
+## After a swap the incoming item sits in `pack.slots` at the index the dropped item had (`record.swap.slot`); the
+## other slots keep their relative order. A record without `slot` lists the incoming item last.
 ## `swap.targets` is keyed by BOTH sides: left find id -> legal pack ids, pack id -> legal left find ids.
 ##
 ## Actions (slot-keyed; no `nav.back`, the event has no way out except Continue):
@@ -409,6 +411,20 @@ static func _add_limit(row: Dictionary, inv_cfg: Dictionary) -> void:
 		row["stack_limit"] = InventoryService.stack_limit_of(inv_cfg, str(row["type_id"]))
 
 
+## `entries` with the swap's incoming item moved to `record.swap.slot`; unchanged when there is no slot or no such entry.
+static func _at_dropped_slot(entries: Array, record: Dictionary) -> Array:
+	var sw_v: Variant = record.get("swap", {})
+	if not (sw_v is Dictionary) or not (sw_v as Dictionary).has("slot"):
+		return entries
+	var want := "item:%s:%s" % [str(record.get("situation_id", "")), str((sw_v as Dictionary).get("find_id", ""))]
+	var rest: Array = entries.filter(func(e: Dictionary) -> bool: return str(e["id"]) != want)
+	if rest.size() == entries.size():
+		return entries
+	var incoming: Array = entries.filter(func(e: Dictionary) -> bool: return str(e["id"]) == want)
+	rest.insert(clampi(int((sw_v as Dictionary)["slot"]), 0, rest.size()), incoming[0])
+	return rest
+
+
 ## Every listed pack entry (held pieces and stacks, then the open item rows of this stage). `free` and `tone`
 ## count the open rows of every stage, so entries listed can be fewer than slots used.
 static func _pack(save: Dictionary, inv_cfg: Dictionary, entries: Array, record: Dictionary,
@@ -418,7 +434,7 @@ static func _pack(save: Dictionary, inv_cfg: Dictionary, entries: Array, record:
 		held[str(h["id"])] = h
 	var prefix := "item:%s:" % str(record.get("situation_id", ""))
 	var slots: Array = []
-	for e: Dictionary in entries:
+	for e: Dictionary in _at_dropped_slot(entries, record):
 		var id := str(e["id"])
 		var type_id := str(e["type_id"])
 		# UNWIRED (target: V2-ITEM-002): real item names, grades, images and descriptions come with the catalogue; placeholder names show until then
