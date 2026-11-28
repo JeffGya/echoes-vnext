@@ -2031,7 +2031,7 @@ static func _t_pick_twin() -> Dictionary:
 	_click(o, _point_of(o, twin))
 	if not (o["sent"] as Array).is_empty():
 		errors.append("a tap on a twin sent %s" % [o["sent"]])
-	if bar.shown_text() != "These two are the same." or bar.shown_text() != PickupUiText.refusal("same"):
+	if bar.shown_text() != "These are the same" or bar.shown_text() != PickupUiText.refusal("same"):
 		errors.append("the twin line is '%s'" % bar.shown_text())
 	bar.call("_process", hold - 0.5)
 	if bar.shown_text() != PickupUiText.refusal("same"):
@@ -2049,7 +2049,7 @@ static func _t_pick_prompt() -> Dictionary:
 	var errors: Array = []
 	var bar := (o["stage"] as PickupEventStage).swap_bar()
 	var pill := bar.pill()
-	if bar.shown_text() != "Pick one to trade." or not pill.visible:
+	if bar.shown_text() != "Choose an item to swap" or not pill.visible:
 		errors.append("the prompt is '%s', visible %s" % [bar.shown_text(), pill.visible])
 	if pill.theme_type_variation != &"PickupBar" or (pill.get_child(0) as Label).theme_type_variation != &"PickupBarText":
 		errors.append("the pill is %s with %s" % [pill.theme_type_variation, (pill.get_child(0) as Label).theme_type_variation])
@@ -2429,11 +2429,11 @@ static func _t_preview_bar() -> Dictionary:
 	var want_back: Dictionary = actions["back"]
 	confirm.pressed.emit()
 	if (o["sent"] as Array) != [want_confirm]:
-		errors.append("Swap them sent %s, wanted exactly %s" % [o["sent"], want_confirm])
+		errors.append("Confirm sent %s, wanted exactly %s" % [o["sent"], want_confirm])
 	o["sent"].clear()
 	keep.pressed.emit()
 	if (o["sent"] as Array) != [want_back]:
-		errors.append("Keep as it is sent %s, wanted exactly %s" % [o["sent"], want_back])
+		errors.append("Keep sent %s, wanted exactly %s" % [o["sent"], want_back])
 	# The board's Back control and Esc send the same `back` in the preview.
 	o["sent"].clear()
 	var back := (o["combat"] as CombatBoardScreen).get_node("%BackButton") as Button

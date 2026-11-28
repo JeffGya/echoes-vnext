@@ -1,224 +1,224 @@
 {
- "_header": "All lines are AGENT-WRITTEN PROPOSALS until Jeff reviews all copy at the end (ANSWERS #89, D-56). Source mockup = pickup-event-playable.html; source agent = written for a case the mockup does not show.",
+ "_header": "All lines are APPROVED by Jeff (copy review 2026-11-28, ANSWERS #89, D-56). Source mockup = pickup-event-playable.html; source agent = written for a case the mockup does not show. Change a line only on his word.",
  "bark.froze.0": {
-  "text": "Just grab it. Grab it and go.",
-  "status": "proposal",
+  "text": "Just grab it. Let's get out of here.",
+  "status": "approved",
   "source": "mockup"
  },
  "bark.afraid.0": {
   "text": "I want to leave here.",
-  "status": "proposal",
+  "status": "approved",
   "source": "mockup"
  },
  "bark.full.0": {
-  "text": "My pack is full.",
-  "status": "proposal",
+  "text": "The pack is full",
+  "status": "approved",
   "source": "mockup"
  },
  "bark.full.1": {
-  "text": "No room in the pack. I can't take more.",
-  "status": "proposal",
+  "text": "There is no room in the pack. We can't take anymore",
+  "status": "approved",
   "source": "mockup"
  },
  "bark.fits.0": {
-  "text": "Room for all of it. Good.",
-  "status": "proposal",
+  "text": "We have space. We will take it all",
+  "status": "approved",
   "source": "mockup"
  },
  "bark.fits.1": {
-  "text": "That's everything. Easy.",
-  "status": "proposal",
+  "text": "It all fits",
+  "status": "approved",
   "source": "mockup"
  },
  "bark.some.0": {
-  "text": "Took what I could carry.",
-  "status": "proposal",
+  "text": "We can't take all.",
+  "status": "approved",
   "source": "mockup"
  },
  "bark.some.1": {
-  "text": "I wish I had more room.",
-  "status": "proposal",
+  "text": "More room would be better. Let's take what we can.",
+  "status": "approved",
   "source": "mockup"
  },
  "bark.some_low.0": {
-  "text": "Is this one okay? I'll take this one.",
-  "status": "proposal",
+  "text": "I choose this one. Let's take it.",
+  "status": "approved",
   "source": "mockup"
  },
  "bark.some_high.0": {
-  "text": "This one. Leave the rest.",
-  "status": "proposal",
+  "text": "This one is fine, leave the rest",
+  "status": "approved",
   "source": "mockup"
  },
  "line.swap_done": {
-  "text": "Swapped. The other one stays behind.",
-  "status": "proposal",
+  "text": "Swapped",
+  "status": "approved",
   "source": "mockup"
  },
  "line.pick": {
-  "text": "Pick one to trade.",
-  "status": "proposal",
+  "text": "Choose an item to swap",
+  "status": "approved",
   "source": "mockup"
  },
  "btn.swap": {
   "text": "Swap",
-  "status": "proposal",
+  "status": "approved",
   "source": "mockup"
  },
  "btn.swap_confirm": {
-  "text": "Swap them",
-  "status": "proposal",
+  "text": "Confirm",
+  "status": "approved",
   "source": "mockup"
  },
  "btn.keep": {
-  "text": "Keep as it is",
-  "status": "proposal",
+  "text": "Keep",
+  "status": "approved",
   "source": "mockup"
  },
  "btn.continue": {
   "text": "Continue",
-  "status": "proposal",
+  "status": "approved",
   "source": "mockup"
  },
  "btn.skip": {
   "text": "Skip",
-  "status": "proposal",
+  "status": "approved",
   "source": "mockup"
  },
  "btn.back": {
   "text": "Back",
-  "status": "proposal",
+  "status": "approved",
   "source": "mockup"
  },
  "btn.close": {
   "text": "Close",
-  "status": "proposal",
+  "status": "approved",
   "source": "mockup"
  },
  "btn.leave": {
   "text": "Leave",
-  "status": "proposal",
+  "status": "approved",
   "source": "mockup"
  },
  "btn.stay": {
   "text": "Stay",
-  "status": "proposal",
+  "status": "approved",
   "source": "mockup"
  },
  "leave.prompt": {
-  "text": "Leave these behind?",
-  "status": "proposal",
+  "text": "There are still items left. Leave these behind?",
+  "status": "approved",
   "source": "mockup"
  },
  "where.ground": {
-  "text": "On the ground",
-  "status": "proposal",
+  "text": "Ground",
+  "status": "approved",
   "source": "mockup"
  },
  "where.carried": {
   "text": "Carried",
-  "status": "proposal",
+  "status": "approved",
   "source": "mockup"
  },
  "count.one": {
   "text": "1 piece",
-  "status": "proposal",
+  "status": "approved",
   "source": "mockup"
  },
  "allow.swap_left": {
   "text": "1 swap left on this path.",
-  "status": "proposal",
+  "status": "approved",
   "source": "mockup"
  },
  "allow.swap_none": {
   "text": "No swap left.",
-  "status": "proposal",
+  "status": "approved",
   "source": "mockup"
  },
  "refuse.used": {
-  "text": "The swap is used.",
-  "status": "proposal",
+  "text": "No swap left.",
+  "status": "approved",
   "source": "mockup"
  },
  "refuse.has_room": {
-  "text": "The pack has room.",
-  "status": "proposal",
+  "text": "There is space in the pack",
+  "status": "approved",
   "source": "mockup"
  },
  "refuse.nothing_left": {
   "text": "Nothing is left to swap.",
-  "status": "proposal",
+  "status": "approved",
   "source": "mockup"
  },
  "refuse.same": {
-  "text": "These two are the same.",
-  "status": "proposal",
+  "text": "These are the same",
+  "status": "approved",
   "source": "mockup"
  },
  "refuse.no_target": {
-  "text": "Nothing here can be swapped.",
-  "status": "proposal",
+  "text": "No item here can be swapped.",
+  "status": "approved",
   "source": "agent"
  },
  "refuse.frozen": {
   "text": "",
-  "status": "proposal",
+  "status": "approved",
   "source": "agent",
   "intentionally_empty": true
  },
  "a11y.sealed": {
-  "text": "Sealed item",
-  "status": "proposal",
+  "text": "Sealed",
+  "status": "approved",
   "source": "mockup"
  },
  "a11y.empty_slot": {
-  "text": "Empty slot",
-  "status": "proposal",
+  "text": "Empty spot",
+  "status": "approved",
   "source": "mockup"
  },
  "a11y.on_ground": {
   "text": ", on the ground",
-  "status": "proposal",
+  "status": "approved",
   "source": "mockup"
  },
  "a11y.held_up": {
   "text": ", held up",
-  "status": "proposal",
+  "status": "approved",
   "source": "mockup"
  },
  "a11y.in_pack": {
   "text": ", in the pack",
-  "status": "proposal",
+  "status": "approved",
   "source": "mockup"
  },
  "a11y.details": {
   "text": "Item details",
-  "status": "proposal",
+  "status": "approved",
   "source": "mockup"
  },
  "a11y.board": {
   "text": "Combat board after the fight",
-  "status": "proposal",
+  "status": "approved",
   "source": "mockup"
  },
  "a11y.swap_confirm": {
   "text": "Swap them: give up %s, take %s",
-  "status": "proposal",
+  "status": "approved",
   "source": "agent"
  },
  "a11y.pick_origin": {
-  "text": ", picked to trade",
-  "status": "proposal",
+  "text": ", picked to swap",
+  "status": "approved",
   "source": "agent"
  },
  "a11y.pick_partner": {
   "text": ", can be swapped with it",
-  "status": "proposal",
+  "status": "approved",
   "source": "agent"
  },
  "a11y.pick_twin": {
   "text": ", the same as the one picked",
-  "status": "proposal",
+  "status": "approved",
   "source": "agent"
  }
 }

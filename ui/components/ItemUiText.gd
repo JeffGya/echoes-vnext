@@ -77,7 +77,7 @@ const COUNT_MORE := "One more"  # APPROVED (Jeff 2026-11-08)
 # ── Leave confirmation and result cards ────────────────────────
 const CARD_SURVIVED := "Made it through."  # APPROVED (Jeff 2026-11-08)
 const CARD_LOST := "Lost"  # APPROVED (Jeff 2026-11-08)
-const CARD_LEFT := "Left behind."  # PROPOSED (D-97 d, Jeff reviews at the end, D-56)
+const CARD_LEFT := "Left behind."  # APPROVED (Jeff 2026-11-28)
 
 ## Refusal reason key -> line. `box` is the target container of a move ("sanctum" or "pack"). `not_in_pack` has no
 ## line of its own (Jeff: it should not be possible), so it gives the unknown line.

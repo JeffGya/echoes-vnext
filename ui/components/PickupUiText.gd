@@ -2,8 +2,8 @@ class_name PickupUiText
 extends RefCounted
 
 ## Player-facing text of the pickup event (V2-ITEM-001b). Core emits keys; this module maps keys to text.
-## EVERY LINE BELOW IS AN AGENT-WRITTEN PROPOSAL until Jeff reviews all copy once at the end (ANSWERS #89, D-56).
-## tests/fixtures/PickupUiProposedCopy.json pins each line; a test compares both ways. Item words (kind, grade, pack
+## Jeff reviewed and approved every line below on 2026-11-28 (ANSWERS #89, D-56). Change a line only on his word.
+## tests/fixtures/PickupUiProposedCopy.json pins each line; a test compares both ways; the fixture status is approved. Item words (kind, grade, pack
 ## word) come from ItemUiText and are not repeated here. Never "home" or "stage" in a line (ANSWERS #86). No id as text.
 ## An unknown key gives "". A line that is "" on purpose is marked in the fixture.
 
@@ -12,53 +12,53 @@ const ItemUiText := preload("res://ui/components/ItemUiText.gd")
 # UNWIRED (target: NEW "Pickup swap reactions"): the mockup's six chooser replies after a swap (TXT.react) need a temper key from the core; none exists, so only line.swap_done shows
 const LINES: Dictionary = {
 	# Chooser barks. Key = bark.<group>.<variant>.
-	"bark.froze.0": "Just grab it. Grab it and go.",
+	"bark.froze.0": "Just grab it. Let's get out of here.",
 	"bark.afraid.0": "I want to leave here.",
-	"bark.full.0": "My pack is full.",
-	"bark.full.1": "No room in the pack. I can't take more.",
-	"bark.fits.0": "Room for all of it. Good.",
-	"bark.fits.1": "That's everything. Easy.",
-	"bark.some.0": "Took what I could carry.",
-	"bark.some.1": "I wish I had more room.",
-	"bark.some_low.0": "Is this one okay? I'll take this one.",
-	"bark.some_high.0": "This one. Leave the rest.",
+	"bark.full.0": "The pack is full",
+	"bark.full.1": "There is no room in the pack. We can't take anymore",
+	"bark.fits.0": "We have space. We will take it all",
+	"bark.fits.1": "It all fits",
+	"bark.some.0": "We can't take all.",
+	"bark.some.1": "More room would be better. Let's take what we can.",
+	"bark.some_low.0": "I choose this one. Let's take it.",
+	"bark.some_high.0": "This one is fine, leave the rest",
 	# Lines in the event
-	"line.swap_done": "Swapped. The other one stays behind.",
-	"line.pick": "Pick one to trade.",
+	"line.swap_done": "Swapped",
+	"line.pick": "Choose an item to swap",
 	# Buttons
 	"btn.swap": "Swap",
-	"btn.swap_confirm": "Swap them",
-	"btn.keep": "Keep as it is",
+	"btn.swap_confirm": "Confirm",
+	"btn.keep": "Keep",
 	"btn.continue": "Continue",
 	"btn.skip": "Skip",
 	"btn.back": "Back",
 	"btn.close": "Close",
 	"btn.leave": "Leave",
 	"btn.stay": "Stay",
-	"leave.prompt": "Leave these behind?",
+	"leave.prompt": "There are still items left. Leave these behind?",
 	# Details
-	"where.ground": "On the ground",
+	"where.ground": "Ground",
 	"where.carried": "Carried",
 	"count.one": "1 piece",
 	# Pack strip
 	"allow.swap_left": "1 swap left on this path.",
 	"allow.swap_none": "No swap left.",
 	# Refusals a player can reach. "refuse.frozen" is "" on purpose: a frozen chooser shows no Swap button (D-54).
-	"refuse.used": "The swap is used.",
-	"refuse.has_room": "The pack has room.",
+	"refuse.used": "No swap left.",
+	"refuse.has_room": "There is space in the pack",
 	"refuse.nothing_left": "Nothing is left to swap.",
-	"refuse.same": "These two are the same.",
-	"refuse.no_target": "Nothing here can be swapped.",
+	"refuse.same": "These are the same",
+	"refuse.no_target": "No item here can be swapped.",
 	"refuse.frozen": "",
 	# Screen reader names
-	"a11y.sealed": "Sealed item",
-	"a11y.empty_slot": "Empty slot",
+	"a11y.sealed": "Sealed",
+	"a11y.empty_slot": "Empty spot",
 	"a11y.on_ground": ", on the ground",
 	"a11y.held_up": ", held up",
 	"a11y.in_pack": ", in the pack",
 	"a11y.details": "Item details",
 	"a11y.swap_confirm": "Swap them: give up %s, take %s",
-	"a11y.pick_origin": ", picked to trade",
+	"a11y.pick_origin": ", picked to swap",
 	"a11y.pick_partner": ", can be swapped with it",
 	"a11y.pick_twin": ", the same as the one picked",
 	"a11y.board": "Combat board after the fight",

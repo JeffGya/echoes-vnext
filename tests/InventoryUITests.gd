@@ -378,7 +378,7 @@ static func _t_placeholders() -> Dictionary:
 		if not holds_text:
 			continue
 		strings += 1
-		var proposed := s.begins_with("const CARD_LEFT :=") and line.ends_with("# PROPOSED (D-97 d, Jeff reviews at the end, D-56)")
+		var proposed := s.begins_with("const CARD_LEFT :=") and line.ends_with("# APPROVED (Jeff 2026-11-28)")
 		if not line.ends_with("# APPROVED (Jeff 2026-11-08)") and not proposed:
 			return _fail(m, "ItemUiText.gd line %d holds wording with neither marker: %s" % [i + 1, s])
 	if strings < 50:

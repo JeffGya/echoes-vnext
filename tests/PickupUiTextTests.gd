@@ -1,6 +1,6 @@
 # res://tests/PickupUiTextTests.gd
 # V2-ITEM-001b step U2: the pickup event text module, its proposed-copy fixture, the theme variations and their contrast.
-# The fixture tests/fixtures/PickupUiProposedCopy.json holds every line as a PROPOSAL (ANSWERS #89, D-56).
+# The fixture tests/fixtures/PickupUiProposedCopy.json holds every line as APPROVED by Jeff (copy review 2026-11-28, ANSWERS #89, D-56).
 # ItemUiApprovedCopy.json is not read here and is not changed.
 
 class_name PickupUiTextTests
@@ -41,7 +41,7 @@ static func _t_fixture() -> Dictionary:
 	if fx.is_empty():
 		return _fail("the proposed-copy fixture does not parse")
 	if not fx.has("_header"):
-		return _fail("the fixture has no _header that marks the lines as proposals")
+		return _fail("the fixture has no _header that marks the lines as approved")
 	for key: String in PickupUiText.LINES:
 		if not fx.has(key):
 			return _fail("%s is in PickupUiText but not in the fixture" % key)
@@ -53,8 +53,8 @@ static func _t_fixture() -> Dictionary:
 		var e: Dictionary = fx[key]
 		if not ["mockup", "agent"].has(str(e.get("source", ""))):
 			return _fail("%s has no source mockup or agent" % key)
-		if str(e.get("status", "")) != "proposal":
-			return _fail("%s is not marked status proposal" % key)
+		if str(e.get("status", "")) != "approved":
+			return _fail("%s is not marked status approved" % key)
 		if str(e.get("text", "<missing>")) != str(PickupUiText.LINES[key]):
 			return _fail("%s is '%s' in the module, '%s' in the fixture" % [key, PickupUiText.LINES[key], e.get("text", "")])
 	return { "ok": true }
@@ -120,7 +120,7 @@ static func _t_lookups() -> Dictionary:
 	for core_key: String in ["used", "has_room", "nothing_left", "same", "no_target", "frozen"]:
 		if not PickupUiText.REFUSAL_TEXT.has(core_key) or not PickupUiText.LINES.has(str(PickupUiText.REFUSAL_TEXT.get(core_key, ""))):
 			errors.append("refusal reason %s has no text key in the table" % core_key)
-	if PickupUiText.refusal("same") != "These two are the same." or PickupUiText.refusal("used") != "The swap is used.":
+	if PickupUiText.refusal("same") != "These are the same" or PickupUiText.refusal("used") != "No swap left.":
 		errors.append("a refusal reason maps to the wrong line")
 	# Swap screen reader names: two item-name slots, then one suffix per pick role.
 	if PickupUiText.swap_confirm_label("Red Clay Lump", "Dusk Charm") != "Swap them: give up Red Clay Lump, take Dusk Charm":
