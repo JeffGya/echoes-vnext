@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://ui/components/ItemLoadMark.gd" id="4_load"]
 [ext_resource type="Script" path="res://ui/components/ItemTileGlyphs.gd" id="5_glyph"]
 [ext_resource type="PackedScene" path="res://ui/components/ItemDetailsBlock.tscn" id="7_block"]
+[ext_resource type="PackedScene" path="res://ui/components/ItemActionButton.tscn" id="8_action"]
 
 [node name="InventoryPanels" type="Control"]
 layout_mode = 3
@@ -306,18 +307,14 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 10
 
-[node name="MoveButton" type="Button" parent="Work/Row/Column/DetailsPanel/DetailsBox/DetailsFull/Buttons"]
+[node name="MoveButton" parent="Work/Row/Column/DetailsPanel/DetailsBox/DetailsFull/Buttons" instance=ExtResource("8_action")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 48)
 layout_mode = 2
-size_flags_horizontal = 3
 theme_type_variation = &"ItemButtonGold"
 
-[node name="LetGoButton" type="Button" parent="Work/Row/Column/DetailsPanel/DetailsBox/DetailsFull/Buttons"]
+[node name="LetGoButton" parent="Work/Row/Column/DetailsPanel/DetailsBox/DetailsFull/Buttons" instance=ExtResource("8_action")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 48)
 layout_mode = 2
-size_flags_horizontal = 3
 theme_type_variation = &"ItemButtonOutline"
 
 [node name="Reasons" type="VBoxContainer" parent="Work/Row/Column/DetailsPanel/DetailsBox/DetailsFull"]

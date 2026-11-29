@@ -1,10 +1,11 @@
-[gd_scene load_steps=6 format=3 uid="uid://djonhnpk45xl4"]
+[gd_scene load_steps=7 format=3 uid="uid://djonhnpk45xl4"]
 
 [ext_resource type="Script" uid="uid://31tvrxyncblb" path="res://ui/AppRoot.gd" id="1_51q3y"]
 [ext_resource type="Script" uid="uid://ctdrd0hyvl5e5" path="res://ui/UISnapshotRenderer.gd" id="2_fv0kl"]
 [ext_resource type="Script" uid="uid://dy8h1bq01y4go" path="res://ui/components/DebugPanel.gd" id="2_ism07"]
 [ext_resource type="PackedScene" path="res://ui/components/ModalHost.tscn" id="4_modal"]
 [ext_resource type="PackedScene" path="res://ui/components/ResponsiveLayoutController.tscn" id="5_layout"]
+[ext_resource type="PackedScene" path="res://ui/components/DebugSceneMenu.tscn" id="6_scene_menu"]
 
 [node name="Approot" type="Control" unique_id=698262161]
 layout_mode = 3
@@ -132,16 +133,25 @@ mouse_filter = 1
 
 [node name="DebugPanel" type="VBoxContainer" parent="OverlayRoot/DebugOverlay" unique_id=1267004723]
 unique_name_in_owner = true
-layout_mode = 0
-offset_left = 966.0
-offset_right = 1920.0
-offset_bottom = 1080.0
+layout_mode = 1
+anchors_preset = 11
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -560.0
+offset_bottom = -64.0
+grow_horizontal = 0
+grow_vertical = 2
 size_flags_horizontal = 3
 script = ExtResource("2_ism07")
 
 [node name="DebugHeader" type="Label" parent="OverlayRoot/DebugOverlay/DebugPanel" unique_id=1796559811]
 layout_mode = 2
 text = "Debug"
+
+[node name="DebugSceneMenu" parent="OverlayRoot/DebugOverlay/DebugPanel" instance=ExtResource("6_scene_menu")]
+unique_name_in_owner = true
+layout_mode = 2
 
 [node name="ScrollContainer" type="ScrollContainer" parent="OverlayRoot/DebugOverlay/DebugPanel" unique_id=276724783]
 layout_mode = 2
@@ -167,3 +177,22 @@ placeholder_text = "Enter debug input"
 unique_name_in_owner = true
 layout_mode = 2
 text = "Confirm"
+
+[node name="DebugToggle" type="Button" parent="OverlayRoot"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -56.0
+offset_top = -56.0
+offset_right = -16.0
+offset_bottom = -16.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_type_variation = &"ItemButtonOutline"
+text = "DBG"

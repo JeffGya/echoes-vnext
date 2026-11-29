@@ -363,6 +363,10 @@ Block 18 `pickup_result` was added by V2-ITEM-001b step C9. The rows above are u
    `{ type_id, name, kind, grade, quantity }`, with no id. `PickupSnapshotBuilder.result_of` builds it from the
    saved event record when the player presses Continue in the event, so it shows the state after a swap. A tried
    find is `left`. Every find of a frozen chooser is `lost` (D-43). `dropped` is the pack item that the swap lost.
+   A non-empty `dropped` row is `{ type_id, name, kind, grade, quantity, of_event }`. `of_event` is true when the
+   swapped-out item is a find of this event. That find went back to `left`, so it is in `left` AND in `dropped`:
+   a reader must draw it once (D-97 f). `of_event` is false for a held piece or stack, and for an open item row gathered earlier on the path (`find_of_item` returns '' for it). An empty `dropped` is `{}`
+   with no key.
 3. Producer A: `PickupController.handle_continue` publishes the held card (`ectx.final_snapshot`) with this
    block. It also writes the key into the pending result's `resolve_data`. Producer G replays it when the stored
    result has `pickup_result`. On a card with block 7c `stage_payout` (a stage-clearing win), Continue also

@@ -2,7 +2,7 @@ extends Control
 
 ## The drawn inside of one item tile: placeholder hatch, kind shape, grade pips, twin notch, source leaf,
 ## at-risk brackets and the dashed outline of the lost state. Presentation only. The plate, bed and count
-## capsule are styled nodes of ItemTile.tscn. Colours come from theme type "ItemGlyphs".
+## count number are nodes of ItemTile.tscn. Colours come from theme type "ItemGlyphs".
 ## `lost` runs 0..1: the art goes to 35 percent, the marks to 60 percent, the dashed outline appears.
 ## Dashed lines are used for the lost state only.
 

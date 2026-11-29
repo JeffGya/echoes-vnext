@@ -28,6 +28,8 @@ const StageStopUITestsScript := preload("res://tests/StageStopUITests.gd")
 @onready var renderer: UISnapshotRenderer = %UISnapshotRenderer
 @onready var debug_overlay: Control = %DebugOverlay
 @onready var debug_panel: DebugPanel = %DebugPanel
+@onready var debug_scene_menu: DebugSceneMenu = %DebugSceneMenu
+@onready var debug_toggle: Button = %DebugToggle
 @onready var actions_container: Control = %ActionsContainer
 @onready var fallback_root: Control = %FallbackRoot
 @onready var econ_bank_timer: Timer = $EconBankTimer
@@ -47,6 +49,8 @@ var _modal_owner: Control = null
 ## The slot every screen uses for its own back affordance. The Android Back handler
 ## dispatches this action and nothing else (register D78).
 const BACK_SLOT: String = "nav.back"
+## The pickup event has no `nav.back`; its own step back is the slot `back` (`pickup.swap.cancel`, only in the swap phases).
+const PICKUP_BACK_SLOT: String = "back"
 
 ## The snapshot on screen. Used by the Android Back handler and the bank timer.
 var _last_snapshot: Dictionary = {}
@@ -120,6 +124,11 @@ func _ready():
 	
 	# Connect debug panel to AppRoot
 	debug_panel.command_submitted.connect(_on_debug_command)
+	debug_scene_menu.scene_check_requested.connect(_on_scene_check_requested)
+	debug_scene_menu.scene_apply_requested.connect(_on_scene_apply_requested)
+	debug_scene_menu.command_run_requested.connect(_on_debug_command)
+	debug_toggle.visible = OS.is_debug_build()
+	debug_toggle.pressed.connect(_toggle_debug_overlay)
 
 	_flush_logs_to_console()
 
@@ -222,7 +231,17 @@ func _sync_econ_bank_timer() -> void:
 		econ_bank_timer.stop()
 		logger.debug(-1, "economy.bank_timer.stopped", "Bank timer stopped", { "snapshot_type": snap_type })
 	
+## Debug tools work in debug builds only. The build kind is a parameter so a test can pass false.
+static func debug_allowed(is_debug_build: bool) -> bool:
+	return is_debug_build
+
+
+## The one entry for typed commands and the Run buttons. The gate comes first: a release build runs nothing.
 func _on_debug_command(command: String) -> void:
+	if not debug_allowed(OS.is_debug_build()):
+		_debug_print("debug: the console works in debug builds only.")
+		_flush_logs_to_console()
+		return
 	var cmd := command.strip_edges()
 	_log_debug_cmd_in(cmd)
 	if cmd.is_empty():
@@ -387,7 +406,31 @@ func _on_debug_command(command: String) -> void:
 	_flush_logs_to_console()
 	
 func _toggle_debug_overlay() -> void:
-	debug_overlay.visible = not debug_overlay.visible
+	_set_debug_overlay_open(not debug_overlay.visible)
+
+## The only writer of the overlay's visibility (F1, the DBG button and the close after an apply all come here).
+## A release build never opens it.
+func _set_debug_overlay_open(open: bool) -> void:
+	var show_it := open and debug_allowed(OS.is_debug_build())
+	debug_overlay.visible = show_it
+	if show_it:
+		debug_scene_menu.show_place(DebugScenarios.place_of_snapshot_type(str(_last_snapshot.get("type", ""))))
+	else:
+		debug_scene_menu.reset()
+
+func _on_scene_check_requested(scene: String, options: Dictionary) -> void:
+	var result := _dispatch_pickup_scene("check", scene, options, false)
+	debug_scene_menu.show_check_block(DebugSceneReport.block_of("check", result))
+	_flush_logs_to_console()
+
+## The menu emits this only after the Yes press, so `confirm` is true here. The console path `pickup scene apply ... yes` also sends true.
+func _on_scene_apply_requested(scene: String, options: Dictionary) -> void:
+	var result := _dispatch_pickup_scene("apply", scene, options, true)
+	var block := DebugSceneReport.block_of("apply", result)
+	debug_scene_menu.show_apply_block(block)
+	_flush_logs_to_console()
+	if scene == DebugSceneReport.SCENE_EVENT_NOW and str(block["state"]) == DebugSceneReport.STATE_APPLIED:
+		_set_debug_overlay_open(false)
 
 func _debug_print(line: String) -> void:
 	debug_panel.output.append_text(line + "\n")
@@ -417,8 +460,8 @@ func _unhandled_input(event: InputEvent) -> void:
 ##
 ## Back goes back one screen if the current snapshot offers one, and otherwise does nothing.
 ## It never quits, and it never invents a control the screen does not already have — it
-## dispatches the screen's own `nav.back` action, so it can only reach states the player could
-## already reach by tapping.
+## dispatches the screen's own `nav.back` action (in the open pickup event, its own `back` action),
+## so it can only reach states the player could already reach by tapping.
 ##
 ## A blocking modal swallows Back. Only a modal that offers `handle_go_back` reacts (the return
 ## confirmation closes like Stay). Others persist until decided (`sanctum.companion_invite`).
@@ -431,15 +474,21 @@ func _handle_go_back_request() -> void:
 		if modal_host.has_method("handle_go_back"):
 			modal_host.call("handle_go_back")
 		return
-	var actions_v: Variant = _last_snapshot.get("actions", {})
+	var back := back_action_of(_last_snapshot)
+	if not back.is_empty():
+		_on_ui_action_selected(back)
+
+
+## The action system Back dispatches for `snapshot`, or {} for none. `nav.back` of the screen; in the open pickup event (a `flow.pickup`
+## snapshot with no `nav.back`) its own `back` slot. A disabled slot gives {}.
+static func back_action_of(snapshot: Dictionary) -> Dictionary:
+	var actions_v: Variant = snapshot.get("actions", {})
 	var actions: Dictionary = actions_v if actions_v is Dictionary else {}
-	var back_v: Variant = actions.get(BACK_SLOT, null)
-	if not (back_v is Dictionary):
-		return
-	var back: Dictionary = back_v
-	if bool(back.get("disabled", false)):
-		return
-	_on_ui_action_selected(back)
+	var in_pickup := str(snapshot.get("type", "")) == FlowStateIds.PICKUP and not actions.has(BACK_SLOT)
+	var back_v: Variant = actions.get(PICKUP_BACK_SLOT if in_pickup else BACK_SLOT, null)
+	if not (back_v is Dictionary) or bool((back_v as Dictionary).get("disabled", false)):
+		return {}
+	return back_v
 
 func _dispatch_settle_now(source: String) -> Dictionary:
 	var now_unix := int(Time.get_unix_time_from_system())
@@ -667,9 +716,11 @@ func _run_tests(parts: Array) -> void:
 	PickupActionTests.register(runner)  # V2-ITEM-001b step C8: the seven pickup.* actions, refusals, one swap, session never saved
 	PickupFlowTests.register(runner)  # V2-ITEM-001b step C9: the event in a real won fight, hold rule, end mark, Resolve, reload
 	PickupDebugTests.register(runner)  # V2-ITEM-001b step C10: debug producer modes event and arm, scene check and apply
+	PickupDebugMenuTests.register(runner)  # V2-ITEM-001b step U11a: debug scene menu formatter and confirm state
+	PickupDebugMenuSceneTests.register(runner)  # V2-ITEM-001b step U11a: debug scene menu scene, signals and AppRoot wiring
 	PickupProbeTests.register(runner)  # V2-ITEM-001b step C11: probes P1 finds chance, P2 pick rule Standing 1 vs 9, P3 real freeze rate (env-gated)
 	PickupUnwiredTests.register(runner)  # V2-ITEM-001b step C12: code markers of the unwired register match follow-ups.md
-	PickupUiHostTests.register(runner)  # V2-ITEM-001b step U1: flow.pickup routes to the combat board, the empty stage, the debug placeholder
+	PickupUiHostTests.register(runner)  # V2-ITEM-001b step U1: flow.pickup routes to the combat board, the empty stage, the Skip and Continue controls (U9-2; the debug placeholder is gone)
 	PickupUiTextTests.register(runner)  # V2-ITEM-001b step U2: pickup text module, proposed-copy fixture, theme variations, contrast
 	PickupPlannerTests.register(runner)  # V2-ITEM-001b step U3: pure intro timeline and swap planners
 	PickupPackStripTests.register(runner)  # V2-ITEM-001b step U4: the Travel pack strip, tone, tokens, 24 px above the EchoBar
@@ -1200,11 +1251,89 @@ static func parse_pickup_options(parts: PackedStringArray, from: int, scene_flag
 
 ## The newest log entry of `type` at or after `from`, or {}.
 func _log_of(type: String, from: int) -> Dictionary:
-	var logs := logger.get_logs()
+	return _newest_log(logger.get_logs(), type, from)
+
+
+static func _newest_log(logs: Array, type: String, from: int) -> Dictionary:
 	for i in range(logs.size() - 1, from - 1, -1):
 		if str((logs[i] as Dictionary).get("type", "")) == type:
 			return logs[i]
 	return {}
+
+
+## The console lines of a scene result (see `_dispatch_pickup_scene`). Pure: no dispatch, no state.
+static func pickup_scene_lines(verb: String, confirm: bool, result: Dictionary) -> Array[String]:
+	var lines: Array[String] = []
+	var kind := str(result.get("kind", ""))
+	if kind == "gate":
+		lines.append("pickup: this command works in debug builds only.")
+		return lines
+	var d: Dictionary = result.get("report", {})
+	if kind != "report":
+		lines.append("pickup scene %s: refused (%s)." % [verb, str(d.get("reason_key", "see the log"))])
+		return lines
+	lines.append("pickup scene %s %s: %s" % [verb, str(d.get("scene", "")), "ready" if bool(d.get("ok", false)) else "NOT ready"])
+	for line in d.get("errors", []):
+		lines.append("  ERROR: " + str(line))
+	for row in d.get("setup", []):
+		lines.append("  - " + str((row as Dictionary).get("text", "")))
+		for c in (row as Dictionary).get("commands", []):
+			lines.append("      command: " + str(c))
+	if verb == "apply" and not confirm and bool(d.get("ok", false)):
+		lines.append("  Nothing changed. Add the word yes to apply: pickup scene apply %s yes" % str(d.get("scene", "")))
+	return lines
+
+
+## Checks or applies a pickup debug scene for the console and the F1 menu (debug builds only: it refuses BEFORE any
+## dispatch). `verb` is "check" or "apply"; `confirm` is sent for apply only. The caller flushes the logs.
+## Returns pure data: { kind, report, frozen_not_reached }.
+##   kind "gate":   release build, nothing sent; report {}.
+##   kind "denied": nothing ran (bad verb, unknown scene, missing fixture), core logged no answer, or the apply
+##                  could not open the event; report = data of `debug.pickup.scene.denied` or `debug.pickup.not_opened`
+##                  ({ reason_key, ... }) or {}.
+##   kind "report": report = data of `debug.pickup.scene.check` or `.apply`
+##                  ({ scene, ok, errors, keys, setup } and, for apply, applied and confirmed).
+##   frozen_not_reached = data of `debug.pickup.scene.frozen_not_reached` ({ chooser, standing }) for apply, else {}.
+func _dispatch_pickup_scene(verb: String, scene: String, options: Dictionary, confirm: bool) -> Dictionary:
+	if not OS.is_debug_build():
+		return { "kind": "gate", "report": {}, "frozen_not_reached": {} }
+	if verb != "check" and verb != "apply":
+		return { "kind": "denied", "report": { "reason_key": "bad_verb" }, "frozen_not_reached": {} }
+	var start_idx := _last_log_index
+	var payload := { "scene": scene, "options": options }
+	if verb == "apply":
+		payload["confirm"] = confirm
+	var snap := runtime.dispatch({ "type": "debug.pickup.scene." + verb, "payload": payload })
+	_render_snapshot(snap)
+	var result := pickup_scene_result(verb, logger.get_logs(), start_idx)
+	return pickup_scene_checked(verb, scene, result, str(snap.get("type", "")))
+
+
+## An applied "event now" must leave the pickup snapshot open. If it did not, the result is a `not_opened` denial. Pure.
+static func pickup_scene_checked(verb: String, scene: String, result: Dictionary, snapshot_type: String) -> Dictionary:
+	if verb != "apply" or scene != DebugSceneReport.SCENE_EVENT_NOW or str(result.get("kind", "")) != "report":
+		return result
+	var report: Dictionary = result.get("report", {})
+	if not bool(report.get("applied", false)) or snapshot_type == FlowStateIds.PICKUP:
+		return result
+	return { "kind": "denied", "report": { "reason_key": "not_opened" }, "frozen_not_reached": {} }
+
+
+## Reads the answer of one scene dispatch from the log lines at or after `from`. Pure.
+## An apply that logged `debug.pickup.not_opened` is a denial even when core also logged the apply line.
+static func pickup_scene_result(verb: String, logs: Array, from: int) -> Dictionary:
+	if verb == "apply":
+		var not_opened := _newest_log(logs, "debug.pickup.not_opened", from)
+		if not not_opened.is_empty():
+			return { "kind": "denied", "report": not_opened.get("data", {}), "frozen_not_reached": {} }
+	var entry := _newest_log(logs, "debug.pickup.scene." + verb, from)
+	if entry.is_empty():
+		var denied: Dictionary = _newest_log(logs, "debug.pickup.scene.denied", from).get("data", {})
+		return { "kind": "denied", "report": denied, "frozen_not_reached": {} }
+	var frozen: Dictionary = {}
+	if verb == "apply":
+		frozen = _newest_log(logs, "debug.pickup.scene.frozen_not_reached", from).get("data", {})
+	return { "kind": "report", "report": entry["data"], "frozen_not_reached": frozen }
 
 
 # Checks or applies a pickup debug scene (debug builds only). `apply` changes the save only with the word `yes`.
@@ -1224,26 +1353,9 @@ func _run_pickup_command(parts: PackedStringArray) -> void:
 		_debug_print(_PICKUP_SCENE_USAGE)
 		_flush_logs_to_console()
 		return
-	var start_idx := _last_log_index
-	var payload := { "scene": parts[3].to_lower(), "options": parsed["payload"] }
-	if verb == "apply":
-		payload["confirm"] = confirm
-	var snap := runtime.dispatch({ "type": "debug.pickup.scene." + verb, "payload": payload })
-	_render_snapshot(snap)
-	var entry := _log_of("debug.pickup.scene." + verb, start_idx)
-	if entry.is_empty():
-		_debug_print("pickup scene %s: refused (%s)." % [verb, str((_log_of("debug.pickup.scene.denied", start_idx).get("data", {}) as Dictionary).get("reason_key", "see the log"))])
-	else:
-		var d: Dictionary = entry["data"]
-		_debug_print("pickup scene %s %s: %s" % [verb, str(d.get("scene", "")), "ready" if bool(d.get("ok", false)) else "NOT ready"])
-		for line in d.get("errors", []):
-			_debug_print("  ERROR: " + str(line))
-		for row in d.get("setup", []):
-			_debug_print("  - " + str((row as Dictionary).get("text", "")))
-			for c in (row as Dictionary).get("commands", []):
-				_debug_print("      command: " + str(c))
-		if verb == "apply" and not confirm and bool(d.get("ok", false)):
-			_debug_print("  Nothing changed. Add the word yes to apply: pickup scene apply %s yes" % str(d.get("scene", "")))
+	var result := _dispatch_pickup_scene(verb, parts[3].to_lower(), parsed["payload"], confirm)
+	for line in pickup_scene_lines(verb, confirm, result):
+		_debug_print(line)
 	_flush_logs_to_console()
 
 

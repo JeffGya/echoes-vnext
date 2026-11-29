@@ -10,7 +10,8 @@ extends RefCounted
 ## fallen_names, frozen, reason, case, reaction, rank, realm_scale, finds[{ find_id, type_id, name, kind,
 ## grade, quantity, cell }], order, taken, left, tried, free, swap }. `order`, `taken`, `left` hold find ids.
 ## `free` = free pack slots before the seam call, saved in the record (the swap gate needs it).
-## `swap` = {} until a swap commits, then { find_id, dropped_id, dropped_type_id, dropped, t }.
+## `swap` = {} until a swap commits, then { find_id, dropped_id, dropped_type_id, dropped, t, slot }. `slot` = the
+## index the dropped entry had in `PickupSwapRules.pack_entries`; the incoming item takes that index in `pack.slots`.
 ## `phase` = "idle" while the event is open, "done" after Continue (the durable end mark: no action, no resume).
 
 const STAGE_KEY := "pickup"
@@ -145,7 +146,7 @@ static func open_after_win(flow_ctx: FlowContext, situation_id: String, rank: St
 		rows.append({ "find_id": str(f.get("find_id", "")), "type_id": type_id,
 			"name": _row_name(inv_cfg, type_id, debug), "kind": str(f.get("kind", "")),
 			"grade": str(f.get("grade", "")), "quantity": int(f.get("quantity", 1)), "cell": i })
-	# UNWIRED (target: NEW "Pickup reaction effect"): the reaction class is stored; no EmotionService call applies it
+	# UNWIRED (target: V2-ITEM-002): the reaction class is stored; no EmotionService call applies it
 	var record := {
 		"situation_id": situation_id, "run_count": run_count, "win_t": t, "phase": PHASE_IDLE,
 		"return_to": return_to, "chooser": chooser_id, "standing_ids": standing, "fallen_names": fallen_names,
@@ -183,10 +184,15 @@ static func commit_swap(flow_ctx: FlowContext, find_id: String, pack_id: String,
 	if record.is_empty():
 		return { "ok": false, "reason_key": "no_event" }
 	var finds: Array = record.get("finds", [])
-	var res := PickupSwapRules.pair(record, finds, PickupSwapRules.pack_entries(flow_ctx.save_data, stage),
-		swap_used(stage), find_id, pack_id)
+	var entries := PickupSwapRules.pack_entries(flow_ctx.save_data, stage)
+	var res := PickupSwapRules.pair(record, finds, entries, swap_used(stage), find_id, pack_id)
 	if not bool(res["ok"]):
 		return res
+	var slot := -1
+	for i in entries.size():
+		if str((entries[i] as Dictionary)["id"]) == pack_id:
+			slot = i
+			break
 
 	var sit := str(record["situation_id"])
 	var dropped_type := ""
@@ -200,11 +206,10 @@ static func commit_swap(flow_ctx: FlowContext, find_id: String, pack_id: String,
 		e["reason_key"] = "swapped"
 		dropped_type = str(e.get("type_id", ""))
 		# A find of this event goes back onto the field and is lost when the event ends (design 6.2).
-		for f: Dictionary in finds:
-			var fid := str(f["find_id"])
-			if pack_id == EarningsService.item_id(sit, fid) and (record["taken"] as Array).has(fid):
-				(record["taken"] as Array).erase(fid)
-				(record["left"] as Array).append(fid)
+		var fid := find_of_item(record, pack_id)
+		if not fid.is_empty() and (record["taken"] as Array).has(fid):
+			(record["taken"] as Array).erase(fid)
+			(record["left"] as Array).append(fid)
 	else:
 		for p: Dictionary in InventoryService.remove_held(flow_ctx.save_data, [pack_id]):
 			EarningsService.put_held_fate(stage, EarningsService.held_record(p,
@@ -219,12 +224,23 @@ static func commit_swap(flow_ctx: FlowContext, find_id: String, pack_id: String,
 		func(id: String) -> bool: return (record["left"] as Array).has(id))
 	record["swap"] = { "find_id": find_id, "dropped_id": pack_id, "dropped_type_id": dropped_type,
 		"dropped": dropped, "t": t }
+	(record["swap"] as Dictionary)["slot"] = slot
 	stage[SWAP_KEY] = true
 	flow_ctx.request_save("inventory.pickup.swap")
 	if flow_ctx.logger != null:
 		flow_ctx.logger.info(t, "inventory.pickup.swap", "Pickup swap committed", {
 			"stage_id": flow_ctx.stage_id, "situation_id": sit, "find_id": find_id, "dropped_type_id": dropped_type })
 	return res
+
+
+## The find id of this event whose item row id is `pack_id`, or "" when `pack_id` is not a find of the event.
+static func find_of_item(record: Dictionary, pack_id: String) -> String:
+	var sit := str(record.get("situation_id", ""))
+	for f: Dictionary in record.get("finds", []):
+		var fid := str(f.get("find_id", ""))
+		if pack_id == EarningsService.item_id(sit, fid):
+			return fid
+	return ""
 
 
 ## What a swap drops, read before the removal: { id, type_id, name, kind, grade, quantity }; {} when `pack_id` is

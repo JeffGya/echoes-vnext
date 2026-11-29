@@ -9,8 +9,10 @@ const FX := preload("res://tests/fixtures/InventoryUIFixtures.gd")
 const ItemUiText := preload("res://ui/components/ItemUiText.gd")
 const ItemMovePlan := preload("res://ui/components/ItemMovePlan.gd")
 const ItemResultRow := preload("res://ui/components/ItemResultRow.gd")
+const ItemTileClass := preload("res://ui/components/ItemTile.gd")
 const PanelsScene := preload("res://ui/components/InventoryPanels.tscn")
 const TileScene := preload("res://ui/components/ItemTile.tscn")
+const ActionButtonScene := preload("res://ui/components/ItemActionButton.tscn")
 const ModalScene := preload("res://ui/overlays/ItemDiscardModal.tscn")
 const PackButtonScene := preload("res://ui/components/PartyPackButton.tscn")
 const ResolveScene := preload("res://ui/screens/venture/ResolveScreen.tscn")
@@ -21,7 +23,7 @@ const RealmShellScene := preload("res://ui/shells/RealmShell.tscn")
 const NEW_UI_SCRIPTS: Array[String] = [
 	"res://ui/components/ItemUiText.gd", "res://ui/components/ItemTile.gd", "res://ui/components/ItemTileGlyphs.gd",
 	"res://ui/components/ItemSlot.gd", "res://ui/components/ItemMovePlan.gd", "res://ui/components/ItemMeter.gd",
-	"res://ui/components/ItemLoadMark.gd", "res://ui/components/ItemPanelDrop.gd", "res://ui/components/InventoryPanels.gd",
+	"res://ui/components/ItemLoadMark.gd", "res://ui/components/ItemPanelDrop.gd", "res://ui/components/InventoryPanels.gd", "res://ui/components/ItemActionButton.gd",
 	"res://ui/components/PartyPackButton.gd", "res://ui/components/ItemResultRow.gd", "res://ui/overlays/ItemDiscardModal.gd",
 ]
 const PLACE_WORDS: Array[String] = ["pack", "Sanctum", "sanctum", "path", "home", "stage", "Stage"]
@@ -33,7 +35,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("inventory_ui/tiles_sit_in_their_slots_and_names_come_from_rows", Callable(InventoryUITests, "_t_slots_and_names"))
 	runner.register_test("inventory_ui/no_id_or_core_text_reaches_a_label", Callable(InventoryUITests, "_t_no_ids"))
 	runner.register_test("inventory_ui/tile_marks_shapes_and_five_states", Callable(InventoryUITests, "_t_tile_states"))
-	runner.register_test("inventory_ui/stack_tile_has_edge_capsule_and_limit_mark", Callable(InventoryUITests, "_t_stack_tile"))
+	runner.register_test("inventory_ui/stack_tile_has_edge_corner_number_and_limit_underline", Callable(InventoryUITests, "_t_stack_tile"))
+	runner.register_test("inventory_ui/count_number_theme_variation_has_ink_on_plate_contrast", Callable(InventoryUITests, "_t_count_theme"))
 	runner.register_test("inventory_ui/placeholder_strings_are_marked_and_scenes_hold_no_words", Callable(InventoryUITests, "_t_placeholders"))
 	runner.register_test("inventory_ui/panels_start_closed_and_open_alone", Callable(InventoryUITests, "_t_open_alone"))
 	runner.register_test("inventory_ui/pack_panel_shows_no_counts_and_level_words", Callable(InventoryUITests, "_t_pack_panel"))
@@ -71,6 +74,11 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("inventory_ui/container_full_line_names_the_destination", Callable(InventoryUITests, "_t_full_destination"))
 	runner.register_test("inventory_ui/hud_pack_button_hides_without_inventory", Callable(InventoryUITests, "_t_hud_hide"))
 	runner.register_test("inventory_ui/a_tap_anywhere_finishes_the_card_motion", Callable(InventoryUITests, "_t_tap_finishes"))
+	runner.register_test("inventory_ui/action_button_shows_its_reason_inline_or_in_a_tooltip", Callable(InventoryUITests, "_t_action_button"))
+	runner.register_test("inventory_ui/row_left_tiles_say_left_behind_lost_tiles_say_lost_order_kept_left_lost", Callable(InventoryUITests, "_t_row_left_captions"))
+	runner.register_test("inventory_ui/resolve_card_row_shows_the_event_items_and_a_frozen_chooser_has_no_line", Callable(InventoryUITests, "_t_resolve_event_row"))
+	runner.register_test("inventory_ui/row_ghosts_share_the_baseline_tiles_are_54_and_board_ghosts_still_lift", Callable(InventoryUITests, "_t_row_baseline_and_size"))
+	runner.register_test("inventory_ui/item_row_lines_and_card_growth_are_per_line", Callable(InventoryUITests, "_t_row_lines_and_growth"))
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────
@@ -295,22 +303,62 @@ static func _t_tile_states() -> Dictionary:
 static func _t_stack_tile() -> Dictionary:
 	var m := _mount(TileScene)
 	var tile: Button = m[1]
-	tile.setup(FX.stack(0, "consumable", 12, 20, "Test potion"), { "box": "sanctum" })
-	var capsule := tile.get_node("%Capsule") as Control
+	tile.setup(FX.stack(0, "consumable", 12, 20, "Test potion"), { "box": "sanctum", "bed": 72 })
+	var count := tile.get_node("%CountLabel") as RichTextLabel
 	var edge := tile.get_node("%PlateEdge") as Control
 	var g: Control = tile.get_node("%Glyphs")
-	if not capsule.visible or not edge.visible or tile.get_node("%CountLabel").text != "x12":
-		return _fail(m, "stack: capsule=%s edge=%s text=%s" % [capsule.visible, edge.visible, tile.get_node("%CountLabel").text])
+	if tile.get_node_or_null("%Capsule") != null:
+		return _fail(m, "the count capsule is back")
+	if not count.visible or not edge.visible or count.get_parsed_text() != "12":
+		return _fail(m, "stack: number=%s edge=%s text='%s'" % [count.visible, edge.visible, count.get_parsed_text()])
 	if g.pips != 0 or g.mark != -1:
 		return _fail(m, "a stack shows pips or a notch")
-	if capsule.theme_type_variation != &"ItemCapsule":
-		return _fail(m, "below the limit the capsule is plain")
-	tile.setup(FX.stack(0, "material", 20, 20, "Test fibre"), { "box": "sanctum" })
-	if capsule.theme_type_variation != &"ItemCapsuleLimit" or not str(tile.get_node("%CountLabel").text).contains("[u]"):
-		return _fail(m, "at the limit the capsule needs the gold frame and the underline")
+	if count.text.contains("[u]") or count.theme_type_variation != &"ItemCountRich":
+		return _fail(m, "below the limit the number is plain")
+	# Bottom-right corner of the tile, inside it, clear of the leaf corner (top-left).
+	var rect := Rect2(count.offset_left, count.offset_top, count.offset_right - count.offset_left, count.offset_bottom - count.offset_top)
+	if count.anchor_left != 1.0 or count.anchor_top != 1.0 or rect.end.x > 0.0 or rect.end.y > 0.0 or rect.size.x < 20.0:
+		return _fail(m, "the number is not anchored inside the bottom-right corner: %s" % str(rect))
+	var corner := Vector2(72, 72) + rect.position
+	if corner.x < 14.0 + 5.0 + 4.0 or corner.y < 14.0 + 5.0 + 4.0:
+		return _fail(m, "the number overlaps the leaf corner")
+	for bed in [40, 54, 64]:
+		tile.setup(FX.stack(0, "consumable", 3, 20, "Test potion"), { "box": "sanctum", "bed": bed })
+		var left_top := Vector2(bed, bed) + Vector2(count.offset_left, count.offset_top)
+		var right_edge: float = float(bed) + count.offset_right
+		if left_top.x < 0.0 or left_top.y < 0.0 or not is_equal_approx(right_edge, bed - 10.0) or count.anchor_left != 1.0 or count.anchor_bottom != 1.0:
+			return _fail(m, "at bed %d the number box starts at %s and ends %.0f from the left" % [bed, str(left_top), right_edge])
+		# Leaf of a stack tile: origin at the plate corner (2) plus 5, side 14.
+		var number_rect := Rect2(left_top, Vector2(count.offset_right - count.offset_left, count.offset_bottom - count.offset_top))
+		if bed >= 54 and number_rect.intersects(Rect2(7.0, 7.0, 14.0, 14.0)):
+			return _fail(m, "at bed %d the number box %s covers the leaf" % [bed, str(number_rect)])
+	tile.setup(FX.stack(0, "material", 20, 20, "Test fibre"), { "box": "sanctum", "bed": 72 })
+	if count.get_parsed_text() != "20" or not count.text.contains("[u]"):
+		return _fail(m, "at the limit the number needs the underline: '%s'" % count.text)
+	tile.apply_state("lost")
+	if not is_equal_approx(count.modulate.a, 0.8):
+		return _fail(m, "a lost stack tile does not fade its number")
 	tile.setup(FX.piece(0, "gear", "g1", 0, "Test gear"), { "box": "sanctum" })
-	if capsule.visible or edge.visible:
+	if count.visible or edge.visible:
 		return _fail(m, "a unique piece shows stack parts")
+	return _pass(m)
+
+
+static func _t_count_theme() -> Dictionary:
+	var m := _mount(TileScene)
+	var theme := ThemeDB.get_project_theme()
+	if theme.get_type_variation_base(&"ItemCountRich") != &"RichTextLabel":
+		return _fail(m, "the theme has no ItemCountRich variation of RichTextLabel")
+	if theme.get_font_size(&"normal_font_size", &"ItemCountRich") != 12 or not theme.has_color(&"default_color", &"ItemCountRich"):
+		return _fail(m, "ItemCountRich lost its size 12 or its ink colour")
+	var ink := theme.get_color(&"default_color", &"ItemCountRich")
+	var plate := Color8(0xF5, 0xE6, 0xD3)
+	var ratio := (_lum(plate) + 0.05) / (_lum(ink) + 0.05)
+	if ratio < 4.5:
+		return _fail(m, "the number ink on the plate has contrast %.2f, below 4.5" % ratio)
+	for gone in [&"ItemCapsule", &"ItemCapsuleLimit", &"ItemCapsuleText", &"ItemCapsuleRich"]:
+		if theme.get_type_variation_base(gone) != &"":
+			return _fail(m, "the theme still defines %s" % gone)
 	return _pass(m)
 
 
@@ -330,7 +378,8 @@ static func _t_placeholders() -> Dictionary:
 		if not holds_text:
 			continue
 		strings += 1
-		if not line.ends_with("# APPROVED (Jeff 2026-11-08)"):
+		var proposed := s.begins_with("const CARD_LEFT :=") and line.ends_with("# APPROVED (Jeff 2026-11-28)")
+		if not line.ends_with("# APPROVED (Jeff 2026-11-08)") and not proposed:
 			return _fail(m, "ItemUiText.gd line %d holds wording with neither marker: %s" % [i + 1, s])
 	if strings < 50:
 		return _fail(m, "the scan found only %d string lines" % strings)
@@ -837,6 +886,231 @@ static func _t_result_row() -> Dictionary:
 	return _pass(m)
 
 
+static func _press_word(row: Control, i: int) -> String:
+	row.tiles()[i].pressed.emit()
+	return str(row.get_node("%NameLine").text)
+
+
+static func _t_row_left_captions() -> Dictionary:
+	var m := _mount(preload("res://ui/components/ItemResultRow.tscn"))
+	var row: Control = m[1]
+	if ItemUiText.CARD_LEFT != "Left behind.":
+		return _fail(m, "the left caption is '%s'" % ItemUiText.CARD_LEFT)
+	var kept := [FX.report_row("gear", "g2", 1, "held", "ok", 1, "Kept gear")]
+	var left := [FX.report_row("relic", "g3", 2, "held", "ok", 1, "Left relic"), FX.report_row("consumable", "", -1, "gathered", "ok", 3, "Left potion")]
+	var lost := [FX.report_row("gear", "g1", 3, "held", "defeat", 1, "Stage gear")]
+	row.show_report(kept, lost, 72, left)
+	if row.fates() != ["kept", "lost", "lost", "lost"]:
+		return _fail(m, "fates %s" % str(row.fates()))
+	var want := [["Kept gear", ItemUiText.CARD_SURVIVED], ["Left relic", ItemUiText.CARD_LEFT], ["Left potion", ItemUiText.CARD_LEFT], ["Stage gear", ItemUiText.CARD_LOST]]
+	for i in 4:
+		var line := _press_word(row, i)
+		if not line.begins_with(str(want[i][0])) or not line.ends_with(": " + str(want[i][1])):
+			return _fail(m, "tile %d (order kept, left, lost) says '%s', expected '%s ... %s'" % [i, line, want[i][0], want[i][1]])
+		if line.contains("ph_"):
+			return _fail(m, "an id shows in '%s'" % line)
+	if row.tiles()[1].state != row.tiles()[3].state:
+		return _fail(m, "left and lost tiles do not share the ghost look")
+	# A kept stack's lost part goes after the left rows and before the lost rows.
+	var potion := FX.report_row("consumable", "", -1, "gathered", "ok", 3, "Test potion")
+	potion["lost_quantity"] = 2
+	row.show_report([potion], lost, 72, [left[0]])
+	if row.fates() != ["kept", "lost", "lost", "lost"]:
+		return _fail(m, "the surplus order fates %s" % str(row.fates()))
+	var want_order := [["Test potion", ItemUiText.CARD_SURVIVED], ["Left relic", ItemUiText.CARD_LEFT], ["Test potion", ItemUiText.CARD_LOST], ["Stage gear", ItemUiText.CARD_LOST]]
+	for i in 4:
+		var l2 := _press_word(row, i)
+		if not l2.begins_with(str(want_order[i][0])) or not l2.ends_with(": " + str(want_order[i][1])):
+			return _fail(m, "order kept, left, surplus ghost, lost: tile %d says '%s'" % [i, l2])
+	if row.tiles()[2].stack_count_of(row.tiles()[2].row) != 2:
+		return _fail(m, "the surplus ghost does not hold the lost count")
+	# Two arguments still work: the default `left` is empty.
+	row.show_report(kept, lost)
+	if row.fates() != ["kept", "lost"] or not _press_word(row, 1).ends_with(": " + ItemUiText.CARD_LOST):
+		return _fail(m, "the two-argument call: %s" % str(row.fates()))
+	# A frozen chooser: only ghost tiles, no line of any kind.
+	row.show_report([], [], 72, left)
+	if row.fates() != ["lost", "lost"] or not row.visible or row.get_node("%RiskLine").visible or row.get_node("%NameLine").text != "":
+		return _fail(m, "a frozen chooser row: fates %s" % str(row.fates()))
+	# Nothing: no row.
+	row.show_report([], [], 72, [])
+	if row.visible or row.tile_count() != 0:
+		return _fail(m, "an empty report shows a row")
+	# The same scene builds the leave card row and the Resolve row.
+	var modal_m := _mount(ReturnModalScene)
+	var resolve_m := _mount(ResolveScene)
+	var same: bool = modal_m[1].get_node("%ItemRow").get_script() == row.get_script() \
+		and resolve_m[1].get_node("%ItemRow").get_script() == row.get_script()
+	modal_m[0].free()
+	resolve_m[0].free()
+	if not same:
+		return _fail(m, "the leave card and the Resolve card do not share ItemResultRow")
+	return _pass(m)
+
+
+static func _event_snap(items: Dictionary, result: Dictionary) -> Dictionary:
+	var snap := _scout_snap(items)
+	if not result.is_empty():
+		(snap["data"] as Dictionary)["pickup_result"] = result
+	return snap
+
+
+static func _t_resolve_event_row() -> Dictionary:
+	var before := _set_reduced(false)
+	var m := _mount(ResolveScene)
+	var screen: ResolveScreen = m[1]
+	var row := screen.get_node("%ItemRow")
+	var taken := FX.report_row("gear", "g2", 1, "held", "ok", 1, "Taken gear")
+	var left_a := FX.report_row("relic", "g3", 2, "held", "ok", 1, "Left relic")
+	var left_b := FX.report_row("consumable", "", -1, "gathered", "ok", 2, "Left potion")
+	var result := { "taken": [taken], "left": [left_a, left_b], "lost": [], "dropped": {}, "swap_used": false }
+	screen.set_snapshot(_event_snap({}, result))
+	if not row.visible or row.fates() != ["kept", "lost", "lost"]:
+		_set_reduced(before)
+		return _fail(m, "mid-path event row: visible=%s fates=%s" % [row.visible, str(row.fates())])
+	row.finish()
+	var words := [ItemUiText.CARD_SURVIVED, ItemUiText.CARD_LEFT, ItemUiText.CARD_LEFT]
+	for i in 3:
+		if not _press_word(row, i).ends_with(": " + str(words[i])):
+			_set_reduced(before)
+			return _fail(m, "event tile %d says '%s'" % [i, _press_word(row, i)])
+	# A stage clear: kept, then the event's left, then the stage lost.
+	var stage := { "kept": [FX.report_row("gear", "g2", 1, "held", "ok", 1, "Held gear")], "lost": [FX.report_row("relic", "g1", 3, "held", "defeat", 1, "Stage relic")] }
+	screen.set_snapshot(_event_snap(stage, { "taken": [], "left": [left_a], "lost": [], "dropped": {}, "swap_used": false }))
+	row.finish()
+	var order := ["Held gear", "Left relic", "Stage relic"]
+	var caps := [ItemUiText.CARD_SURVIVED, ItemUiText.CARD_LEFT, ItemUiText.CARD_LOST]
+	if row.tile_count() != 3:
+		_set_reduced(before)
+		return _fail(m, "stage clear with an event shows %d tiles" % row.tile_count())
+	for i in 3:
+		var line := _press_word(row, i)
+		if not line.begins_with(str(order[i])) or not line.ends_with(": " + str(caps[i])):
+			_set_reduced(before)
+			return _fail(m, "merged tile %d says '%s'" % [i, line])
+	# A frozen chooser: ghost tiles only, no line.
+	screen.set_snapshot(_event_snap({}, { "taken": [], "left": [left_a, left_b], "lost": [], "dropped": {}, "swap_used": false }))
+	if row.fates() != ["lost", "lost"] or row.get_node("%NameLine").text != "" or row.get_node("%RiskLine").visible:
+		_set_reduced(before)
+		return _fail(m, "frozen chooser row: %s" % str(row.fates()))
+	# No event and no items: no row.
+	screen.set_snapshot(_event_snap({}, {}))
+	if row.visible:
+		_set_reduced(before)
+		return _fail(m, "a card without items or event shows a row")
+	_set_reduced(before)
+	return _pass(m)
+
+
+static func _left_result(left: Array) -> Dictionary:
+	return { "taken": [], "left": left, "lost": [], "dropped": {}, "swap_used": false }
+
+
+static func _t_row_lines_and_growth() -> Dictionary:
+	var w := 632.0
+	var tile := float(ItemResultRow.BED)
+	var rows := { 0: 0, 1: 1, 10: 1, 11: 2, 20: 2, 21: 3 }
+	for n in rows:
+		var got := ItemResultRow.lines_for(n, w, tile, 10.0)
+		if got != rows[n]:
+			return { "ok": false, "error": "%d tiles at width %.0f give %d lines, expected %d" % [n, w, got, rows[n]] }
+	if ItemResultRow.lines_for(3, 100.0, tile, 10.0) != 3 or ItemResultRow.lines_for(3, 150.0, tile, 10.0) != 2 or ItemResultRow.lines_for(2, 0.0, tile, 10.0) != 2:
+		return { "ok": false, "error": "a narrow row must give one tile per line" }
+	var grow := {
+		"none": [ResolveScreen.grow_for(0, 66.0, 500.0), 0.0],
+		"one": [ResolveScreen.grow_for(1, 66.0, 500.0), 66.0],
+		"three": [ResolveScreen.grow_for(3, 66.0, INF), 198.0],
+		"capped by room": [ResolveScreen.grow_for(5, 66.0, 200.0), 200.0],
+		"room of 32 (960x540)": [ResolveScreen.grow_for(1, 66.0, 32.0), 32.0],
+		"no room": [ResolveScreen.grow_for(2, 66.0, -20.0), 0.0],
+	}
+	for k in grow:
+		if not is_equal_approx(grow[k][0], grow[k][1]):
+			return { "ok": false, "error": "grow_for %s is %.1f, expected %.1f" % [k, grow[k][0], grow[k][1]] }
+	# The real row counts its lines with the separation of its own scene.
+	var m := _mount(ResolveScene)
+	var screen: ResolveScreen = m[1]
+	var row := screen.get_node("%ItemRow")
+	var many: Array = []
+	for i in 40:
+		many.append(FX.report_row("gear", "g1", i, "held", "ok", 1, "Left %d" % i))
+	var card := screen.get_node("%ResultCard") as Control
+	# Explicit widths: 11 tiles need 2 lines and 10 tiles need 1 line at 632; a narrower flow (a scroll bar takes width)
+	# wraps 10 tiles into 2 lines.
+	screen.set_snapshot(_event_snap({}, _left_result(many.slice(0, 11))))
+	if row.line_count(w) != 2:
+		return _fail(m, "11 tiles count %d lines at the card width" % row.line_count(w))
+	screen.set_snapshot(_event_snap({}, _left_result(many.slice(0, 10))))
+	if row.line_count(w) != 1 or ItemResultRow.lines_for(10, 600.0, tile, 10.0) != 2 or row.line_count(600.0) != 2:
+		return _fail(m, "10 tiles: %d lines at %.0f, %d lines at 600; expected 1 and 2" % [row.line_count(w), w, row.line_count(600.0)])
+	if row.tiles_width() < 0.0:
+		return _fail(m, "the tile flow reports a negative width")
+	# The card sizes itself from the REAL flow width of the mount (the fallback when the row has no layout yet).
+	# Read before each snapshot: no layout pass runs between the read and the card sizing.
+	var real_w: float = row.tiles_width()
+	if real_w <= 0.0:
+		real_w = ResolveScreen.ITEM_WIDTH_FALLBACK
+	var per_line: int = int(floor((real_w + 10.0) / (tile + 10.0)))
+	if per_line < 1 or per_line + 1 > many.size():
+		return _fail(m, "the flow width %.0f gives %d tiles per line, outside the test rows" % [real_w, per_line])
+	screen.set_snapshot(_event_snap({}, _left_result(many.slice(0, per_line))))
+	var h_full := card.offset_bottom - card.offset_top
+	if row.line_count(real_w) != 1:
+		return _fail(m, "%d tiles at width %.0f count %d lines, expected 1" % [per_line, real_w, row.line_count(real_w)])
+	screen.set_snapshot(_event_snap({}, _left_result(many.slice(0, per_line + 1))))
+	var h_wrap := card.offset_bottom - card.offset_top
+	if row.line_count(real_w) != 2:
+		return _fail(m, "%d tiles at width %.0f count %d lines, expected 2" % [per_line + 1, real_w, row.line_count(real_w)])
+	if screen.size.y - 32.0 - 476.0 >= 2.0 * row.line_step() and not is_equal_approx(h_wrap - h_full, row.line_step()):
+		return _fail(m, "one more line must grow the card by one line step (%.0f), got %.1f" % [row.line_step(), h_wrap - h_full])
+	# The card never leaves the safe frame (the screen less the 16 unit margins). A card without items keeps 476.
+	var one := _event_snap({}, { "taken": [], "left": many.slice(0, 1), "lost": [], "dropped": {}, "swap_used": false })
+	var none := _event_snap({}, {})
+	var want := { Vector2(960, 540): [476.0, 508.0], Vector2(1280, 720): [476.0, 476.0 + float(ItemResultRow.BED + 12)], Vector2(1920, 1080): [476.0, 476.0 + float(ItemResultRow.BED + 12)] }
+	for frame in want:
+		var layout := { "profile": &"compact", "safe_insets": Vector4.ZERO }
+		screen.size = frame
+		screen.set_layout(layout)
+		screen.set_snapshot(none)
+		var h_none := card.offset_bottom - card.offset_top
+		screen.set_snapshot(one)
+		var h_one := card.offset_bottom - card.offset_top
+		if not is_equal_approx(h_none, want[frame][0]) or not is_equal_approx(h_one, want[frame][1]):
+			return _fail(m, "card at %s: without items %.0f (want %.0f), with one line %.0f (want %.0f)" % [str(frame), h_none, want[frame][0], h_one, want[frame][1]])
+	return _pass(m)
+
+
+static func _t_row_baseline_and_size() -> Dictionary:
+	var m := _mount(preload("res://ui/components/ItemResultRow.tscn"))
+	var row: Control = m[1]
+	var kept := [FX.report_row("gear", "g2", 1, "held", "ok", 1, "Kept gear")]
+	var left := [FX.report_row("relic", "g3", 2, "held", "ok", 1, "Left relic")]
+	var lost := [FX.report_row("gear", "g1", 3, "held", "defeat", 1, "Stage gear")]
+	row.show_report(kept, lost, ItemResultRow.BED, left)
+	row.finish()
+	for tile in row.tiles():
+		if tile.get_node("%Body").position.y != 0.0:
+			return _fail(m, "a %s tile sits %.0f off the baseline" % [tile.state, tile.get_node("%Body").position.y])
+		if tile.custom_minimum_size != Vector2(54, 54):
+			return _fail(m, "a row tile is %s, expected 54 x 54" % str(tile.custom_minimum_size))
+	if ItemResultRow.BED < 48:
+		return _fail(m, "the row tile is under the 48 unit touch minimum")
+	row.show_at_risk(kept)
+	if row.tiles()[0].custom_minimum_size != Vector2(54, 54):
+		return _fail(m, "the leave card tile is %s, expected 54 x 54" % str(row.tiles()[0].custom_minimum_size))
+	# Every other lost look keeps its lift: a plain tile and the default lost motion.
+	var tile_m := _mount(TileScene)
+	var tile: Button = tile_m[1]
+	tile.setup(left[0], { "state": "lost" })
+	var plain_lift: float = tile.get_node("%Body").position.y
+	tile.play_lost(0.0)
+	var after_play: float = tile.get_node("%Body").position.y
+	tile_m[0].free()
+	if plain_lift != -8.0 or after_play != -8.0 or ItemTileClass.LIFT != 8.0:
+		return _fail(m, "a board lost tile lifts %.0f then %.0f, expected -8 and -8" % [plain_lift, after_play])
+	return _pass(m)
+
+
 static func _t_row_motion() -> Dictionary:
 	var before := _set_reduced(false)
 	var m := _mount(preload("res://ui/components/ItemResultRow.tscn"))
@@ -867,9 +1141,9 @@ static func _t_row_motion() -> Dictionary:
 	if row.fates() != ["kept", "kept", "lost", "lost", "lost"] or row.tiles()[2].state != "lost" or row.tiles()[0].state != "kept":
 		_set_reduced(before)
 		return _fail(m, "final states %s" % str([row.tiles()[0].state, row.tiles()[2].state]))
-	if row.tiles()[2].get_node("%Body").position.y != -8.0 or row.tiles()[2].modulate.a != 1.0:
+	if row.tiles()[2].get_node("%Body").position.y != 0.0 or row.tiles()[2].modulate.a != 1.0:
 		_set_reduced(before)
-		return _fail(m, "a lost tile must end lifted by 8 and visible")
+		return _fail(m, "a lost tile must end on the baseline (no lift) and visible")
 	if not row.absorb_continue():
 		_set_reduced(before)
 		return _fail(m, "Continue is not guarded for 0.25 s after the final state")
@@ -902,7 +1176,7 @@ static func _t_reduced_motion() -> Dictionary:
 	row._play_tile(2, true)
 	var tile: Button = row.tiles()[2]
 	row.finish()
-	if tile.get_node("%Body").position.y != -8.0 or tile.state != "lost":
+	if tile.get_node("%Body").position.y != 0.0 or tile.state != "lost":
 		_set_reduced(before)
 		return _fail(m, "reduced motion changed the final state")
 	_set_reduced(before)
@@ -1504,4 +1778,47 @@ static func _t_count_line() -> Dictionary:
 	panels._on_slot_chosen("sanctum", 3)
 	if count.text != "%s: %s" % [ItemUiText.COUNT_LABEL, ItemUiText.stack_count(12, 20)]:
 		return _fail(m, "a stack shows '%s'" % count.text)
+	return _pass(m)
+
+
+## The shared "button plus blocked reason" block: inline text for the panels, a tooltip request for the pickup card.
+static func _t_action_button() -> Dictionary:
+	var m := _mount(ActionButtonScene)
+	var btn := m[1] as ItemActionButton
+	var line := Label.new()
+	m[0].add_child(line)
+	btn.reason_label = line
+	var shown: Array = []
+	var hidden: Array = []
+	btn.reason_shown.connect(func(a: Control, title: String, text: String, pinned: bool) -> void: shown.append([a, title, text, pinned]))
+	btn.reason_hidden.connect(func(a: Control, force: bool) -> void: hidden.append([a, force]))
+	if btn.custom_minimum_size.y < 48.0:
+		return _fail(m, "the button is under 48 high")
+	btn.setup({ "label": "Go", "variation": &"ItemButtonGold", "blocked": true, "reason_text": "No room.", "reason_mode": "inline" })
+	btn.focus_entered.emit()
+	btn.mouse_entered.emit()
+	if btn.theme_type_variation != &"ItemButtonBlocked" or btn.disabled or btn.focus_mode == Control.FOCUS_NONE or not btn.is_blocked():
+		return _fail(m, "inline blocked: look %s, disabled %s" % [btn.theme_type_variation, str(btn.disabled)])
+	if not line.visible or line.text != "No room." or not shown.is_empty():
+		return _fail(m, "inline blocked: line visible %s '%s', tooltip asked %d times" % [str(line.visible), line.text, shown.size()])
+	btn.setup({ "label": "Go", "variation": &"ItemButtonGold", "blocked": true, "reason_text": "No room.", "reason_mode": "tooltip" })
+	if line.visible or btn.disabled or btn.theme_type_variation != &"ItemButtonBlocked":
+		return _fail(m, "tooltip blocked: the line shows or the button is disabled")
+	btn.focus_entered.emit()
+	btn.mouse_entered.emit()
+	if shown.size() != 2 or shown[0][0] != btn or shown[0][1] != "Go" or shown[0][2] != "No room." or shown[0][3]:
+		return _fail(m, "hover and focus did not ask for the tooltip: %s" % str(shown))
+	btn.pressed.emit()
+	if shown.size() != 3 or not shown[2][3]:
+		return _fail(m, "a press on a blocked button did not pin the tooltip")
+	hidden.clear()
+	btn.mouse_exited.emit()
+	btn.focus_exited.emit()
+	if hidden.size() != 2 or hidden[0][1] or not hidden[1][1]:
+		return _fail(m, "leaving did not let the tooltip go (mouse soft, focus forced): %s" % str(hidden))
+	shown.clear()
+	btn.setup({ "label": "Go", "variation": &"ItemButtonGold", "blocked": false })
+	btn.focus_entered.emit()
+	if btn.is_blocked() or btn.theme_type_variation != &"ItemButtonGold" or line.visible or not shown.is_empty():
+		return _fail(m, "an enabled button kept its blocked look, line or tooltip")
 	return _pass(m)

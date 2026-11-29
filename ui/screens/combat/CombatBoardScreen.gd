@@ -90,7 +90,6 @@ const PursueExitCue := preload("res://ui/screens/combat/CombatPursueExitCue.gd")
 # _reset_transient_ui, so the pickup branch hides it and every other snapshot shows it again.
 @onready var _speed_bar: HBoxContainer              = %SpeedBar
 @onready var _pickup_stage: PickupEventStage        = %PickupEventStage
-@onready var _pickup_debug: PickupDebugContinue     = %PickupDebugContinue
 
 # Clay floor tile: source 0, atlas position (0, 0)
 const _TILE_SOURCE_ID:    int       = 0
@@ -212,6 +211,14 @@ var _pickup_opener: Variant = null
 var _pickup_close_sent: bool = false
 # Continue was sent: the Resolve card is over the board, so the event takes no input until a new pickup snapshot arrives.
 var _pickup_ended: bool = false
+# The swap pick (U8): `PickupSwapPlan.modes` items while the phase is swap_pick (else {}), the origin of that pick, and the id the keyboard cursor is on.
+var _pickup_swap_modes: Dictionary = {}
+var _pickup_swap_origin: String = ""
+var _swap_focus_id: String = ""
+# The trade after a confirmed swap (U8 step 7): the dropped item has landed on its ground mark and settled into the lost look.
+var _pickup_trade_settled: bool = false
+# The close at Continue (U9 step 5): the chooser's walk back was started (once per close).
+var _pickup_close_walked: bool = false
 # Bark bubbles stay in screen space, so they are re-anchored whenever the camera view changes.
 var _last_canvas_xform: Transform2D = Transform2D.IDENTITY
 
@@ -258,9 +265,13 @@ func _ready() -> void:
 	# Camera controls (all modes): recenter-on-party button. Hidden until combat is drawn.
 	_recenter_button.visible = false
 	_recenter_button.pressed.connect(_on_recenter_pressed)
-	_pickup_debug.action_requested.connect(_on_action)
 	_pickup_stage.clock_ticked.connect(_on_pickup_clock)
 	_pickup_stage.action_requested.connect(_on_action)
+	_pickup_stage.trade_ticked.connect(_on_pickup_trade)
+	_pickup_stage.trade_ended.connect(_on_pickup_trade_ended)
+	_pickup_stage.close_ticked.connect(_on_pickup_close)
+	_pickup_stage.close_ended.connect(_on_pickup_close_ended)
+	_pickup_stage.set_locator(_locate_pickup_tile)
 
 	# CanvasLayer visibility and Camera2D.enabled do not follow this Control. A hidden screen must
 	# neither draw its board nor drive the viewport canvas transform.
@@ -291,6 +302,10 @@ func set_snapshot(snap: Dictionary) -> void:
 	assert(snap.has("type"), "CombatBoardScreen: snapshot missing 'type'")
 	assert(snap.has("data"), "CombatBoardScreen: snapshot missing 'data'")
 	var data: Dictionary = snap["data"]
+	# A repeat of the idle snapshot while the event closes, or after it closed, draws nothing: it would clear the board and bring the finds and the chooser back.
+	if str(snap["type"]) == PICKUP_TYPE and (_pickup_stage.is_closing() or _pickup_stage.is_closed()) and str(data.get("phase", "")) == "idle" \
+			and PickupSwapPlan.identity_of(data) == _pickup_stage.identity():
+		return
 	if _should_reset_presentation(data):
 		_reset_presentation_state()
 	_reset_transient_ui()
@@ -326,11 +341,12 @@ func set_layout(layout: Dictionary) -> void:
 ## The pickup event keeps the board drawn from the snapshot (terrain, size) and shows no combat HUD. Only the standing
 ## Echoes get a token, on their row tiles (the chooser on the tile its legs have reached; on `chooser_end_cell` in idle), with no
 ## active actor (no selection ring; the intro pointer is the mote).
-## The snapshot has no nav.back slot, so Back stays hidden and AppRoot's Back does nothing.
+## Back shows only when the snapshot has the slot `back` (the swap pick and preview): it sends that action, and so do Esc and the system Back (AppRoot).
 func _render_pickup(snap: Dictionary, data: Dictionary) -> void:
+	_pickup_stage.finish_trade()
 	_flush_held_barks()
 	_pickup_ended = false
-	var new_event := PickupEventStage.identity_of(data) != _pickup_stage.identity()
+	var new_event := PickupSwapPlan.identity_of(data) != _pickup_stage.identity()
 	if new_event:
 		_pickup_fit_cap = INF
 		camera.deselect()
@@ -354,7 +370,7 @@ func _render_pickup(snap: Dictionary, data: Dictionary) -> void:
 	var terrain_v: Variant = data.get("terrain", {})
 	_draw_board(_current_cols, _current_rows, terrain_v if terrain_v is Dictionary else {})
 	_center_board(_current_cols, _current_rows)
-	var identity := PickupEventStage.identity_of(data)
+	var identity := PickupSwapPlan.identity_of(data)
 	if identity != _pickup_plan_identity:
 		_pickup_plan = PickupEventPlan.build(snap, PickupEventPlan.board_opts())
 		_pickup_plan_identity = identity
@@ -399,14 +415,116 @@ func _render_pickup(snap: Dictionary, data: Dictionary) -> void:
 	_apply_pickup_zoom_floor(data)
 	_pickup_close_sent = false
 	_update_pickup_card(true)
+	_update_pickup_swap(snap)
 	if phase == "intro":
 		# The finds and the strip show the intro at the clock time: a repeat snapshot must not reset them.
 		_advance_pickup_items(0.0 if new_event else _pickup_stage.clock_time())
 	if new_event:
 		_pickup_frame_due = true
 		call_deferred("frame_pickup_camera", true)
-	if is_instance_valid(_pickup_debug):
-		_pickup_debug.apply_actions(snap.get("actions", {}))
+
+
+## The swap pick and preview on the board (D-87): the rings and the dim of the finds, the ghost of the dropped item in the preview, the Back button, and the
+## keyboard cursor. The strip and the stage read the same snapshot themselves. Coming in by keyboard puts the cursor on the origin; going back to idle by
+## keyboard puts the focus back on it. The preview has no cursor and no origin to return to.
+func _update_pickup_swap(snap: Dictionary) -> void:
+	var picking := _pickup_phase() == PickupSwapPlan.PHASE_PICK
+	var previewing := _pickup_phase() == PickupSwapPlan.PHASE_PREVIEW
+	var modes: Dictionary = PickupSwapPlan.modes(snap) if picking or previewing else {}
+	var items: Dictionary = modes.get("items", {})
+	var origin := str(modes.get("origin", "")) if picking else ""
+	var left_origin := _pickup_swap_origin if not picking and _pickup_phase() == PickupSwapPlan.PHASE_IDLE else ""
+	var ghosts: Array = PickupSwapPlan.ghosts(snap) if previewing else []
+	_pickup_swap_modes = items
+	_finds_layer.set_swap(items, PickupSwapPlan.dim_of(snap, picking) if picking or previewing else 1.0,
+			(ghosts[0] as Dictionary)["item"] if not ghosts.is_empty() else {})
+	if picking and origin != _pickup_swap_origin:
+		_swap_focus_id = origin if _pickup_key_input else ""
+	elif previewing or not items.has(_swap_focus_id):
+		_swap_focus_id = ""
+	_pickup_swap_origin = origin
+	if picking or previewing or not left_origin.is_empty():
+		_paint_swap_focus()
+	if not left_origin.is_empty() and _pickup_key_input:
+		var at := _finds_layer.index_of_find(left_origin)
+		if at >= 0:
+			_finds_layer.set_focus_index(at)
+		else:
+			_pickup_stage.pack_strip().focus_pack(left_origin)
+	var actions_v: Variant = snap.get("actions", {})
+	var back_v: Variant = (actions_v as Dictionary).get("back", null) if actions_v is Dictionary else null
+	if back_v is Dictionary:
+		_nav_back_action = back_v
+		_back_button.visible = true
+		if "accessibility_name" in _back_button:
+			_back_button.set("accessibility_name", PickupUiText.line("btn.back"))
+
+
+## Shows the keyboard cursor of the swap pick on the item `_swap_focus_id` (a find mark or a pack tile), or on none.
+func _paint_swap_focus() -> void:
+	_finds_layer.set_focus_index(_finds_layer.index_of_find(_swap_focus_id) if not _swap_focus_id.is_empty() else -1)
+	_pickup_stage.pack_strip().set_pick_focus(_swap_focus_id)
+
+
+## The trade (U8 step 7): the ground mark of the dropped item stays empty while the two tiles cross, then shows the item and settles it into the lost look.
+## Reduced motion: the mark fades in already in the lost look.
+func _on_pickup_trade(frame: Dictionary, plan: Dictionary) -> void:
+	var id := str(plan["out_mark_id"])
+	_finds_layer.set_hold(id, float(frame["dest_alpha"]))
+	if not bool(frame["landed"]):
+		_pickup_trade_settled = false
+	elif not _pickup_trade_settled:
+		_pickup_trade_settled = true
+		if not bool(plan["reduced"]):
+			_finds_layer.settle_lost(id, float(plan["settle"]))
+
+
+func _on_pickup_trade_ended() -> void:
+	_finds_layer.set_hold("", 1.0)
+	_finds_layer.finish_settle()
+	_pickup_trade_settled = false
+
+
+## The close at Continue (U9 step 5, D-93 b), from `PickupEventPlan.close_frame`: the chooser walks back along its way, the finds fade and sink, the bark fades.
+func _on_pickup_close(frame: Dictionary, plan: Dictionary) -> void:
+	var walk: Dictionary = plan["walk"]
+	var cells: Array = walk["cells"]
+	if cells.size() > 1 and bool(frame["walk_started"]) and not _pickup_close_walked and not _pickup_chooser_id.is_empty():
+		_pickup_close_walked = true
+		var animate := not bool(frame["walk_done"])
+		var actors := pickup_actors_at(_pickup_base_actors, _pickup_chooser_id, { "cell": cells[cells.size() - 1], "snap": not animate,
+			"seconds": float(walk["t1"]) - float(walk["t0"]), "ease": float(walk["ease"]) })
+		_last_actors = actors
+		_draw_tokens(actors, "", { "last_actor_action": { "action_type": "pickup.walk", "source_id": _pickup_chooser_id, "path": cells.slice(1) } } if animate else {})
+	_finds_layer.set_close(float(frame["items_alpha"]), float(frame["items_sink"]))
+	if _bark_popup_layer != null:
+		_bark_popup_layer.modulate.a = float(frame["bark_alpha"])
+
+
+## The close is over. Completed: the board is bare (the chooser on its row tile, no finds, no bark) before the Resolve card opens over it (D-14). Cancelled: the plain look comes back.
+func _on_pickup_close_ended(completed: bool) -> void:
+	_pickup_close_walked = false
+	_finds_layer.set_close(1.0, 0.0)
+	if _bark_popup_layer != null:
+		_bark_popup_layer.modulate.a = 1.0
+	if not completed:
+		return
+	if bool(_pickup_plan.get("valid", false)) and not _pickup_chooser_id.is_empty():
+		var actors := pickup_actors_at(_pickup_base_actors, _pickup_chooser_id, { "cell": _pickup_plan["chooser_cell"], "snap": true })
+		_last_actors = actors
+		_draw_tokens(actors, "", {})
+	_hide_pickup_mote()
+	_pickup_skip_left = -1.0
+	_pickup_last_pose = {}
+	_pickup_bark_key = ""
+	_finds_layer.clear()
+	if _bark_popup_layer != null:
+		_bark_popup_layer.clear_all()
+
+
+## Where a tile is on screen, for the two tiles of the trade.
+func _locate_pickup_tile(tile: Dictionary) -> Dictionary:
+	return { "center": _finds_layer.screen_center_of_tile(tile, _board), "edge": _finds_layer.screen_edge() }
 
 
 ## The intro clock drives the chooser's walk and the pointer mote. No ring, no camera move.
@@ -757,7 +875,7 @@ func _show_pickup_bark(data: Dictionary, actors: Array, intro_t: float = 0.0) ->
 			_bark_popup_layer.clear_all()
 			_pickup_bark_key = ""
 		return
-	var key := "%s|%s|%s" % [PickupEventStage.identity_of(data), chooser_id, text]
+	var key := "%s|%s|%s" % [PickupSwapPlan.identity_of(data), chooser_id, text]
 	if key == _pickup_bark_key and _bark_popup_layer.has_popup(chooser_id):
 		return
 	for actor_v in actors:
@@ -790,6 +908,9 @@ func _leave_pickup() -> void:
 	_speed_bar.visible = true
 	_finds_layer.clear()
 	_pickup_opener = null
+	_pickup_swap_modes = {}
+	_pickup_swap_origin = ""
+	_swap_focus_id = ""
 	mouse_default_cursor_shape = Control.CURSOR_ARROW
 	_pickup_floor_derived = 0.0
 	_pickup_fit_cap = INF
@@ -805,8 +926,6 @@ func _leave_pickup() -> void:
 			_bark_popup_layer.clear_all()
 	_pickup_stage.visible = false
 	_pickup_stage.clear()
-	if is_instance_valid(_pickup_debug):
-		_pickup_debug.apply_actions({})
 
 
 func _sync_world_visibility() -> void:
@@ -1376,6 +1495,8 @@ func _on_action(action: Dictionary) -> void:
 	# Continue ends the event: the held Resolve card opens over this board, which stays mounted. The event takes no more input and its card closes.
 	if str(action.get("type", "")) == "pickup.continue":
 		_pickup_ended = true
+		_pickup_stage.finish_trade(false)
+		_pickup_stage.swap_bar().hide_line()
 		_pickup_stage.card().hide_card()
 		_finds_layer.set_focus_index(-1)
 	action_requested.emit(action)
@@ -2017,7 +2138,8 @@ func _on_board_tap(viewport_point: Vector2) -> void:
 # BoardCameraController._unhandled_input.
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and _pickup_active():
-		var over := _pickup_find_at(get_global_transform_with_canvas() * (event as InputEventMouseMotion).position)
+		var locked := _pickup_stage.is_closing() or _pickup_stage.is_trading() or _pickup_stage.is_leave_open()
+		var over := -1 if locked else _pickup_find_at(get_global_transform_with_canvas() * (event as InputEventMouseMotion).position)
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if over >= 0 else Control.CURSOR_ARROW
 	if _pointer.handle_event(event):
 		accept_event()
@@ -2042,11 +2164,14 @@ func _pickup_find_half() -> float:
 
 
 ## The mark under a viewport point that can be selected now, or -1. Only a selectable find counts, so the cursor and the tap agree.
+## In the swap pick nothing is selected: a mark counts when it can be tapped (a legal partner or a twin).
 func _pickup_find_at(viewport_point: Vector2) -> int:
 	var i := PickupHitRules.hit(viewport_point, _finds_layer.screen_centers(), _pickup_find_half())
-	if i < 0 or not PickupHitRules.can_select(_pickup_phase(), "find", _finds_layer.status_at(i)):
+	if i < 0:
 		return -1
-	return i
+	if _pickup_phase() == PickupSwapPlan.PHASE_PICK:
+		return i if bool((_pickup_swap_modes.get(_finds_layer.find_id_at(i), {}) as Dictionary).get("tappable", false)) else -1
+	return i if PickupHitRules.can_select(_pickup_phase(), _finds_layer.side_at(i), _finds_layer.status_at(i)) else -1
 
 
 func _pickup_phase() -> String:
@@ -2060,8 +2185,9 @@ func _pickup_selected_id() -> String:
 ## A tap in the event: a find that can be selected opens its card (a second tap closes it). Any other tap, on open board or on an Echo,
 ## closes an open card and does nothing else (D-73). The camera is never released here.
 func _on_pickup_tap(viewport_point: Vector2) -> void:
-	_pickup_key_input = false
-	_finds_layer.set_focus_index(-1)
+	_clear_pickup_keyboard_focus()
+	if _pickup_stage.is_trading() or _pickup_stage.absorb_tap():
+		return
 	var i := _pickup_find_at(viewport_point)
 	if i >= 0:
 		_pickup_choose_find(i)
@@ -2069,8 +2195,21 @@ func _on_pickup_tap(viewport_point: Vector2) -> void:
 		action_requested.emit(PickupHitRules.close_action())
 
 
+## A mouse or touch press ends the keyboard cursor, in the idle picture and in the swap pick.
+func _clear_pickup_keyboard_focus() -> void:
+	_pickup_key_input = false
+	_swap_focus_id = ""
+	_finds_layer.set_focus_index(-1)
+	_pickup_stage.pack_strip().set_pick_focus("")
+
+
 func _pickup_choose_find(index: int) -> void:
+	if _finds_layer.side_at(index) == PickupHitRules.SIDE_GHOST:
+		return
 	var id := _finds_layer.find_id_at(index)
+	if _pickup_phase() == PickupSwapPlan.PHASE_PICK:
+		_pickup_stage.tap_swap(id)
+		return
 	action_requested.emit(PickupHitRules.close_action() if id == _pickup_selected_id() else PickupHitRules.select_action("find", id))
 
 
@@ -2080,15 +2219,22 @@ func _pickup_choose_find(index: int) -> void:
 ## keeps all keys. The sticks (`InputEventJoypadMotion`) are not read.
 func _pickup_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton or event is InputEventScreenTouch:
-		_pickup_key_input = false
-		_finds_layer.set_focus_index(-1)
+		_clear_pickup_keyboard_focus()
 		return
-	if not (event is InputEventKey or event is InputEventJoypadButton) or not event.is_pressed() or event.is_echo():
+	if not (event is InputEventKey or event is InputEventJoypadButton) or not event.is_pressed() or event.is_echo() or _pickup_stage.is_trading() or _pickup_stage.is_leave_open() or _pickup_stage.is_closing():
 		return
 	var owner_control := get_viewport().gui_get_focus_owner()
 	if owner_control != null and not _pickup_owns_focus(owner_control):
 		return
 	_pickup_key_input = true
+	# One Esc rule: a tooltip or a card that is open takes it first (their own `_input` runs before this one); then Esc presses Back when the snapshot has it. Esc goes through `ui_cancel`, which is Escape only today (no joypad B).
+	if event.is_action_pressed("ui_cancel") and _back_button.visible:
+		_on_back_pressed()
+		get_viewport().set_input_as_handled()
+		return
+	if _pickup_phase() == PickupSwapPlan.PHASE_PICK:
+		_pickup_swap_input(event, owner_control)
+		return
 	if _pickup_phase() != "idle":
 		return
 	var at := _finds_layer.focus_index()
@@ -2132,15 +2278,37 @@ func _pickup_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## True for a Control that belongs to the pickup event: the stage (strip, card) or the debug buttons.
+## Keys of the swap pick. The cursor is one id list over finds and pack tiles (`PickupFocusPlan.swap_order`: the origin, the legal partners, the twins; a ring).
+## Enter, Space or the pad's A on the cursor is a tap on that item. Entering follows the idle rule: only with no focus owner.
+func _pickup_swap_input(event: InputEvent, owner_control: Control) -> void:
+	if not _swap_focus_id.is_empty() and event.is_action_pressed("ui_accept"):
+		_pickup_stage.tap_swap(_swap_focus_id)
+		get_viewport().set_input_as_handled()
+		return
+	var on := not _swap_focus_id.is_empty()
+	var step := 0
+	if event.is_action_pressed("ui_focus_prev") or (on and (event.is_action_pressed("ui_left") or event.is_action_pressed("ui_up"))):
+		step = -1
+	elif event.is_action_pressed("ui_focus_next") or ((on or owner_control == null) and (event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down"))):
+		step = 1
+	if step == 0:
+		return
+	if owner_control != null:
+		owner_control.release_focus()
+	_swap_focus_id = PickupFocusPlan.step(PickupFocusPlan.swap_order(_pickup_swap_modes), _swap_focus_id, step)
+	_paint_swap_focus()
+	get_viewport().set_input_as_handled()
+
+
+## True for a Control that belongs to the pickup event: the stage (strip, card, Skip and Continue).
 func _pickup_owns_focus(control: Control) -> bool:
-	return _pickup_stage.is_ancestor_of(control) or (is_instance_valid(_pickup_debug) and _pickup_debug.is_ancestor_of(control))
+	return _pickup_stage.is_ancestor_of(control)
 
 
 ## The last focus target: the Continue button while it shows, else the last pack tile.
 func _pickup_last_target(targets: Array[Control]) -> Control:
-	if is_instance_valid(_pickup_debug) and _pickup_debug.visible and _pickup_debug.continue_button().visible:
-		return _pickup_debug.continue_button()
+	if _pickup_stage.controls().continue_button().visible:
+		return _pickup_stage.controls().continue_button()
 	return targets[targets.size() - 1] if not targets.is_empty() else null
 
 
@@ -2149,7 +2317,7 @@ func _pickup_focus_end(step: int, targets: Array[Control]) -> void:
 	if step > 0:
 		if not targets.is_empty():
 			targets[0].grab_focus()
-	elif not (is_instance_valid(_pickup_debug) and _pickup_debug.focus_continue()) and not targets.is_empty():
+	elif not _pickup_stage.controls().focus_continue() and not targets.is_empty():
 		targets[targets.size() - 1].grab_focus()
 
 
@@ -2164,6 +2332,7 @@ func _update_pickup_card(from_snapshot: bool) -> void:
 			return
 		var fresh := card.current_id() != str(sel["id"])
 		card.show_selection(sel)
+		card.show_swap(PickupSwapPlan.button_state(_pickup_snap))
 		if fresh:
 			# A card that opens or switches item replaces the opener: a find the keyboard chose keeps it, a pack tile takes it, a mouse tap clears it.
 			if not _pickup_key_input:
@@ -2203,8 +2372,8 @@ func _pickup_usable_rect() -> Rect2:
 
 
 ## What the card should not cover, in screen px. A find card: the Echo tokens as drawn now, the other finds, the pack strip with its tokens,
-## the EchoBar, the debug buttons and the bark popups (weighted by `PickupDetailsPlan.BARK_WEIGHT`); `own_find` is its find id. A pack card
-## covers the board, the barks and the strip header on purpose (Jeff, D-84 n, D-86 g): only the EchoBar and the debug buttons count.
+## the EchoBar, the Skip and Continue controls and the bark popups (weighted by `PickupDetailsPlan.BARK_WEIGHT`); `own_find` is its find id. A pack card
+## covers the board, the barks and the strip header on purpose (Jeff, D-84 n, D-86 g): only the EchoBar and the Skip and Continue controls count.
 func _pickup_obstacles(own_find: String, pack_card: bool = false) -> Array:
 	var out: Array = []
 	if not pack_card:
@@ -2225,8 +2394,8 @@ func _pickup_obstacles(own_find: String, pack_card: bool = false) -> Array:
 	var bar := _echo_bar_top()
 	if not is_nan(bar):
 		out.append(PickupDetailsPlan.obstacle(Rect2(get_viewport_rect().position.x, bar, get_viewport_rect().size.x, get_viewport_rect().end.y - bar)))
-	if is_instance_valid(_pickup_debug) and _pickup_debug.visible:
-		out.append(PickupDetailsPlan.obstacle(_pickup_debug.get_global_rect()))
+	if _pickup_stage.controls().is_shown():
+		out.append(PickupDetailsPlan.obstacle(_pickup_stage.controls().get_global_rect()))
 	if _bark_popup_layer != null and not pack_card:
 		for r in _bark_popup_layer.popup_rects():
 			out.append(PickupDetailsPlan.obstacle(r, PickupDetailsPlan.BARK_WEIGHT))
@@ -2235,9 +2404,10 @@ func _pickup_obstacles(own_find: String, pack_card: bool = false) -> Array:
 
 func _close_pickup_card() -> void:
 	var card := _pickup_stage.card()
-	var had_focus := card.close_button().has_focus()
+	var had_focus := card.holds_focus()
 	card.hide_card()
-	if had_focus:
+	# A card that closes because the swap pick began leaves the focus to `_update_pickup_swap`.
+	if had_focus and _pickup_phase() != PickupSwapPlan.PHASE_PICK:
 		if typeof(_pickup_opener) == TYPE_INT:
 			_finds_layer.set_focus_index(int(_pickup_opener))
 		elif _pickup_opener is Control and is_instance_valid(_pickup_opener):
@@ -2294,9 +2464,6 @@ func _apply_responsive_layout() -> void:
 	var speed_bar := $SpeedBar as HBoxContainer
 	speed_bar.offset_top = -bottom - 168.0
 	speed_bar.offset_bottom = -bottom - 120.0
-	if is_instance_valid(_pickup_debug):
-		_pickup_debug.offset_top = -bottom - 56.0
-		_pickup_debug.offset_bottom = -bottom - 8.0
 	_initiative_panel.offset_top = 150.0 + top
 	_initiative_panel.offset_bottom = -bottom - 62.0
 	if is_instance_valid(_pickup_stage) and _pickup_stage.visible:

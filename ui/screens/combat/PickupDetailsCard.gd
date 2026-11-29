@@ -3,9 +3,11 @@ extends Control
 
 ## The details card of one item in the pickup event (V2-ITEM-001b U7). It shows the shared `ItemDetailsBlock` and a Close button.
 ## It sits in its own CanvasLayer above the bark layer, with an arrow toward the item. It sends no action itself: Close and Esc
-## emit `close_requested`. There is no motion (B8) and no Swap button yet (U8).
+## emit `close_requested`. The Swap button (U8) shows its refusal as a CauseTooltip line, never as text in the card. There is no motion (B8).
 
 signal close_requested
+## The `cta.swap` action of the snapshot, as given. Sent only for an enabled button.
+signal swap_requested(action: Dictionary)
 
 const ItemUiText := preload("res://ui/components/ItemUiText.gd")
 
@@ -19,14 +21,19 @@ const ARROW_INSET := 24.0
 @onready var _arrow: Panel = %Arrow
 @onready var _block: ItemDetailsBlock = %Block
 @onready var _close: Button = %CloseButton
+@onready var _swap: ItemActionButton = %SwapButton
 
 var _id := ""
+var _item_name := ""
+var _swap_action: Dictionary = {}
 var _plan: Dictionary = {}
 
 
 func _ready() -> void:
 	_close.text = PickupUiText.line("btn.close")
 	_close.pressed.connect(func() -> void: close_requested.emit())
+	_swap.setup({ "label": PickupUiText.line("btn.swap") })
+	_swap.pressed.connect(_on_swap_pressed)
 
 
 ## Open means shown now: the card layer follows the stage, so a hidden board closes the card for input too.
@@ -47,6 +54,15 @@ func block() -> ItemDetailsBlock:
 	return _block
 
 
+func swap_button() -> ItemActionButton:
+	return _swap
+
+
+## True while the keyboard focus sits on a button of the card.
+func holds_focus() -> bool:
+	return _close.has_focus() or _swap.has_focus()
+
+
 # UNWIRED (target: V2-ITEM-002): the catalogue gives each item a description line; the card shows none until then
 ## `sel` is a `PickupHitRules.selection` result.
 func show_selection(sel: Dictionary) -> void:
@@ -55,15 +71,33 @@ func show_selection(sel: Dictionary) -> void:
 	if _id != str(sel["id"]):
 		_plan = {}
 	_id = str(sel["id"])
+	_item_name = ItemUiText.display_name(row)
 	_block.show_row(row, PickupUiText.where_text("pack" if pack else "ground"), { "box": "pack" if pack else "", "bed": 88 })
 	if "accessibility_name" in _close:
-		_close.set("accessibility_name", "%s, %s, %s" % [_close.text, PickupUiText.line("a11y.details"), ItemUiText.display_name(row)])
+		_close.set("accessibility_name", "%s, %s, %s" % [_close.text, PickupUiText.line("a11y.details"), _item_name])
 	visible = true
+
+
+## `state` is a `PickupSwapPlan.button_state` result. Call it after `show_selection`. No button when it is not visible (D-54);
+## a blocked button keeps focus and carries its reason in the tooltip (D-87 b).
+func show_swap(state: Dictionary) -> void:
+	var shown := bool(state["visible"])
+	var blocked := shown and not bool(state["enabled"])
+	var reason := PickupUiText.refusal(str(state["refusal_key"])) if blocked else ""
+	_swap_action = (state["action"] as Dictionary) if shown and not blocked else {}
+	# setup runs before the hide, so a tooltip open on this button closes with it.
+	_swap.setup({ "label": PickupUiText.line("btn.swap"), "blocked": blocked, "reason_text": reason, "reason_mode": ItemActionButton.MODE_TOOLTIP })
+	_swap.visible = shown
+	if "accessibility_name" in _swap:
+		_swap.set("accessibility_name", "%s, %s, %s" % [_swap.text, PickupUiText.line("a11y.details"), _item_name])
+	if "accessibility_description" in _swap:
+		_swap.set("accessibility_description", reason)
 
 
 func hide_card() -> void:
 	_id = ""
 	_plan = {}
+	show_swap({ "visible": false, "enabled": false, "refusal_key": "", "action": {} })
 	visible = false
 
 
@@ -83,6 +117,12 @@ func place(anchor: Rect2, usable: Rect2, obstacles: Array, kind: String, first: 
 
 func last_plan() -> Dictionary:
 	return _plan
+
+
+func _on_swap_pressed() -> void:
+	if _swap.is_blocked() or _swap_action.is_empty():
+		return
+	swap_requested.emit(_swap_action)
 
 
 func _input(event: InputEvent) -> void:

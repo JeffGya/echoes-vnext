@@ -1,0 +1,58 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/screens/combat/PickupSwapBar.gd" id="1_bar"]
+[ext_resource type="PackedScene" path="res://ui/screens/combat/PickupChoiceBar.tscn" id="2_choice"]
+
+[node name="PickupSwapBar" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_bar")
+
+[node name="LinePill" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_top = 16.0
+offset_bottom = 16.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_type_variation = &"PickupBar"
+
+[node name="LineText" type="Label" parent="LinePill"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"PickupBarText"
+horizontal_alignment = 1
+
+[node name="LeaveShield" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ConfirmBar" parent="." instance=ExtResource("2_choice")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+offset_right = 40.0
+offset_bottom = 40.0
+
+[node name="LeaveBar" parent="." instance=ExtResource("2_choice")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+offset_right = 40.0
+offset_bottom = 40.0

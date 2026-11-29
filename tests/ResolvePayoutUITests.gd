@@ -71,9 +71,13 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("payout_ui/phase7_strings_no_home_stage_percent_or_leave", Callable(ResolvePayoutUITests, "_t_phase7_scan"))
 	runner.register_test("payout_ui/back_closes_the_confirmation_and_ignores_the_result_and_cards", Callable(ResolvePayoutUITests, "_t_hardware_back"))
 	runner.register_test("payout_ui/back_with_no_modal_still_reads_the_snapshot_back_slot", Callable(ResolvePayoutUITests, "_t_back_no_modal"))
+	runner.register_test("payout_ui/back_in_the_open_pickup_event_cancels_the_swap_and_only_there", Callable(ResolvePayoutUITests, "_t_back_pickup"))
 	runner.register_test("payout_ui/ekwan_only_return_card_opens_a_ledger_with_total_and_ekwan_line", Callable(ResolvePayoutUITests, "_t_ekwan_only_ledger"))
 	runner.register_test("payout_ui/gathered_total_reads_the_core_key_over_two_rows", Callable(ResolvePayoutUITests, "_t_gathered_core_key"))
 	runner.register_test("payout_ui/fight_card_banner_ignores_the_surface_word", Callable(ResolvePayoutUITests, "_t_fight_banner_surface"))
+	runner.register_test("payout_ui/item_blocks_merge_table", Callable(ResolvePayoutUITests, "_t_item_blocks_table"))
+	runner.register_test("payout_ui/item_blocks_input_untouched_types_tolerated_order", Callable(ResolvePayoutUITests, "_t_item_blocks_safety"))
+	runner.register_test("payout_ui/item_blocks_is_pure_source", Callable(ResolvePayoutUITests, "_t_item_blocks_source"))
 
 
 # ── Fixtures ────────────────────────────────────────────────────────────────
@@ -2240,6 +2244,35 @@ static func _t_back_no_modal() -> Dictionary:
 	return { "ok": err.is_empty(), "error": err }
 
 
+## V2-ITEM-001b U8 (D-59, D-87 e): system Back in the open pickup event dispatches the snapshot's own `back` action (`pickup.swap.cancel`).
+## A `back` slot on any other screen is not read, and a disabled or missing one gives no action. A real swap_pick snapshot carries the slot.
+static func _t_back_pickup() -> Dictionary:
+	var root := (load("res://ui/Approot.tscn") as PackedScene).instantiate() as Control
+	var cancel := { "type": "pickup.swap.cancel", "slot": "back" }
+	var nav := { "type": "flow.go_state", "slot": "nav.back" }
+	var errors: Array = []
+	var cases: Array = [
+		["swap pick", { "type": "flow.pickup", "actions": { "back": cancel } }, cancel],
+		["swap preview", { "type": "flow.pickup", "actions": { "cta.confirm": {}, "back": cancel } }, cancel],
+		["idle", { "type": "flow.pickup", "actions": { "cta.continue": {} } }, {}],
+		["disabled", { "type": "flow.pickup", "actions": { "back": { "type": "pickup.swap.cancel", "disabled": true } } }, {}],
+		["another screen with a back slot", { "type": "flow.stage", "actions": { "back": cancel } }, {}],
+		["nav.back still works", { "type": "flow.stage", "actions": { "nav.back": nav } }, nav],
+		["no actions", { "type": "flow.pickup" }, {}],
+	]
+	for c: Array in cases:
+		var got: Dictionary = root.call("back_action_of", c[1])
+		if got != c[2]:
+			errors.append("%s: got %s, wanted %s" % [c[0], got, c[2]])
+	var real: Dictionary = preload("res://tests/fixtures/PickupRealBoard.gd").snapshot("many", "idle", "swap_pick", "")
+	if real.is_empty():
+		errors.append("the real swap_pick snapshot did not build")
+	elif root.call("back_action_of", real) != (real["actions"] as Dictionary)["back"] or str((root.call("back_action_of", real) as Dictionary).get("type", "")) != "pickup.swap.cancel":
+		errors.append("the real swap_pick snapshot gave %s" % [root.call("back_action_of", real)])
+	root.free()
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
 ## Follow-up 45: Ekwan above 0 and no other row. The ledger opens with the total and the Ekwan line only,
 ## and its button is a full-width target of at least 48 high.
 static func _t_ekwan_only_ledger() -> Dictionary:
@@ -2298,3 +2331,104 @@ static func _t_fight_banner_surface() -> Dictionary:
 				if low.contains("combat") or low.contains("shrine"):
 					return _fail(m, "the surface word shows: \"%s\"" % str(text))
 	return _pass(m)
+
+
+# ── ResolveItemBlocks (D-97 c): the merged item row of the event ─────────────
+
+static func _ib(id: String, qty: int = 1, extra: Dictionary = {}) -> Dictionary:
+	var row := { "type_id": id, "name": id.capitalize(), "kind": "gear", "grade": "ok", "quantity": qty }
+	row.merge(extra, true)
+	return row
+
+
+static func _ids(rows: Array) -> Array:
+	return rows.map(func(r: Dictionary) -> String: return str(r.get("type_id", "")))
+
+
+static func _pr(extra: Dictionary) -> Dictionary:
+	var result := { "taken": [], "left": [], "lost": [], "dropped": {}, "swap_used": false }
+	result.merge(extra, true)
+	return result
+
+
+static func _t_item_blocks_table() -> Dictionary:
+	var packs_row := { "cause": "packs_lost", "params": { "items": [_ib("p1")] } }
+	var cases: Array = [
+		# [label, data, expected kept ids, expected left ids (the event), expected lost ids (the stage), expect empty]
+		["leave card, data.items only", { "items": { "kept": [_ib("a")], "lost": [_ib("b")] } }, ["a"], [], ["b"], false],
+		["stage clear: items and pickup_result, kept not doubled",
+			{ "items": { "kept": [_ib("a")], "lost": [_ib("b")] }, "pickup_result": _pr({ "taken": [_ib("a")], "left": [_ib("l")], "lost": [_ib("x")] }) },
+			["a"], ["l", "x"], ["b"], false],
+		["mid path: pickup_result only", { "pickup_result": _pr({ "taken": [_ib("t")], "left": [_ib("l")], "lost": [_ib("x")] }) }, ["t"], ["l", "x"], [], false],
+		["frozen chooser: all left", { "pickup_result": _pr({ "left": [_ib("l1"), _ib("l2")] }) }, [], ["l1", "l2"], [], false],
+		["swapped-out event find: once", { "pickup_result": _pr({ "taken": [_ib("h")], "left": [_ib("e")], "dropped": _ib("e", 1, { "of_event": true }) }) }, ["h"], ["e"], [], false],
+		["swapped-out held piece: dropped once", { "pickup_result": _pr({ "taken": [_ib("e")], "dropped": _ib("h", 1, { "of_event": false }) }) }, ["e"], ["h"], [], false],
+		["no of_event key counts as false", { "pickup_result": _pr({ "dropped": _ib("h") }) }, [], ["h"], [], false],
+		["defeat packs_lost row, no event", { "reward_breakdown": [packs_row] }, [], [], ["p1"], false],
+		["defeat packs_lost row with empty items", { "reward_breakdown": [{ "cause": "packs_lost", "params": { "items": [] } }] }, [], [], [], true],
+		["no event, nothing else", { "reward_breakdown": [] }, [], [], [], true],
+		["pickup_result all empty", { "pickup_result": _pr({}) }, [], [], [], true],
+		["data.items all empty, no event", { "items": { "kept": [], "lost": [] } }, [], [], [], true],
+		["empty dropped dictionary adds nothing", { "pickup_result": _pr({ "left": [_ib("l")], "dropped": {} }) }, [], ["l"], [], false],
+		["defeat card with an event: packs and event stay apart", { "reward_breakdown": [packs_row], "pickup_result": _pr({ "left": [_ib("l")] }) }, [], ["l"], ["p1"], false],
+	]
+	var m: Array = []
+	for c in cases:
+		var out := ResolveItemBlocks.blocks(c[1])
+		if bool(c[5]):
+			if not out.is_empty():
+				m.append("%s: expected {}, got %s" % [c[0], str(out)])
+			continue
+		if out.is_empty():
+			m.append("%s: got {}" % c[0])
+			continue
+		if _ids(out["kept"]) != c[2] or _ids(out["left"]) != c[3] or _ids(out["lost"]) != c[4]:
+			m.append("%s: kept %s left %s lost %s, expected %s, %s and %s" % [c[0], str(_ids(out["kept"])), str(_ids(out["left"])),
+				str(_ids(out["lost"])), str(c[2]), str(c[3]), str(c[4])])
+	return { "ok": m.is_empty(), "error": "; ".join(m) }
+
+
+static func _t_item_blocks_safety() -> Dictionary:
+	var m: Array = []
+	var data := {
+		"items": { "kept": [_ib("a")], "lost": [_ib("b")] },
+		"pickup_result": _pr({ "left": [_ib("l")], "lost": [_ib("x")], "dropped": _ib("d", 1, { "of_event": false }) }),
+	}
+	var before := data.duplicate(true)
+	var out := ResolveItemBlocks.blocks(data)
+	if data != before:
+		m.append("the input changed")
+	if _ids(out.get("left", [])) != ["l", "x", "d"]:
+		m.append("order of left is %s, expected l, x, d" % str(_ids(out.get("left", []))))
+	if _ids(out.get("lost", [])) != ["b"]:
+		m.append("lost is %s, expected b only" % str(_ids(out.get("lost", []))))
+	var left_row: Dictionary = (data["pickup_result"] as Dictionary)["left"][0]
+	if not is_same(out["left"][0], left_row):
+		m.append("a left row was copied, not passed through")
+	if (out["left"][0] as Dictionary).has("id"):
+		m.append("a row gained an id field")
+	var bad := ResolveItemBlocks.blocks({ "items": { "kept": "no", "lost": 5 },
+		"pickup_result": { "taken": 3, "left": "no", "lost": null, "dropped": [_ib("z")] } })
+	if not bad.is_empty():
+		m.append("wrong types gave %s, expected {}" % str(bad))
+	var worse := ResolveItemBlocks.blocks({ "items": 7, "pickup_result": "no", "reward_breakdown": "no" })
+	if not worse.is_empty():
+		m.append("wrong top-level types gave %s, expected {}" % str(worse))
+	var mixed := ResolveItemBlocks.blocks({ "pickup_result": { "taken": [_ib("t"), 4], "left": [_ib("l")] } })
+	if _ids(mixed.get("kept", []).filter(func(r): return r is Dictionary)) != ["t"] or _ids(mixed.get("left", [])) != ["l"]:
+		m.append("a good row next to a bad one was lost")
+	return { "ok": m.is_empty(), "error": "; ".join(m) }
+
+
+static func _t_item_blocks_source() -> Dictionary:
+	var code := FileAccess.get_file_as_string("res://ui/screens/venture/ResolveItemBlocks.gd")
+	if code.is_empty():
+		return { "ok": false, "error": "cannot read ResolveItemBlocks.gd" }
+	for needle in ["dispatch", "FlowContext", "Node.new", "add_child", "signal ", "extends Node"]:
+		if needle in code:
+			return { "ok": false, "error": "ResolveItemBlocks.gd holds \"%s\"" % needle }
+	var screen := FileAccess.get_file_as_string("res://ui/screens/venture/ResolveScreen.gd")
+	var present := screen.substr(screen.find("func _present_items"), 500)
+	if "packs_lost\"" in present or not "ResolveItemBlocks.blocks(" in present:
+		return { "ok": false, "error": "ResolveScreen._present_items must call ResolveItemBlocks.blocks and hold no merge logic" }
+	return { "ok": true }

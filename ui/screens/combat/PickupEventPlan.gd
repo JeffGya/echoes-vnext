@@ -44,8 +44,11 @@ const LOOK_MOTE_KEYS: Array = ["rise", "fade_scale_from", "above_head", "arc_min
 	"brighten_len", "shadow_scale_y", "shadow_alpha_drop", "shadow_scale_drop", "shadow_radius", "skip_fade"]
 const LOOK_ITEMS_KEYS: Array = ["arc_px", "shadow_scale_drop", "reveal_len", "carry_len", "carry_hold", "carry_above", "fly_len", "step_gap", "try_lift_extra",
 	"try_bark_gap", "bark_after_last", "lit_fade"]
-const LOOK_BUTTONS_KEYS: Array = ["skip_in_from", "skip_in_to", "skip_out_len", "cont_in_len"]
-const LOOK_REDUCED_KEYS: Array = ["step_len", "reveal_len", "leg_len", "carry_len", "fly_len", "frozen_wait"]
+const LOOK_BUTTONS_KEYS: Array = ["skip_in_from", "skip_in_to", "skip_out_len", "cont_in_len", "cont_arm_len"]
+const LOOK_REDUCED_KEYS: Array = ["step_len", "reveal_len", "leg_len", "carry_len", "fly_len", "frozen_wait", "trade_len"]
+const LOOK_SWAP_KEYS: Array = ["dim_pick", "dim_preview", "trade_len", "trade_arc", "trade_settle", "line_hold", "token_pulse_len", "token_pulse_scale",
+	"token_pulse_ring_px", "token_pulse_ring_alpha", "trade_scale"]
+const LOOK_CLOSE_KEYS: Array = ["close_len", "walk_from", "walk_to", "items_from", "items_to", "items_sink_px", "bark_from", "bark_to"]
 const LOOK_TIMING_KEYS: Array = ["step_len", "walk_cap", "type_cps", "dist_scale_min", "dist_scale_max", "worth_dwell", "safe_pre_extra", "frozen_step",
 	"frozen_wait", "idle_after_bark", "idle_after_deposit", "pulse_len", "ref_tiles_first", "ref_tiles_next"]
 const LOOK_TEMPO_KEYS: Array = ["pre_1", "pre_5", "pre_9", "hitch_1", "hitch_5", "hitch_9", "pace_1", "pace_5", "pace_9", "delay_1", "delay_5", "delay_9"]
@@ -304,6 +307,7 @@ static func build(snapshot: Dictionary, opts: Dictionary = {}) -> Dictionary:
 		"reduced_look": (look["reduced"] as Dictionary).duplicate(true),
 		"items_look": (look["items"] as Dictionary).duplicate(true),
 		"buttons_look": (look["buttons"] as Dictionary).duplicate(true),
+		"close_look": (look["close"] as Dictionary).duplicate(true),
 		"timing_look": (look["timing"] as Dictionary).duplicate(true),
 		"finds": out_finds,
 		"walk": walk,
@@ -418,6 +422,49 @@ static func skip_to_idle(snapshot: Dictionary, opts: Dictionary = {}) -> Diction
 		"bark": { "chars": int((plan["bark"] as Dictionary)["chars"]), "total": int((plan["bark"] as Dictionary)["chars"]) },
 		"skip_o": 0.0, "cont_o": 1.0, "chooser_end": (plan["chooser_end_cell"] as Dictionary).duplicate(),
 	}
+
+
+## The close of the event at Continue (U9 step 5, D-93 b), as data. `plan` is the plan of the event (`build`); `reduced` is the project's reduced-motion
+## flag: a reduced close is a cut (`total` 0). A plan that is not valid gives a cut too, with `valid` false.
+##   { valid, reduced, total, look, walk: { cells[], t0, t1, ease } }
+##   walk.cells   the tiles the chooser walked, reversed: from its end tile back to its row tile ([] when it never moved)
+##   walk.t0, t1  seconds; the host starts the walk at t0 and lets it run to t1 with the ease of the intro walk
+## Times are seconds after the press; the shapes are the mockup's `o.close` block, the numbers are `data.pointer_look.close`.
+static func close_plan(plan: Dictionary, reduced: bool) -> Dictionary:
+	var cut := { "valid": false, "reduced": reduced, "total": 0.0, "look": {}, "walk": { "cells": [], "t0": 0.0, "t1": 0.0, "ease": 0.0 } }
+	if not bool(plan.get("valid", false)) or not (plan.get("close_look", null) is Dictionary):
+		return cut
+	var look: Dictionary = plan["close_look"]
+	var path: Array = []
+	for l_v: Variant in plan["legs"]:
+		var cells: Array = (l_v as Dictionary)["cells"]
+		for i in cells.size():
+			if path.is_empty() or _key(path[path.size() - 1] as Dictionary) != _key(cells[i] as Dictionary):
+				path.append((cells[i] as Dictionary).duplicate())
+	path.reverse()
+	return { "valid": true, "reduced": reduced, "total": 0.0 if reduced else float(look["close_len"]), "look": look.duplicate(),
+		"walk": { "cells": path, "t0": 0.0 if reduced else float(look["walk_from"]), "t1": 0.0 if reduced else float(look["walk_to"]),
+			"ease": 0.0 if reduced else float(plan["walk_ease"]) } }
+
+
+## The close at `t` seconds after the press. Total: any `t` (before 0, after the end, NaN) gives a finite frame. Values:
+##   walk_started, walk_done   the chooser has been sent back / has arrived (the host walks it; `walk_k` is the linear progress 0..1)
+##   items_alpha, items_sink   the ground items: 1 to 0 and down by `items_sink_px`, eased in
+##   bark_alpha                the bark, 1 to 0
+##   done                      `t` has reached `total` (always true for a cut)
+static func close_frame(cp: Dictionary, t_in: float) -> Dictionary:
+	var total := float(cp.get("total", 0.0))
+	var look: Dictionary = _d(cp.get("look", {}))
+	var walk: Dictionary = _d(cp.get("walk", {}))
+	var t := 0.0 if is_nan(t_in) else clampf(t_in, 0.0, total)
+	if not bool(cp.get("valid", false)) or total <= 0.0:
+		return { "t": 0.0, "done": true, "walk_started": true, "walk_done": true, "walk_k": 1.0,
+			"items_alpha": 0.0, "items_sink": 0.0, "bark_alpha": 0.0 }
+	var items := _ph(t, float(look["items_from"]), float(look["items_to"]), "in")
+	return { "t": t, "done": t >= total,
+		"walk_started": t >= float(walk["t0"]), "walk_done": t >= float(walk["t1"]), "walk_k": _pr(t, float(walk["t0"]), float(walk["t1"])),
+		"items_alpha": 1.0 - items, "items_sink": float(look["items_sink_px"]) * items,
+		"bark_alpha": 1.0 - _ph(t, float(look["bark_from"]), float(look["bark_to"]), "smooth") }
 
 
 ## Speed table by Standing: pre-walk pause, hitch (added to a walk), pace, reaction delay. `cfg` is `pointer_look.tempo`: values for Standing 1, 5 and
@@ -727,6 +774,14 @@ static func _pointer_look(d: Dictionary) -> Dictionary:
 	for key: String in LOOK_TEMPO_KEYS:
 		if not (typeof(tempo_cfg.get(key, null)) in [TYPE_INT, TYPE_FLOAT]):
 			return {}
+	var swap := _d(look.get("swap", {}))
+	for key: String in LOOK_SWAP_KEYS:
+		if not (typeof(swap.get(key, null)) in [TYPE_INT, TYPE_FLOAT]):
+			return {}
+	var close := _d(look.get("close", {}))
+	for key: String in LOOK_CLOSE_KEYS:
+		if not (typeof(close.get(key, null)) in [TYPE_INT, TYPE_FLOAT]):
+			return {}
 	var reasons := _d(look.get("reasons", {}))
 	for reason: String in REASONS:
 		for field: String in LOOK_REASON_FIELDS:
@@ -742,6 +797,18 @@ static func _pointer_look(d: Dictionary) -> Dictionary:
 		if not (typeof(mote.get(key, null)) in [TYPE_INT, TYPE_FLOAT]):
 			return {}
 	return look
+
+
+## The swap look values of a snapshot: the `swap` group plus `reduced_trade_len` and `lit_fade`, or {} when `pointer_look`
+## is incomplete (the same rule as `build`, which then gives `valid` false).
+static func swap_look(snapshot: Dictionary) -> Dictionary:
+	var look := _pointer_look(_d(snapshot.get("data", {})))
+	if look.is_empty():
+		return {}
+	var out: Dictionary = (look["swap"] as Dictionary).duplicate()
+	out["reduced_trade_len"] = float(look["reduced"]["trade_len"])
+	out["lit_fade"] = float(look["items"]["lit_fade"])
+	return out
 
 
 static func _hidden_pointer() -> Dictionary:
@@ -994,6 +1061,11 @@ static func _pr(t: float, a: float, b: float) -> float:
 	if b > a:
 		return clampf((t - a) / (b - a), 0.0, 1.0)
 	return 1.0 if t >= a else 0.0
+
+
+## One mockup easing ("lin", "smooth", "out", "in", "back") at x in 0..1. The swap trade (`PickupSwapPlan.trade_frame`) reads it too.
+static func eased(ease_id: String, x: float) -> float:
+	return _ease(ease_id, x)
 
 
 static func _ph(t: float, a: float, b: float, ease_id: String) -> float:

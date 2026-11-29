@@ -14,8 +14,10 @@ extends RefCounted
 ## valid now (a hidden find in the intro, an id of no find and no pack slot).
 ## Board tiles (D-72, `PickupPlacement`, derived on every build, never saved): `row[].tile` and `finds[].tile` are
 ## { col, row }. `finds[].cell` stays the index in the record. `camera_frame` is the camera tunables (D-73).
-## `pointer_look` is the feel values of the pointer mote (D-77): { path, tables, mote, items, reduced, buttons, timing, reasons, tempo }, see `pointer_look`.
+## `pointer_look` is the feel values of the pointer mote (D-77): { path, tables, mote, items, reduced, buttons, timing, reasons, tempo, swap, close }, see `pointer_look`.
 ## `finds[]` and `pack.slots[]` of a stack kind also carry `stack_limit` (D-85), the value of a 001a stack row.
+## After a swap the incoming item sits in `pack.slots` at the index the dropped item had (`record.swap.slot`); the
+## other slots keep their relative order. A record without `slot` lists the incoming item last.
 ## `swap.targets` is keyed by BOTH sides: left find id -> legal pack ids, pack id -> legal left find ids.
 ##
 ## Actions (slot-keyed; no `nav.back`, the event has no way out except Continue):
@@ -26,7 +28,7 @@ extends RefCounted
 ## Per-row actions are NOT in `snapshot.actions`; the UI dispatches them itself:
 ##   `pickup.select` { find_id | pack_id } (details), `pickup.swap.pick` { id } (the other item of the swap).
 
-# UNWIRED (target: NEW "Pickup intro short forms"): the intro has Skip only; short and brief forms need a feel pass
+# UNWIRED (target: V2-ITEM-002): the intro has Skip only; short and brief forms need a feel pass
 const PHASE_INTRO := "intro"
 const PHASE_IDLE := "idle"
 const PHASE_SWAP_PICK := "swap_pick"
@@ -174,7 +176,7 @@ const POINTER_LOOK_RULES := {
 	},
 	"buttons": {
 		"skip_in_from": [0.2, 0.0, INF, false], "skip_in_to": [0.35, 0.0, INF, false], "skip_out_len": [0.1, 0.0, INF, false],
-		"cont_in_len": [0.25, 0.0, INF, false],
+		"cont_in_len": [0.25, 0.0, INF, false], "cont_arm_len": [0.25, 0.0, INF, false],
 	},
 	"timing": {
 		"step_len": [0.45, 0.001, INF, false],
@@ -216,6 +218,20 @@ const POINTER_LOOK_RULES := {
 	"reduced": {
 		"step_len": [0.15, 0.001, INF, false], "reveal_len": [0.15, 0.001, INF, false], "leg_len": [0.15, 0.001, INF, false],
 		"carry_len": [0.15, 0.001, INF, false], "fly_len": [0.15, 0.001, INF, false], "frozen_wait": [0.4, 0.0, INF, false],
+		"trade_len": [0.15, 0.001, INF, false],
+	},
+	"swap": {
+		"dim_pick": [0.38, 0.0, 1.0, false], "dim_preview": [0.5, 0.0, 1.0, false],
+		"trade_len": [0.6, 0.001, INF, false], "trade_arc": [28.0, 0.0, INF, false], "trade_settle": [0.2, 0.001, INF, false],
+		"line_hold": [2.8, 0.0, INF, false],
+		"token_pulse_len": [0.7, 0.001, INF, false], "token_pulse_scale": [1.1, 1.0, INF, false],
+		"token_pulse_ring_px": [3.0, 0.0, INF, false], "token_pulse_ring_alpha": [0.35, 0.0, 1.0, false], "trade_scale": [0.45, 0.0, INF, false],
+	},
+	"close": {
+		"close_len": [0.7, 0.001, INF, false],
+		"walk_from": [0.05, 0.0, INF, false], "walk_to": [0.55, 0.001, INF, false],
+		"items_from": [0.0, 0.0, INF, false], "items_to": [0.35, 0.001, INF, false], "items_sink_px": [7.0, 0.0, INF, false],
+		"bark_from": [0.0, 0.0, INF, false], "bark_to": [0.2, 0.001, INF, false],
 	},
 }
 ## Authored arrival times of the racetrack by "n:land_index" (seconds after the path clock starts). A table is used only when
@@ -226,7 +242,7 @@ const POINTER_LOOK_TABLES := {
 }
 
 
-## `data.pointer_look` { path, tables, mote, items, reduced, buttons, timing, reasons, tempo } from `inv_cfg.pickup.pointer_look` (D-77). Presentation only. A missing or
+## `data.pointer_look` { path, tables, mote, items, reduced, buttons, timing, reasons, tempo, swap, close } from `inv_cfg.pickup.pointer_look` (D-77). Presentation only. A missing or
 ## non-number key reads its default; a number is clamped into its range; whole keys are ints. turn_max and arc_max never
 ## read below turn_min and arc_min. A missing `tables` reads the defaults; a given `tables` replaces them, and an entry that
 ## is not an Array of numbers, or whose times do not rise from above `pointer_lead`, is dropped.
@@ -299,6 +315,7 @@ static func _selected(id: String, phase: String, record: Dictionary, pack: Dicti
 ## The final items of an event for the Resolve card (`data.pickup_result`): { taken, left, lost, dropped, swap_used }.
 ## Rows are { type_id, name, kind, grade, quantity }, no ids. The buckets are the snapshot statuses: a tried find
 ## is `left`, every find of a frozen chooser is `lost` (D-43). `dropped` is the pack item the swap lost, or {}.
+## A non-empty `dropped` has `of_event`: true when it is a find of this event (then it is also in `left`).
 ## {} for no record.
 static func result_of(record: Dictionary) -> Dictionary:
 	if record.is_empty():
@@ -310,7 +327,10 @@ static func result_of(record: Dictionary) -> Dictionary:
 		(out[bucket] as Array).append(_item_row(f))
 	var dropped := _dropped(record)
 	if not dropped.is_empty():
-		out["dropped"] = _item_row(dropped)
+		var row := _item_row(dropped)
+		var dropped_id := str((record["swap"] as Dictionary).get("dropped_id", ""))
+		row["of_event"] = not PickupEventService.find_of_item(record, dropped_id).is_empty()
+		out["dropped"] = row
 	return out
 
 
@@ -391,6 +411,20 @@ static func _add_limit(row: Dictionary, inv_cfg: Dictionary) -> void:
 		row["stack_limit"] = InventoryService.stack_limit_of(inv_cfg, str(row["type_id"]))
 
 
+## `entries` with the swap's incoming item moved to `record.swap.slot`; unchanged when there is no slot or no such entry.
+static func _at_dropped_slot(entries: Array, record: Dictionary) -> Array:
+	var sw_v: Variant = record.get("swap", {})
+	if not (sw_v is Dictionary) or not (sw_v as Dictionary).has("slot"):
+		return entries
+	var want := "item:%s:%s" % [str(record.get("situation_id", "")), str((sw_v as Dictionary).get("find_id", ""))]
+	var rest: Array = entries.filter(func(e: Dictionary) -> bool: return str(e["id"]) != want)
+	if rest.size() == entries.size():
+		return entries
+	var incoming: Array = entries.filter(func(e: Dictionary) -> bool: return str(e["id"]) == want)
+	rest.insert(clampi(int((sw_v as Dictionary)["slot"]), 0, rest.size()), incoming[0])
+	return rest
+
+
 ## Every listed pack entry (held pieces and stacks, then the open item rows of this stage). `free` and `tone`
 ## count the open rows of every stage, so entries listed can be fewer than slots used.
 static func _pack(save: Dictionary, inv_cfg: Dictionary, entries: Array, record: Dictionary,
@@ -400,7 +434,7 @@ static func _pack(save: Dictionary, inv_cfg: Dictionary, entries: Array, record:
 		held[str(h["id"])] = h
 	var prefix := "item:%s:" % str(record.get("situation_id", ""))
 	var slots: Array = []
-	for e: Dictionary in entries:
+	for e: Dictionary in _at_dropped_slot(entries, record):
 		var id := str(e["id"])
 		var type_id := str(e["type_id"])
 		# UNWIRED (target: V2-ITEM-002): real item names, grades, images and descriptions come with the catalogue; placeholder names show until then

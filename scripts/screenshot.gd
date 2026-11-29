@@ -21,6 +21,12 @@
 # FlowRuntime (tests/fixtures/PickupRealBoard.gd) and publish its real flow.pickup snapshot. pickup_idle_* then set only
 # the event keys reaction (plus, none) or frozen; the board stays real. pickup_intro_* publish the real first (intro) snapshot. Run them with
 # ECHOES_TEST_SAVE_DIR=<fresh dir>; they write and delete save files there. ECHOES_CLIP_EXTRA=<frames> keeps the app running that many frames after the shot (for --write-movie recordings). Fixture pickup_host stays the hand-built U1 frame.
+# Step real_resolve:<scene>[:<variant>] publishes the real held Resolve card (after pickup.continue) of the same real fight (PickupRealBoard); step scroll_top scrolls its body up.
+# EXCEPTION 2: the fixtures debugmenu_* instance the REAL ui/Approot.tscn (real DebugPanel, DebugSceneMenu, DBG button) over a real path board
+# (PickupDebugTests._live) and press the real buttons. Steps: dbg:open (DBG button), dbg:sanctum (move the runtime to the Sanctum), dbg:press:<UniqueName> (a menu button), dbg:tab:<sanctum|path|combat>, dbg:scenario:<1-4>, dbg:toggle:<option cell 1-4>.
+# The root file name gets the size: <fixture>_<W>x<H>.png. AppRoot boots its own runtime first (reads user://saves/slot_01.json, creates it when absent); the fixture then
+# swaps in the test runtime, so the playing save is not changed after boot. Run with ECHOES_TEST_SAVE_DIR=<fresh dir>.
+#   godot --path . --resolution 1280x720 --script res://scripts/screenshot.gd -- debugmenu_idle <out_dir>   (also 960x540)
 # A fixture's snapshots are applied in order; a flow.resolve snapshot opens as the
 # resolve modal over the board before it. To add a screen state, add a FIXTURES entry.
 # A fixture copies the snapshot contract; update it when that contract changes.
@@ -30,6 +36,7 @@ const InventoryUIFixtures := preload("res://tests/fixtures/InventoryUIFixtures.g
 const PickupRealBoard := preload("res://tests/fixtures/PickupRealBoard.gd")
 const HarnessScene := preload("res://scripts/screenshot_harness.tscn")
 const SanctumHarnessScene := preload("res://scripts/screenshot_harness_sanctum.tscn")
+const AppRootScene := preload("res://ui/Approot.tscn")
 const SETTLE_FRAMES := 45
 
 
@@ -57,6 +64,9 @@ func _run() -> void:
 
 
 func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, profile: String = "") -> void:
+	if fixture_name.begins_with("debugmenu_"):
+		await _render_debug_menu(fixture_name, snapshots, out_dir)
+		return
 	var layout := ResponsiveLayoutController.calculate_layout(Vector2(root.size))
 	if not profile.is_empty():
 		layout["profile"] = StringName(profile)
@@ -93,6 +103,19 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 				push_error("real_pickup fixture %s did not reach the pickup event" % real_parts[1])
 			else:
 				shell.call("set_snapshot", real_snap)
+		elif snap is String and (snap as String).begins_with("real_resolve:"):
+			var res_parts: PackedStringArray = (snap as String).split(":")
+			var res_snap: Dictionary = PickupRealBoard.snapshot(res_parts[1], "resolve", res_parts[2] if res_parts.size() > 2 else "", "")
+			var res_event_v: Variant = (res_snap.get("data", {}) as Dictionary).get("pickup_result", null)
+			if res_snap.is_empty() or not (res_event_v is Dictionary):
+				push_error("real_resolve fixture %s did not reach a Resolve card with pickup_result" % res_parts[1])
+			else:
+				var res_event: Dictionary = res_event_v
+				print("REAL pickup_result: taken %d, left %d, lost %d, dropped %s" % [(res_event["taken"] as Array).size(),
+					(res_event["left"] as Array).size(), (res_event["lost"] as Array).size(), "yes" if not (res_event["dropped"] as Dictionary).is_empty() else "no"])
+				if res_parts[1] == "frozen" and (res_event["lost"] as Array).is_empty():
+					push_error("real_resolve:frozen: the chooser did not freeze, so this still is NOT a frozen card")
+				shell.call("set_snapshot", res_snap)
 		elif snap is String and (snap as String).begins_with("wait:"):
 			for _w in range(int((snap as String).substr(5))):
 				await process_frame
@@ -116,6 +139,53 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 	harness.queue_free()
 	StopMarkMotion.reduced = false
 	await process_frame
+
+
+## The real AppRoot over a real path board, driven through its own buttons. A step that cannot run pushes an error, so a wrong still is never silent.
+func _render_debug_menu(fixture_name: String, steps: Array, out_dir: String) -> void:
+	var env: Dictionary = PickupDebugTests._live(fixture_name, 4, 2)
+	if not bool(env["ok"]):
+		push_error("%s: no real path board (%s)" % [fixture_name, str(env.get("error", ""))])
+		return
+	var rt: FlowRuntime = env["rt"]
+	var app := AppRootScene.instantiate()
+	root.add_child(app)
+	await process_frame
+	app.set("runtime", rt)
+	app.set("logger", rt.logger)  # AppRoot reads the answers of a dispatch from its own logger: it must be the swapped runtime's
+	app.set("_last_log_index", rt.logger.get_logs().size())  # the read position belongs to that logger too
+	app.call("_render_snapshot", rt.flow_ctx.last_snapshot)
+	for _i in range(10):
+		await process_frame
+	var menu: Control = app.get("debug_scene_menu")
+	for step in steps:
+		var parts := str(step).split(":")
+		if parts[1] == "open":
+			(app.get("debug_toggle") as Button).pressed.emit()
+		elif parts[1] == "sanctum":
+			rt.dispatch({ "type": "flow.go_state", "to": FlowStateIds.SANCTUM })
+			app.call("_render_snapshot", rt.flow_ctx.last_snapshot)
+			if str(rt.flow_ctx.last_snapshot.get("type", "")) != FlowStateIds.SANCTUM:
+				push_error("%s: the runtime is not in the Sanctum" % fixture_name)
+		elif parts[1] == "tab":
+			(menu.get_node("%Tab" + parts[2].capitalize()) as Button).pressed.emit()
+		elif parts[1] == "scenario":
+			(menu.get_node("Body/ScenarioRows/Scenario" + parts[2]) as Button).pressed.emit()
+		elif parts[1] == "toggle":
+			(menu.get_node("Body/OptionGrid/Cell%s/Toggle" % parts[2]) as Button).pressed.emit()
+		elif parts[1] == "press":
+			(menu.get_node("%" + parts[2]) as Button).pressed.emit()
+			print("MENU %s after %s: %s" % [fixture_name, parts[2], (menu.get_node("%StatusLabel") as Label).text])
+		await process_frame
+	for _i in range(SETTLE_FRAMES):
+		await process_frame
+	var shot_size := Vector2i(root.size)
+	var path := out_dir.path_join("%s_%dx%d.png" % [fixture_name, shot_size.x, shot_size.y])
+	var err := root.get_texture().get_image().save_png(path)
+	print("SHOT %s -> %s (err=%d)" % [fixture_name, ProjectSettings.globalize_path(path), err])
+	app.queue_free()
+	await process_frame
+	PickupFlowTests._done(env)
 
 
 # ── Fixtures ────────────────────────────────────────────────────────────────
@@ -182,6 +252,17 @@ func _fixtures() -> Dictionary:
 		"resolve_stage_home_all": [_combat(6, recover), _payout_stage_all_home(), "skip_motion"],
 		"resolve_midstage_win_no_rows": [_combat(6, recover), _payout_midstage_win(), "skip_motion"],
 		"resolve_midstage_event": [_combat(6, recover), _payout_midstage_event(), "skip_motion"],
+		# U10-3: the REAL held Resolve snapshot that `pickup.continue` returns after a real won fight (PickupRealBoard, scene[:variant]), with its real `data.pickup_result`.
+		# The step prints the real bucket counts. Neighbours to compare: invr_stage_clear_items, invr_defeat_items, resolve_midstage_win_no_rows.
+		# Render each at 1920x1080 and at 960x540 (--resolution 960x540, another out_dir). Run with ECHOES_TEST_SAVE_DIR=<fresh dir>.
+		"resolve_pickup_taken_midpath": [_combat(6, recover), "real_resolve:empty", "skip_motion", "wait:4", "scroll_top"],
+		"resolve_pickup_left_mixed": [_combat(6, recover), "real_resolve:gathered", "skip_motion", "wait:4", "scroll_top"],
+		"resolve_pickup_left_only": [_combat(6, recover), "real_resolve:many", "skip_motion", "wait:4", "scroll_top"],
+		"resolve_pickup_frozen": [_combat(6, recover), "real_resolve:frozen", "skip_motion", "wait:4", "scroll_top"],
+		"resolve_pickup_swapped": [_combat(6, recover), "real_resolve:gathered:swapped_gathered", "skip_motion", "wait:4", "scroll_top"],
+		"resolve_pickup_stage_clear": [_combat(6, recover), "real_resolve:stage_clear", "skip_motion", "wait:4", "scroll_top"],
+		"resolve_pickup_many": [_combat(6, recover), "real_resolve:eight", "skip_motion", "wait:4", "scroll_top"],
+		"resolve_pickup_reduced": ["reduced:1", _combat(6, recover), "real_resolve:gathered", "wait:4", "scroll_top"],
 		"resolve_defeat_consolation": [_combat(7, recover), _payout_defeat()],
 		"resolve_retreat_zero": [_combat(7, recover), _payout_retreat_zero()],
 		"carry_return_home": [_combat(6, recover), _return_home_modal({ "ase": 4, "ekwan": 2, "overcome": 1, "total": 3, "nothing_new": false })],
@@ -208,6 +289,15 @@ func _fixtures() -> Dictionary:
 		"standoff_froze_two": [_combat(6, recover), _standoff_card(2, true, "froze", ["Ama", "Kofi"], [])],
 		"standoff_calm": [_combat(6, recover), _standoff_card(3, true, "froze", ["Ama", "Kofi"], ["Ama", "Kofi"])],
 		"standoff_fight_gone": [_combat(6, recover), _standoff_card(3, true, "froze", ["Ama", "Kofi"], ["Ama", "Kofi"], false)],
+		# U11a S4: the F1 debug scene menu on the real AppRoot (see EXCEPTION 2 above). Render each at 1280x720 and 960x540.
+		"debugmenu_idle": ["dbg:open"],
+		"debugmenu_checked_ok": ["dbg:open", "dbg:toggle:3", "dbg:press:SceneCheckButton"],
+		"debugmenu_confirm": ["dbg:open", "dbg:press:SceneCheckButton", "dbg:press:ApplyButton"],
+		"debugmenu_worst": ["dbg:open", "dbg:toggle:1", "dbg:toggle:2", "dbg:toggle:3", "dbg:press:SceneCheckButton", "dbg:press:ApplyButton"],
+		"debugmenu_failed": ["dbg:sanctum", "dbg:open", "dbg:tab:path", "dbg:press:SceneCheckButton"],
+		"debugmenu_arm": ["dbg:open", "dbg:scenario:2", "dbg:press:SceneCheckButton"],
+		"debugmenu_tab_sanctum": ["dbg:open", "dbg:tab:sanctum"],
+		"debugmenu_tab_combat": ["dbg:open", "dbg:tab:combat"],
 		"pickup_host": [_pickup_host()],
 		"pickup_pack_empty": ["real_pickup:empty"],
 		"pickup_pack_near": ["real_pickup:near"],
@@ -264,6 +354,77 @@ func _fixtures() -> Dictionary:
 		"pickup_focus_find": ["real_pickup:many:idle:none", "focus_at:find:0"],
 		"pickup_focus_pack": ["real_pickup:many:idle:none", "focus_at:pack:0"],
 		"pickup_focus_token": ["real_pickup:many:idle:none", "focus_at:token:swap"],
+		"pickup_swap_card_enabled": ["real_pickup:many:idle:none", "select_find:0"],
+		"pickup_swap_card_pack": ["real_pickup:many:idle:none", "select_pack:0"],
+		"pickup_swap_card_blocked_room": ["real_pickup:near:idle:none", "select_pack:0", "focus_at:swap"],
+		"pickup_swap_card_blocked_same": ["real_pickup:twins:idle:none", "select_find:0", "focus_at:swap"],
+		"pickup_swap_card_frozen": ["real_pickup:near:idle:frozen", "select_pack:0"],
+		"pickup_swap_card_used": ["real_pickup:many:idle:swapped", "select_pack:0", "focus_at:swap"],
+		"pickup_swap_pick_find": ["real_pickup:many:idle:swap_pick"],
+		"pickup_swap_pick_pack": ["real_pickup:many:idle:swap_pick_pack"],
+		"pickup_swap_pick_twin_line": ["real_pickup:many:idle:swap_pick_twin", "swap_tap:twin"],
+		"pickup_swap_pick_focus": ["real_pickup:many:idle:swap_pick", "swap_tab:2"],
+		# The same stills for the small size: render them with `--resolution 960x540` (the layout profile follows the window size).
+		"pickup_swap_pick_find_960": ["real_pickup:many:idle:swap_pick"],
+		"pickup_swap_pick_twin_line_960": ["real_pickup:many:idle:swap_pick_twin", "swap_tap:twin"],
+		"pickup_swap_pick_focus_960": ["real_pickup:many:idle:swap_pick", "swap_tab:2"],
+		# The swap preview (U8 step 6): two ghosts, the rest dim, the confirm bar right of the pack strip. `_960`: render with `--resolution 960x540`.
+		"pickup_swap_preview_find": ["real_pickup:many:idle:swap_preview_find"],
+		"pickup_swap_preview_pack": ["real_pickup:many:idle:swap_preview_pack"],
+		"pickup_swap_preview_gathered": ["real_pickup:gathered:idle:swap_preview_gathered"],
+		"pickup_swap_preview_find_960": ["real_pickup:many:idle:swap_preview_find"],
+		# The swap confirm (U8 step 7). Two real snapshots from one fight: the preview, then the one `cta.confirm` publishes (step `next_snapshot`); `trade_at:<t>`
+		# stops the trade clock at <t> seconds (`fly_mid` = the middle of the flight or the fade, `end` = everything at rest, the done line showing and held).
+		# `swap_done_*` is the first snapshot after a reload with the swap spent (no trade, no line). The `_960` stills: render with `--resolution 960x540`.
+		# Clip (whole trade, real time): ECHOES_CLIP_EXTRA=90 godot --path <checkout> --resolution 1280x720 --write-movie <out>.avi --fixed-fps 30 --script res://scripts/screenshot.gd -- pickup_swap_trade_clip <out_dir>
+		"pickup_swap_trade_mid": ["real_pickup:many:idle:swap_preview_find", "next_snapshot", "trade_at:fly_mid"],
+		"pickup_swap_trade_start_slot2": ["real_pickup:many:idle:swap_preview_mid", "next_snapshot", "trade_at:0.01"],
+		"pickup_swap_trade_start_packmid": ["real_pickup:many:idle:swap_preview_pack_mid", "next_snapshot", "trade_at:0.01"],
+		"pickup_swap_trade_mid_packmid": ["real_pickup:many:idle:swap_preview_pack_mid", "next_snapshot", "trade_at:fly_mid"],
+		"pickup_swap_trade_mid_slot2": ["real_pickup:many:idle:swap_preview_mid", "next_snapshot", "trade_at:fly_mid"],
+		"pickup_swap_done_slot2": ["real_pickup:many:idle:swap_preview_mid", "next_snapshot", "trade_at:end"],
+		"pickup_swap_trade_mid_gathered": ["real_pickup:gathered:idle:swap_preview_gathered", "next_snapshot", "trade_at:fly_mid"],
+		"pickup_swap_done_held": ["real_pickup:many:idle:swap_preview_find", "next_snapshot", "trade_at:end"],
+		"pickup_swap_done_gathered": ["real_pickup:gathered:idle:swap_preview_gathered", "next_snapshot", "trade_at:end"],
+		"pickup_swap_done_held_960": ["real_pickup:many:idle:swap_preview_find", "next_snapshot", "trade_at:end"],
+		"pickup_swap_done_gathered_960": ["real_pickup:gathered:idle:swap_preview_gathered", "next_snapshot", "trade_at:end"],
+		"pickup_swap_after_reload": ["real_pickup:many:idle:swap_done_find"],
+		"pickup_swap_after_reload_gathered": ["real_pickup:gathered:idle:swap_done_gathered"],
+		"pickup_swap_trade_reduced": ["reduced:1", "real_pickup:many:idle:swap_preview_find", "next_snapshot", "trade_at:fly_mid"],
+		"pickup_swap_done_reduced": ["reduced:1", "real_pickup:many:idle:swap_preview_find", "next_snapshot", "trade_at:end"],
+		"pickup_swap_pulse_peak": ["real_pickup:many:intro", "next_snapshot", "pulse_at:peak"],
+		"pickup_swap_trade_clip": ["real_pickup:many:idle:swap_preview_find", "wait:20", "next_snapshot"],
+		"pickup_swap_trade_clip_gathered": ["real_pickup:gathered:idle:swap_preview_gathered", "wait:20", "next_snapshot"],
+		"pickup_swap_trade_clip_reduced": ["reduced:1", "real_pickup:many:idle:swap_preview_find", "wait:20", "next_snapshot"],
+		# Skip and Continue (U9 step 2). `pickup_skip_intro`: intro clock stopped at 2.5 s, Skip fully shown. `pickup_continue_idle`: idle, no swap on offer, Continue shown.
+		# `pickup_continue_idle_swap`: idle with the swap offered, Continue beside the Travel pack. The `_960` stills: render with `--resolution 960x540`.
+		"pickup_skip_intro": ["real_pickup:many:intro:seed=0", "pointer_at:2.5"],
+		"pickup_skip_intro_960": ["real_pickup:many:intro:seed=0", "pointer_at:2.5"],
+		"pickup_continue_idle": ["real_pickup:empty:idle:none"],
+		"pickup_continue_idle_swap": ["real_pickup:many:idle:none"],
+		"pickup_continue_idle_swap_960": ["real_pickup:many:idle:none"],
+		# The intro ends by itself (U9 step 3). `relay_skip` stands in for AppRoot: the board's relayed `pickup.skip` publishes the stashed real idle snapshot.
+		# `pickup_intro_natural_end`: the clock is run to the plan total in one tick, the stage sends the snapshot's own overlay.skip, the idle picture shows with Continue.
+		# Clip (real time, the intro plays and ends by itself): ECHOES_CLIP_EXTRA=450 godot --path <checkout> --resolution 1280x720 --write-movie <out>.avi --fixed-fps 30 --script res://scripts/screenshot.gd -- pickup_intro_natural_end_clip <out_dir>
+		"pickup_intro_natural_end": ["real_pickup:many:intro:seed=0", "relay_skip", "pointer_at_total"],
+		"pickup_intro_natural_end_clip": ["real_pickup:many:intro:seed=0", "relay_skip"],
+		# The leave prompt (U9 step 4). `press_continue` presses the real Continue control (after its arm guard): the default Directive asks, so the prompt shows and nothing is sent.
+		# `press_stay` then presses Stay: idle again with Continue. `_960`: render with `--resolution 960x540`.
+		"pickup_leave_prompt": ["real_pickup:many:idle", "press_continue"],
+		"pickup_leave_prompt_960": ["real_pickup:many:idle", "press_continue"],
+		"pickup_leave_stay": ["real_pickup:many:idle", "press_continue", "press_stay"],
+		# The close at Continue (U9 step 5). `many`: the Directive asks, so `press_continue` then `press_leave` start the close (kind `many`: pack full, three finds on the ground,
+		# the chooser holds one up; the board draws no held item, see follow-ups). `close_at:mid` stops the close clock a quarter into the close, `close_at:end` runs it to the end:
+		# the stage content hides, the board is bare, then the stage sends its `cta.continue`. `relay_resolve:<kind>` stands in for AppRoot: it builds the real Resolve snapshot of that kind
+		# and opens it (the resolve modal over the board) when the board relays `pickup.continue`. The `_960` still: render with `--resolution 960x540`.
+		# `pickup_close_reduced`: reduced motion, a cut: the bare board at once.
+		# Clip (the close, then Resolve opening, real time): ECHOES_CLIP_EXTRA=90 godot --path <checkout> --resolution 1280x720 --write-movie <out>.avi --fixed-fps 30 --script res://scripts/screenshot.gd -- pickup_close_clip <out_dir>
+		"pickup_close_mid": ["real_pickup:many:idle", "press_continue", "press_leave", "close_at:mid"],
+		"pickup_close_960": ["real_pickup:many:idle", "press_continue", "press_leave", "close_at:mid"],
+		"pickup_close_end": ["real_pickup:many:idle", "press_continue", "press_leave", "close_at:end"],
+		"pickup_handover": ["real_pickup:many:idle", "relay_resolve:many", "press_continue", "press_leave", "close_at:end"],
+		"pickup_close_reduced": ["reduced:1", "real_pickup:many:idle", "press_continue", "press_leave"],
+		"pickup_close_clip": ["real_pickup:many:idle", "relay_resolve:many", "wait:20", "press_continue", "press_leave"],
 		"pickup_hit_overlay": ["real_pickup:many:idle:none", "hit_overlay"],
 		"pickup_hit_overlay_floor": ["real_pickup:many:idle:none", "cam_zoom_by:0.05", "hit_overlay"],
 		"pickup_select_clip": ["real_pickup:many:idle:none", "wait:20", "select_find:0", "wait:40", "select_find:1", "wait:40", "select_pack:0", "wait:40",
@@ -417,9 +578,10 @@ func _resolve(victory: bool, reason: String, round_ended: int, rank: String, pac
 
 
 ## U7 steps on the pickup board. select_find:<k> / select_pack:<k> (or last) / select_none set `data.selected` the way the builder writes it and
-## publish the snapshot again; focus_at:find:<k>, focus_at:pack:<k> or focus_at:token:swap puts the keyboard focus there; cam_zoom_by:<f>
+## publish the snapshot again; focus_at:find:<k>, focus_at:pack:<k> or focus_at:token:swap or focus_at:swap (the card's Swap button; a blocked one then shows its reason) puts the keyboard focus there; cam_zoom_by:<f>
 ## zooms the camera by a factor (it stops at the minimum); hit_overlay draws the hit targets (circles of the real hit radius, `_pickup_find_half`) and the 8 px gap rings over
-## the finds. The overlay exists only here, in the harness.
+## the finds. The overlay exists only here, in the harness. U8: `swap_tab:<n>` pushes n real Tab key presses into the viewport (the swap pick cursor: 1 = the origin,
+## 2 = the first legal partner); `swap_tap:twin` taps the first twin of the pick through the stage (`tap_swap`, the funnel of a tap, a key and a pack tile).
 func _run_pickup_input_step(harness: Node, parts: PackedStringArray) -> void:
 	var stage := harness.find_child("PickupEventStage", true, false)
 	var board := stage.get_parent() if stage != null else null
@@ -451,6 +613,79 @@ func _run_pickup_input_step(harness: Node, parts: PackedStringArray) -> void:
 					strip.focus_targets()[2 + int(parts[2])].grab_focus()
 				"token":
 					(strip.get_node("%SwapToken") as Control).grab_focus()
+				"swap":
+					(stage as PickupEventStage).card().swap_button().grab_focus()
+		"swap_tab":
+			for _n in int(parts[1]):
+				var tab := InputEventKey.new()
+				tab.keycode = KEY_TAB
+				tab.physical_keycode = KEY_TAB
+				tab.pressed = true
+				board.get_viewport().push_input(tab, false)
+		"swap_tap":
+			var items: Dictionary = PickupSwapPlan.modes(snap)["items"]
+			for id: String in items:
+				if str((items[id] as Dictionary)["mode"]) == PickupSwapPlan.MODE_TWIN:
+					(stage as PickupEventStage).tap_swap(id)
+					break
+		"next_snapshot":
+			# The snapshot the next real action publishes, kept by PickupRealBoard when it built the one before (the confirm of the preview, the skip of the intro).
+			if PickupRealBoard.stash.is_empty():
+				push_error("step next_snapshot: no stashed snapshot")
+			else:
+				board.call("set_snapshot", (PickupRealBoard.stash[0] as Dictionary).duplicate(true))
+		"press_continue":
+			var controls := (stage as PickupEventStage).controls()
+			controls.advance(1.0)
+			controls.continue_button().pressed.emit()
+		"press_stay":
+			(stage as PickupEventStage).swap_bar().leave_bar().primary_button().pressed.emit()
+		"press_leave":
+			(stage as PickupEventStage).swap_bar().leave_bar().secondary_button().pressed.emit()
+		"close_at":
+			# Stops the close clock at a moment, so the PNG shows that exact moment: `mid` = a quarter of the close, `end` = its end (the stage then sends its cta.continue), or seconds.
+			var closing_stage := stage as PickupEventStage
+			var close_plan := closing_stage.close_plan()
+			if close_plan.is_empty():
+				push_error("step close_at: no close started (press_continue, and press_leave when the prompt shows)")
+			else:
+				var close_len := float(close_plan["total"])
+				var close_to := close_len * 0.25 if parts[1] == "mid" else (close_len if parts[1] == "end" else float(parts[1]))
+				closing_stage.advance_close(maxf(close_to - closing_stage.close_time(), 0.0))
+				closing_stage.set_process(false)
+		"relay_resolve":
+			var resolve_snap: Dictionary = PickupRealBoard.snapshot(parts[1], "resolve", "", "")
+			if resolve_snap.is_empty():
+				push_error("step relay_resolve: no real resolve snapshot for %s" % parts[1])
+			else:
+				var realm_shell := harness.get_node("ContentLayer/RealmShell")
+				board.connect("action_requested", func(action: Dictionary) -> void:
+					if str(action.get("type", "")) == "pickup.continue":
+						print("RELAY pickup.continue -> the real Resolve snapshot")
+						realm_shell.call("set_snapshot", resolve_snap.duplicate(true)))
+		"relay_skip":
+			board.connect("action_requested", func(action: Dictionary) -> void:
+				if str(action.get("type", "")) == "pickup.skip" and not PickupRealBoard.stash.is_empty():
+					print("RELAY pickup.skip -> the stashed idle snapshot")
+					board.call("set_snapshot", (PickupRealBoard.stash[0] as Dictionary).duplicate(true)))
+		"trade_at":
+			# Stops the trade clock at a moment and the done line's clock with it, so the PNG shows that exact moment.
+			var st := stage as PickupEventStage
+			var trade := st.trade_plan()
+			if trade.is_empty():
+				push_error("step trade_at: no trade played (the snapshot before was not the preview)")
+			else:
+				var at := float(trade["len"]) * 0.5 if parts[1] == "fly_mid" else (float(trade["total"]) if parts[1] == "end" else float(parts[1]))
+				st.advance_trade(maxf(at - st.trade_time(), 0.0))
+				st.set_process(false)
+				st.swap_bar().set_process(false)
+		"pulse_at":
+			# Stops the swap token pulse at its peak and freezes its clock.
+			if not strip.is_pulsing():
+				push_error("step pulse_at: the swap token does not pulse")
+			else:
+				strip.advance_pulse(PickupSwapPlan.PULSE_PEAK_AT * strip.pulse_length())
+				strip.set_process(false)
 		"cam_zoom_by":
 			var cam := board.get("camera") as Camera2D
 			cam.call("_zoom_by", float(parts[1]), Vector2(root.size) * 0.5)
@@ -523,7 +758,7 @@ func _run_step(harness: Node, step: String) -> void:
 		if board_camera != null and board_camera.owner != null and parts[0] == "cam_frame":
 			board_camera.owner.call("frame_pickup_camera", false)
 			print("CAM zoom after reframe: %s" % board_camera.zoom.x)
-	if parts[0] in ["select_find", "select_pack", "select_none", "focus_at", "hit_overlay", "cam_zoom_by"]:
+	if parts[0] in ["select_find", "select_pack", "select_none", "focus_at", "hit_overlay", "cam_zoom_by", "swap_tab", "swap_tap", "next_snapshot", "trade_at", "pulse_at", "relay_skip", "press_continue", "press_stay", "press_leave", "close_at", "relay_resolve"]:
 		_run_pickup_input_step(harness, parts)
 	if parts[0] == "reduced":
 		# reduced:1 sets the project's reduced-motion flag (before the snapshot, so the plan is built reduced); it is cleared after the shot.
@@ -586,6 +821,11 @@ func _run_step(harness: Node, step: String) -> void:
 		for node in harness.find_children("*", "Control", true, false):
 			if node.has_method("skip_motion") and node.get("_motion") != null:
 				(node.get("_motion") as Tween).pause()
+	if parts[0] == "scroll_top":
+		# The first-time ledger scrolls the card body down to the Echo rows; the item row sits above them.
+		for node in harness.find_children("ScrollContainer", "ScrollContainer", true, false):
+			if (node as Control).is_visible_in_tree():
+				(node as ScrollContainer).scroll_vertical = 0
 	if parts[0] == "skip_motion":
 		for node in harness.find_children("*", "Control", true, false):
 			if node.has_method("skip_motion"):

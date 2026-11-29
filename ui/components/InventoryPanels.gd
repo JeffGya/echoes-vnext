@@ -62,8 +62,8 @@ const COLUMN_WIDE := 400.0
 @onready var _hint_label: Label = %HintLabel
 @onready var _details_full: VBoxContainer = %DetailsFull
 @onready var _details_block: ItemDetailsBlock = %DetailsBlock
-@onready var _move_button: Button = %MoveButton
-@onready var _letgo_button: Button = %LetGoButton
+@onready var _move_button: ItemActionButton = %MoveButton
+@onready var _letgo_button: ItemActionButton = %LetGoButton
 @onready var _move_reason: Label = %MoveReason
 @onready var _letgo_reason: Label = %LetGoReason
 
@@ -103,6 +103,8 @@ func _ready() -> void:
 	_full_label.text = ItemUiText.FULL_WORD
 	_empty_label.text = ItemUiText.DETAILS_EMPTY
 	_letgo_button.text = ItemUiText.BTN_LET_GO
+	_move_button.reason_label = _move_reason
+	_letgo_button.reason_label = _letgo_reason
 	_sanct_close.pressed.connect(_close_sanctum)
 	_pack_close.pressed.connect(_close_pack)
 	_show_pack.pressed.connect(toggle_pack)
@@ -419,16 +421,14 @@ func _refresh_selection() -> void:
 	_details_block.show_row(row, ItemUiText.WHERE_PACK if in_pack else ItemUiText.WHERE_SANCT,
 		{ "box": _sel_box, "bed": 88 if not _wide else 96 })
 	var to_box := SANCT if in_pack else PACK
-	_move_button.text = ItemUiText.BTN_MOVE_SANCT if in_pack else ItemUiText.BTN_MOVE_PACK
 	var move_plan := ItemMovePlan.plan(_inv, _sel_box, _sel_slot, to_box, -1)
 	_move_blocked = str(move_plan.get("reason", "")) if str(move_plan.get("kind", "")) == "refuse" else ""
-	_move_button.theme_type_variation = &"ItemButtonBlocked" if not _move_blocked.is_empty() else &"ItemButtonGold"
-	_move_reason.visible = not _move_blocked.is_empty()
-	_move_reason.text = ItemUiText.reason_text(_move_blocked, to_box)
+	_move_button.setup({ "label": ItemUiText.BTN_MOVE_SANCT if in_pack else ItemUiText.BTN_MOVE_PACK,
+		"variation": &"ItemButtonGold", "blocked": not _move_blocked.is_empty(),
+		"reason_text": ItemUiText.reason_text(_move_blocked, to_box) })
 	_letgo_blocked = ItemMovePlan.discard_block(_inv, _sel_box)
-	_letgo_button.theme_type_variation = &"ItemButtonBlocked" if not _letgo_blocked.is_empty() else &"ItemButtonOutline"
-	_letgo_reason.visible = not _letgo_blocked.is_empty()
-	_letgo_reason.text = ItemUiText.reason_text(_letgo_blocked)
+	_letgo_button.setup({ "variation": &"ItemButtonOutline", "blocked": not _letgo_blocked.is_empty(),
+		"reason_text": ItemUiText.reason_text(_letgo_blocked) })
 
 
 # ── Input ──────────────────────────────────────────────────────

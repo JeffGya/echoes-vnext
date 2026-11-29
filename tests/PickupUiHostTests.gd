@@ -2,7 +2,7 @@
 # V2-ITEM-001b step U1: the combat board hosts the pickup event.
 # flow.pickup routes to the combat board scene through the real RealmShell. The board stays drawn
 # from the snapshot, the encounter HUD is hidden, one PickupEventStage sits on top, and the
-# debug placeholder sends the slot actions of the snapshot. U7: the stage relays one action (a chosen pack tile or Close); snapshots alone send none.
+# Skip and Continue controls send the slot actions of the snapshot (U9). U7: the stage relays one action (a chosen pack tile or Close); snapshots alone send none.
 # The fixture is a hand-built dictionary in the shape of PickupSnapshotBuilder: board keys, actors,
 # situation_id, run_count and the slot-keyed actions.
 
@@ -15,7 +15,9 @@ const _VIEW := Vector2i(1280, 720)
 const _LAYOUT := { "profile": &"standard", "safe_insets": Vector4.ZERO, "logical_size": Vector2(1280, 720) }
 const _NEW_FILES: Array = [
 	"res://ui/screens/combat/PickupEventStage.gd",
-	"res://ui/screens/combat/PickupDebugContinue.gd",
+	"res://ui/screens/combat/PickupControls.gd",
+	"res://ui/screens/combat/PickupSwapBar.gd",
+	"res://ui/screens/combat/PickupChoiceBar.gd",
 ]
 const _BANNED_WORDS: Array = ["dispatch", "FlowContext", "Node.new", "StyleBoxFlat.new", "add_child"]
 const _HUD_NODES: Array = ["RoundLabel", "ObjectiveLabel", "ObjectiveBanner", "StallPanel", "SpeedBar",
@@ -33,8 +35,9 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("pickup_ui/leaving_the_event_restores_tokens_and_clears_barks", Callable(PickupUiHostTests, "_t_leave"))
 	runner.register_test("pickup_ui/repeat_and_swap_snapshots_keep_the_row_tokens", Callable(PickupUiHostTests, "_t_repeat"))
 	runner.register_test("pickup_ui/real_won_fight_snapshot_draws_its_row", Callable(PickupUiHostTests, "_t_real_snapshot"))
-	runner.register_test("pickup_ui/debug_placeholder_sends_slot_actions", Callable(PickupUiHostTests, "_t_placeholder"))
-	runner.register_test("pickup_ui/placeholder_exists_only_in_debug_builds", Callable(PickupUiHostTests, "_t_placeholder_gate"))
+	runner.register_test("pickup_ui/controls_send_the_snapshot_actions", Callable(PickupUiHostTests, "_t_controls"))
+	runner.register_test("pickup_ui/controls_are_real_buttons_in_every_build", Callable(PickupUiHostTests, "_t_controls_build"))
+	runner.register_test("pickup_ui/close_without_a_plan_is_a_cut_and_sends_the_snapshot_continue_at_once", Callable(PickupUiHostTests, "_t_close_cut"))
 	runner.register_test("pickup_ui/stage_relays_actions_and_nodes_below_it_send_none", Callable(PickupUiHostTests, "_t_stage_relays_only"))
 	runner.register_test("pickup_ui/new_ui_files_pass_the_source_scan", Callable(PickupUiHostTests, "_t_source_scan"))
 	runner.register_test("pickup_ui/back_slot_is_absent_so_back_does_nothing", Callable(PickupUiHostTests, "_t_no_back_slot"))
@@ -175,11 +178,23 @@ static func _t_stage_mounts_once() -> Dictionary:
 		errors.append("stage blocks the mouse")
 	if stage.anchor_right != 1.0 or stage.anchor_bottom != 1.0:
 		errors.append("stage is not full rect")
-	# The stage holds the strip (U4) and, since U7, the CauseTooltip and the card layer (a CanvasLayer that holds the card).
-	var kinds: Array = stage.get_children().map(func(n: Node) -> String: return n.get_class() if not (n is PickupPackStrip or n is CauseTooltip) else n.name)
-	if stage.get_child_count() != 3 or not (stage.get_child(0) is PickupPackStrip) or not (stage.get_child(1) is CauseTooltip) \
-			or not (stage.get_child(2) is CanvasLayer):
-		errors.append("the stage holds anything but the pack strip, the tooltip and the card layer (U4, U7): %s" % [kinds])
+	# The stage holds the strip (U4), the swap bar (U8), the Skip and Continue controls (U9), the card layer (U7) and the two tiles of the swap trade (U8 step 7), last so they draw over the strip.
+	# The layer holds the card, then the one CauseTooltip (U8): it draws over the card.
+	var kinds: Array = stage.get_children().map(func(n: Node) -> String: return n.get_class() if not (n is PickupPackStrip) else n.name)
+	if stage.get_child_count() != 6 or not (stage.get_child(0) is PickupPackStrip) or not (stage.get_child(1) is PickupSwapBar) or not (stage.get_child(2) is PickupControls) \
+			or not (stage.get_child(3) is CanvasLayer) or stage.get_child(4).name != &"TradeIn" or stage.get_child(5).name != &"TradeOut":
+		errors.append("the stage holds anything but the pack strip, the swap bar, the controls, the card layer and the two trade tiles (U4, U7, U8, U9): %s" % [kinds])
+	else:
+		for tile_name: String in ["TradeIn", "TradeOut"]:
+			var flyer := stage.get_node("%" + tile_name) as Control
+			if flyer.visible or flyer.mouse_filter != Control.MOUSE_FILTER_IGNORE or flyer.focus_mode != Control.FOCUS_NONE:
+				errors.append("%s must start hidden, ignore the mouse and take no focus" % tile_name)
+		var bar := stage.get_child(1) as PickupSwapBar
+		if bar.mouse_filter != Control.MOUSE_FILTER_IGNORE or bar.anchor_right != 1.0 or bar.anchor_bottom != 1.0:
+			errors.append("the swap bar must be a full rect control that ignores the mouse")
+		var layer := stage.get_child(3) as CanvasLayer
+		if layer.get_child_count() != 2 or not (layer.get_child(0) is PickupDetailsCard) or not (layer.get_child(1) is CauseTooltip):
+			errors.append("the card layer holds anything but the card and then the tooltip (U8): %s" % [layer.get_children().map(func(n: Node) -> String: return n.get_class())])
 	if stage.name != &"PickupEventStage":
 		errors.append("stage name changed")
 	_free(fx)
@@ -398,47 +413,81 @@ static func _t_real_snapshot() -> Dictionary:
 	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
 
 
-static func _t_placeholder() -> Dictionary:
-	var fx := _mount(_pickup("sit_a", 1, "intro"))
+static func _t_controls() -> Dictionary:
+	var intro := _pickup("sit_a", 1, "intro")
+	var idle := _pickup("sit_a", 1, "idle")
+	var fx := _mount(intro)
 	if fx.is_empty():
 		return { "ok": false, "error": "mount failed" }
-	if not PickupDebugContinue.is_available():
-		_free(fx)
-		return { "ok": true }
 	var realm := fx["realm"] as RealmShell
-	var combat := fx["combat"] as CombatBoardScreen
+	var controls := _stage(fx).controls()
 	var sent: Array = []
 	realm.action_requested.connect(func(action: Dictionary) -> void: sent.append(action))
 	var errors: Array = []
-	var skip := combat.find_child("SkipButton", true, false) as Button
-	var cont := combat.find_child("ContinueButton", true, false) as Button
-	if not skip.visible or cont.visible:
-		errors.append("intro phase must show Skip only")
+	var skip := controls.skip_button()
+	var cont := controls.continue_button()
+	# This fixture has no look values, so no intro can be drawn: Skip shows at once and fully.
+	if not skip.visible or cont.visible or absf(skip.modulate.a - 1.0) > 0.001:
+		errors.append("intro without a plan must show Skip only, at full opacity")
 	skip.pressed.emit()
-	realm.set_snapshot(_pickup("sit_a", 1, "idle"))
-	if skip.visible or not cont.visible:
-		errors.append("idle phase must show Continue only")
+	realm.set_snapshot(idle)
+	if skip.visible or not cont.visible or absf(cont.modulate.a - 1.0) > 0.001:
+		errors.append("idle phase must show Continue only, at full opacity")
 	cont.pressed.emit()
-	if sent.size() != 2 or str(sent[0].get("type", "")) != "pickup.skip" or str(sent[1].get("type", "")) != "pickup.continue":
-		errors.append("sent %s" % [sent])
-	if cont.custom_minimum_size.y < 56.0 or skip.custom_minimum_size.y < 56.0:
-		errors.append("placeholder buttons are under 56 high")
+	if sent != [(intro["actions"] as Dictionary)["overlay.skip"], (idle["actions"] as Dictionary)["cta.continue"]]:
+		errors.append("sent %s, wanted the two actions of the snapshots" % [sent])
 	realm.set_snapshot(_encounter())
-	if (combat.get_node("%PickupDebugContinue") as Control).visible:
-		errors.append("placeholder stays visible after the event")
+	if controls.is_shown() or skip.visible or cont.visible:
+		errors.append("the controls stay visible after the event")
 	_free(fx)
 	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
 
 
-static func _t_placeholder_gate() -> Dictionary:
-	var source := FileAccess.get_file_as_string("res://ui/screens/combat/PickupDebugContinue.gd")
+## The hand-built snapshot has no `pointer_look`, so no plan and no close can be drawn: Continue is relayed at once and the stage content hides.
+static func _t_close_cut() -> Dictionary:
+	var idle := _pickup("sit_a", 1, "idle")
+	var fx := _mount(idle)
+	if fx.is_empty():
+		return { "ok": false, "error": "mount failed" }
+	var realm := fx["realm"] as RealmShell
+	var stage := _stage(fx)
+	var sent: Array = []
+	realm.action_requested.connect(func(action: Dictionary) -> void: sent.append(action))
 	var errors: Array = []
-	if PickupDebugContinue.is_available() != OS.is_debug_build():
-		errors.append("is_available() does not follow OS.is_debug_build()")
-	if not source.contains("return OS.is_debug_build()"):
-		errors.append("is_available() no longer reads OS.is_debug_build()")
-	if not source.contains("if not is_available():\n\t\tqueue_free()"):
-		errors.append("_ready no longer frees the node in a release build")
+	stage.controls().advance(1.0)
+	stage.controls().continue_button().pressed.emit()
+	if sent != [(idle["actions"] as Dictionary)["cta.continue"]]:
+		errors.append("sent %s, wanted the snapshot's cta.continue at once" % [sent])
+	if stage.is_closing() or not stage.is_closed() or stage.is_processing() or stage.pack_strip().visible or stage.controls().visible:
+		errors.append("a cut left a clock or the content (closing %s, closed %s, strip %s, controls %s)" % [stage.is_closing(), stage.is_closed(), stage.pack_strip().visible, stage.controls().visible])
+	_free(fx)
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+
+static func _t_controls_build() -> Dictionary:
+	var fx := _mount(_pickup("sit_a", 1, "idle"))
+	if fx.is_empty():
+		return { "ok": false, "error": "mount failed" }
+	var controls := _stage(fx).controls()
+	var skip := controls.skip_button()
+	var cont := controls.continue_button()
+	var errors: Array = []
+	if skip.custom_minimum_size.x < 96.0 or skip.custom_minimum_size.y < 48.0:
+		errors.append("Skip is %s, under 96x48" % skip.custom_minimum_size)
+	if cont.custom_minimum_size.x < 96.0 or cont.custom_minimum_size.y < 56.0:
+		errors.append("Continue is %s, under 96x56" % cont.custom_minimum_size)
+	for button: Button in [skip, cont]:
+		if button.theme_type_variation != &"PickupControlButton":
+			errors.append("%s is %s, wanted the built PickupControlButton look" % [button.name, button.theme_type_variation])
+	if skip.text != PickupUiText.line("btn.skip") or cont.text != PickupUiText.line("btn.continue"):
+		errors.append("the texts are '%s' and '%s', wanted the PickupUiText lines" % [skip.text, cont.text])
+	if controls.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		errors.append("the controls slot blocks the mouse")
+	# Not a debug-only node: the script has no build gate, so a release build has the same controls.
+	var source := FileAccess.get_file_as_string("res://ui/screens/combat/PickupControls.gd")
+	if source.contains("is_debug_build") or source.contains("queue_free"):
+		errors.append("PickupControls.gd gates itself on the build")
+	_free(fx)
 	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
 
 

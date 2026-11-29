@@ -9,7 +9,6 @@
 [ext_resource type="PackedScene" uid="uid://voice001_bark_popup_layer" path="res://ui/screens/combat/BarkPopupLayer.tscn" id="7_bark_popup_layer"]
 [ext_resource type="Script" uid="uid://cmas1ml5am5ou" path="res://ui/shared/BoardCamera.gd" id="8_board_camera"]
 [ext_resource type="PackedScene" path="res://ui/screens/combat/PickupEventStage.tscn" id="9_pickup_stage"]
-[ext_resource type="PackedScene" path="res://ui/screens/combat/PickupDebugContinue.tscn" id="10_pickup_debug"]
 [ext_resource type="Script" path="res://ui/screens/combat/PickupFindsLayer.gd" id="11_finds_layer"]
 [ext_resource type="PackedScene" path="res://ui/components/ItemTile.tscn" id="12_item_tile"]
 [ext_resource type="Script" path="res://ui/screens/combat/PickupPointerMote.gd" id="13_pointer_mote"]
@@ -601,9 +600,6 @@ text = "Return to Sanctum"
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
-
-[node name="PickupDebugContinue" parent="." instance=ExtResource("10_pickup_debug")]
-unique_name_in_owner = true
 
 [node name="TransientLayer" type="CanvasLayer" parent="."]
 layer = 30

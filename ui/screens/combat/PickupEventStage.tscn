@@ -4,6 +4,9 @@
 [ext_resource type="PackedScene" path="res://ui/screens/combat/PickupPackStrip.tscn" id="2_strip"]
 [ext_resource type="PackedScene" path="res://ui/components/CauseTooltip.tscn" id="3_tooltip"]
 [ext_resource type="PackedScene" path="res://ui/screens/combat/PickupDetailsCard.tscn" id="4_card"]
+[ext_resource type="PackedScene" path="res://ui/screens/combat/PickupSwapBar.tscn" id="5_bar"]
+[ext_resource type="PackedScene" path="res://ui/components/ItemTile.tscn" id="6_tile"]
+[ext_resource type="PackedScene" path="res://ui/screens/combat/PickupControls.tscn" id="7_controls"]
 
 [node name="PickupEventStage" type="Control"]
 layout_mode = 3
@@ -19,8 +22,13 @@ script = ExtResource("1_stage")
 unique_name_in_owner = true
 layout_mode = 1
 
-[node name="CauseTooltip" parent="." instance=ExtResource("3_tooltip")]
+[node name="PickupSwapBar" parent="." instance=ExtResource("5_bar")]
 unique_name_in_owner = true
+layout_mode = 1
+
+[node name="PickupControls" parent="." instance=ExtResource("7_controls")]
+unique_name_in_owner = true
+layout_mode = 1
 
 [node name="CardLayer" type="CanvasLayer" parent="."]
 unique_name_in_owner = true
@@ -28,3 +36,20 @@ layer = 31
 
 [node name="PickupDetailsCard" parent="CardLayer" instance=ExtResource("4_card")]
 unique_name_in_owner = true
+
+[node name="CauseTooltip" parent="CardLayer" instance=ExtResource("3_tooltip")]
+unique_name_in_owner = true
+
+[node name="TradeIn" parent="." instance=ExtResource("6_tile")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+mouse_filter = 2
+focus_mode = 0
+
+[node name="TradeOut" parent="." instance=ExtResource("6_tile")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+mouse_filter = 2
+focus_mode = 0

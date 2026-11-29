@@ -32,6 +32,12 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("pickup_snapshot/order_and_pick_index_follow_the_record", Callable(PickupSnapshotTests, "_t_order"))
 	runner.register_test("pickup_snapshot/swap_starts_from_either_side", Callable(PickupSnapshotTests, "_t_both_sides"))
 	runner.register_test("pickup_snapshot/swap_carries_the_dropped_item_through_a_json_round_trip", Callable(PickupSnapshotTests, "_t_dropped"))
+	runner.register_test("pickup_snapshot/swapped_in_item_takes_the_dropped_slot", Callable(PickupSnapshotTests, "_t_swap_slot"))
+	runner.register_test("pickup_snapshot/swapped_in_item_takes_the_dropped_find_slot", Callable(PickupSnapshotTests, "_t_swap_slot_find"))
+	runner.register_test("pickup_snapshot/swapped_in_item_takes_the_dropped_stack_slot", Callable(PickupSnapshotTests, "_t_swap_slot_stack"))
+	runner.register_test("pickup_snapshot/swapped_in_item_takes_the_dropped_slot_with_unlisted_cells", Callable(PickupSnapshotTests, "_t_swap_slot_unlisted"))
+	runner.register_test("pickup_snapshot/swapped_in_item_takes_slot_zero_of_a_gathered_only_pack", Callable(PickupSnapshotTests, "_t_swap_slot_gathered_only"))
+	runner.register_test("pickup_snapshot/swap_record_without_slot_lists_the_item_last", Callable(PickupSnapshotTests, "_t_swap_no_slot"))
 	runner.register_test("pickup_snapshot/numbers_stay_ints_after_a_json_round_trip", Callable(PickupSnapshotTests, "_t_json_ints"))
 	runner.register_test("pickup_snapshot/selected_is_valid_only_for_the_record", Callable(PickupSnapshotTests, "_t_selected"))
 	runner.register_test("pickup_snapshot/board_actors_come_from_the_durable_result_after_a_reload", Callable(PickupSnapshotTests, "_t_pending_board"))
@@ -571,6 +577,9 @@ static func _t_dropped() -> Dictionary:
 	if not (_build(ctx)["data"]["swap"]["dropped"] as Dictionary).is_empty():
 		m.append("dropped before any swap")
 	var inv_cfg := ConfigService.get_inventory_cfg(ctx.config_service)
+	var no_swap := PickupSnapshotBuilder.result_of(PickupEventService.record_of(ItemPacksTests._stage(ctx)))
+	if not (no_swap["dropped"] as Dictionary).is_empty():
+		m.append("result_of dropped before any swap: %s" % str(no_swap["dropped"]))
 	var done := PickupEventService.commit_swap(ctx, "f1", "it.1", 11)
 	var want := { "id": "it.1", "type_id": "ph_armor_a", "name": InventoryService.name_of(inv_cfg, "ph_armor_a"),
 		"kind": InventoryServiceTests._kind_of("ph_armor_a"), "grade": "g1", "quantity": 1 }
@@ -583,6 +592,125 @@ static func _t_dropped() -> Dictionary:
 			m.append("%s: dropped %s, expected %s" % [round, str(got), str(want)])
 		if (d["pack"]["slots"] as Array).any(func(s): return str(s["id"]) == "it.1"):
 			m.append("%s: the dropped piece is still a pack slot" % round)
+		# D-97 f: a held piece is not a find of the event: `of_event` false and nothing in `left` from the swap.
+		var pr := PickupSnapshotBuilder.result_of(PickupEventService.record_of(ItemPacksTests._stage(ctx)))
+		if (pr["dropped"] as Dictionary).get("of_event", null) != false or (pr["dropped"] as Dictionary).size() != 6 \
+				or (pr["left"] as Array).any(func(r): return str(r["type_id"]) == "ph_armor_a"):
+			m.append("%s: result_of dropped %s, left %s" % [round, str(pr["dropped"]), str(pr["left"])])
+	return _result(m)
+
+
+static func _slot_ids(ctx: FlowContext) -> Array:
+	return (_build(ctx)["data"]["pack"]["slots"] as Array).map(func(s: Dictionary) -> String: return str(s["id"]))
+
+
+## Swaps `incoming` for `dropped`; returns "" or an error naming each wrong order (live and after a JSON round trip).
+static func _swap_order_errors(ctx: FlowContext, incoming: String, dropped: String, label: String) -> String:
+	var before := _slot_ids(ctx)
+	var at := before.find(dropped)
+	var want := before.duplicate()
+	want[at] = "item:%s:%s" % [_SIT, incoming]
+	var done := PickupEventService.commit_swap(ctx, incoming, dropped, 11)
+	if not bool(done["ok"]):
+		return "%s: swap %s" % [label, str(done)]
+	var m: Array = []
+	for round in ["live", "json"]:
+		if round == "json":
+			_json_trip(ctx)
+		var got := _slot_ids(ctx)
+		# Pins `_at_dropped_slot`: without it the incoming id is last, not at `at`.
+		if str(got) != str(want):
+			m.append("%s %s: slots %s, expected %s" % [label, round, str(got), str(want)])
+	return "; ".join(m)
+
+
+static func _t_swap_slot() -> Dictionary:
+	var m: Array = []
+	for idx in [0, 1, 2, 3]:
+		var ctx := PickupStateTests._ctx(2, 4)
+		ItemPacksTests._hold(ctx, 4)
+		PickupStateTests._open(ctx, PickupStateTests._finds(["ph_charm_a", "ph_relic_a"]))
+		var err := _swap_order_errors(ctx, "f0", "it.%d" % (idx + 1), "index %d" % idx)
+		if not err.is_empty():
+			m.append(err)
+	# Index 1 spelled out, so the helper itself is pinned.
+	var ctx2 := PickupStateTests._ctx(2, 4)
+	ItemPacksTests._hold(ctx2, 4)
+	PickupStateTests._open(ctx2, PickupStateTests._finds(["ph_charm_a", "ph_relic_a"]))
+	PickupEventService.commit_swap(ctx2, "f1", "it.2", 11)
+	if str(_slot_ids(ctx2)) != str(["it.1", "item:s0:f1", "it.3", "it.4"]):
+		m.append("index 1: %s" % str(_slot_ids(ctx2)))
+	return _result(m)
+
+
+static func _t_swap_slot_find() -> Dictionary:
+	var ctx := PickupStateTests._ctx(3, 4)
+	ItemPacksTests._hold(ctx, 1)
+	ItemPacksTests._add_rows(ctx, "s9", ["old"], "ph_armor_a")
+	var rec := PickupStateTests._open(ctx, PickupStateTests._finds(["ph_relic_a", "ph_armor_a", "ph_charm_a"]))
+	var taken: Array = rec.get("taken", [])
+	var left: Array = rec.get("left", [])
+	if taken.size() != 2 or left.size() != 1:
+		return { "ok": false, "error": "test setup: taken %s left %s" % [str(taken), str(left)] }
+	var dropped := "item:%s:%s" % [_SIT, str(taken[0])]
+	if _slot_ids(ctx).find(dropped) >= _slot_ids(ctx).size() - 1:
+		return { "ok": false, "error": "test setup: the dropped find is the last slot" }
+	return _result([_swap_order_errors(ctx, str(left[0]), dropped, "dropped find")].filter(func(e: String) -> bool: return not e.is_empty()))
+
+
+## A held stack (`stack:` id) dropped in the middle of the pack. Pins `_at_dropped_slot` reading `swap.slot`: without it the incoming id is last.
+static func _t_swap_slot_stack() -> Dictionary:
+	var ctx := PickupStateTests._ctx(3, 4)
+	ItemPacksTests._hold(ctx, 1)
+	ctx.save_data["inventory"]["pack_stacks"] = [{ "type_id": "ph_consumable_a", "kind": "consumable",
+		"quantity": 2, "slot": 1 }]
+	var rec := PickupStateTests._open(ctx, PickupStateTests._finds(["ph_relic_a", "ph_armor_a", "ph_charm_a"]))
+	var left: Array = rec.get("left", [])
+	var ids := _slot_ids(ctx)
+	var dropped := "stack:ph_consumable_a:1"
+	if left.size() != 1 or ids.find(dropped) != 1 or ids.size() != 4:
+		return { "ok": false, "error": "test setup: left %s, slots %s" % [str(left), str(ids)] }
+	return _result([_swap_order_errors(ctx, str(left[0]), dropped, "dropped stack")].filter(func(e: String) -> bool: return not e.is_empty()))
+
+
+## A pack cell that is carried but not listed (a malformed piece counts in `pack.carried`, `held_pieces` skips it).
+## Pins `_at_dropped_slot`: the index is in the LISTED order, so without `slot` the incoming id is last.
+static func _t_swap_slot_unlisted() -> Dictionary:
+	var ctx := PickupStateTests._ctx(3, 4)
+	ItemPacksTests._hold(ctx, 1)
+	(ctx.save_data["inventory"]["pack"] as Array).append({ "id": "junk" })
+	var rec := PickupStateTests._open(ctx, PickupStateTests._finds(["ph_relic_a", "ph_armor_a", "ph_charm_a"]))
+	var left: Array = rec.get("left", [])
+	var d: Dictionary = _build(ctx)["data"]
+	if left.size() != 1 or int(d["pack"]["carried"]) <= (d["pack"]["slots"] as Array).size():
+		return { "ok": false, "error": "test setup: left %s, carried %s, listed %d" % [str(left), str(d["pack"]["carried"]), (d["pack"]["slots"] as Array).size()] }
+	return _result([_swap_order_errors(ctx, str(left[0]), "it.1", "unlisted cell")].filter(func(e: String) -> bool: return not e.is_empty()))
+
+
+## A pack of gathered finds only: the find at index 0 is dropped. Pins `_at_dropped_slot` at slot 0 (without it the incoming id is last).
+static func _t_swap_slot_gathered_only() -> Dictionary:
+	var ctx := PickupStateTests._ctx(3, 2)
+	var rec := PickupStateTests._open(ctx, PickupStateTests._finds(["ph_relic_a", "ph_armor_a", "ph_charm_a"]))
+	var left: Array = rec.get("left", [])
+	var ids := _slot_ids(ctx)
+	if left.size() != 1 or ids.size() != 2 or not ids.all(func(id: String) -> bool: return id.begins_with("item:")):
+		return { "ok": false, "error": "test setup: left %s, slots %s" % [str(left), str(ids)] }
+	return _result([_swap_order_errors(ctx, str(left[0]), str(ids[0]), "gathered only")].filter(func(e: String) -> bool: return not e.is_empty()))
+
+
+static func _t_swap_no_slot() -> Dictionary:
+	var m: Array = []
+	var ctx := PickupStateTests._ctx(2, 4)
+	ItemPacksTests._hold(ctx, 4)
+	PickupStateTests._open(ctx, PickupStateTests._finds(["ph_charm_a", "ph_relic_a"]))
+	PickupEventService.commit_swap(ctx, "f0", "it.2", 11)
+	var sw: Dictionary = PickupEventService.record_of(ItemPacksTests._stage(ctx))["swap"]
+	if int(sw.get("slot", -1)) != 1:
+		m.append("record slot %s, expected 1" % str(sw.get("slot")))
+	sw.erase("slot")
+	# Pins the "no slot" return of `_at_dropped_slot`: today's order, incoming last.
+	if str(_slot_ids(ctx)) != str(["it.1", "it.3", "it.4", "item:s0:f0"]):
+		m.append("no slot: %s" % str(_slot_ids(ctx)))
 	return _result(m)
 
 

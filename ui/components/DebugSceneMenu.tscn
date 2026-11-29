@@ -1,0 +1,472 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://ui/components/DebugSceneMenu.gd" id="1_menu"]
+
+[sub_resource type="StyleBoxFlat" id="Box_panel"]
+content_margin_left = 6.0
+content_margin_top = 6.0
+content_margin_right = 6.0
+content_margin_bottom = 6.0
+bg_color = Color(0.9608, 0.902, 0.8275, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.4706, 0.3608, 0.1686, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="Box_off"]
+content_margin_left = 8.0
+content_margin_top = 2.0
+content_margin_right = 8.0
+content_margin_bottom = 2.0
+bg_color = Color(0.9608, 0.902, 0.8275, 0)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.4706, 0.3608, 0.1686, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="Box_off_hover"]
+content_margin_left = 8.0
+content_margin_top = 2.0
+content_margin_right = 8.0
+content_margin_bottom = 2.0
+bg_color = Color(0.9608, 0.902, 0.8275, 0.55)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.4706, 0.3608, 0.1686, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="Box_on"]
+content_margin_left = 8.0
+content_margin_top = 2.0
+content_margin_right = 8.0
+content_margin_bottom = 2.0
+bg_color = Color(0.7451, 0.6078, 0.1765, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2392, 0.1569, 0.0902, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="Box_disabled"]
+content_margin_left = 8.0
+content_margin_top = 2.0
+content_margin_right = 8.0
+content_margin_bottom = 2.0
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.4706, 0.3608, 0.1686, 0.6)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxEmpty" id="Box_focus"]
+
+[sub_resource type="Theme" id="Theme_compact"]
+Label/font_sizes/font_size = 13
+DebugButtonOff/base_type = &"Button"
+DebugButtonOff/colors/font_color = Color(0.2392, 0.1569, 0.0902, 1)
+DebugButtonOff/colors/font_disabled_color = Color(0.3529, 0.2745, 0.1882, 1)
+DebugButtonOff/colors/font_focus_color = Color(0.2392, 0.1569, 0.0902, 1)
+DebugButtonOff/colors/font_hover_color = Color(0.2392, 0.1569, 0.0902, 1)
+DebugButtonOff/colors/font_hover_pressed_color = Color(0.2392, 0.1569, 0.0902, 1)
+DebugButtonOff/colors/font_pressed_color = Color(0.2392, 0.1569, 0.0902, 1)
+DebugButtonOff/font_sizes/font_size = 13
+DebugButtonOff/styles/disabled = SubResource("Box_disabled")
+DebugButtonOff/styles/focus = SubResource("Box_focus")
+DebugButtonOff/styles/hover = SubResource("Box_off_hover")
+DebugButtonOff/styles/hover_pressed = SubResource("Box_off_hover")
+DebugButtonOff/styles/normal = SubResource("Box_off")
+DebugButtonOff/styles/pressed = SubResource("Box_off_hover")
+DebugButtonOn/base_type = &"Button"
+DebugButtonOn/colors/font_color = Color(0.2392, 0.1569, 0.0902, 1)
+DebugButtonOn/colors/font_disabled_color = Color(0.3529, 0.2745, 0.1882, 1)
+DebugButtonOn/colors/font_focus_color = Color(0.2392, 0.1569, 0.0902, 1)
+DebugButtonOn/colors/font_hover_color = Color(0.2392, 0.1569, 0.0902, 1)
+DebugButtonOn/colors/font_hover_pressed_color = Color(0.2392, 0.1569, 0.0902, 1)
+DebugButtonOn/colors/font_pressed_color = Color(0.2392, 0.1569, 0.0902, 1)
+DebugButtonOn/font_sizes/font_size = 13
+DebugButtonOn/styles/disabled = SubResource("Box_disabled")
+DebugButtonOn/styles/focus = SubResource("Box_focus")
+DebugButtonOn/styles/hover = SubResource("Box_on")
+DebugButtonOn/styles/hover_pressed = SubResource("Box_on")
+DebugButtonOn/styles/normal = SubResource("Box_on")
+DebugButtonOn/styles/pressed = SubResource("Box_on")
+
+[node name="DebugSceneMenu" type="PanelContainer"]
+theme = SubResource("Theme_compact")
+theme_override_styles/panel = SubResource("Box_panel")
+script = ExtResource("1_menu")
+
+[node name="Body" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="TabRow" type="HBoxContainer" parent="Body"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="TabSanctum" type="Button" parent="Body/TabRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+theme_type_variation = &"DebugButtonOff"
+
+[node name="TabPath" type="Button" parent="Body/TabRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+theme_type_variation = &"DebugButtonOff"
+
+[node name="TabCombat" type="Button" parent="Body/TabRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+theme_type_variation = &"DebugButtonOff"
+
+[node name="ScenarioRows" type="VBoxContainer" parent="Body"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="Scenario1" type="Button" parent="Body/ScenarioRows"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+toggle_mode = true
+alignment = 0
+theme_type_variation = &"DebugButtonOff"
+
+[node name="Scenario2" type="Button" parent="Body/ScenarioRows"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+toggle_mode = true
+alignment = 0
+theme_type_variation = &"DebugButtonOff"
+
+[node name="Scenario3" type="Button" parent="Body/ScenarioRows"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+toggle_mode = true
+alignment = 0
+theme_type_variation = &"DebugButtonOff"
+
+[node name="Scenario4" type="Button" parent="Body/ScenarioRows"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+toggle_mode = true
+alignment = 0
+theme_type_variation = &"DebugButtonOff"
+
+[node name="OptionGrid" type="GridContainer" parent="Body"]
+layout_mode = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 2
+columns = 2
+
+[node name="Cell1" type="HBoxContainer" parent="Body/OptionGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="Toggle" type="Button" parent="Body/OptionGrid/Cell1"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+alignment = 0
+theme_type_variation = &"DebugButtonOff"
+
+[node name="StepLabel" type="Label" parent="Body/OptionGrid/Cell1"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Minus" type="Button" parent="Body/OptionGrid/Cell1"]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+theme_type_variation = &"DebugButtonOff"
+
+[node name="Value" type="Label" parent="Body/OptionGrid/Cell1"]
+layout_mode = 2
+custom_minimum_size = Vector2(18, 0)
+horizontal_alignment = 1
+
+[node name="Plus" type="Button" parent="Body/OptionGrid/Cell1"]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+theme_type_variation = &"DebugButtonOff"
+
+[node name="Cell2" type="HBoxContainer" parent="Body/OptionGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="Toggle" type="Button" parent="Body/OptionGrid/Cell2"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+alignment = 0
+theme_type_variation = &"DebugButtonOff"
+
+[node name="StepLabel" type="Label" parent="Body/OptionGrid/Cell2"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Minus" type="Button" parent="Body/OptionGrid/Cell2"]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+theme_type_variation = &"DebugButtonOff"
+
+[node name="Value" type="Label" parent="Body/OptionGrid/Cell2"]
+layout_mode = 2
+custom_minimum_size = Vector2(18, 0)
+horizontal_alignment = 1
+
+[node name="Plus" type="Button" parent="Body/OptionGrid/Cell2"]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+theme_type_variation = &"DebugButtonOff"
+
+[node name="Cell3" type="HBoxContainer" parent="Body/OptionGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="Toggle" type="Button" parent="Body/OptionGrid/Cell3"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+alignment = 0
+theme_type_variation = &"DebugButtonOff"
+
+[node name="StepLabel" type="Label" parent="Body/OptionGrid/Cell3"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Minus" type="Button" parent="Body/OptionGrid/Cell3"]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+theme_type_variation = &"DebugButtonOff"
+
+[node name="Value" type="Label" parent="Body/OptionGrid/Cell3"]
+layout_mode = 2
+custom_minimum_size = Vector2(18, 0)
+horizontal_alignment = 1
+
+[node name="Plus" type="Button" parent="Body/OptionGrid/Cell3"]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+theme_type_variation = &"DebugButtonOff"
+
+[node name="Cell4" type="HBoxContainer" parent="Body/OptionGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="Toggle" type="Button" parent="Body/OptionGrid/Cell4"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+alignment = 0
+theme_type_variation = &"DebugButtonOff"
+
+[node name="StepLabel" type="Label" parent="Body/OptionGrid/Cell4"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Minus" type="Button" parent="Body/OptionGrid/Cell4"]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+theme_type_variation = &"DebugButtonOff"
+
+[node name="Value" type="Label" parent="Body/OptionGrid/Cell4"]
+layout_mode = 2
+custom_minimum_size = Vector2(18, 0)
+horizontal_alignment = 1
+
+[node name="Plus" type="Button" parent="Body/OptionGrid/Cell4"]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+theme_type_variation = &"DebugButtonOff"
+
+[node name="ActionRow" type="HBoxContainer" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="SceneCheckButton" type="Button" parent="Body/ActionRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"DebugButtonOff"
+
+[node name="ApplyButton" type="Button" parent="Body/ActionRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"DebugButtonOn"
+
+[node name="YesButton" type="Button" parent="Body/ActionRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"DebugButtonOn"
+
+[node name="CancelButton" type="Button" parent="Body/ActionRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"DebugButtonOff"
+
+[node name="StatusLabel" type="Label" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(500, 0)
+autowrap_mode = 3
+
+[node name="ErrorsLabel" type="Label" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(500, 0)
+autowrap_mode = 3
+
+[node name="FreezeLabel" type="Label" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(500, 0)
+autowrap_mode = 3
+
+[node name="SetupLabel" type="Label" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(500, 0)
+autowrap_mode = 3
+
+[node name="CommandRows" type="VBoxContainer" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="CommandRow1" type="HBoxContainer" parent="Body/CommandRows"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Text" type="Label" parent="Body/CommandRows/CommandRow1"]
+layout_mode = 2
+custom_minimum_size = Vector2(300, 0)
+size_flags_horizontal = 3
+clip_text = true
+
+[node name="Run" type="Button" parent="Body/CommandRows/CommandRow1"]
+custom_minimum_size = Vector2(48, 24)
+layout_mode = 2
+theme_type_variation = &"DebugButtonOff"
+
+[node name="CommandRow2" type="HBoxContainer" parent="Body/CommandRows"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Text" type="Label" parent="Body/CommandRows/CommandRow2"]
+layout_mode = 2
+custom_minimum_size = Vector2(300, 0)
+size_flags_horizontal = 3
+clip_text = true
+
+[node name="Run" type="Button" parent="Body/CommandRows/CommandRow2"]
+custom_minimum_size = Vector2(48, 24)
+layout_mode = 2
+theme_type_variation = &"DebugButtonOff"
+
+[node name="CommandRow3" type="HBoxContainer" parent="Body/CommandRows"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Text" type="Label" parent="Body/CommandRows/CommandRow3"]
+layout_mode = 2
+custom_minimum_size = Vector2(300, 0)
+size_flags_horizontal = 3
+clip_text = true
+
+[node name="Run" type="Button" parent="Body/CommandRows/CommandRow3"]
+custom_minimum_size = Vector2(48, 24)
+layout_mode = 2
+theme_type_variation = &"DebugButtonOff"
+
+[node name="CommandRow4" type="HBoxContainer" parent="Body/CommandRows"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Text" type="Label" parent="Body/CommandRows/CommandRow4"]
+layout_mode = 2
+custom_minimum_size = Vector2(300, 0)
+size_flags_horizontal = 3
+clip_text = true
+
+[node name="Run" type="Button" parent="Body/CommandRows/CommandRow4"]
+custom_minimum_size = Vector2(48, 24)
+layout_mode = 2
+theme_type_variation = &"DebugButtonOff"
+
+[node name="CommandRow5" type="HBoxContainer" parent="Body/CommandRows"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Text" type="Label" parent="Body/CommandRows/CommandRow5"]
+layout_mode = 2
+custom_minimum_size = Vector2(300, 0)
+size_flags_horizontal = 3
+clip_text = true
+
+[node name="Run" type="Button" parent="Body/CommandRows/CommandRow5"]
+custom_minimum_size = Vector2(48, 24)
+layout_mode = 2
+theme_type_variation = &"DebugButtonOff"
+
+[node name="CommandRow6" type="HBoxContainer" parent="Body/CommandRows"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Text" type="Label" parent="Body/CommandRows/CommandRow6"]
+layout_mode = 2
+custom_minimum_size = Vector2(300, 0)
+size_flags_horizontal = 3
+clip_text = true
+
+[node name="Run" type="Button" parent="Body/CommandRows/CommandRow6"]
+custom_minimum_size = Vector2(48, 24)
+layout_mode = 2
+theme_type_variation = &"DebugButtonOff"
