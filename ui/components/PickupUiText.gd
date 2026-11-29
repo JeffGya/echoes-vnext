@@ -9,7 +9,7 @@ extends RefCounted
 
 const ItemUiText := preload("res://ui/components/ItemUiText.gd")
 
-# UNWIRED (target: NEW "Pickup swap reactions"): the mockup's six chooser replies after a swap (TXT.react) need a temper key from the core; none exists, so only line.swap_done shows
+# UNWIRED (target: V2-ITEM-002): the mockup's six chooser replies after a swap (TXT.react) need a temper key from the core; none exists, so only line.swap_done shows
 const LINES: Dictionary = {
 	# Chooser barks. Key = bark.<group>.<variant>.
 	"bark.froze.0": "Just grab it. Let's get out of here.",

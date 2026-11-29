@@ -28,7 +28,7 @@ extends RefCounted
 ## Per-row actions are NOT in `snapshot.actions`; the UI dispatches them itself:
 ##   `pickup.select` { find_id | pack_id } (details), `pickup.swap.pick` { id } (the other item of the swap).
 
-# UNWIRED (target: NEW "Pickup intro short forms"): the intro has Skip only; short and brief forms need a feel pass
+# UNWIRED (target: V2-ITEM-002): the intro has Skip only; short and brief forms need a feel pass
 const PHASE_INTRO := "intro"
 const PHASE_IDLE := "idle"
 const PHASE_SWAP_PICK := "swap_pick"

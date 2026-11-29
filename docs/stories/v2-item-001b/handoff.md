@@ -22,7 +22,7 @@ Read this file first if you start V2-ITEM-002, V2-ITEM-003, V2-ITEM-004 or any s
 | `record_found_items` | An open question since the C-steps: who calls it for real drops? | V2-ITEM-002 decides. |
 | Finds cap bands above realm.02 (1.75, 2.5, 3.5) | Placeholders. Only 1.0 and 1.25 are approved (D-46). (Row 10; marker in `FindsRules.gd`.) | When realm 3 exists, or in V2-ITEM-002. |
 | `freeze_at` 0.5, `sense_base` 0.0, `severe_from_status`, the finds chance numbers | Tuned by probes P1 to P3, not by real play. P3 (100 fights) shows a chooser freezes exactly when its status at the event is strained or worse. The real freeze rate in a campaign is not measured. (Row 16.) | Measure after real finds exist, before the first player build. The number is Jeff's. |
-| The emotion effect of the reaction (plus, none, minus) | Core stores a reaction CLASS only. No `EmotionService` call. (Row 4.) | New story `NEW "Pickup reaction effect"`. Before the first player build if the reaction should matter. |
+| The emotion effect of the reaction (plus, none, minus) | Core stores a reaction CLASS only. No `EmotionService` call. (Row 4.) | Home: `V2-ITEM-002`. Before the first player build if the reaction should matter. |
 | Swap with equipped or in-use items; recycle route for the dropped item; pack size by progression | Ignored today: swap legality skips equipment (row 5), the dropped item is lost (row 6), pack size is config only (row 7). | V2-ITEM-003, V2-ITEM-004 and V2-CONTINUITY-002. The lost item is a data-loss rule: do not ship real items before V2-ITEM-004 or a decision that loss is intended. |
 
 ### 2b. Debug-only: stays in the code, never reaches a release player
@@ -52,8 +52,8 @@ Read this file first if you start V2-ITEM-002, V2-ITEM-003, V2-ITEM-004 or any s
 |---|---|---|
 | Reduced motion flag `StopMarkMotion.reduced` | The pickup event reads it everywhere (D-82). Nothing sets it outside tests and stills. A player with reduced-motion needs gets full motion. The camera move at event start ignores it (`CombatBoardScreen.gd`). (Row 20.) | Before the first player build: `NEW "Reduced motion setting"` (a settings switch). |
 | Audio | The pickup event has no sound at all: no hop tick, flip, flight, deposit or swap sound. (Row 21.) | `NEW "Pickup sound pass"` in an audio pass. Not blocking, but note it before any trailer or press build. |
-| Chooser replies after a swap (six lines in the mockup) | Core has no "temper" key, so only `line.swap_done` shows. (Row 19.) | `NEW "Pickup swap reactions"` when Jeff decides how the chooser reacts. |
-| Intro short and brief forms | Only Skip exists. Each intro plays in full. (Row 12.) | `NEW "Pickup intro short forms"` after enough play. |
+| Chooser replies after a swap (six lines in the mockup) | Core has no "temper" key, so only `line.swap_done` shows. (Row 19.) | Home: `V2-ITEM-002`, when Jeff decides how the chooser reacts. |
+| Intro short and brief forms | Only Skip exists. Each intro plays in full. (Row 12.) | Home: `V2-ITEM-002`, after enough play. |
 | `confirm_leave_items` on new Directives | Set for Scout Carefully (true) and Seek Signs (false). (Row 9.) | V2-DIRECTIVE-003: each new Directive sets it. |
 
 ### 2e. Accessibility and input work that is NOT done (Jeff's own later pass, D-91)
@@ -69,7 +69,7 @@ The event is built and tested for mouse and phone touch only. Before the first p
 | # | Question | Why it matters for production |
 |---|---|---|
 | Row 17 | `realm.seed` is a 63-bit integer saved as a JSON number and can lose digits after a reload. Every seeded stream that reads it is affected (finds roll, chooser draw). Project-wide and older than 001b. Needs an opus determinism check. | A reload can change the finds roll. Fix before real finds exist. Story `NEW "Realm seed survives a save reload"`. |
-| Row 18 | The event opens in the fight-ending dispatch. The win relief (fear -5, morale +10) runs in a later dispatch. A chooser freezes on its fear from BEFORE the relief. Built as is. | Changes the order of two dispatches. Decide before tuning (row 16). Story `NEW "Pickup event after the win relief"`. |
+| Row 18 | The event opens in the fight-ending dispatch. The win relief (fear -5, morale +10) runs in a later dispatch. A chooser freezes on its fear from BEFORE the relief. Built as is. | Changes the order of two dispatches. Decide before tuning (row 16). Home: `V2-EMOTION-002`. |
 | Row 13 | A reload during the event skips the win steps (emotion drift, vow discovery check, ally field clear), because the machine is in RESOLVE. Older than 001b for the Resolve card. | Fix before real finds exist, or the steps are lost after a reload. Story `NEW "Win steps after a reload"`. |
 | Finding 6 (U12 QA) | One stage holds one pickup record (`stage.pickup`). A later event in the same stage replaces it, so the slot of an earlier swap is forgotten. Not reproduced. | Only matters when one stage can host two events in play. Re-check when V2-ITEM-002 adds real finds. |
 | D-16 | What Resolve shows beyond the `data.pickup_result` block. | Decide with the catalogue. |
@@ -109,7 +109,7 @@ Contract pointers:
 - Play it (debug build): launch windowed `/opt/homebrew/bin/godot --path <worktree> --windowed --resolution 1600x900`, open F1, Path tab. "Pickup event now (from the path)" opens an event at once. "Arm finds for the next real fight" opens it after the next real win. Each scene is Check, then Apply, then "Yes, apply". Both need the path view.
 - Compile: `/opt/homebrew/bin/godot --headless --check-only --quit --path <worktree>`. After a new `class_name`: `godot --headless --import --path <worktree>`.
 - Filtered suites: `-- tests =suite1,suite2` with `/usr/bin/perl -e 'alarm shift; exec @ARGV' <secs>` and an own `ECHOES_TEST_SAVE_DIR`. A name that matches nothing prints the suite list and NO `Tests:` line. Suite names are not file names (the planner tests are in `pickup_ui`).
-- Full suite: `ALARM_SCALE=3 scripts/run-tests-sharded.sh "$(git rev-parse --show-toplevel)"` in the background. A single-process full run exceeds one hour. Shard 13 (with `pickup_ui`) can pass its 600 s alarm on a busy machine: use `ALARM_SCALE`.
+- Full suite: `ALARM_SCALE=3 scripts/run-tests-sharded.sh "$(git rev-parse --show-toplevel)"` in the background. A single-process full run exceeds one hour. Shard 13 (with `pickup_ui`, about 540 s) has an 1800 s alarm since 2026-11-29. On a busy machine, still use `ALARM_SCALE`.
 - Stills: `godot --path . --resolution WxH --script res://scripts/screenshot.gd -- <fixture> <out_dir>`.
 - Probes (main chat only): default `... -- tests pickup_probe`; full `PICKUP_PROBE_FULL=1`; P3 `PICKUP_PROBE_FIGHTS=<N>` (refuses without `ECHOES_TEST_SAVE_DIR`). Run times are not recorded.
 
@@ -122,27 +122,41 @@ Earlier this session (before D-105): filtered core 107/107, UI-side 503/503, QA-
 
 ## 7. What Jeff must still decide or do
 1. Say when to push and open PR 4. (A PR without a push does not exist; nothing is pushed.)
-2. Create the Notion rows for the NEW titles, with his yes. Check every real story code in Notion first (the CSV can lag).
+2. Approve the Notion drafts (the `V2-ITEM-001` update and the new rows in section 8); nothing is written without his yes. Re-export the backlog CSV so it has `V2-INFRA-007`.
 3. Confirm or change the production gates in section 2.
 4. The decisions in section 2f.
 5. A limit for `severe_from_status`.
-6. Whether to write short notes on the Notion rows of V2-ITEM-001, V2-ITEM-002 and the other target stories (his yes first).
+6. Whether to add short notes on the OPEN target stories (V2-ITEM-002, V2-EMOTION-002, V2-INFRA-007). Never on a Done story (Jeff, 2026-11-29).
 
-## 8. `NEW "<title>"` story rows to create in Notion
-Titles marked "proposed" were chosen by the builder; Jeff names them. Markers are in the code (`pickup_unwired` prints this list).
-| Title | Marker site | Row | Gate |
+## 8. Notion homes for the follow-ups (Jeff, 2026-11-29)
+Jeff's rule: put follow-ups with OPEN stories. Never add notes to a Done story. Make a new row only when no open story fits. Notion is the source of truth; the repo CSV can lag. Written to Notion on 2026-11-29 (Jeff approved the drafts): see the end of this section.
+| Row | Item | Home | Marker site |
 |---|---|---|---|
-| `NEW "Pickup reaction effect"` | `PickupEventService.gd:149` | 4 | before a player build, if the reaction matters |
-| `NEW "Win steps after a reload"` (proposed) | `FlowResolveState.gd:39` | 13 | before real finds |
-| `NEW "Pickup intro short forms"` (proposed) | `PickupSnapshotBuilder.gd:31` | 12 | after play |
-| `NEW "Pickup tuning from real play"` | `PickupPick.gd:51` | 16 | after real finds |
-| `NEW "Realm seed survives a save reload"` | `PickupEventService.gd:88` | 17 | before real finds |
-| `NEW "Pickup event after the win relief"` | `FlowRuntime.gd:1857` | 18 | before tuning |
-| `NEW "Pickup swap reactions"` (proposed) | `PickupUiText.gd:12` | 19 | Jeff decides |
-| `NEW "Reduced motion setting"` | `StopMarkMotion.gd:7` | 20 | before a player build |
-| `NEW "Pickup sound pass"` (proposed) | `PickupPointerMote.gd:141` | 21 | audio pass |
-| `NEW "Pickup UX redesign"` (proposed, no marker) | none (row 14 is exempt) | 14 | Jeff's UX redesign |
-Real story codes in markers: `V2-ITEM-002` (rows 1, 2, 10), `V2-ITEM-003` (row 5), `V2-ITEM-004` (row 6), `V2-CONTINUITY-002` (row 7), `V2-DIRECTIVE-003` (row 9). Row 8 targets `V2-ECONOMY-003` (no code).
+| 4 | Pickup reaction effect | `V2-ITEM-002` | `PickupEventService.gd:149` |
+| 12 | Pickup intro short forms | `V2-ITEM-002` | `PickupSnapshotBuilder.gd:31` |
+| 16 | Pickup tuning from real play | `V2-ITEM-002` | `PickupPick.gd:51` |
+| 19 | Pickup swap reactions | `V2-ITEM-002` | `PickupUiText.gd:12` |
+| 18 | Pickup event after the win relief | `V2-EMOTION-002` | `FlowRuntime.gd:1857` |
+| 13 | Win steps after a reload | `V2-INFRA-007` (open in Notion, Ready). It is NOT in the repo CSV yet, so the marker still says `NEW "Win steps after a reload"` until the CSV is re-exported. | `FlowResolveState.gd:39` |
+| 1, 2, 10 | Real finds, catalogue, cap bands | `V2-ITEM-002` | `PickupFinds.gd`, `PickupSnapshotBuilder.gd`, `FindsRules.gd` |
+| 5 | Swap with equipped items | `V2-ITEM-003` | `PickupSwapRules.gd` |
+| 6 | Recycle route | `V2-ITEM-004` | `PickupEventService.gd` |
+| 7 | Pack size by progression | `V2-CONTINUITY-002` | `InventoryService.gd` |
+| 9 | `confirm_leave_items` | `V2-DIRECTIVE-003` | `DirectiveService.gd` |
+| 8 | Use of materials | `V2-ECONOMY-003` (no code) | none |
+
+New Notion rows (no open story fits; Done stories get no notes):
+| Title | Row | Proposed moment | Marker site |
+|---|---|---|---|
+| `NEW "Realm seed survives a save reload"` (`V2-MIG-002` is Done) | 17 | Foundation, before `V2-ITEM-002` (the finds roll reads the seed) | `PickupEventService.gd:88` |
+| `NEW "Reduced motion setting"` | 20 | Foundation, near the end, before any player build. It may fold with Jeff's later accessibility pass | `StopMarkMotion.gd:7` |
+| `NEW "Pickup sound pass"` | 21 | Expansion (an audio pass) unless Jeff wants audio in the Foundation build | `PickupPointerMote.gd:141` |
+| `NEW "Pickup UX redesign"` | 14 | Foundation end, after Jeff's playtests (no marker; row 14 is exempt) | none |
+
+Notion writes done 2026-11-29:
+- `V2-ITEM-001` is updated: Status `In Progress` (set `Done` when PR 4 merges), Repo Evidence and Definition of Done now record 001a and 001b as built.
+- Four new rows (Status Draft): `V2-INFRA-012` realm seed (row 17, Foundation, order 244.5), `V2-INFRA-013` reduced motion (row 20, Foundation, 265), `V2-INFRA-014` pickup sound pass (row 21, Expansion, 575), `V2-INFRA-015` pickup UX redesign (row 14, Foundation, 265.1).
+- The markers for rows 17, 20 and 21 still say `NEW "<title>"`, because the repo CSV does not have the new codes. After the next CSV re-export, change them to `V2-INFRA-012`, `V2-INFRA-013` and `V2-INFRA-014`, and row 13 to `V2-INFRA-007`, in `follow-ups.md` and the code markers.
 
 ## 9. Rules to keep (Jeff's working style)
 - Write to Jeff in STE with Done / Next / Need from you. Show every proposal in the chat in full before asking him to decide (ANSWERS #90). Ask one question at a time. Player-facing text never follows STE.

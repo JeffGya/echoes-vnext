@@ -146,7 +146,7 @@ static func open_after_win(flow_ctx: FlowContext, situation_id: String, rank: St
 		rows.append({ "find_id": str(f.get("find_id", "")), "type_id": type_id,
 			"name": _row_name(inv_cfg, type_id, debug), "kind": str(f.get("kind", "")),
 			"grade": str(f.get("grade", "")), "quantity": int(f.get("quantity", 1)), "cell": i })
-	# UNWIRED (target: NEW "Pickup reaction effect"): the reaction class is stored; no EmotionService call applies it
+	# UNWIRED (target: V2-ITEM-002): the reaction class is stored; no EmotionService call applies it
 	var record := {
 		"situation_id": situation_id, "run_count": run_count, "win_t": t, "phase": PHASE_IDLE,
 		"return_to": return_to, "chooser": chooser_id, "standing_ids": standing, "fallen_names": fallen_names,
