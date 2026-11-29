@@ -24,3 +24,5 @@ Thumbs.db
 .claude/
 # Godot import metadata for files under docs/ (rebuilt by the editor)
 docs/**/*.import
+# Local Godot playtest override (custom user dir), never shared
+override.cfg
