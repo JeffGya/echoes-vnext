@@ -1,11 +1,11 @@
 # res://tests/PursueEscapeTests.gd
-# V2-COMBAT-002 slice 4 (Unit A): shared PURSUE long-axis escape authority.
-# Pure/dormant helper — these tests build every board and bounds by hand.
+# Tests extraction placement and routing, and the legacy band used without an encounter pad.
 
 class_name PursueEscapeTests
 extends RefCounted
 
 const EscapeService = preload("res://core/movement/PursueEscapeService.gd")
+const ExtractionSetup = preload("res://core/movement/PursueExtractionSetup.gd")
 
 
 static func register(runner: CoreTestRunner) -> void:
@@ -24,6 +24,121 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("movement/pursue_escape/cutoff_unreachable_escape_empty", Callable(PursueEscapeTests, "_t_cutoff_unreachable_escape_empty"))
 	runner.register_test("movement/pursue_escape/mirrored_board_no_row_col_bias", Callable(PursueEscapeTests, "_t_mirrored_board_no_row_col_bias"))
 	runner.register_test("movement/pursue_escape/deterministic_replay_and_purity", Callable(PursueEscapeTests, "_t_deterministic_replay_and_purity"))
+	runner.register_test("movement/pursue_escape/extraction_placement_and_repair", Callable(PursueEscapeTests, "_t_extraction_placement_and_repair"))
+	runner.register_test("movement/pursue_escape/extraction_target_uses_weight_and_occupancy", Callable(PursueEscapeTests, "_t_extraction_target_uses_weight_and_occupancy"))
+
+
+static func _t_extraction_placement_and_repair() -> Dictionary:
+	var cases := [
+		[{"w": 9, "h": 5}, {"col": 0, "row": 2}, "right"],
+		[{"w": 5, "h": 9}, {"col": 2, "row": 8}, "top"],
+		[{"w": 6, "h": 6}, {"col": 4, "row": 3}, "left"],
+		[{"w": 6, "h": 6}, {"col": 1, "row": 0}, "bottom"],
+	]
+	for entry: Array in cases:
+		var bounds: Dictionary = entry[0]
+		var quarry: Dictionary = entry[1]
+		var terrain := {"plateaus": [{"col": 0, "row": 0, "w": bounds["w"], "h": bounds["h"]}]}
+		var placement: Dictionary = ExtractionSetup.build(quarry, terrain, bounds)
+		if placement.is_empty() or placement["exit"]["edge"] != entry[2]:
+			return _fail("extraction chose the wrong edge for %s" % str(entry))
+		if placement["terrain"] != terrain or EscapeService.distance_to_area(quarry, placement["exit"]) <= 0:
+			return _fail("open ground changed or the pad included the starting quarry")
+		var cells: Array = placement["exit"]["cells"]
+		if cells.size() != 4:
+			return _fail("extraction must mark four tiles")
+		var first: Dictionary = cells[0]
+		var next_col: int = int(first["col"]) + 1
+		var next_row: int = int(first["row"]) + 1
+		if cells != [first, {"col": first["col"], "row": next_row},
+				{"col": next_col, "row": first["row"]}, {"col": next_col, "row": next_row}]:
+			return _fail("extraction tiles did not form a sorted 2 by 2 square")
+		var inset := {
+			"top": int(first["row"]), "bottom": int(bounds["h"]) - 1 - next_row,
+			"left": int(first["col"]), "right": int(bounds["w"]) - 1 - next_col,
+		}
+		if inset[entry[2]] != 1:
+			return _fail("open ground pad did not leave one tile at the outer edge")
+
+	var bounds := {"w": 9, "h": 5}
+	var quarry := {"col": 0, "row": 2}
+	var two_tile_buffer := {"plateaus": [
+		{"col": 0, "row": 0, "w": 7, "h": 5}, {"col": 8, "row": 0, "w": 1, "h": 5},
+	]}
+	var inset_pad: Dictionary = ExtractionSetup.build(quarry, two_tile_buffer, bounds)
+	if inset_pad.is_empty() or int(inset_pad["exit"]["cells"][0]["col"]) != 5:
+		return _fail("a two-tile buffer should keep all four gold tiles on existing ground")
+	for row in range(2):
+		if not StageTerrain.walkable_set(inset_pad["terrain"]).has("7,%d" % row):
+			return _fail("the two-tile buffer must have ground right up to the edge")
+
+	var gap := {
+		"plateaus": [{"col": 0, "row": 0, "w": 5, "h": 5}],
+		"islands": [{"cells": [[6, 1], [7, 1], [8, 1], [6, 2], [7, 2], [8, 2]]}],
+	}
+	var bridged: Dictionary = ExtractionSetup.build(quarry, gap, bounds)
+	if bridged.is_empty():
+		return _fail("an existing cut-off exit had no repair")
+	var bridges: Array = bridged["terrain"].get("bridges", [])
+	if bridges.size() != 1 or int(bridges[0]["col"]) != 5 \
+			or int(bridges[0]["w"]) != 1 or int(bridges[0]["h"]) != 1:
+		return _fail("the cut-off landing needed exactly one bridge tile")
+	if bridged["terrain"]["plateaus"] != gap["plateaus"]:
+		return _fail("the cut-off landing already had enough ground")
+
+	var island := {"plateaus": [{"col": 0, "row": 2, "w": 1, "h": 1}]}
+	var before := island.duplicate(true)
+	var repaired: Dictionary = ExtractionSetup.build(quarry, island, bounds)
+	if repaired.is_empty() or island != before:
+		return _fail("isolated terrain did not get a repair without changing its input")
+	var ground := StageTerrain.walkable_set(repaired["terrain"])
+	if repaired != ExtractionSetup.build(quarry, island, bounds):
+		return _fail("repeated extraction setup chose a different repair")
+	for cell: Dictionary in repaired["exit"]["cells"]:
+		if not MovementPathService.shortest_path(quarry, cell, ground, {}, bounds)["reachable"]:
+			return _fail("repaired pad has a tile the quarry cannot reach")
+	if not ExtractionSetup.build({}, island, bounds).is_empty() or not ExtractionSetup.build(quarry, island, {}).is_empty():
+		return _fail("extraction setup accepted a missing quarry position or board")
+	return _pass()
+
+
+static func _t_extraction_target_uses_weight_and_occupancy() -> Dictionary:
+	var logger := StructuredLogger.new()
+	var movement := LiveMovementContextService.new(FlowContext.new(), logger)
+	var area := {"edge": "right", "cells": [
+		{"col": 4, "row": 1}, {"col": 4, "row": 2},
+		{"col": 5, "row": 1}, {"col": 5, "row": 2},
+	]}
+	var board := {
+		"origin": {"col": 1, "row": 2}, "bounds": {"w": 7, "h": 4},
+		"authoritative_walkable": _full_walkable(7, 4), "occupancy": {}, "terrain_costs": {},
+	}
+	var prepared := {"valid": true, "movement_context": board, "edge_costs": {}}
+	if movement.pursue_target(prepared, area) != area["cells"][0]:
+		return _fail("equal-cost routes did not use the first sorted tile")
+	board["terrain_costs"] = {"4,1": 9}
+	if movement.pursue_target(prepared, area) != area["cells"][1]:
+		return _fail("quarry ignored the lower-cost route")
+	board["occupancy"] = {"4,2": "echo"}
+	if movement.pursue_target(prepared, area) != area["cells"][2]:
+		return _fail("quarry selected an occupied destination or ignored its next cheapest route")
+	board["occupancy"] = {"3,0": "a", "3,1": "b", "3,2": "c", "3,3": "d"}
+	if not movement.pursue_target(prepared, area).is_empty():
+		return _fail("quarry selected a pad across a fully occupied route")
+	# The Echoes occupy the two side tiles of a diagonal. Those tiles still
+	# support the diagonal step, and its destination is free.
+	board["origin"] = {"col": 1, "row": 1}
+	board["authoritative_walkable"] = {
+		"1,1": true, "1,2": true, "2,1": true, "2,2": true, "2,3": true, "3,2": true, "3,3": true,
+	}
+	board["occupancy"] = {"1,2": "a", "2,1": "b"}
+	board["terrain_costs"] = {}
+	var diagonal_area := {"edge": "right", "cells": [
+		{"col": 2, "row": 2}, {"col": 2, "row": 3}, {"col": 3, "row": 2}, {"col": 3, "row": 3},
+	]}
+	if movement.pursue_target(prepared, diagonal_area) != diagonal_area["cells"][0]:
+		return _fail("occupied side tiles hid a legal diagonal to the exit")
+	return _pass()
 
 
 # ---------------------------------------------------------------------------

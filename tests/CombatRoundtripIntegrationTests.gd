@@ -1990,12 +1990,7 @@ static func test_recover_holder_fastest_echo() -> Dictionary:
 
 
 # ---------------------------------------------------------------------------
-# V2-STAGE-004 P3b: PURSUE smoke test.
-# Uses dev_combat_objective=PURSUE so FlowEncounterState.enter() runs the native
-# PURSUE spawn block, placing the quarry on a guaranteed walkable cell.
-# After 1 round verifies:
-#   (a) A quarry actor (is_quarry=true) was spawned.
-#   (b) combat_state has "contain_counter" key — proves _end_round PURSUE branch ran.
+# PURSUE smoke test. The live quarry must change cells during dispatch.
 # ---------------------------------------------------------------------------
 static func test_pursue_quarry_moves() -> Dictionary:
 	# Inline setup — same as _setup() but with PURSUE as dev objective.
@@ -2036,17 +2031,15 @@ static func test_pursue_quarry_moves() -> Dictionary:
 	enc_state.enter(flow_ctx, t)
 	var ectx = flow_ctx.encounter_ctx
 
-	# (a) quarry actor spawned by the PURSUE spawn block.
-	var found_quarry: bool = false
-	for a_v in ectx.actors:
-		if a_v is Dictionary and bool((a_v as Dictionary).get("is_quarry", false)):
-			found_quarry = true
-			break
-	if not found_quarry:
-		return { "ok": false, "error": "No is_quarry=true actor spawned by FlowEncounterState.enter() in PURSUE mode" }
+	var start: Dictionary = _living_quarry(ectx).get("grid_pos", {}).duplicate()
+	if start.is_empty() or ectx.pursue_exit.is_empty():
+		return { "ok": false, "error": "PURSUE began without the quarry or its exit" }
 
-	# Drive 1 round through the full runtime dispatch loop.
 	_drive(runtime, ectx, 1)
+
+	var finish: Dictionary = _living_quarry(ectx).get("grid_pos", {})
+	if finish.is_empty() or finish == start:
+		return { "ok": false, "error": "the living quarry did not change cells during dispatch" }
 
 	# (b) contain_counter key exists — proves _end_round ran the PURSUE adjacency check.
 	if not ectx.combat_state.has("contain_counter"):

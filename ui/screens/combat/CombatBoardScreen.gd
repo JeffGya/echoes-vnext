@@ -26,6 +26,7 @@ const PICKUP_TYPE := "flow.pickup"
 const StandoffStrings := preload("res://ui/components/StandoffPresentation.gd")
 const CarriedHomePresentation := preload("res://ui/components/CarriedHomePresentation.gd")
 const StopShortMotion := preload("res://ui/screens/combat/CombatStopShortMotion.gd")
+const PursueExitCue := preload("res://ui/screens/combat/CombatPursueExitCue.gd")
 
 # WorldLayer.follow_viewport_enabled (in the .tscn) is what lets the Camera2D move the board.
 # Without it the camera changes only the viewport canvas transform, which a CanvasLayer ignores.
@@ -57,7 +58,8 @@ const StopShortMotion := preload("res://ui/screens/combat/CombatStopShortMotion.
 @onready var _banner_glyph: Label                   = %GlyphLabel
 @onready var _banner_instruction: Label             = %InstructionLabel
 @onready var _banner_progress: Label                = %ProgressLabel
-@onready var _banner_quarry_pips: HBoxContainer      = %QuarryPips
+@onready var _banner_pursue_instruction: Label      = %PursueInstruction
+@onready var _pursue_exit_cue: PursueExitCue          = %PursueExitCue
 # V2-STAGE-004 Phase 4 (S15 UI-B): "Pressure raised" marker — shown when objective_state
 # .charge_pressure_applied is true. Icon+text (Amber), never colour-only.
 @onready var _banner_pressure_marker: HBoxContainer  = %PressureMarker
@@ -95,13 +97,9 @@ const _TILE_SOURCE_ID:    int       = 0
 const _TILE_ATLAS_COORDS: Vector2i  = Vector2i(0, 0)
 
 # V2-STAGE-004 P5: ObjectiveBanner urgent-state tinting (applied via modulate; base = WHITE).
-# The urgent tint is used when a PROTECT totem is stolen or a PURSUE quarry is at the exit edge.
+# The urgent tint is used when a PROTECT totem is stolen.
 const _BANNER_MODULATE_NORMAL: Color = Color(1, 1, 1, 1)
 const _BANNER_MODULATE_URGENT: Color = Color(1.0, 0.62, 0.55, 1)
-# Pip glyphs: filled = urgency, hollow = safe distance.
-const _PIP_FILLED: String = "◆"
-const _PIP_HOLLOW: String = "◇"
-const _PIP_COUNT:  int    = 5
 # Cached banner StyleBoxes captured at _ready from the authored ObjectiveBanner panel.
 # _normal is the authored base; _urgent is a duplicate re-tinted for the PROTECT stolen state.
 var _normal_banner_style: StyleBoxFlat = null
@@ -307,6 +305,10 @@ func set_snapshot(snap: Dictionary) -> void:
 		int(data.get("board_rows", 10))
 	)
 	_apply_responsive_layout()
+
+func clear_pursue_exit() -> void:
+	_pursue_exit_cue.clear()
+
 
 func set_layout(layout: Dictionary) -> void:
 	_layout = layout.duplicate(true)
@@ -836,6 +838,7 @@ func _reset_transient_ui() -> void:
 	_cta_button.visible      = false
 	_manual_toggle.visible   = false
 	_objective_banner.visible = false
+	clear_pursue_exit()
 	_nav_back_action         = {}
 
 	_initiative_panel.visible = false
@@ -927,6 +930,9 @@ func _render(data: Dictionary, actions: Dictionary) -> void:
 	var round_phase: String  = str(data.get("round_phase", "pre_combat"))
 	var combat_over: bool    = bool(data.get("combat_over", false))
 
+	if obj_type == "pursue" and not combat_over:
+		_pursue_exit_cue.present(obj_state.get("quarry_exit", {}), int(obj_state.get("quarry_distance_to_exit", -1)))
+
 	# UI-004: pre_combat → show pre-battle panel instead of plain CTA button.
 	if round_phase == "pre_combat":
 		_show_prebattle_panel(data, actions)
@@ -982,12 +988,12 @@ func _render(data: Dictionary, actions: Dictionary) -> void:
 ##   recover       → "Hold the relic ground"    + "Hold h/N"
 ##   protect       → "Protect <entity>"         + "Guard c/N · HP x"; totem_stolen → urgent
 ##   endure        → "Survive the onslaught"    + "Round r/N · Waves left: w"
-##   pursue        → "Contain the quarry"       + "Contain c/N · Window: w" + distance pips
+##   pursue        → "Contain the quarry"       + "c of N rounds held" + rounds left
 ##   guide_spirit  → protect: "Keep <name> calm" / escort: "Guide <name> to safety" (+ "Arrived")
 func _render_objective_banner(obj_state: Dictionary, obj_type: String) -> void:
-	# Reset transient state each render: neutral tint, hidden pips.
+	# Reset the tint and objective-specific rows each render.
 	_objective_banner.modulate = _BANNER_MODULATE_NORMAL
-	_banner_quarry_pips.visible = false
+	_banner_pursue_instruction.hide()
 	_banner_pressure_marker.visible = false
 
 	var glyph: String       = "◆"
@@ -1033,11 +1039,16 @@ func _render_objective_banner(obj_state: Dictionary, obj_type: String) -> void:
 		"pursue":
 			glyph = "◆"
 			instruction = _objective_instruction_text(obj_type, obj_state)
-			progress = "Contain %d/%d · Window: %d" % [
+			progress = "%d of %d rounds held" % [
 				int(obj_state.get("contain_progress", 0)),
 				int(obj_state.get("contain_required", 0)),
-				int(obj_state.get("window_remaining", 0)),
 			]
+			var rounds_left := int(obj_state.get("pursue_rounds_left", 0))
+			if rounds_left == 1:
+				progress += "  ·  Last round"
+			elif rounds_left > 1:
+				progress += "  ·  %d rounds left" % rounds_left
+			_banner_pursue_instruction.show()
 		"guide_spirit":
 			glyph = "◆"
 			instruction = _objective_instruction_text(obj_type, obj_state)
@@ -1054,10 +1065,6 @@ func _render_objective_banner(obj_state: Dictionary, obj_type: String) -> void:
 	_banner_instruction.text = instruction
 	_banner_progress.text    = progress
 	_banner_progress.visible = not progress.is_empty()
-	# PURSUE distance pips — rendered after the progress label so the text hint
-	# ("· AT EXIT!" / "· closing in") appends to the freshly-set progress string.
-	if obj_type == "pursue":
-		_render_quarry_pips(int(obj_state.get("quarry_distance_to_exit", 0)))
 	# V2-STAGE-004 Phase 4 (S15 UI-B): "Pressure raised" marker — mode-agnostic, gated
 	# solely on objective_state.charge_pressure_applied (S15-prep field). Icon+text
 	# (Amber), never colour-only.
@@ -1181,32 +1188,6 @@ func _pace_blend_duration() -> float:
 	if is_equal_approx(_step_delay, _SPEED_FAST):
 		return _MOVE_DURATION_FAST
 	return _MOVE_DURATION_NORMAL
-
-
-## Fills the pre-authored diamond pips by quarry proximity to the exit edge.
-## Closer to exit (smaller distance) = more urgent = more filled pips + text hint.
-## dist is quarry_distance_to_exit (chebyshev-to-edge, 0 = at the exit).
-func _render_quarry_pips(dist: int) -> void:
-	# Map distance → filled count: 0 tiles ⇒ all 5 filled (max urgency);
-	# ≥5 tiles ⇒ 0 filled (safe). Clamped in between.
-	var filled: int = clampi(_PIP_COUNT - dist, 0, _PIP_COUNT)
-	var pips: Array = _banner_quarry_pips.get_children()
-	for i in range(pips.size()):
-		var pip := pips[i] as Label
-		if pip == null:
-			continue
-		if i < filled:
-			pip.text = _PIP_FILLED
-			pip.modulate = _BANNER_MODULATE_URGENT
-		else:
-			pip.text = _PIP_HOLLOW
-			pip.modulate = _BANNER_MODULATE_NORMAL
-	# Text hint alongside the colour/shape signal (accessibility: never colour-only).
-	if filled >= _PIP_COUNT:
-		_banner_progress.text += " · AT EXIT!"
-	elif filled >= _PIP_COUNT - 1:
-		_banner_progress.text += " · closing in"
-	_banner_quarry_pips.visible = true
 
 
 # -------------------------
@@ -2289,6 +2270,8 @@ func _on_recenter_pressed() -> void:
 
 func _apply_responsive_layout() -> void:
 	var insets: Vector4 = _layout.get("safe_insets", Vector4.ZERO)
+	if is_instance_valid(_pursue_exit_cue):
+		_pursue_exit_cue.set_safe_insets(insets)
 	var top := float(ceilf(insets.y))
 	var right := float(ceilf(insets.z))
 	var bottom := float(ceilf(insets.w)) + _ECHO_BAR_HEIGHT

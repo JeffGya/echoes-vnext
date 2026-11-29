@@ -14,6 +14,8 @@
 [ext_resource type="PackedScene" path="res://ui/components/ItemTile.tscn" id="12_item_tile"]
 [ext_resource type="Script" path="res://ui/screens/combat/PickupPointerMote.gd" id="13_pointer_mote"]
 
+[ext_resource type="Script" path="res://ui/screens/combat/CombatPursueExitCue.gd" id="14_pursue_exit"]
+
 [sub_resource type="Gradient" id="Gradient_pointer_soft"]
 colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
 
@@ -98,6 +100,22 @@ corner_radius_top_right = 6
 corner_radius_bottom_right = 6
 corner_radius_bottom_left = 6
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pursue_exit"]
+content_margin_left = 12.0
+content_margin_top = 4.0
+content_margin_right = 12.0
+content_margin_bottom = 4.0
+bg_color = Color(0.05, 0.05, 0.08, 0.92)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.651, 0.549, 0.337, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_result"]
 content_margin_left = 24.0
 content_margin_top = 24.0
@@ -139,6 +157,10 @@ unique_name_in_owner = true
 y_sort_enabled = true
 tile_set = SubResource("TileSet_board")
 self_modulate = Color(0.87, 0.58, 0.24, 0.55)
+
+[node name="PursueExitFloor" type="Node2D" parent="WorldLayer/BoardRoot"]
+unique_name_in_owner = true
+visible = false
 
 [node name="MoveTelegraphLayer" type="Node2D" parent="WorldLayer/BoardRoot" unique_id=502557425]
 unique_name_in_owner = true
@@ -379,41 +401,31 @@ theme_override_colors/font_color = Color(0.90980393, 0.6275157, 0.1882353, 1)
 theme_override_font_sizes/font_size = 12
 text = "Pressure raised"
 
-[node name="QuarryPips" type="HBoxContainer" parent="ObjectiveBanner/BannerContent" unique_id=400000007]
+[node name="PursueInstruction" type="Label" parent="ObjectiveBanner/BannerContent" unique_id=400000007]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="Pip0" type="Label" parent="ObjectiveBanner/BannerContent/QuarryPips" unique_id=400000008]
-layout_mode = 2
+mouse_filter = 2
 theme_override_colors/font_color = Color(0.9607843, 0.94509804, 0.90588236, 1)
 theme_override_font_sizes/font_size = 12
-text = "◇"
+text = "Keep an Echo beside it each round."
 
-[node name="Pip1" type="Label" parent="ObjectiveBanner/BannerContent/QuarryPips" unique_id=400000009]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.9607843, 0.94509804, 0.90588236, 1)
-theme_override_font_sizes/font_size = 12
-text = "◇"
+[node name="PursueExitCue" type="PanelContainer" parent="." node_paths=PackedStringArray("board", "floor_ink", "controls")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_pursue_exit")
+script = ExtResource("14_pursue_exit")
+board = NodePath("../WorldLayer/BoardRoot/Board")
+floor_ink = NodePath("../WorldLayer/BoardRoot/PursueExitFloor")
+controls = [NodePath("../InitiativePanel"), NodePath("../SpeedBar"), NodePath("../AutoToggleButton"), NodePath("../StartCombatButton")]
 
-[node name="Pip2" type="Label" parent="ObjectiveBanner/BannerContent/QuarryPips" unique_id=400000010]
+[node name="ExitLabel" type="Label" parent="PursueExitCue"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.9607843, 0.94509804, 0.90588236, 1)
-theme_override_font_sizes/font_size = 12
-text = "◇"
-
-[node name="Pip3" type="Label" parent="ObjectiveBanner/BannerContent/QuarryPips" unique_id=400000011]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.9607843, 0.94509804, 0.90588236, 1)
-theme_override_font_sizes/font_size = 12
-text = "◇"
-
-[node name="Pip4" type="Label" parent="ObjectiveBanner/BannerContent/QuarryPips" unique_id=400000012]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.9607843, 0.94509804, 0.90588236, 1)
-theme_override_font_sizes/font_size = 12
-text = "◇"
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.961, 0.918, 0.82, 1)
+theme_override_font_sizes/font_size = 18
 
 [node name="StartCombatButton" type="Button" parent="." unique_id=100000006]
 focus_mode = 0

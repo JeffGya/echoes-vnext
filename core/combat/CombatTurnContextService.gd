@@ -95,10 +95,7 @@ func _init(
 ## BEFORE the live movement preparation.
 ##
 ## Returns { "ctx": Dictionary, "board_cfg": Dictionary }. board_cfg is returned as well as
-## being stored under ctx["board_cfg"] because the caller needs the SAME object three more
-## times after this call — for the live movement preparation, for FleeBehaviorModule, and for
-## the PURSUE escape bounds — and re-deriving it there would be a second copy of the terrain
-## logic (AGENTS.md #19).
+## being stored under ctx["board_cfg"], so live movement uses the same board data.
 ##
 ## `balance` and `bdata` are passed in rather than re-read so that ctx["cfg"] is the exact dict
 ## the caller read once at the top of the activation, and so this method makes no config read
@@ -141,6 +138,11 @@ func build_turn_context(
 			movement_board_cfg["board_cols"] = int(_mv_bounds["w"])
 		if _mv_bounds.has("h"):
 			movement_board_cfg["board_rows"] = int(_mv_bounds["h"])
+
+	if ectx.resolution_mode == EncounterResolutionModes.PURSUE:
+		if ectx.terrain.is_empty():
+			movement_board_cfg = grid_cfg.duplicate(true)
+		movement_board_cfg["pursue_exit"] = ectx.pursue_exit
 
 	# data.combat.objective_modes — read once here, used both for the mode directive injection
 	# below and passed into ctx for BehaviorArbiter (D91: the arbiter holds no ConfigService,
