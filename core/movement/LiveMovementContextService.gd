@@ -87,7 +87,6 @@ const MovementActionPlanScript         := preload("res://core/movement/contracts
 const LeadershipEmotionServiceScript   := preload("res://core/combat/LeadershipEmotionService.gd")
 const CombatActivationServiceScript    := preload("res://core/movement/CombatActivationService.gd")
 const MovementHazardFixturesScript     := preload("res://core/movement/MovementHazardFixtures.gd")
-const PursueEscapeServiceScript        := preload("res://core/movement/PursueEscapeService.gd")
 const StagePartyMovementAdapterScript  := preload("res://core/movement/StagePartyMovementAdapter.gd")
 
 var flow_ctx: FlowContext
@@ -179,18 +178,22 @@ func prepare_live_movement_context(
 		pressure,
 		[]
 	)
-	var planning_walkable_ec: Dictionary = _movement_planning_walkable(movement_context)
+	var is_quarry := bool(actor.get("is_quarry", false))
+	# The quarry's routes use terrain for diagonal support and occupancy for
+	# destinations. Cost every terrain edge the quarry may legally take.
+	var control_walkable := walkable if is_quarry else _movement_planning_walkable(movement_context)
 	# V2-COMBAT-002 Slice 6E: take BOTH halves of the control build. The live path used
 	# to call hostile_edge_costs(), which discards `edge_sources` — so every published
 	# option claimed `hostile_control_sources: []` regardless of the truth. This story
 	# owes V2-COMBAT-003 normalized hostile-control and hazard summaries; handing it
 	# hardcoded emptiness would make its "willingness to accept risk" seam unbuildable.
-	var control_build: Dictionary = MovementOptionServiceScript._build_control(movement_context, planning_walkable_ec)
+	var control_build: Dictionary = MovementOptionServiceScript._build_control(movement_context, control_walkable)
 	var edge_costs: Dictionary = control_build["edge_costs"] as Dictionary
 	var edge_sources: Dictionary = control_build["edge_sources"] as Dictionary
 	var profile: Dictionary = MovementProfileServiceScript.derive_profile(actor, capacity_cfg, {})
 	profile = _with_state_steps(profile, actor, movement_cfg, bdata, composure)
-	var goals_result: Dictionary = CombatPressureServiceScript.build_goals(movement_context, pressure_cfg)
+	var goals_result: Dictionary = CombatPressureServiceScript.build_goals(
+		movement_context, pressure_cfg, ectx.pursue_exit.get("cells", []))
 	if not bool(goals_result.get("valid", false)):
 		return {
 			"valid": true,
@@ -210,7 +213,7 @@ func prepare_live_movement_context(
 	var goals: Array = goals_result.get("goals", []) as Array
 	var options: Array = []
 	var stop_search: Variant = _stop_search_request(actor, ectx, bdata)
-	if not bool(actor.get("is_quarry", false)):
+	if not is_quarry:
 		options = _movement_live_options(movement_context, profile, goals, t, stop_search)
 	# V2-COMBAT-002 Slice 6E: gate the movement-aware layer on GOALS, not options.
 	# An empty option set only means no destination region was routable this activation
@@ -222,12 +225,12 @@ func prepare_live_movement_context(
 	var prepared: Dictionary = {
 		"valid": true,
 		# The PURSUE quarry is the ONE case where empty options are deliberate rather than
-		# incidental: `:1705` skips option generation for it entirely because
+		# incidental: option generation is skipped entirely because
 		# FleeBehaviorModule owns quarry movement. Gating purely on goals therefore sent
 		# the quarry down the movement-aware path with nothing to select, so it produced a
 		# target-less `actor.move`, the legacy bridge could not rescue it, and the quarry
 		# stopped fleeing altogether. Keep it on its flee module.
-		"selection_enabled": not goals.is_empty() and not bool(actor.get("is_quarry", false)),
+		"selection_enabled": not goals.is_empty() and not is_quarry,
 		"movement_cfg": movement_cfg,
 		"movement_context": movement_context,
 		"profile": profile,
@@ -548,6 +551,29 @@ func apply_live_purify_shrine(
 			ally["morale"] = mini(100, int(ally.get("morale", 50)) + shrine_ripple)
 
 
+## Select a reachable extraction cell with the same inputs used by the executor.
+## Setup orders the cells by column, then row, so equal costs keep the first cell.
+func pursue_target(prepared: Dictionary, exit_area: Dictionary) -> Dictionary:
+	var cells: Array = exit_area.get("cells", [])
+	if cells.is_empty() or not bool(prepared.get("valid", false)):
+		return {}
+	var best: Dictionary = {}
+	var best_cost := -1
+	for cell: Dictionary in cells:
+		var route := _pursue_route(prepared, cell)
+		if route["reachable"] and (best_cost < 0 or int(route["cost"]) < best_cost):
+			best = cell
+			best_cost = int(route["cost"])
+	return best
+
+
+func _pursue_route(prepared: Dictionary, target: Dictionary) -> Dictionary:
+	var context: Dictionary = prepared["movement_context"]
+	return MovementPathServiceScript.shortest_path(
+		context["origin"], target, context["authoritative_walkable"], context["terrain_costs"],
+		context["bounds"], prepared["edge_costs"], context["occupancy"])
+
+
 func _prepare_legacy_move_intent_for_activation(
 	actor: Dictionary,
 	intent: Dictionary,
@@ -564,6 +590,43 @@ func _prepare_legacy_move_intent_for_activation(
 		return
 	var movement_context: Dictionary = prepared["movement_context"] as Dictionary
 	var origin: Dictionary = movement_context.get("origin", actor.get("grid_pos", {})) as Dictionary
+	var is_quarry := bool(actor.get("is_quarry", false))
+	var route := _pursue_route(prepared, target_pos) if is_quarry \
+		else _legacy_move_route(prepared, movement_context, origin, target_pos)
+	if route.is_empty():
+		return
+	var path: Array = route.get("path", []) as Array if bool(route.get("reachable", false)) else []
+	var profile: Dictionary = prepared["profile"] as Dictionary
+	var capacity: int = int(profile.get("capacity", 0))
+	# Commitment is a COST budget the executor charges the hostile-control surcharge
+	# against — not a step count. Use the surcharged route cost so a step into a
+	# hostile-adjacent cell (cost 2) is actually funded; empty path keeps commitment 0.
+	var commitment: int = 0 if path.is_empty() else mini(capacity, int(route.get("cost", path.size())))
+	var plan: Dictionary = MovementActionPlanScript.build("actor.move", str(intent.get("target_id", "")))
+	var fallback: Dictionary = MovementActionPlanScript.build("actor.idle", "")
+	var movement_intent: Dictionary = MovementIntentScript.build(
+		str(movement_context.get("mover_id", actor.get("id", ""))),
+		str(movement_context.get("activation_id", "live.activation")),
+		"goal.live.quarry_flee" if is_quarry else "goal.live.move",
+		"option.live.quarry_flee" if is_quarry else "option.live.move",
+		path,
+		capacity,
+		commitment,
+		plan,
+		fallback,
+		["mode.%s" % str(flow_ctx.encounter_ctx.resolution_mode)]
+	)
+	var validation: Dictionary = MovementIntentScript.validate(movement_intent, origin)
+	if not bool(validation.get("valid", false)):
+		return
+	for key_value: Variant in movement_intent.keys():
+		intent[key_value] = movement_intent[key_value]
+	intent["movement_purpose"] = "withdraw" if is_quarry else "advance"
+
+
+func _legacy_move_route(
+	prepared: Dictionary, movement_context: Dictionary, origin: Dictionary, target_pos: Dictionary
+) -> Dictionary:
 	var walkable: Dictionary = _movement_planning_walkable(movement_context)
 	var edge_costs: Dictionary = prepared.get("edge_costs", {}) as Dictionary
 	var bounds: Dictionary = movement_context.get("bounds", {}) as Dictionary
@@ -579,8 +642,8 @@ func _prepare_legacy_move_intent_for_activation(
 			str(movement_context.get("mover_id", ""))
 		)
 		if destination.is_empty():
-			return
-	var route: Dictionary = MovementPathServiceScript.shortest_path(
+			return {}
+	return MovementPathServiceScript.shortest_path(
 		origin,
 		destination,
 		walkable,
@@ -588,33 +651,6 @@ func _prepare_legacy_move_intent_for_activation(
 		bounds,
 		edge_costs
 	)
-	var path: Array = route.get("path", []) as Array if bool(route.get("reachable", false)) else []
-	var profile: Dictionary = prepared["profile"] as Dictionary
-	var capacity: int = int(profile.get("capacity", 0))
-	# Commitment is a COST budget the executor charges the hostile-control surcharge
-	# against — not a step count. Use the surcharged route cost so a step into a
-	# hostile-adjacent cell (cost 2) is actually funded; empty path keeps commitment 0.
-	var commitment: int = 0 if path.is_empty() else mini(capacity, int(route.get("cost", path.size())))
-	var plan: Dictionary = MovementActionPlanScript.build("actor.move", str(intent.get("target_id", "")))
-	var fallback: Dictionary = MovementActionPlanScript.build("actor.idle", "")
-	var movement_intent: Dictionary = MovementIntentScript.build(
-		str(movement_context.get("mover_id", actor.get("id", ""))),
-		str(movement_context.get("activation_id", "live.activation")),
-		"goal.live.quarry_flee" if bool(actor.get("is_quarry", false)) else "goal.live.move",
-		"option.live.quarry_flee" if bool(actor.get("is_quarry", false)) else "option.live.move",
-		path,
-		capacity,
-		commitment,
-		plan,
-		fallback,
-		["mode.%s" % str(flow_ctx.encounter_ctx.resolution_mode)]
-	)
-	var validation: Dictionary = MovementIntentScript.validate(movement_intent, origin)
-	if not bool(validation.get("valid", false)):
-		return
-	for key_value: Variant in movement_intent.keys():
-		intent[key_value] = movement_intent[key_value]
-	intent["movement_purpose"] = "withdraw" if bool(actor.get("is_quarry", false)) else "advance"
 
 
 func _movement_nearest_reachable_adjacent(
@@ -881,7 +917,7 @@ func _movement_pressure_snapshot(
 		approach_region = destination_region.duplicate(true)
 		fallback_region = destination_region.duplicate(true)
 	if mode == EncounterResolutionModes.PURSUE and bool(actor.get("is_quarry", false)):
-		destination_region = PursueEscapeServiceScript.escape_cells(bounds, walkable)
+		destination_region = ectx.pursue_exit.get("cells", [])
 	var guide_mode: String = str(combat_state.get("guide_mode", "")) if mode == EncounterResolutionModes.GUIDE_SPIRIT else ""
 	var faction: String = str(actor.get("faction", ""))
 	var alignment: String = "objective" if bool(actor.get("is_structure", false)) else ("hostile" if faction == "enemy" else "party")

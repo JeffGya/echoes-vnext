@@ -476,6 +476,9 @@ func _show_overlay_for_type(snap_type: String, snap: Dictionary) -> void:
 	# flow.resolve is a dim modal overlay drawn ON TOP of the active venture screen.
 	# It does NOT swap _active_overlay — the screen behind stays mounted. (V2-STAGE-004)
 	if snap_type == "flow.resolve":
+		var combat := _active_overlay as CombatBoardScreen
+		if combat != null:
+			combat.clear_pursue_exit()
 		_emit_realm_modal(&"realm.resolve", {
 			"snapshot": snap.duplicate(true),
 			"layout": _layout.duplicate(true),

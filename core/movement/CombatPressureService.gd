@@ -57,7 +57,9 @@ const CFG_INTERCEPT_LANE_RADIUS := "intercept_lane_radius"
 ## `pressure_cfg` is the OPTIONAL `data.combat.movement.pressure` block. Omitting
 ## it (or passing `{}`) selects the frozen constants above, so every existing
 ## caller is unaffected.
-static func build_goals(context: Dictionary, pressure_cfg: Dictionary = {}) -> Dictionary:
+static func build_goals(
+	context: Dictionary, pressure_cfg: Dictionary = {}, extraction_cells: Variant = null
+) -> Dictionary:
 	var context_result: Dictionary = ContextContract.validate(context)
 	if not bool(context_result["valid"]):
 		return _failure(
@@ -92,7 +94,7 @@ static func build_goals(context: Dictionary, pressure_cfg: Dictionary = {}) -> D
 		"protect":
 			_add_protect(candidates, context, pressure, pressure_cfg)
 		"pursue":
-			_add_pursue(candidates, context, pressure)
+			_add_pursue(candidates, context, pressure, extraction_cells)
 		"guide_spirit":
 			_add_guide(candidates, context, pressure, pressure_cfg)
 
@@ -294,7 +296,9 @@ static func _add_protect(
 	_add_truthful_engage(candidates, context, pressure)
 
 
-static func _add_pursue(candidates: Array, context: Dictionary, pressure: Dictionary) -> void:
+static func _add_pursue(
+	candidates: Array, context: Dictionary, pressure: Dictionary, extraction_cells: Variant
+) -> void:
 	var alignment: String = str(pressure["mover_alignment"])
 	var role: String = str(pressure["factual_role"])
 	if role == "quarry":
@@ -321,7 +325,7 @@ static func _add_pursue(candidates: Array, context: Dictionary, pressure: Dictio
 		# regions still win.
 		var corridor: Array = []
 		if _is_living_actor(quarry) and bool(quarry["is_quarry"]):
-			corridor = _cutoff_region(context, quarry["position"] as Dictionary)
+			corridor = _cutoff_region(context, quarry["position"] as Dictionary, extraction_cells)
 		if not corridor.is_empty():
 			_add_goal(candidates, BUCKET_TACTICAL, context, pressure, "cut_off", "blocker", corridor, HIGH, [str(pressure["quarry_id"])])
 		elif not (pressure["fallback_region"] as Array).is_empty():
@@ -527,7 +531,9 @@ static func _interposition_region(
 ## `context["bounds"]` is ALREADY the canonical { "w", "h" } movement-domain
 ## shape that PursueEscapeService documents, so it is forwarded unchanged — no
 ## board_cols/board_rows adaptation is required at this seam.
-static func _cutoff_region(context: Dictionary, escaper_position: Dictionary) -> Array:
+static func _cutoff_region(
+	context: Dictionary, escaper_position: Dictionary, extraction_cells: Variant = null
+) -> Array:
 	if escaper_position.is_empty():
 		return []
 	# FIX 7 — PursueEscapeService orders the corridor by quarry cost and then by RAW
@@ -542,7 +548,8 @@ static func _cutoff_region(context: Dictionary, escaper_position: Dictionary) ->
 		context["bounds"] as Dictionary,
 		context["authoritative_walkable"] as Dictionary,
 		[context["origin"] as Dictionary],
-		_structure_blockers(context)
+		_structure_blockers(context),
+		extraction_cells
 	))
 
 

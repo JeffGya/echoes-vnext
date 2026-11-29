@@ -197,18 +197,12 @@ static func _build_objective_state(ectx: EncounterContext, combat_state: Diction
 	# totem_stolen: PROTECT only.
 	var _totem_stolen: bool = bool(combat_state.get("totem_stolen", false)) if not combat_state.is_empty() else false
 
-	# V2-STAGE-004 P3b: PURSUE quarry distance to nearest board edge.
-	var _quarry_dist_to_exit: int = 0
+	# PURSUE: zero means the living quarry is on one of the extraction tiles. -1 means distance is unavailable.
+	var _quarry_dist_to_exit: int = -1 if obj_type == EncounterResolutionModes.PURSUE else 0
 	if ectx != null and obj_type == EncounterResolutionModes.PURSUE:
-		var _qd_bounds: Dictionary = ectx.terrain.get("bounds", {}) if not ectx.terrain.is_empty() else {}
-		var _qd_max_col: int = int(_qd_bounds.get("w", 10)) - 1
-		var _qd_max_row: int = int(_qd_bounds.get("h", 10)) - 1
 		for _qd_a in ectx.actors:
 			if _qd_a is Dictionary and bool(_qd_a.get("is_quarry", false)) and not bool(_qd_a.get("is_dead", false)):
-				var _qd_p: Dictionary = _qd_a.get("grid_pos", {})
-				var _qd_col: int = int(_qd_p.get("col", 0))
-				var _qd_row: int = int(_qd_p.get("row", 0))
-				_quarry_dist_to_exit = mini(mini(_qd_col, _qd_row), mini(_qd_max_col - _qd_col, _qd_max_row - _qd_row))
+				_quarry_dist_to_exit = PursueEscapeService.distance_to_area(_qd_a.get("grid_pos", {}), ectx.pursue_exit)
 				break
 
 	# V2-STAGE-004 P3c: GUIDE_SPIRIT fields (zero/false/"" when N/A).
@@ -327,6 +321,15 @@ static func _build_combat_intro_line(flow_ctx: FlowContext) -> String:
 # COMBAT-007: Primary snapshot builders.
 # ────────────────────────────────────────────────────────────────────────────
 
+static func _board_bounds(ectx: EncounterContext, grid_cfg: Dictionary) -> Dictionary:
+	# Use the same per-axis grid fallback as CombatTurnContextService.
+	var terrain_bounds: Dictionary = ectx.terrain.get("bounds", {}) if ectx != null else {}
+	return {
+		"w": int(terrain_bounds["w"]) if terrain_bounds.has("w") else GridService.get_board_cols(grid_cfg),
+		"h": int(terrain_bounds["h"]) if terrain_bounds.has("h") else GridService.get_board_rows(grid_cfg),
+	}
+
+
 ## COMBAT-007: RoundSnapshot builder — emits type "flow.encounter".
 ## Covers all non-terminal phases: pre_combat, actor_turn, round_end.
 ## Called from enter(), _handle_combat_init(), _resolve_next_actor(), and
@@ -339,11 +342,9 @@ static func build_round_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 		var bdata: Dictionary = balance.get("data", {})
 		grid_cfg = bdata.get("grid", {})
 	var ectx: EncounterContext = flow_ctx.encounter_ctx
-	# V2-STAGE-004 P3a: use terrain bounds when available, else legacy grid_cfg.
-	var _snap_terrain: Dictionary = ectx.terrain if ectx != null else {}
-	var _snap_bounds: Dictionary  = _snap_terrain.get("bounds", {}) if not _snap_terrain.is_empty() else {}
-	var board_cols: int = int(_snap_bounds["w"]) if _snap_bounds.has("w") else GridService.get_board_cols(grid_cfg)
-	var board_rows: int = int(_snap_bounds["h"]) if _snap_bounds.has("h") else GridService.get_board_rows(grid_cfg)
+	var bounds := _board_bounds(ectx, grid_cfg)
+	var board_cols: int = bounds["w"]
+	var board_rows: int = bounds["h"]
 	var raw_actors: Array = ectx.actors if ectx != null else []
 	var combat_state: Dictionary = ectx.combat_state if ectx != null else {}
 	var encounter_id: String = ectx.encounter_id if ectx != null else ""
@@ -438,6 +439,14 @@ static func build_round_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 				"slot":  "cta.confirm_round",
 			}
 
+	var objective_state := _build_objective_state(ectx, combat_state)
+	if objective_state["type"] == EncounterResolutionModes.PURSUE:
+		var objective_params: Dictionary = ectx.objective_params if combat_state.is_empty() else combat_state.get("objective_params", {})
+		var completed_rounds: int = maxi(0, round - 1) if round_phase == "actor_turn" else round
+		var window_turns: int = int(objective_params.get("window_turns", 8))
+		objective_state["pursue_rounds_left"] = 0 if combat_over else maxi(0, window_turns - completed_rounds)
+		objective_state["quarry_exit"] = ectx.pursue_exit.duplicate(true)
+
 	return {
 		"type": FlowStateIds.KEEPER_TRIAL if encounter_id == "keeper_intro.first_trial" else FlowStateIds.ENCOUNTER,
 		"data": {
@@ -447,7 +456,7 @@ static func build_round_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 			"board_rows":              board_rows,
 			"actors":                  projected_actors,
 			"placement_seed":          placement_seed,
-			"objective_state":         EncounterSnapshotBuilder._build_objective_state(ectx, combat_state),
+			"objective_state":         objective_state,
 			"round":                   round,
 			"initiative_order":        initiative_order,
 			"active_initiative_index": active_initiative_index,

@@ -185,27 +185,20 @@ static func build_board_summary(
 						active.append("objective_threatened")
 						break
 
-	# quarry_near_exit (§5-C PURSUE urgency): living quarry within threshold of a board edge.
+	# quarry_near_exit (§5-C PURSUE urgency): living quarry within the threshold of the extraction area.
 	if resolution_mode == "pursue" and actor_type == "echo":
 		var _qne_threshold: int = 3
 		var _om_pursue_v: Variant = objective_modes_cfg.get("pursue", {})
 		var _om_pursue: Dictionary = _om_pursue_v if _om_pursue_v is Dictionary else {}
 		if _om_pursue.has("quarry_near_exit_threshold"):
 			_qne_threshold = int(_om_pursue["quarry_near_exit_threshold"])
-		var _qne_board_w: int = int(_board_cfg.get("board_cols", 10))
-		var _qne_board_h: int = int(_board_cfg.get("board_rows", 10))
+		var exit_area: Dictionary = _board_cfg.get("pursue_exit", {})
 		for a_v in all_actors:
 			if not (a_v is Dictionary): continue
 			var a_qne: Dictionary = a_v
 			if bool(a_qne.get("is_quarry", false)) and not bool(a_qne.get("is_dead", false)):
-				var _qne_p: Dictionary = a_qne.get("grid_pos", {})
-				var _qne_col: int = int(_qne_p.get("col", 0))
-				var _qne_row: int = int(_qne_p.get("row", 0))
-				var _qne_dist: int = mini(
-					mini(_qne_col, _qne_row),
-					mini(_qne_board_w - 1 - _qne_col, _qne_board_h - 1 - _qne_row)
-				)
-				if _qne_dist <= _qne_threshold:
+				var distance := PursueEscapeService.distance_to_area(a_qne.get("grid_pos", {}), exit_area)
+				if distance >= 0 and distance <= _qne_threshold:
 					active.append("quarry_near_exit")
 				break
 

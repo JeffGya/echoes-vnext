@@ -1,68 +1,25 @@
 class_name PursueEscapeService
 extends RefCounted
 
-## V2-COMBAT-002 Slice 4, Unit A — PURSUE escape authority (PURE, DORMANT).
-##
-## Consolidates today's four inconsistent inline quarry-escape computations into a
-## single shared, deterministic authority. This service is DORMANT: nothing live
-## wires it yet. Only tests (and later slice-4 units / the slice-6 cutover) consume
-## it. No RNG, no OS time, no mutation of any input, no live actor/combat_state.
-##
-## ---------------------------------------------------------------------------
-## CANONICAL DICT SHAPES (frozen for the whole PURSUE helper family)
-## ---------------------------------------------------------------------------
-##   cell     : { "col": int, "row": int }
-##   bounds   : { "w": int, "h": int }   — matches the movement domain
-##              (MovementContext / MovementPathService / StageTerrain). NOTE the
-##              live FlowRuntime authority expresses the same board as
-##              board_cols/board_rows; the mapping is board_cols == w,
-##              board_rows == h.
-##   walkable : Dictionary set keyed by "col,row" -> true. An EMPTY dict is the
-##              legacy all-walkable sentinel (every in-bounds cell is walkable),
-##              exactly as StageTerrain.is_walkable defines it.
-##   blockers : Array of cell dicts the quarry may NOT traverse (static obstacles).
-##   pursuers : Array of cell dicts — pursuer positions evaluated as interceptors.
-##
-## ---------------------------------------------------------------------------
-## LONG-AXIS ESCAPE BAND — ONE PREDICATE, SHARED BY EVERY ENTRY POINT
-## ---------------------------------------------------------------------------
-## Replicates FlowRuntime._resolve_next_actor (slices-1-3 build, ~lines 2077-2087):
-##   max_col = board_cols - 1  (== w - 1)
-##   max_row = board_rows - 1  (== h - 1)
-##   if board_cols > board_rows (w > h):  # WIDE board
-##       escaped = col >= max_col - 1      # col >= w - 2
-##   else:                                 # TALL or SQUARE board
-##       escaped = row >= max_row - 1      # row >= h - 2
-##
-## That `>= max-1` rule defines a two-line BAND at the far end of the long axis,
-## NOT a single line:
-##   wide        -> columns w-2 and w-1
-##   tall/square -> rows    h-2 and h-1
-##
-## THE BAND IS THE SINGLE AUTHORITY. `_is_escape_geometry` is the one predicate;
-## `is_escaped`, `escape_cells`, `escape_graph` and `cutoff_cells` all derive from
-## it, so they can never disagree:
-##   * `is_escaped`   — the predicate alone (pure geometry, no walkability gate,
-##                      byte-for-byte FlowRuntime fidelity; that fidelity is what
-##                      makes the slice-6 cutover behavior-preserving).
-##   * `escape_cells` — the predicate PLUS in-bounds walkability, i.e. every cell
-##                      the quarry could actually stand on to win.
-## Earlier revisions targeted only the FAR-END LINE (col == w-1 / row == h-1)
-## while winning on the band. That was a real defect, not a nuance: it anchored
-## routes one step deeper than the quarry ever needs to travel, let a pursuer
-## "arrive in time" against a line the quarry never visits, and returned an EMPTY
-## corridor whenever the far-end line happened to be unwalkable even though the
-## quarry could still win on the walkable band behind it. Both now agree.
-##
-## `is_escaped` keeps its geometry-only semantics on purpose: FlowRuntime does not
-## gate escape on walkability, so neither does this helper (`walkable` is accepted
-## for signature symmetry only). Every cell `escape_cells` returns therefore also
-## satisfies `is_escaped` — the walkable set is a filter on the same band, never a
-## different band.
+## Shared PURSUE geometry for distance, escape and interception.
+## Live encounters pass the extraction area fixed at setup. The band helpers
+## below also support movement probes that build a board without encounter setup.
 
 
-## Every WALKABLE, in-bounds cell of the long-axis escape BAND, in canonical
-## ascending "col,row" order.
+## Grid distance to the closest extraction tile. Diagonal steps count as one.
+## Returns -1 when the position or the extraction area is missing.
+static func distance_to_area(cell: Dictionary, area: Dictionary) -> int:
+	if not cell.has("col") or not cell.has("row"):
+		return -1
+	var distance := -1
+	for target: Dictionary in area.get("cells", []):
+		var gap := GridService.chebyshev_distance(cell, target)
+		if distance < 0 or gap < distance:
+			distance = gap
+	return distance
+
+
+## Every walkable cell in the legacy two-line band, sorted by column and row.
 static func escape_cells(bounds: Dictionary, walkable: Dictionary) -> Array:
 	var dims: Dictionary = _dims(bounds)
 	if not bool(dims["valid"]):
@@ -78,8 +35,7 @@ static func escape_cells(bounds: Dictionary, walkable: Dictionary) -> Array:
 	return cells
 
 
-## True when `cell` sits inside the escape band, matching FlowRuntime's `>= max-1`
-## rule exactly. Pure geometry (walkable unused — see header).
+## Legacy band predicate for probes that have no encounter extraction area.
 static func is_escaped(cell: Dictionary, bounds: Dictionary, _walkable: Dictionary) -> bool:
 	var dims: Dictionary = _dims(bounds)
 	if not bool(dims["valid"]):
@@ -87,13 +43,12 @@ static func is_escaped(cell: Dictionary, bounds: Dictionary, _walkable: Dictiona
 	return _is_escape_geometry(cell, dims)
 
 
-## THE escape predicate. Everything public in this file routes through it.
 static func _is_escape_geometry(cell: Dictionary, dims: Dictionary) -> bool:
-	var w: int = int(dims["w"])
-	var h: int = int(dims["h"])
-	if w > h:
-		return int(cell.get("col", 0)) >= (w - 1) - 1
-	return int(cell.get("row", 0)) >= (h - 1) - 1
+	return _escape_band_gap(cell, dims) <= 0
+
+
+static func _escape_band_gap(cell: Dictionary, dims: Dictionary) -> int:
+	return int(dims["start_line"]) - int(cell.get(dims["axis"], 0))
 
 
 ## The quarry's traversable region oriented toward escape.
@@ -119,18 +74,14 @@ static func escape_graph(
 	quarry_cell: Dictionary,
 	bounds: Dictionary,
 	walkable: Dictionary,
-	blockers: Array = []
+	blockers: Array = [],
+	extraction_cells: Variant = null
 ) -> Dictionary:
 	var dims: Dictionary = _dims(bounds)
-	var axis: String = "row"
-	var far_end: int = 0
-	if bool(dims["valid"]):
-		var w: int = int(dims["w"])
-		var h: int = int(dims["h"])
-		axis = "col" if w > h else "row"
-		far_end = (w - 1) if w > h else (h - 1)
 	if not bool(dims["valid"]):
-		return _graph_failure(axis, far_end, "invalid_bounds")
+		return _graph_failure("row", 0, "invalid_bounds")
+	var axis: String = dims["axis"]
+	var far_end: int = int(dims["start_line"]) + 1
 
 	var eff_walkable: Dictionary = _effective_walkable(walkable, blockers, bounds)
 	var capacity: int = int(dims["w"]) * int(dims["h"])
@@ -142,7 +93,8 @@ static func escape_graph(
 
 	var costs: Dictionary = region["costs"]
 	var reachable_escape: Array = []
-	for ec_value: Variant in escape_cells(bounds, eff_walkable):
+	var destinations: Array = extraction_cells if extraction_cells is Array else escape_cells(bounds, eff_walkable)
+	for ec_value: Variant in destinations:
 		var ec: Dictionary = ec_value if ec_value is Dictionary else {}
 		if costs.has(_cell_key(ec)):
 			reachable_escape.append(ec)
@@ -190,9 +142,10 @@ static func cutoff_cells(
 	bounds: Dictionary,
 	walkable: Dictionary,
 	pursuers: Array = [],
-	blockers: Array = []
+	blockers: Array = [],
+	extraction_cells: Variant = null
 ) -> Array:
-	var graph: Dictionary = escape_graph(quarry_cell, bounds, walkable, blockers)
+	var graph: Dictionary = escape_graph(quarry_cell, bounds, walkable, blockers, extraction_cells)
 	if not bool(graph.get("reachable", false)):
 		return []
 	var escapes: Array = graph["escape_cells"]
@@ -296,7 +249,13 @@ static func _dims(bounds: Dictionary) -> Dictionary:
 	var h: int = int(bounds["h"])
 	if w <= 0 or h <= 0:
 		return {"valid": false, "w": 0, "h": 0}
-	return {"valid": true, "w": w, "h": h}
+	return {
+		"valid": true,
+		"w": w,
+		"h": h,
+		"axis": "col" if w > h else "row",
+		"start_line": maxi(w, h) - 2,
+	}
 
 
 ## In-bounds walkability, honoring the empty-set legacy all-walkable sentinel.
