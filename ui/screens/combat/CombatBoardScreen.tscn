@@ -116,6 +116,22 @@ corner_radius_top_right = 6
 corner_radius_bottom_right = 6
 corner_radius_bottom_left = 6
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pursue_exit_near"]
+content_margin_left = 12.0
+content_margin_top = 4.0
+content_margin_right = 12.0
+content_margin_bottom = 4.0
+bg_color = Color(0.05, 0.05, 0.08, 0.92)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.83137255, 0.68627451, 0.38039216, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_result"]
 content_margin_left = 24.0
 content_margin_top = 24.0
@@ -420,6 +436,7 @@ script = ExtResource("14_pursue_exit")
 board = NodePath("../WorldLayer/BoardRoot/Board")
 floor_ink = NodePath("../WorldLayer/BoardRoot/PursueExitFloor")
 controls = [NodePath("../InitiativePanel"), NodePath("../SpeedBar"), NodePath("../AutoToggleButton"), NodePath("../StartCombatButton")]
+near_style = SubResource("StyleBoxFlat_pursue_exit_near")
 
 [node name="ExitLabel" type="Label" parent="PursueExitCue"]
 layout_mode = 2

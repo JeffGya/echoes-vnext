@@ -204,6 +204,7 @@ static func _t_pursue_exit_camera() -> Dictionary:
 	var mounted := PaceUITests._mount(CombatScene)
 	var screen := mounted[1] as CombatBoardScreen
 	var cue := screen.get_node("%PursueExitCue") as PursueExitCue
+	var normal_style := cue.get_theme_stylebox("panel")
 	var terrain := {
 		"bounds": { "w": 7, "h": 24 },
 		"plateaus": [{ "cells": [[2, 2], [3, 3], [3, 21], [3, 22], [3, 23], [4, 22], [4, 23]] }],
@@ -221,6 +222,8 @@ static func _t_pursue_exit_camera() -> Dictionary:
 	var error := ""
 	if label.text != "Exit  ·  Quarry 1 tile away":
 		error = "near exit label showed '%s'" % label.text
+	elif cue.near_style == null or cue.get_theme_stylebox("panel") != cue.near_style:
+		error = "the exit did not use the scene-authored near style"
 	elif label.mouse_filter != Control.MOUSE_FILTER_IGNORE or cue.mouse_filter != Control.MOUSE_FILTER_IGNORE:
 		error = "exit label blocked input"
 	elif cue._tiles.size() != 4 or cue._threshold.size() != 4:
@@ -231,6 +234,8 @@ static func _t_pursue_exit_camera() -> Dictionary:
 		cue._process(0)
 		if not label.text.ends_with("  Exit") or label.text.begins_with("Exit") or not screen.get_rect().encloses(cue.get_rect()):
 			error = "offscreen exit did not show a direction in the viewport"
+		elif cue.get_theme_stylebox("panel") != normal_style:
+			error = "the offscreen exit did not restore the normal style"
 		snapshot["data"]["objective_state"] = { "type": "combat" }
 		screen.set_snapshot(snapshot)
 		if cue.visible or cue.floor_ink.visible or (screen.get_node("%PursueInstruction") as Label).visible:

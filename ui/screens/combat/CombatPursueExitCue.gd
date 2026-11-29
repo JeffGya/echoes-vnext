@@ -14,10 +14,10 @@ const _EDGE_DIRECTIONS := {
 @export var board: TileMapLayer
 @export var floor_ink: Node2D
 @export var controls: Array[Control]
+@export var near_style: StyleBox
 
 @onready var _label: Label = $ExitLabel
-@onready var _normal_style: StyleBoxFlat = get_theme_stylebox("panel")
-var _near_style: StyleBoxFlat
+@onready var _normal_style: StyleBox = get_theme_stylebox("panel")
 var _tiles: Array[Vector2] = []
 var _threshold: PackedVector2Array
 var _along: Vector2
@@ -29,8 +29,6 @@ var _insets := Vector4.ZERO
 
 
 func _ready() -> void:
-	_near_style = _normal_style.duplicate()
-	_near_style.border_color = Color("#d4af61")
 	floor_ink.draw.connect(_draw_floor)
 	clear()
 
@@ -152,7 +150,7 @@ func _update_label() -> void:
 
 	if _label.text != caption:
 		_label.text = caption
-		add_theme_stylebox_override("panel", _near_style if _near and nearest != INF else _normal_style)
+		add_theme_stylebox_override("panel", near_style if _near and nearest != INF else _normal_style)
 		size = get_combined_minimum_size()
 	var max_position := safe.position.max(safe.end - size)
 	var target := (anchor - size * 0.5).clamp(safe.position, max_position)
