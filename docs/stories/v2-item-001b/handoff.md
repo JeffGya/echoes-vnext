@@ -50,8 +50,8 @@ Read this file first if you start V2-ITEM-002, V2-ITEM-003, V2-ITEM-004 or any s
 ### 2d. Built but with no setter or no source
 | Part | State | Production gate |
 |---|---|---|
-| Reduced motion flag `StopMarkMotion.reduced` | The pickup event reads it everywhere (D-82). Nothing sets it outside tests and stills. A player with reduced-motion needs gets full motion. The camera move at event start ignores it (`CombatBoardScreen.gd`). (Row 20.) | Before the first player build: `NEW "Reduced motion setting"` (a settings switch). |
-| Audio | The pickup event has no sound at all: no hop tick, flip, flight, deposit or swap sound. (Row 21.) | `NEW "Pickup sound pass"` in an audio pass. Not blocking, but note it before any trailer or press build. |
+| Reduced motion flag `StopMarkMotion.reduced` | The pickup event reads it everywhere (D-82). Nothing sets it outside tests and stills. A player with reduced-motion needs gets full motion. The camera move at event start ignores it (`CombatBoardScreen.gd`). (Row 20.) | Before the first player build: `V2-INFRA-013` (a settings switch). |
+| Audio | The pickup event has no sound at all: no hop tick, flip, flight, deposit or swap sound. (Row 21.) | `V2-INFRA-014` in an audio pass. Not blocking, but note it before any trailer or press build. |
 | Chooser replies after a swap (six lines in the mockup) | Core has no "temper" key, so only `line.swap_done` shows. (Row 19.) | Home: `V2-ITEM-002`, when Jeff decides how the chooser reacts. |
 | Intro short and brief forms | Only Skip exists. Each intro plays in full. (Row 12.) | Home: `V2-ITEM-002`, after enough play. |
 | `confirm_leave_items` on new Directives | Set for Scout Carefully (true) and Seek Signs (false). (Row 9.) | V2-DIRECTIVE-003: each new Directive sets it. |
@@ -68,9 +68,9 @@ The event is built and tested for mouse and phone touch only. Before the first p
 ### 2f. Open design and engineering decisions (none is built; all are Jeff's)
 | # | Question | Why it matters for production |
 |---|---|---|
-| Row 17 | `realm.seed` is a 63-bit integer saved as a JSON number and can lose digits after a reload. Every seeded stream that reads it is affected (finds roll, chooser draw). Project-wide and older than 001b. Needs an opus determinism check. | A reload can change the finds roll. Fix before real finds exist. Story `NEW "Realm seed survives a save reload"`. |
+| Row 17 | `realm.seed` is a 63-bit integer saved as a JSON number and can lose digits after a reload. Every seeded stream that reads it is affected (finds roll, chooser draw). Project-wide and older than 001b. Needs an opus determinism check. | A reload can change the finds roll. Fix before real finds exist. Story `V2-INFRA-012`. |
 | Row 18 | The event opens in the fight-ending dispatch. The win relief (fear -5, morale +10) runs in a later dispatch. A chooser freezes on its fear from BEFORE the relief. Built as is. | Changes the order of two dispatches. Decide before tuning (row 16). Home: `V2-EMOTION-002`. |
-| Row 13 | A reload during the event skips the win steps (emotion drift, vow discovery check, ally field clear), because the machine is in RESOLVE. Older than 001b for the Resolve card. | Fix before real finds exist, or the steps are lost after a reload. Story `NEW "Win steps after a reload"`. |
+| Row 13 | A reload during the event skips the win steps (emotion drift, vow discovery check, ally field clear), because the machine is in RESOLVE. Older than 001b for the Resolve card. | Fix before real finds exist, or the steps are lost after a reload. Story `V2-INFRA-007`. |
 | Finding 6 (U12 QA) | One stage holds one pickup record (`stage.pickup`). A later event in the same stage replaces it, so the slot of an earlier swap is forgotten. Not reproduced. | Only matters when one stage can host two events in play. Re-check when V2-ITEM-002 adds real finds. |
 | D-16 | What Resolve shows beyond the `data.pickup_result` block. | Decide with the catalogue. |
 | Q4 | The real size of the emotion plus and minus. | With the reaction story. |
@@ -137,7 +137,7 @@ Jeff's rule: put follow-ups with OPEN stories. Never add notes to a Done story. 
 | 16 | Pickup tuning from real play | `V2-ITEM-002` | `PickupPick.gd:51` |
 | 19 | Pickup swap reactions | `V2-ITEM-002` | `PickupUiText.gd:12` |
 | 18 | Pickup event after the win relief | `V2-EMOTION-002` | `FlowRuntime.gd:1857` |
-| 13 | Win steps after a reload | `V2-INFRA-007` (open in Notion, Ready). It is NOT in the repo CSV yet, so the marker still says `NEW "Win steps after a reload"` until the CSV is re-exported. | `FlowResolveState.gd:39` |
+| 13 | Win steps after a reload | `V2-INFRA-007` (Ready in Notion and in the repo CSV). | `FlowResolveState.gd:39` |
 | 1, 2, 10 | Real finds, catalogue, cap bands | `V2-ITEM-002` | `PickupFinds.gd`, `PickupSnapshotBuilder.gd`, `FindsRules.gd` |
 | 5 | Swap with equipped items | `V2-ITEM-003` | `PickupSwapRules.gd` |
 | 6 | Recycle route | `V2-ITEM-004` | `PickupEventService.gd` |
@@ -148,15 +148,15 @@ Jeff's rule: put follow-ups with OPEN stories. Never add notes to a Done story. 
 New Notion rows (no open story fits; Done stories get no notes):
 | Title | Row | Proposed moment | Marker site |
 |---|---|---|---|
-| `NEW "Realm seed survives a save reload"` (`V2-MIG-002` is Done) | 17 | Foundation, before `V2-ITEM-002` (the finds roll reads the seed) | `PickupEventService.gd:88` |
-| `NEW "Reduced motion setting"` | 20 | Foundation, near the end, before any player build. It may fold with Jeff's later accessibility pass | `StopMarkMotion.gd:7` |
-| `NEW "Pickup sound pass"` | 21 | Expansion (an audio pass) unless Jeff wants audio in the Foundation build | `PickupPointerMote.gd:141` |
-| `NEW "Pickup UX redesign"` | 14 | Foundation end, after Jeff's playtests (no marker; row 14 is exempt) | none |
+| `V2-INFRA-012` realm seed (`V2-MIG-002` is Done) | 17 | Foundation, before `V2-ITEM-002` (the finds roll reads the seed) | `PickupEventService.gd:88` |
+| `V2-INFRA-013` reduced motion | 20 | Foundation, near the end, before any player build. It may fold with Jeff's later accessibility pass | `StopMarkMotion.gd:7` |
+| `V2-INFRA-014` pickup sound pass | 21 | Expansion (an audio pass) unless Jeff wants audio in the Foundation build | `PickupPointerMote.gd:141` |
+| `V2-INFRA-015` pickup UX redesign | 14 | Foundation end, after Jeff's playtests (no marker; row 14 is exempt) | none |
 
 Notion writes done 2026-11-29:
 - `V2-ITEM-001` is updated: Status `In Progress` (set `Done` when PR 4 merges), Repo Evidence and Definition of Done now record 001a and 001b as built.
 - Four new rows (Status Draft): `V2-INFRA-012` realm seed (row 17, Foundation, order 244.5), `V2-INFRA-013` reduced motion (row 20, Foundation, 265), `V2-INFRA-014` pickup sound pass (row 21, Expansion, 575), `V2-INFRA-015` pickup UX redesign (row 14, Foundation, 265.1).
-- The markers for rows 17, 20 and 21 still say `NEW "<title>"`, because the repo CSV does not have the new codes. After the next CSV re-export, change them to `V2-INFRA-012`, `V2-INFRA-013` and `V2-INFRA-014`, and row 13 to `V2-INFRA-007`, in `follow-ups.md` and the code markers.
+- The repo CSV was synced to Notion on 2026-11-29. The markers for rows 13, 17, 20 and 21 now carry `V2-INFRA-007`, `V2-INFRA-012`, `V2-INFRA-013` and `V2-INFRA-014`. Row 14 (`V2-INFRA-015`) has no marker.
 
 ## 9. Rules to keep (Jeff's working style)
 - Write to Jeff in STE with Done / Next / Need from you. Show every proposal in the chat in full before asking him to decide (ANSWERS #90). Ask one question at a time. Player-facing text never follows STE.

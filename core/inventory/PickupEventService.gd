@@ -85,7 +85,7 @@ static func open_after_win(flow_ctx: FlowContext, situation_id: String, rank: St
 
 	var data := ConfigService.get_balance_data(flow_ctx.config_service)
 	var inv_cfg := ConfigService.get_inventory_cfg(flow_ctx.config_service)
-	# UNWIRED (target: NEW "Realm seed survives a save reload"): realm.seed can lose digits through JSON; the finds roll and chooser draw read it
+	# UNWIRED (target: V2-INFRA-012): realm.seed can lose digits through JSON; the finds roll and chooser draw read it
 	var realm_seed := int(realm.get("seed", 0))
 	var realm_scale := float(ActiveStageService.get_payout_factors(flow_ctx, flow_ctx.config_service)["realm_scale"])
 	var cap := int(debug["cap"]) if debug.has("cap") else FindsRules.cap_for_scale(inv_cfg, realm_scale)
