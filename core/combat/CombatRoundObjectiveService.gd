@@ -319,50 +319,16 @@ func apply_pursue_contain_round(ectx: EncounterContext, round: int, t: int) -> v
 		})
 
 
-## V2-STAGE-004 P3b: PURSUE quarry edge-escape detection — the one objective-progress step in
-## this file that runs ONCE PER TURN rather than once per round. Moved verbatim out of
-## FlowRuntime._resolve_next_actor (:1754-:1772) in V2-INFRA-003 Phase 6 Slice 6H.
-##
-## WHY HERE, in a file whose other three methods are per-round. The four methods share a remit —
-## PROTECT and PURSUE objective progress, gated by resolution mode, writing only combat_state
-## counters and flags — and this one writes combat_state["quarry_escaped"], the flag
-## CombatState.check_end_condition() reads two lines above contain_counter, which this file
-## already owns. Filing it anywhere else would put the two halves of PURSUE progress in two
-## files. The "Round" in the class name is the only thing that does not fit, and a rename would
-## touch four call sites in _end_round for no behavioural gain; it is recorded instead.
-##
-## The mode gate stays INSIDE the condition rather than being lifted to an early return, because
-## the pre-extraction block tested four things in one `if` and short-circuit order is preserved
-## exactly: mode, is_quarry, not dead, not already escaped.
-##
-## `movement_board_cfg` is passed in — the terrain-aware board_cfg the caller already built via
-## CombatTurnContextService — so no second copy of the terrain derivation is created
-## (AGENTS.md #19). LiveMovementContextService is constructed per call for the rectangular
-## walkable fallback, the same cheap-RefCounted pattern CombatRoundEmotionService uses for
-## NarrativeVoiceService; it is a service, not a controller, so calling it is legal.
-func apply_pursue_quarry_escape(
-	actor: Dictionary,
-	ectx: EncounterContext,
-	movement_board_cfg: Dictionary,
-	t: int
-) -> void:
+## Check the quarry's final cell after its activation advances the turn index.
+func apply_pursue_quarry_escape(actor: Dictionary, ectx: EncounterContext, t: int) -> void:
 	var combat_state: Dictionary = ectx.combat_state
-	# V2-STAGE-004 P3b: PURSUE — quarry edge escape detection.
-	# Quarry's grid_pos is updated inside asm.advance_turn(); check after index is advanced.
 	if ectx.resolution_mode == EncounterResolutionModes.PURSUE \
 			and bool(actor.get("is_quarry", false)) \
 			and not bool(actor.get("is_dead", false)) \
 			and not bool(combat_state.get("quarry_escaped", false)):
-		var _qe_bounds: Dictionary = {
-			"w": int(movement_board_cfg.get("board_cols", 10)),
-			"h": int(movement_board_cfg.get("board_rows", 10)),
-		}
-		var _qe_walkable: Dictionary = movement_board_cfg.get("walkable", {}) as Dictionary
-		if _qe_walkable.is_empty():
-			_qe_walkable = LiveMovementContextService.new(flow_ctx, logger).movement_rect_walkable(_qe_bounds)
-		if PursueEscapeServiceScript.is_escaped(actor.get("grid_pos", {}), _qe_bounds, _qe_walkable):
+		if PursueEscapeServiceScript.distance_to_area(actor.get("grid_pos", {}), ectx.pursue_exit) == 0:
 			combat_state["quarry_escaped"] = true
-			logger.info(t, "combat.pursue.escaped", "Quarry reached board edge", {
+			logger.info(t, "combat.pursue.escaped", "Quarry reached the extraction area", {
 				"quarry_id": str(actor.get("id", "")),
 				"grid_pos":  actor.get("grid_pos", {}),
 			})

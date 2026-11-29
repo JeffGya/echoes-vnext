@@ -102,9 +102,11 @@ static func test_endure() -> Dictionary:
 # Re-recorded: pace bonus removed from the fight pay (step 5.1). PURSUE_FINAL_HASH and PURSUE_SAVE_HASH moved.
 # Re-recorded: a won fight pays 0 Ase (step 5.2, D-89). PURSUE_FINAL_HASH and PURSUE_SAVE_HASH moved.
 # Re-recorded: `thread_whole` added to the victory card (step 5.11, D-101). PURSUE_FINAL_HASH moved.
-const PURSUE_ROUNDS_HASH := "bfda3ed98f36daa39fe948633b44ad2dd47e8e9990fac1c66106531698030d41"
-const PURSUE_FINAL_HASH  := "a6975f63935c138acc6054695775198a1d9b658e5bda22ac08eac4746b816c12"
-const PURSUE_SAVE_HASH   := "8a8db4a7ff94c93fb23ce44c3a7e20f3e1af2c7a984ec64a08aa82be136aba39"
+# A reachable extraction area changes the chase. The quarry dies in round 6,
+# one Echo holds it for a round, and echo_0002 earns the kill XP.
+const PURSUE_ROUNDS_HASH := "375da9acfd718b7b006bb6dacf342a7235eef224f1f7a8dc6e9d6fddcc10069e"
+const PURSUE_FINAL_HASH  := "572df4166dc5aa16f322c61aa2ceb662633e6b2ce9597e689de98ecfa4f9181f"
+const PURSUE_SAVE_HASH   := "93d003fa5ccdf5e33f87973206dff18f869124a9b71161c5b50a7a0a5841de6a"
 
 static func test_pursue() -> Dictionary:
 	var r: Dictionary = FlowFingerprintTests._run_mode_fingerprint(

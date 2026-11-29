@@ -407,11 +407,14 @@ const ENDURE_EMOTION_HASHES: Array = [
 # takes plateau_count x long_multiplier. With every stretch_fill set to "none" the old 5 hashes return.
 # Matches the FlowFingerprintTests PURSUE round_ended move.
 # Re-recorded: group A, status reading in action layer and style (curved afraid value), composure computed before the movement profile, and initiative and bark triggers on the status. PURSUE_EMOTION_HASHES moved.
+# The quarry runs toward the extraction area. Rounds 1 and 2 are unchanged.
 const PURSUE_EMOTION_HASHES: Array = [
 	"c5c7a2eca8fe241a9f8d036a0782933c5b14688921e783f11812ffbfc18a5ef7",
 	"20d5f3e6cd46ea9e6aa67d9bfc0cb76141e1df5280433553e9f00d9ea6bfb48b",
-	"d2b639c284da1e0ce4d72aba962e66374cc0b7d589322943d3882ccc991939e0",
-	"24af287c847bbc724e3130aa6d1c9c764077e94d7054f762cf220be9880230d1",
+	"6266da75f14d156257d3aaea3bd25651f2189f9f101d3bf66e91f28b92292dfb",
+	"c383aa57c1c9678ddd2edc3146902ee4fcbaf8124ebd7fe94220100c48f56631",
+	"18ce8cd69f70325648976855675b2c6cb0b08262c4163e67a646198726598463",
+	"31ee7dcb2eca6848d43bcfccee2a6df3b6fba6ffe8892f083ee623e3592bff7c",
 ]
 # Phase 2d: 6 -> 5 rounds, indices 0-3 byte-identical (no damage lands in those rounds on either
 # map, and this hash reads emotion only), diverging at index 4. Board went 60x12 -> 90x18. Like

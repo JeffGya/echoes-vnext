@@ -1701,7 +1701,7 @@ Goals:
 - fan-out to distinct interception regions;
 - containment-ring formation;
 - route denial;
-- quarry escape toward the single authored far-end definition.
+- quarry escape toward the four extraction tiles near the edge farthest from its starting tile.
 
 The PURSUE contract must also define:
 

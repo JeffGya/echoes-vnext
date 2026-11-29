@@ -860,9 +860,11 @@ static func test_endure() -> Dictionary:
 # rounds, still all_enemies_defeated, ase 58, ekwan 7, rank S; contain_progress 0 -> 2. SAVE moves on
 # one field pair only (diffed field by field): the 25 kill XP goes from echo_0004 to echo_0003.
 # Re-recorded: group A, status reading in action layer and style (curved afraid value), composure computed before the movement profile, and initiative and bark triggers on the status. PURSUE_ROUNDS_HASH and PURSUE_SAVE_HASH moved; PURSUE_FINAL_HASH held.
-const PURSUE_ROUNDS_HASH := "2588337c3eea9e49db0b0988dfea40f634452ce5f9b1c38b9907b32cb27d8d49"
-const PURSUE_FINAL_HASH  := "a6975f63935c138acc6054695775198a1d9b658e5bda22ac08eac4746b816c12"
-const PURSUE_SAVE_HASH   := "8a8db4a7ff94c93fb23ce44c3a7e20f3e1af2c7a984ec64a08aa82be136aba39"
+# A reachable extraction area changes the chase. The quarry dies in round 6,
+# one Echo holds it for a round, and echo_0002 earns the kill XP.
+const PURSUE_ROUNDS_HASH := "375da9acfd718b7b006bb6dacf342a7235eef224f1f7a8dc6e9d6fddcc10069e"
+const PURSUE_FINAL_HASH  := "572df4166dc5aa16f322c61aa2ceb662633e6b2ce9597e689de98ecfa4f9181f"
+const PURSUE_SAVE_HASH   := "93d003fa5ccdf5e33f87973206dff18f869124a9b71161c5b50a7a0a5841de6a"
 
 static func test_pursue() -> Dictionary:
 	var r: Dictionary = _run_mode_fingerprint(EncounterResolutionModes.PURSUE, "fp_pursue")

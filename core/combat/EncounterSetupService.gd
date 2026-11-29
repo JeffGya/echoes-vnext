@@ -150,6 +150,7 @@ class_name EncounterSetupService
 extends RefCounted
 
 const LeadershipEmotionService = preload("res://core/combat/LeadershipEmotionService.gd")
+const PursueExtractionSetup = preload("res://core/movement/PursueExtractionSetup.gd")
 
 var flow_ctx: FlowContext
 var config_service
@@ -683,6 +684,16 @@ func setup(t: int) -> void:
 
 		flow_ctx.encounter_ctx.actors = all_actors.duplicate(true)
 		flow_ctx.encounter_ctx.placement_seed = placement_seed
+
+		if _obj_mode_key == EncounterResolutionModes.PURSUE:
+			var encounter := flow_ctx.encounter_ctx
+			var bounds := {
+				"w": GridService.get_board_cols(grid_cfg_for_placement),
+				"h": GridService.get_board_rows(grid_cfg_for_placement),
+			}
+			var placement := PursueExtractionSetup.build(objective_actor.get("grid_pos", {}), encounter.terrain, bounds)
+			encounter.pursue_exit = placement.get("exit", {})
+			encounter.terrain = placement.get("terrain", encounter.terrain)
 
 		# Pace par. Computed here, not straight after place_actors(), because the RECOVER relic
 		# and the PURSUE quarry spawn after placement. Reads positions only; draws no RNG.

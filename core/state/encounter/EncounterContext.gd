@@ -97,6 +97,8 @@ var round_bark_events: Array = []
 # V2-COMBAT-003 terrain commit 3 renamed "stragglers" to "islands"; StageTerrain.walkable_set
 # still reads the old key so persisted terrain cannot silently lose ground.
 var terrain: Dictionary = {}
+# The four PURSUE extraction cells and their board edge, fixed during placement.
+var pursue_exit: Dictionary = {}
 
 # V2-STAGE-004 P3: scaled objective parameters — transient, never persisted.
 # Populated by EncounterSetupService.setup() for RECOVER/PROTECT/ENDURE modes; {} otherwise.

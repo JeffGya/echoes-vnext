@@ -12,7 +12,6 @@ extends RefCounted
 const FlowKeeperIntroStateScript  := preload("res://core/state/flow/states/onboarding/FlowKeeperIntroState.gd")
 const KeeperIntroServiceScript    := preload("res://core/onboarding/KeeperIntroService.gd")
 const StageTerrainScript               := preload("res://core/realms/StageTerrain.gd")                  # V2-STAGE-004-P2
-const PursueEscapeServiceScript        := preload("res://core/movement/PursueEscapeService.gd")
 const GuideSpiritActivationServiceScript := preload("res://core/movement/GuideSpiritActivationService.gd")
 ## ConsequencePassService kept on disk for future use; not preloaded here.
 const EmotionRecoveryServiceScript := preload("res://core/emotion/EmotionRecoveryService.gd")                    # V2-SANCTUM-001
@@ -1528,7 +1527,7 @@ func _resolve_next_actor(t: int) -> void:
 	var movement_cfg_for_asm: Dictionary = movement_prepared.get("movement_cfg", {}) as Dictionary
 	var behavior_module: BehaviorModule = null
 	if ectx.resolution_mode == EncounterResolutionModes.PURSUE and bool(actor.get("is_quarry", false)):
-		behavior_module = FleeBehaviorModule.new(movement_board_cfg)
+		behavior_module = FleeBehaviorModule.new(_live_movement.pursue_target(movement_prepared, ectx.pursue_exit))
 	if behavior_module == null and behavior_module_factory.is_valid():
 		behavior_module = behavior_module_factory.call(actor_cfg, movement_cfg_for_asm)
 	var asm := ActorStateMachine.new(actor, behavior_module, actor_cfg, movement_cfg_for_asm)
@@ -1601,11 +1600,10 @@ func _resolve_next_actor(t: int) -> void:
 	# Advance current_actor_index past this actor so the next call finds the correct one.
 	combat_state["current_actor_index"] = next_idx + 1
 
-	# V2-INFRA-003 Phase 6 Slice 6H: PURSUE quarry edge-escape detection moved to
+	# V2-INFRA-003 Phase 6 Slice 6H: PURSUE quarry escape detection moved to
 	# CombatRoundObjectiveService, beside the PURSUE contain counter it shares a remit with.
 	# Still called AFTER the index advance, exactly where it ran before.
-	_combat_round_objective_service().apply_pursue_quarry_escape(
-		actor, ectx, movement_board_cfg, t)
+	_combat_round_objective_service().apply_pursue_quarry_escape(actor, ectx, t)
 
 	# Emit per-actor snapshot — UI shows updated board + arrow + action text for this actor.
 	flow_ctx.last_snapshot = EncounterSnapshotBuilder.build_round_snapshot(flow_ctx, t)

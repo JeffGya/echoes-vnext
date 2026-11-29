@@ -19,7 +19,8 @@ static func shortest_path(
 	walkable: Dictionary,
 	terrain_costs: Dictionary = {},
 	bounds: Dictionary = {},
-	edge_costs: Dictionary = {}
+	edge_costs: Dictionary = {},
+	occupancy: Dictionary = {}
 ) -> Dictionary:
 	var edge_validation: Dictionary = _validate_edge_costs(edge_costs)
 	if not bool(edge_validation["valid"]):
@@ -44,6 +45,11 @@ static func shortest_path(
 			"cost": 0,
 			"reason": "reached_destination",
 		}
+
+	# Occupied destinations block traversal. They still count as terrain when
+	# deciding whether the corners beside a diagonal step have ground.
+	if occupancy.has(destination_key):
+		return _path_failure("destination_occupied")
 
 	var costs: Dictionary = {origin_key: 0}
 	var deviations: Dictionary = {origin_key: 0}
@@ -78,7 +84,7 @@ static func shortest_path(
 		for neighbor_value: Variant in StageTerrain.legal_neighbors(current, walkable, bounds):
 			var neighbor: Dictionary = neighbor_value if neighbor_value is Dictionary else {}
 			var neighbor_key: String = _cell_key(neighbor)
-			if settled.has(neighbor_key):
+			if settled.has(neighbor_key) or occupancy.has(neighbor_key):
 				continue
 			var entry_cost: int = _entry_cost(neighbor_key, terrain_costs)
 			if entry_cost < 1:
