@@ -24,6 +24,8 @@ var flow_machine: FlowStateMachine
 var econ: EconomyService
 var directive_service: DirectiveService  # DIRECTIVE-001
 var save_path: String
+## Continuity points at the last cap high-water sync; -1 = not synced for the current save.
+var _cap_sync_points: int = -1
 ## Probe seam: when valid, builds the behaviour module of each activation. Unset in play.
 var behavior_module_factory: Callable = Callable()
 
@@ -70,6 +72,7 @@ func boot() -> Dictionary:
 	var save: Dictionary = {}
 	if load_status == SaveService.LOAD_MISSING:
 		save = SaveService.make_new_save(12346)
+		_store_thread_cap_mark(save)  # a new save starts with a consistent mark and needs no second write
 		if not SaveService.save_to_file(save_path, save, logger, _next_tick()):
 			return _build_save_error_snapshot(
 				"The game could not create a verified save. Your campaign was not started.",
@@ -91,6 +94,9 @@ func boot() -> Dictionary:
 			)
 
 	flow_ctx.save_data = save
+	# Loading must not write: store the mark in memory only; it persists with the next save.
+	_cap_sync_points = ContinuityService.get_points(save)
+	_store_thread_cap_mark(save)
 	if bool(load_result.get("needs_save_retry", false)):
 		_mark_save_requested("save.recovery_retry")
 
@@ -643,6 +649,14 @@ func dispatch(action: Dictionary) -> Dictionary:
 			"debug.recipe.run":
 				_apply_action_outcome(_debug_controller().handle_recipe_run(action, t), t)
 
+			# TEMPORARY (remove when V2-SANCTUM-004 wires the clock)
+			"debug.thread.grant":
+				_apply_action_outcome(_debug_controller().handle_thread_grant(action, t), t)
+
+			# TEMPORARY (remove when V2-SANCTUM-004 wires the clock)
+			"debug.thread.age":
+				_apply_action_outcome(_debug_controller().handle_thread_age(action, t), t)
+
 			# Pickup debug scenes: the check changes nothing; the apply needs `confirm: true`.
 			"debug.pickup.scene.check":
 				_apply_action_outcome(_debug_controller().handle_pickup_scene_check(action, t), t)
@@ -731,6 +745,9 @@ func dispatch(action: Dictionary) -> Dictionary:
 	# a pending one. The exception is flow.pickup: it holds the result and captures the held card. Both branches are no-ops in the common case, so the great majority of
 	# dispatches queue no extra save.
 	PendingResultService.capture_or_consume(flow_ctx, flow_ctx.last_snapshot, t)
+
+	# Every Continuity change in this dispatch has happened; store the Thread cap mark before the flush.
+	_sync_thread_cap_high_water()
 
 	# Flow-owned save choke point (single save max per dispatch tick)
 	if flow_ctx.save_request:
@@ -929,6 +946,7 @@ func _handle_new_game(t: int) -> void:
 
 	# Install save into runtime + rebuild economy service
 	flow_ctx.save_data = save
+	_cap_sync_points = -1
 
 	# REALM-001: populate campaign_seed from the newly generated save
 	flow_ctx.campaign_seed = CampaignSeed.new(legacy_root_seed)
@@ -970,6 +988,26 @@ func _gate_state_for_keeper_intro(to_state: String) -> String:
 				KeeperIntroServiceScript.setup_trial_encounter(flow_ctx, cfg, flow_ctx.sim_tick)
 			return KeeperIntroServiceScript.step_to_flow_id(step)
 	return to_state
+
+## D-10: the Thread cap never shrinks. The one place every Continuity change passes (add_points and
+## the debug set alike) is the dispatch exit, so no caller has to remember a sync. Runs only when
+## Continuity differs from the last sync, so most dispatches pay nothing. The stored mark can lag
+## a cap_by_band value tuned upward until points change or the next boot; the cap itself stays
+## correct because reserve_cap reads the config. Boot stores the mark in memory without requesting
+## a save; only a Continuity change during play requests one.
+func _sync_thread_cap_high_water() -> void:
+	var points := ContinuityService.get_points(flow_ctx.save_data)
+	if points == _cap_sync_points:
+		return
+	_cap_sync_points = points
+	if _store_thread_cap_mark(flow_ctx.save_data):
+		_mark_save_requested("thread.cap_high_water")
+
+
+func _store_thread_cap_mark(save: Dictionary) -> bool:
+	var cfgs := ConfigService.get_thread_cap_cfgs(config_service)
+	return ThreadService.sync_cap_high_water(save, cfgs["threads"], cfgs["continuity"])
+
 
 ## V2-INFRA-003: single choke point for requesting a save from inside FlowRuntime.
 ## Delegates to FlowContext.request_save() so there is exactly one implementation of the

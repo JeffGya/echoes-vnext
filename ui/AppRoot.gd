@@ -295,6 +295,11 @@ func _on_debug_command(command: String) -> void:
 		_run_recipe_command(parts)
 		return
 
+	# TEMPORARY (remove when V2-SANCTUM-004 wires the clock): Thread grant and age (debug only)
+	if head == "thread":
+		_run_thread_command(parts)
+		return
+
 	# -------------------------
 	# pickup debug scenes (V2-ITEM-001b C10 / debug only)
 	# -------------------------
@@ -401,7 +406,7 @@ func _on_debug_command(command: String) -> void:
 		return
 
 	_debug_print("Unknown command: " + cmd)
-	_debug_print("Try: tests | ase show | ase add 10 [reason] | ase spend 5 [reason] | ekwan show | ekwan add 1 | ekwan spend 1 | emotion [echo_id] | emotion set <echo_id> <fear|fear_base|morale> <0-100> | stopshort [on|off] | hero_info <echo_id> | combat_objective <combat|purify_shrine|recover|protect|endure|pursue|guide_spirit|show> (guide_spirit also takes [protect|escort] [join|nojoin]) | vow unlock <vow_id> | institution unlock <hearth|training_grounds|all> | spawn_ally | force_claimant_combat | force_charge_pressure [on|off] | force_recruit <success|fail|clear> | guide <hold|advance|protect|withdraw|engage|show|clear> [subject_id] | rankup [echo_id] | realm select <realm.01|realm.02> | realm show | recipe check|pay <type_id> <grade|ungraded> [make|upgrade] | inventory produce [direct|gather|event|arm] | pickup scene check|apply <event_now|arm> [yes]")
+	_debug_print("Try: tests | ase show | ase add 10 [reason] | ase spend 5 [reason] | ekwan show | ekwan add 1 | ekwan spend 1 | emotion [echo_id] | emotion set <echo_id> <fear|fear_base|morale> <0-100> | stopshort [on|off] | hero_info <echo_id> | combat_objective <combat|purify_shrine|recover|protect|endure|pursue|guide_spirit|show> (guide_spirit also takes [protect|escort] [join|nojoin]) | vow unlock <vow_id> | institution unlock <hearth|training_grounds|all> | spawn_ally | force_claimant_combat | force_charge_pressure [on|off] | force_recruit <success|fail|clear> | guide <hold|advance|protect|withdraw|engage|show|clear> [subject_id] | rankup [echo_id] | realm select <realm.01|realm.02> | realm show | recipe check|pay <type_id> <grade|ungraded> [make|upgrade] | inventory produce [direct|gather|event|arm] | pickup scene check|apply <event_now|arm> [yes] | thread grant <count> [virtue] [clean|compromised|broken] | thread age [steps] [trigger_id] (the thread commands are TEMPORARY: remove when V2-SANCTUM-004 wires the clock)")
 	
 	_flush_logs_to_console()
 	
@@ -638,6 +643,11 @@ func _run_tests(parts: Array) -> void:
 	SaveIntegrityTestsScript.register(runner)
 	ThreadServiceTests.register(runner)                      # V2-WEAVE-001
 	WeavingRiteTests.register(runner)  # V2-WEAVE-002
+	WeaveThreadCharacterizationTests.register(runner)  # V2-WEAVE-003 step 1
+	ReserveLooseTests.register(runner)  # V2-WEAVE-003 step 4
+	ReserveUnwiredTests.register(runner)  # V2-WEAVE-003 step 4
+	DebugThreadTests.register(runner)  # V2-WEAVE-003 step 4b
+	ReserveSnapshotTests.register(runner)  # V2-WEAVE-003 step 5
 	StageExploreTests.register(runner)    # V2-STAGE-001
 	StageObjectiveTests.register(runner)  # V2-STAGE-002
 	IntelPersistenceTests.register(runner) # V2-INTEL-001
@@ -1403,6 +1413,92 @@ func _run_recipe_command(parts: PackedStringArray) -> void:
 			if op == "pay":
 				line += " | after Ekwan %d, Ase %d | paid=%s" % [int(d["after"]["ekwan"]), int(d["after"]["ase"]), str(d.get("paid", false))]
 			_debug_print(line)
+	_flush_logs_to_console()
+
+
+# TEMPORARY (remove when V2-SANCTUM-004 wires the clock)
+const _THREAD_GRANT_USAGE := "Usage: thread grant <count> [virtue] [clean|compromised|broken]"
+const _THREAD_AGE_USAGE := "Usage: thread age [steps] [trigger_id]"
+const _THREAD_TIERS := ["clean", "compromised", "broken"]
+
+
+# TEMPORARY (remove when V2-SANCTUM-004 wires the clock)
+## Pure parse. Returns { ok, usage, action }. The runtime checks the upper limits and the virtue name.
+static func parse_thread_command(parts: PackedStringArray) -> Dictionary:
+	var op := parts[1].to_lower() if parts.size() > 1 else ""
+	if op == "grant":
+		if parts.size() < 3 or parts.size() > 5 or not parts[2].is_valid_int() or int(parts[2]) < 1:
+			return { "ok": false, "usage": _THREAD_GRANT_USAGE, "action": {} }
+		var payload := { "count": int(parts[2]) }
+		var extra: Array = []
+		for i in range(3, parts.size()):
+			extra.append(parts[i].to_lower())
+		if extra.size() == 2:
+			if not _THREAD_TIERS.has(extra[1]):
+				return { "ok": false, "usage": _THREAD_GRANT_USAGE, "action": {} }
+			payload["virtue"] = extra[0]
+			payload["tier"] = extra[1]
+		elif extra.size() == 1:
+			payload["tier" if _THREAD_TIERS.has(extra[0]) else "virtue"] = extra[0]
+		return { "ok": true, "usage": "", "action": { "type": "debug.thread.grant", "payload": payload } }
+	if op == "age":
+		if parts.size() > 4 or (parts.size() > 2 and (not parts[2].is_valid_int() or int(parts[2]) < 1)):
+			return { "ok": false, "usage": _THREAD_AGE_USAGE, "action": {} }
+		var payload := { "steps": int(parts[2]) if parts.size() > 2 else 1 }
+		if parts.size() > 3:
+			payload["trigger_id"] = parts[3]
+		return { "ok": true, "usage": "", "action": { "type": "debug.thread.age", "payload": payload } }
+	return { "ok": false, "usage": _THREAD_GRANT_USAGE + " | " + _THREAD_AGE_USAGE.trim_prefix("Usage: "), "action": {} }
+
+
+# TEMPORARY (remove when V2-SANCTUM-004 wires the clock)
+## Turns the debug.thread.* log entries (from `from` on) into console lines.
+static func thread_console_lines(logs: Array, from: int) -> Array:
+	var lines: Array = []
+	for i in range(from, logs.size()):
+		var e: Dictionary = logs[i]
+		var d: Dictionary = e.get("data", {}) if e.get("data", {}) is Dictionary else {}
+		match str(e.get("type", "")):
+			"debug.thread.grant":
+				lines.append("thread grant: granted %s | tier %s | cap %d | held %d | loose %d" % [
+					", ".join(PackedStringArray(d.get("granted", []))), str(d.get("tier", "")),
+					int(d.get("cap", 0)), int(d.get("held", 0)), int(d.get("loose", 0))])
+			"debug.thread.grant.denied":
+				lines.append("thread grant denied: %s" % str(d.get("reason", "")))
+			"debug.thread.age.denied":
+				lines.append("thread age denied: %s" % str(d.get("reason", "")))
+			"debug.thread.age":
+				var line := "thread age step %d of %d | trigger_id %s | loose_before_call %d | ignored_repeat %s | skipped %s%s | aged %s | coming_undone %s | forgiven %s" % [
+					int(d.get("step", 0)), int(d.get("steps", 0)), str(d.get("trigger_id", "")),
+					int(d.get("loose_before_call", 0)), str(d.get("ignored_repeat", false)), str(d.get("skipped", false)),
+					(" (%s)" % str(d.get("skip_reason", ""))) if bool(d.get("skipped", false)) else "",
+					str(d.get("aged", [])), str(d.get("coming_undone", [])), str(d.get("forgiven", []))]
+				lines.append(line)
+				if str(d.get("note", "")) != "":
+					lines.append("  note: " + str(d["note"]))
+				for u_v in d.get("unravelled", []):
+					var u: Dictionary = u_v if u_v is Dictionary else {}
+					lines.append("  unravelled: thread_id %s | virtue %s | quality_tier %s | echo_ids %s" % [
+						str(u.get("thread_id", "")), str(u.get("virtue", "")), str(u.get("quality_tier", "")), str(u.get("echo_ids", []))])
+	return lines
+
+
+# TEMPORARY (remove when V2-SANCTUM-004 wires the clock)
+func _run_thread_command(parts: PackedStringArray) -> void:
+	if not OS.is_debug_build():
+		_debug_print("thread: this command works in debug builds only.")
+		_flush_logs_to_console()
+		return
+	var parsed := parse_thread_command(parts)
+	if not parsed["ok"]:
+		_debug_print(str(parsed["usage"]))
+		_flush_logs_to_console()
+		return
+	var start_idx := _last_log_index
+	var snap := runtime.dispatch(parsed["action"])
+	_render_snapshot(snap)
+	for line in thread_console_lines(logger.get_logs(), start_idx):
+		_debug_print(str(line))
 	_flush_logs_to_console()
 
 

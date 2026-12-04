@@ -258,7 +258,10 @@ static func _hash(v: Variant) -> String:
 ## captured field-by-field): exactly one changed key — `data.active_directive_id`,
 ## "directive.none" → "directive.scout_carefully". Nothing else moved.
 ## Previous value: cbcc7992a21be3b5e85fe3a558320d0501e75b7f6311a85876ce9c32e834b0e1.
-const SANCTUM_FINGERPRINT_HASH := "a26556e1eaf749a276123e740511222676b7c27f50981573d365042059f832df"
+## V2-WEAVE-003 step 5 re-derivation: five new additive `data` keys (thread_held, thread_loose,
+## a_thread_is_loose, thread_forgiven_used, thread_last_forgiven). Proof: with only those five lines
+## removed the previous value matched again. Previous value: a26556e1eaf749a276123e740511222676b7c27f50981573d365042059f832df.
+const SANCTUM_FINGERPRINT_HASH := "1b2e1fb79080003228312a547ce0880642f20235f900acababe248673b14f730"
 
 static func test_sanctum_fingerprint() -> Dictionary:
 	var env := _shared_sanctum_env()

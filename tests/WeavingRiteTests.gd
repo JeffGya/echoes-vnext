@@ -183,7 +183,7 @@ static func _test_poor_fit_stable_returns_reject() -> Dictionary:
 
 static func _test_accept_removes_thread_from_reserve() -> Dictionary:
 	var save := _make_save("courage")
-	WeavingRiteServiceScript.apply_outcome("accept", "echo.1", "thread.1", save, _make_logger(), 1)
+	WeavingRiteServiceScript.apply_outcome("accept", "echo.1", "thread.1", save, _make_logger(), 1, 4)
 	if save.get("sanctum", {}).get("threads", {}).has("thread.1"):
 		return { "ok": false, "error": "Expected thread.1 to be removed after accept" }
 	return { "ok": true }
@@ -193,7 +193,7 @@ static func _test_accept_appends_to_woven_threads() -> Dictionary:
 	var save := _make_save("courage")
 	var echo_before := _find_echo(save, "echo.1")
 	var before_count := (echo_before.get("woven_threads", []) as Array).size()
-	WeavingRiteServiceScript.apply_outcome("accept", "echo.1", "thread.1", save, _make_logger(), 1)
+	WeavingRiteServiceScript.apply_outcome("accept", "echo.1", "thread.1", save, _make_logger(), 1, 4)
 	var echo_after := _find_echo(save, "echo.1")
 	var woven_v: Variant = echo_after.get("woven_threads", [])
 	var woven: Array = woven_v if woven_v is Array else []
@@ -204,7 +204,7 @@ static func _test_accept_appends_to_woven_threads() -> Dictionary:
 
 static func _test_reject_removes_thread_from_reserve() -> Dictionary:
 	var save := _make_save("courage")
-	WeavingRiteServiceScript.apply_outcome("reject", "echo.1", "thread.1", save, _make_logger(), 1)
+	WeavingRiteServiceScript.apply_outcome("reject", "echo.1", "thread.1", save, _make_logger(), 1, 4)
 	if save.get("sanctum", {}).get("threads", {}).has("thread.1"):
 		return { "ok": false, "error": "Expected thread.1 to be removed after reject" }
 	return { "ok": true }
@@ -212,7 +212,7 @@ static func _test_reject_removes_thread_from_reserve() -> Dictionary:
 
 static func _test_defer_keeps_thread_in_reserve() -> Dictionary:
 	var save := _make_save("courage")
-	WeavingRiteServiceScript.apply_outcome("defer", "echo.1", "thread.1", save, _make_logger(), 1)
+	WeavingRiteServiceScript.apply_outcome("defer", "echo.1", "thread.1", save, _make_logger(), 1, 4)
 	if not save.get("sanctum", {}).get("threads", {}).has("thread.1"):
 		return { "ok": false, "error": "Expected thread.1 to stay in reserve after defer" }
 	return { "ok": true }
@@ -222,7 +222,7 @@ static func _test_defer_does_not_touch_echo() -> Dictionary:
 	var save := _make_save("courage")
 	var echo_before := _find_echo(save, "echo.1")
 	var before_woven: Array = (echo_before.get("woven_threads", []) as Array).duplicate(true)
-	WeavingRiteServiceScript.apply_outcome("defer", "echo.1", "thread.1", save, _make_logger(), 1)
+	WeavingRiteServiceScript.apply_outcome("defer", "echo.1", "thread.1", save, _make_logger(), 1, 4)
 	var echo_after := _find_echo(save, "echo.1")
 	var after_woven_v: Variant = echo_after.get("woven_threads", [])
 	var after_woven: Array = after_woven_v if after_woven_v is Array else []
@@ -233,7 +233,7 @@ static func _test_defer_does_not_touch_echo() -> Dictionary:
 
 static func _test_defer_adds_memory_mark() -> Dictionary:
 	var save := _make_save("courage")
-	WeavingRiteServiceScript.apply_outcome("defer", "echo.1", "thread.1", save, _make_logger(), 9)
+	WeavingRiteServiceScript.apply_outcome("defer", "echo.1", "thread.1", save, _make_logger(), 9, 4)
 	var echo := _find_echo(save, "echo.1")
 	var marks_v: Variant = echo.get("weave_memory_marks", [])
 	var marks: Array = marks_v if marks_v is Array else []
@@ -394,9 +394,14 @@ static func _test_calling_virtue_adjacency_bonus_adds_point_one() -> Dictionary:
 
 static func _test_start_for_echo_transitions_to_rite() -> Dictionary:
 	var logger := _make_logger()
-	var runtime := FlowRuntime.new(logger, ConfigService.new(), TestSaveHarness.dir() + "weaving_rite_slot.json")
+	# MOVED (fail-loud cap): the state snapshot reads the cap from flow_ctx.config_service. A null one
+	# means cap 0 and an empty list, so this test sets the loaded service on the replaced FlowContext.
+	var cs := ConfigService.new()
+	cs.load_balance()
+	var runtime := FlowRuntime.new(logger, cs, TestSaveHarness.dir() + "weaving_rite_slot.json")
 	runtime.flow_ctx = FlowContext.new()
 	runtime.flow_ctx.sim_tick = 0
+	runtime.flow_ctx.config_service = cs
 	runtime.flow_ctx.save_data = _make_save("courage")
 	runtime.flow_ctx.last_snapshot = {
 		"type": FlowStateIds.ECHO_PARTY,
@@ -417,6 +422,13 @@ static func _test_start_for_echo_transitions_to_rite() -> Dictionary:
 		return { "ok": false, "error": "Expected transition to flow.weaving_rite" }
 	if str(runtime.flow_ctx.selected_weave_echo_id) != "echo.1":
 		return { "ok": false, "error": "Expected selected_weave_echo_id to be seeded" }
+	if ((out.get("data", {}) as Dictionary).get("thread_reserve", []) as Array).is_empty():
+		return { "ok": false, "error": "Expected at least one held Thread in the rite snapshot" }
+	var first_entry: Dictionary = ((out["data"] as Dictionary)["thread_reserve"] as Array)[0]
+	var entry_keys: Array = first_entry.keys()
+	entry_keys.sort()
+	if entry_keys != ["arrived_seq", "id", "quality_tier", "virtue"] or typeof(first_entry["arrived_seq"]) != TYPE_INT:
+		return { "ok": false, "error": "Rite thread_reserve entry keys wrong: %s" % str(entry_keys) }
 
 	return { "ok": true }
 

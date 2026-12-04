@@ -1160,6 +1160,65 @@ static func _apply_additive_defaults_and_repairs(save: Dictionary, logger: Struc
 			sanctum["threads"] = {}
 			repaired = true
 			repaired_notes.append("sanctum.threads set to {} (V2 stub)")
+		# V2-WEAVE-003: per-Thread counters. A non-Dictionary Thread is dropped; a wrong-typed counter becomes 0.
+		var repair_threads: Dictionary = sanctum["threads"]
+		for thread_id in repair_threads.keys():
+			var thread_v: Variant = repair_threads[thread_id]
+			if not (thread_v is Dictionary):
+				repair_threads.erase(thread_id)
+				repaired = true
+				repaired_notes.append("sanctum.threads dropped a non-Dictionary Thread")
+				continue
+			for thread_key in ["arrived_seq", "loose_ticks"]:
+				if (thread_v as Dictionary).has(thread_key):
+					var thread_type := typeof(thread_v[thread_key])
+					if thread_type != TYPE_INT and thread_type != TYPE_FLOAT:
+						thread_v[thread_key] = 0
+						repaired = true
+						repaired_notes.append("sanctum.threads.%s set to 0 (wrong type)" % thread_key)
+					else:
+						thread_v[thread_key] = int(thread_v[thread_key])
+		# V2-WEAVE-003: loose-loss state. A wrong type gets the schema default.
+		for flag_key in ["first_loose_used", "weave_since_tick"]:
+			if sanctum.has(flag_key) and typeof(sanctum[flag_key]) != TYPE_BOOL:
+				sanctum[flag_key] = false
+				repaired = true
+				repaired_notes.append("sanctum.%s set to false (wrong type)" % flag_key)
+		if sanctum.has("last_loose_token") and typeof(sanctum["last_loose_token"]) != TYPE_STRING:
+			sanctum["last_loose_token"] = ""
+			repaired = true
+			repaired_notes.append("sanctum.last_loose_token set to empty (wrong type)")
+		if sanctum.has("unravel_ledger") and not (sanctum["unravel_ledger"] is Array):
+			sanctum["unravel_ledger"] = []
+			repaired = true
+			repaired_notes.append("sanctum.unravel_ledger set to [] (wrong type)")
+		# V2-WEAVE-003: Thread counters. A wrong type becomes 0 (a missing key is not a repair).
+		for counter_key in ["thread_seq_next", "cap_high_water", "defer_skip_run"]:
+			if sanctum.has(counter_key):
+				var counter_type := typeof(sanctum[counter_key])
+				if counter_type != TYPE_INT and counter_type != TYPE_FLOAT:
+					sanctum[counter_key] = 0
+					repaired = true
+					repaired_notes.append("sanctum.%s set to 0 (wrong type)" % counter_key)
+				else:
+					sanctum[counter_key] = int(sanctum[counter_key])
+		# V2-WEAVE-003: a Thread with no arrived_seq gets the next free values, by id, above every existing one.
+		var seq_ceiling := int(sanctum.get("thread_seq_next", 0)) - 1
+		var seq_missing: Array = []
+		for thread_id in repair_threads.keys():
+			var seq_thread: Dictionary = repair_threads[thread_id]
+			if seq_thread.has("arrived_seq"):
+				seq_ceiling = maxi(seq_ceiling, int(seq_thread["arrived_seq"]))
+			else:
+				seq_missing.append(str(thread_id))
+		seq_missing.sort()
+		for thread_id in seq_missing:
+			seq_ceiling += 1
+			repair_threads[thread_id]["arrived_seq"] = seq_ceiling
+		if not seq_missing.is_empty():
+			sanctum["thread_seq_next"] = seq_ceiling + 1
+			repaired = true
+			repaired_notes.append("sanctum.threads arrived_seq backfilled for %d Threads" % seq_missing.size())
 
 		# V2-ECONOMY-001: ase_flame — dormancy gate for offline Ase accrual
 		if not sanctum.has("ase_flame") or not (sanctum["ase_flame"] is Dictionary):

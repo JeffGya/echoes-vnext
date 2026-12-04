@@ -188,7 +188,12 @@ static func apply_first_weave(save_data: Dictionary, cfg: Dictionary, logger: St
 	if echo.is_empty():
 		return
 	var thread_id := FIRST_THREAD_ID
-	WeavingRiteService.apply_outcome("accept", str(echo.get("id", "")), thread_id, save_data, logger, t)
+	var data_v: Variant = cfg.get("data", {})
+	var threads_cfg_v: Variant = (data_v as Dictionary).get("threads", {}) if data_v is Dictionary else {}
+	var threads_cfg: Dictionary = threads_cfg_v if threads_cfg_v is Dictionary else {}
+	var cont_cfg_v: Variant = (data_v as Dictionary).get("continuity", {}) if data_v is Dictionary else {}
+	var cont_cfg: Dictionary = cont_cfg_v if cont_cfg_v is Dictionary else {}
+	WeavingRiteService.apply_outcome("accept", str(echo.get("id", "")), thread_id, save_data, logger, t, ThreadService.reserve_cap(threads_cfg, cont_cfg, save_data))
 	var storyweight_gain_cfg := float(intro_cfg.get("first_weave_storyweight", 10))
 	var storyweight_gain := int(round(storyweight_gain_cfg))
 	if storyweight_gain_cfg > 0.0 and storyweight_gain == 0:

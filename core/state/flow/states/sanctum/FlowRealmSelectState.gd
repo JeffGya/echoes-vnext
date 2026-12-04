@@ -72,8 +72,20 @@ func enter(ctx: RefCounted, t: int) -> void:
 	var _sanctum_rs: Dictionary = _sanctum_rs_v if _sanctum_rs_v is Dictionary else {}
 	var _threads_rs_v: Variant = _sanctum_rs.get("threads", {})
 	var _threads_rs: Dictionary = _threads_rs_v if _threads_rs_v is Dictionary else {}
-	var _thread_count: int = _threads_rs.size()
-	var _last_threads_earned: Array = flow_ctx.last_realm_threads_earned.duplicate()
+	var _last_threads_earned: Array = flow_ctx.last_realm_threads_earned.duplicate(true)
+	var _cfgs := ConfigService.get_thread_cap_cfgs(flow_ctx.config_service)
+	var _view := ThreadService.reserve_view(_threads_rs, ThreadService.cap_for(flow_ctx.save_data, flow_ctx.config_service), _cfgs["threads"])
+	var _earned_ids: Array = _last_threads_earned.map(func(th): return str((th as Dictionary).get("id", "")) if th is Dictionary else "")
+	var _entered_held: Array = (_view["held"] as Array).filter(func(e): return _earned_ids.has(e["id"]))
+	var _entered_loose: Array = (_view["loose"] as Array).filter(func(e): return _earned_ids.has(e["id"]))
+	var _reserve_full: bool = int(_view["held_count"]) >= int(_view["cap"])
+	var _result := {
+		"earned_count":   _last_threads_earned.size(),
+		"entered_held":   _entered_held,
+		"entered_loose":  _entered_loose,
+		"reserve_full":   _reserve_full,
+		"decision":       "weave_one" if (_last_threads_earned.size() > 0 and _reserve_full and bool(_view["a_thread_is_loose"])) else "none",
+	}
 
 	flow_ctx.last_snapshot = {
 		"type": FlowStateIds.REALM_SELECT,
@@ -81,8 +93,13 @@ func enter(ctx: RefCounted, t: int) -> void:
 			"title":               "Select Realm",
 			"current_realm_id":    flow_ctx.realm_id,
 			"realms":              realms_out,
-			"thread_count":        _thread_count,         # V2-WEAVE-001: total Threads in reserve
+			"thread_count":        _view["all_count"],         # all Threads, held and loose (D-33d)
 			"last_threads_earned": _last_threads_earned,  # V2-WEAVE-001: from most recent realm
+			"thread_held_count":   _view["held_count"],   # V2-WEAVE-003
+			"thread_loose_count":  _view["loose_count"],  # V2-WEAVE-003
+			"thread_cap":          _view["cap"],          # V2-WEAVE-003
+			"a_thread_is_loose":   _view["a_thread_is_loose"],  # V2-WEAVE-003
+			"last_threads_result": _result,               # V2-WEAVE-003: facts about the most recent payout
 		},
 		"actions": {
 			"nav.back": {
