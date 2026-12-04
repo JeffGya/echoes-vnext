@@ -64,7 +64,6 @@
 class_name DebugController
 extends RefCounted
 
-const FlowStageExploreStateScript := preload("res://core/state/flow/states/venture/FlowStageExploreState.gd")
 const ContactModelScript          := preload("res://core/realms/ContactModel.gd")
 const FlowEchoPartyStateScript     := preload("res://core/state/flow/states/sanctum/FlowEchoPartyState.gd")
 const SanctumSnapshotBuilderScript := preload("res://core/state/flow/states/sanctum/SanctumSnapshotBuilder.gd")
@@ -255,7 +254,7 @@ func _echo_fingerprint(e: Dictionary) -> String:
 ## additionally no-ops safely (push_warning + refresh, never crash) if called from an
 ## unexpected context.
 func handle_spawn_ally(t: int) -> FlowActionOutcome:
-	var stage: Dictionary = FlowStageExploreStateScript._get_current_stage(flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		push_warning("debug.ally.spawn: no active stage — command ignored")
 		return FlowActionOutcome.snapshot_outcome(flow_ctx.last_snapshot)
@@ -278,7 +277,7 @@ func handle_spawn_ally(t: int) -> FlowActionOutcome:
 	explore_map["ally_contact_id"]            = "dev_ally"
 	explore_map["ally_consumed_in_encounter"] = false
 	stage["explore_map"] = explore_map
-	FlowStageExploreStateScript._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 
 	logger.info(t, "debug.ally.spawn", "Dev ally staged for next encounter", {
 		"stage_id": flow_ctx.stage_id,
@@ -293,7 +292,7 @@ func handle_spawn_ally(t: int) -> FlowActionOutcome:
 ## transition reason, so FlowEncounterState's combat_intro_line projection matches the real
 ## path exactly.
 func handle_force_claimant_combat(t: int) -> FlowActionOutcome:
-	var stage: Dictionary = FlowStageExploreStateScript._get_current_stage(flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		push_warning("debug.claimant.force_combat: no active stage — command ignored")
 		return FlowActionOutcome.snapshot_outcome(flow_ctx.last_snapshot)
@@ -310,7 +309,7 @@ func handle_force_claimant_combat(t: int) -> FlowActionOutcome:
 	var force_count: int = int(stage.get("debug_claimant_force_count", 0)) + 1
 	stage["debug_claimant_force_count"] = force_count
 
-	FlowStageExploreStateScript._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 
 	flow_ctx.active_encounter_objective_index = -1
 
@@ -330,7 +329,7 @@ func handle_force_claimant_combat(t: int) -> FlowActionOutcome:
 ## (EncounterSetupService.setup, charge-pressure block) for the charge-pressure duration/wave bump.
 func handle_force_charge_pressure(action: Dictionary, t: int) -> FlowActionOutcome:
 	var on: bool = bool(action.get("on", true))
-	var stage: Dictionary = FlowStageExploreStateScript._get_current_stage(flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		push_warning("debug.charge_pressure.set: no active stage — command ignored")
 		return FlowActionOutcome.snapshot_outcome(flow_ctx.last_snapshot)
@@ -339,7 +338,7 @@ func handle_force_charge_pressure(action: Dictionary, t: int) -> FlowActionOutco
 
 	explore_map["hostile_charge_sit_id"] = "dev_charge" if on else ""
 	stage["explore_map"] = explore_map
-	FlowStageExploreStateScript._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 
 	logger.info(t, "debug.charge_pressure.set", "Dev charge pressure toggled", {
 		"stage_id": flow_ctx.stage_id,
@@ -607,7 +606,7 @@ func handle_inventory_produce(action: Dictionary, t: int) -> FlowActionOutcome:
 
 	var stage: Dictionary = {}
 	if not flow_ctx.realm_id.is_empty() and not flow_ctx.stage_id.is_empty():
-		stage = FlowStageExploreStateScript._get_current_stage(flow_ctx)
+		stage = RealmService.selected_stage(flow_ctx)
 	var results: Array = []
 	if mode == "gather":
 		if stage.is_empty():

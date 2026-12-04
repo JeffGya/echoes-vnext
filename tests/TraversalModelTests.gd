@@ -1096,7 +1096,7 @@ static func _t_traveled_path_in_snapshot() -> Dictionary:
 static func _t_float_save_coordinates_advance() -> Dictionary:
 	var runtime := _make_runtime("directive.scout_carefully")
 	_inject_terrain_stage(runtime, 77, 0, [{ "col": 22, "row": 18 }])
-	var stage := FlowStageExploreStateScript._get_current_stage(runtime.flow_ctx)
+	var stage := RealmService.selected_stage(runtime.flow_ctx)
 	var explore_map: Dictionary = stage.get("explore_map", {})
 	var origin := _read_pos(runtime)
 	var sits_v: Variant = explore_map.get("situations", [])
@@ -1112,7 +1112,7 @@ static func _t_float_save_coordinates_advance() -> Dictionary:
 	sits[0] = sit
 	explore_map["situations"] = sits
 	stage["explore_map"] = explore_map
-	FlowStageExploreStateScript._write_stage_back(runtime.flow_ctx, stage)
+	RealmService.write_stage_back(runtime.flow_ctx, stage)
 
 	runtime.dispatch({ "type": "stage.advance_turn" })
 	var after := _read_pos(runtime)

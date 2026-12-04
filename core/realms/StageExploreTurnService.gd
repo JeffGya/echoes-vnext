@@ -135,7 +135,7 @@ func get_last_result() -> Dictionary:
 ## resolved at exactly the pre-extraction point: AFTER the no-stage and not-exploring guards.
 func advance_turn(directive_service: DirectiveService, t: int) -> String:
 	last_result = {}
-	var stage := FlowStageExploreStateScript._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		logger.debug(t, "stage.advance.no_stage", "advance_turn: no active stage", {})
 		return "no_stage"
@@ -199,7 +199,7 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 		if ActiveStageService.has_retreat_pass_waiting(explore_map):
 			explore_map["turn_count"] = int(explore_map.get("turn_count", 0)) + 1
 			stage["explore_map"] = explore_map
-			FlowStageExploreStateScript._write_stage_back(flow_ctx, stage)
+			RealmService.write_stage_back(flow_ctx, stage)
 			flow_ctx.request_save("stage.advance_turn.parked")
 		# All walkable cells explored and no discovered unresolved situations — nothing left.
 		logger.debug(t, "stage.advance.no_target", "advance_turn: no target found (all explored, all resolved)", {})
@@ -537,7 +537,7 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 	})
 
 	stage["explore_map"] = explore_map
-	FlowStageExploreStateScript._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.advance_turn")
 
 	logger.info(t, "stage.advance_turn", "Party advanced", {

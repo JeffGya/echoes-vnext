@@ -55,7 +55,6 @@
 class_name VentureCharacterizationTests
 extends RefCounted
 
-const FlowStageExploreStateScript := preload("res://core/state/flow/states/venture/FlowStageExploreState.gd")
 
 
 static func register(runner) -> void:
@@ -911,7 +910,7 @@ static func _t_return_home_scout_return() -> Dictionary:
 	var directive: Dictionary = runtime.directive_service.get_active_directive()
 	var escape_threshold: int = maxi(0, 40 - int(directive.get("escape_bonus", 0)))
 
-	var stage := FlowStageExploreStateScript._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		return { "ok": false, "error": "test setup failed: no active stage" }
 	var emap_v: Variant = stage.get("explore_map", {})
@@ -928,7 +927,7 @@ static func _t_return_home_scout_return() -> Dictionary:
 		return { "ok": false, "error": "test setup failed: no turn_count in 0..199 produced a successful escape roll" }
 	explore_map["turn_count"] = chosen_turn
 	stage["explore_map"] = explore_map
-	FlowStageExploreStateScript._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 
 	var out: Dictionary = runtime.dispatch({ "type": "stage.return_home" })
 
@@ -957,7 +956,7 @@ static func _t_return_home_scout_return() -> Dictionary:
 	if str(cta.get("type", "")) != "flow.go_state":
 		mismatches.append("expected cta.continue.type 'flow.go_state', got '%s'" % str(cta.get("type", "")))
 	# The party state is written back as ESCAPED before the card is built.
-	var stage_after := FlowStageExploreStateScript._get_current_stage(flow_ctx)
+	var stage_after := RealmService.selected_stage(flow_ctx)
 	var emap_after_v: Variant = stage_after.get("explore_map", {})
 	var emap_after: Dictionary = emap_after_v if emap_after_v is Dictionary else {}
 	if str(emap_after.get("party_state", "")) != StageExploreModel.STATE_ESCAPED:
@@ -983,7 +982,7 @@ static func _t_return_home_failed_message() -> Dictionary:
 	var realm_seed := int(_realm(runtime.get_save_data(), "realm.01").get("seed", 0))
 	var directive: Dictionary = runtime.directive_service.get_active_directive()
 	var escape_threshold: int = maxi(0, 40 - int(directive.get("escape_bonus", 0)))
-	var stage := FlowStageExploreStateScript._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		return { "ok": false, "error": "test setup failed: no active stage" }
 	var emap_v: Variant = stage.get("explore_map", {})
@@ -998,7 +997,7 @@ static func _t_return_home_failed_message() -> Dictionary:
 		return { "ok": false, "error": "test setup failed: no turn_count in 0..199 produced a failed escape roll" }
 	explore_map["turn_count"] = chosen_turn
 	stage["explore_map"] = explore_map
-	FlowStageExploreStateScript._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 	var out: Dictionary = runtime.dispatch({ "type": "stage.return_home" })
 	var data_v: Variant = out.get("data", {})
 	var data: Dictionary = data_v if data_v is Dictionary else {}

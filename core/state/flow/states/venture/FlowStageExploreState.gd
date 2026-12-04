@@ -53,7 +53,7 @@ func enter(ctx: RefCounted, t: int) -> void:
 
 
 static func _reset_session_state(flow_ctx: FlowContext, t: int) -> void:
-	var stage := _get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		return
 	var map_v: Variant = stage.get("explore_map", {})
@@ -123,7 +123,7 @@ static func _reset_session_state(flow_ctx: FlowContext, t: int) -> void:
 	explore_map.merge(carry_journey(old_map, locked), true)
 
 	stage["explore_map"] = explore_map
-	_write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.explore.session_reset")
 
 	if flow_ctx.logger != null:
@@ -160,7 +160,7 @@ static func _reset_session_state(flow_ctx: FlowContext, t: int) -> void:
 		t
 	)
 	stage["explore_map"] = _rss_em2
-	_write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 
 ## The journey entry of the last Advance (design 8a): it lives until the next Advance replaces it,
 ## so a re-entry (combat, contact, reload) keeps it. A return home ends the journey: the next entry
@@ -188,7 +188,7 @@ func exit(ctx: RefCounted, t: int) -> void:
 # Sets explore_map.locked = true on first entry.
 # No-op if already locked. Marks save_request so the lock persists.
 static func _lock_map_if_needed(flow_ctx: FlowContext, t: int) -> void:
-	var stage := _get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		return
 
@@ -203,7 +203,7 @@ static func _lock_map_if_needed(flow_ctx: FlowContext, t: int) -> void:
 	stage["explore_map"] = explore_map
 
 	# Write back into save_data
-	_write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 
 	flow_ctx.request_save("stage.explore.locked")
 
@@ -212,53 +212,6 @@ static func _lock_map_if_needed(flow_ctx: FlowContext, t: int) -> void:
 			"stage_id": flow_ctx.stage_id,
 			"realm_id": flow_ctx.realm_id,
 		})
-
-
-# ────────────────────────────────────────────────────────────────────────────
-# Helpers
-# ────────────────────────────────────────────────────────────────────────────
-
-# Returns the current stage dict from save_data for flow_ctx.stage_id.
-# Returns {} on failure.
-static func _get_current_stage(flow_ctx: FlowContext) -> Dictionary:
-	var realms_v: Variant = flow_ctx.save_data.get("realms", {})
-	var realms: Dictionary = realms_v if realms_v is Dictionary else {}
-	var model_v: Variant = realms.get(flow_ctx.realm_id, {})
-	var model: Dictionary = model_v if model_v is Dictionary else {}
-
-	var stage_index := 0
-	var sid := str(flow_ctx.stage_id)
-	if sid.contains("."):
-		var parts := sid.split(".")
-		stage_index = int(parts[parts.size() - 1])
-	return stage_by_index(model, stage_index)
-
-
-# The LIVE stage dict of `realm_model` whose own `index` field is `index`, or {}. The one lookup by index.
-static func stage_by_index(realm_model: Dictionary, index: int) -> Dictionary:
-	var stages_v: Variant = realm_model.get("stages", [])
-	var stages: Array = stages_v if stages_v is Array else []
-	for s_v in stages:
-		var s: Dictionary = s_v if s_v is Dictionary else {}
-		if int(s.get("index", -1)) == index:
-			return s
-	return {}
-
-
-# Write a mutated stage dict back into save_data (in-place mutation of the stages array entry).
-static func _write_stage_back(flow_ctx: FlowContext, stage: Dictionary) -> void:
-	var stage_index := int(stage.get("index", -1))
-	if stage_index < 0:
-		return
-	var stages_v: Variant = flow_ctx.save_data.get("realms", {}).get(flow_ctx.realm_id, {}).get("stages", [])
-	if not (stages_v is Array):
-		return
-	var stages: Array = stages_v
-	for i in range(stages.size()):
-		var s_v: Variant = stages[i]
-		if s_v is Dictionary and int((s_v as Dictionary).get("index", -1)) == stage_index:
-			stages[i] = stage
-			return
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -781,7 +734,7 @@ static func _intel_clue_for_type_static(sit_type: String) -> String:
 
 # True when the current stage's explore_map is already locked (i.e. NOT first entry).
 static func _stage_was_locked(flow_ctx: FlowContext) -> bool:
-	var stage := _get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		return false
 	var m_v: Variant = stage.get("explore_map", {})
@@ -793,7 +746,7 @@ static func _stage_was_locked(flow_ctx: FlowContext) -> bool:
 # Priority: "all required objectives complete" (a completed-stage re-entry) outranks
 # a plain first entry. Guarded so completion fires at most once per run.
 static func _fire_entry_anansi_snippets(flow_ctx: FlowContext, was_locked: bool, t: int) -> void:
-	var stage := _get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		return
 	var m_v: Variant = stage.get("explore_map", {})
@@ -816,7 +769,7 @@ static func _fire_entry_anansi_snippets(flow_ctx: FlowContext, was_locked: bool,
 	if mark_complete_fired:
 		explore_map["anansi_complete_fired"] = true
 	stage["explore_map"] = explore_map
-	_write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.anansi_snippet")
 
 

@@ -59,7 +59,7 @@ static func _engage(directive_id: String, sit_type: String, hook: Callable = Cal
 	runtime.dispatch({ "type": "stage.engage_situation", "situation_id": "sit.t1" })
 	var out := { "bid": "?", "approach_id": "?" }
 	if sit_type == "npc":
-		var stage: Dictionary = FlowStageExploreState._get_current_stage(runtime.flow_ctx)
+		var stage: Dictionary = RealmService.selected_stage(runtime.flow_ctx)
 		var responses: Array = stage.get("explore_map", {}).get("contact_responses", [])
 		if responses.size() == 1:
 			out["bid"] = str((responses[0] as Dictionary).get("bid_type", "?"))

@@ -60,7 +60,7 @@ static func _hash(ctx: FlowContext) -> String:
 
 
 static func _stage(ctx: FlowContext) -> Dictionary:
-	return FlowStageExploreState._get_current_stage(ctx)
+	return RealmService.selected_stage(ctx)
 
 
 static func _record(ctx: FlowContext) -> Dictionary:

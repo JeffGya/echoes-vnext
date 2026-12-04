@@ -72,7 +72,7 @@ static func latest_froze_name(ectx: EncounterContext) -> String:
 
 ## True when the engaged situation (the one in `explore_map.last_situation_id`) has had a standoff.
 static func stalled_before(flow_ctx: FlowContext) -> bool:
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	return not stage.is_empty() and int(_engaged_situation(stage).get("standoff_count", 0)) > 0
 
 

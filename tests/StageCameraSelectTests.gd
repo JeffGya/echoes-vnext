@@ -401,13 +401,13 @@ static func _t_tap_resolved_situation_locks_and_follows() -> Dictionary:
 	if sit.is_empty():
 		return _fail(fx, "No revealed situation after the advance; premise failed")
 	var ctx := _runtime(fx["env"]).flow_ctx
-	var stage_dict := FlowStageExploreState._get_current_stage(ctx)
+	var stage_dict := RealmService.selected_stage(ctx)
 	var explore_map: Dictionary = stage_dict.get("explore_map", {})
 	for s_v in explore_map.get("situations", []):
 		var s: Dictionary = s_v
 		if str(s.get("id", "")) == str(sit["id"]):
 			s["resolved"] = true
-	FlowStageExploreState._write_stage_back(ctx, stage_dict)
+	RealmService.write_stage_back(ctx, stage_dict)
 	_refresh(fx)
 	var resolved := false
 	for s_v in _data(fx).get("situations", []):
@@ -456,13 +456,13 @@ static func _t_party_wins_a_shared_cell() -> Dictionary:
 	if sit.is_empty():
 		return _fail(fx, "No revealed situation after the advance; premise failed")
 	var ctx := _runtime(fx["env"]).flow_ctx
-	var stage_dict := FlowStageExploreState._get_current_stage(ctx)
+	var stage_dict := RealmService.selected_stage(ctx)
 	var explore_map: Dictionary = stage_dict.get("explore_map", {})
 	for s_v in explore_map.get("situations", []):
 		var s: Dictionary = s_v
 		if str(s.get("id", "")) == str(sit["id"]):
 			s["pos"] = (explore_map["party_pos"] as Dictionary).duplicate()
-	FlowStageExploreState._write_stage_back(ctx, stage_dict)
+	RealmService.write_stage_back(ctx, stage_dict)
 	_refresh(fx)
 	var moved := _first_situation(fx)
 	if moved.is_empty() or moved["cell"] != _party_cell(fx):
@@ -507,7 +507,7 @@ static func _t_unknown_and_unrevealed_ids_are_ignored() -> Dictionary:
 	var cam := fx["camera"] as BoardCameraController
 	# A situation of the map that the snapshot does not carry yet is unrevealed.
 	var ctx := _runtime(fx["env"]).flow_ctx
-	var explore_map: Dictionary = FlowStageExploreState._get_current_stage(ctx).get("explore_map", {})
+	var explore_map: Dictionary = RealmService.selected_stage(ctx).get("explore_map", {})
 	var shown: Dictionary = {}
 	for s_v in _data(fx).get("situations", []):
 		shown[str((s_v as Dictionary).get("id", ""))] = true

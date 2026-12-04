@@ -157,7 +157,6 @@
 class_name ActiveStageService
 extends RefCounted
 
-const FlowStageExploreStateScript      := preload("res://core/state/flow/states/venture/FlowStageExploreState.gd")
 const StageTerrainScript               := preload("res://core/realms/StageTerrain.gd")
 const MovementPathServiceScript        := preload("res://core/movement/MovementPathService.gd")
 const StagePartyMovementAdapterScript  := preload("res://core/movement/StagePartyMovementAdapter.gd")
@@ -335,14 +334,14 @@ static func _current_stage_objectives(flow_ctx_arg: FlowContext) -> Array:
 ## Display names of the party Echoes that died in the active stage's EARLIER fights, in order of
 ## death. Old saves have no field and read empty. Names only: no ids reach the player.
 static func stage_lost_echo_names(flow_ctx_arg: FlowContext) -> Array:
-	var stored_v: Variant = FlowStageExploreStateScript._get_current_stage(flow_ctx_arg).get("lost_echo_names", [])
+	var stored_v: Variant = RealmService.selected_stage(flow_ctx_arg).get("lost_echo_names", [])
 	return (stored_v as Array).duplicate() if stored_v is Array else []
 
 
 ## Ids of the party Echoes that died in the active stage's EARLIER fights, in order of death. Names can repeat (two
 ## Echoes may share a name), ids cannot, so the pickup chooser reads these. A lazy field: old stages read empty.
 static func stage_lost_echo_ids(flow_ctx_arg: FlowContext) -> Array:
-	var stored_v: Variant = FlowStageExploreStateScript._get_current_stage(flow_ctx_arg).get("lost_echo_ids", [])
+	var stored_v: Variant = RealmService.selected_stage(flow_ctx_arg).get("lost_echo_ids", [])
 	return (stored_v as Array).duplicate() if stored_v is Array else []
 
 
@@ -378,7 +377,7 @@ func record_fight_deaths(t: int) -> void:
 	var ectx: EncounterContext = flow_ctx.encounter_ctx
 	if ectx == null:
 		return
-	var stage := FlowStageExploreStateScript._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		return
 	var names := lost_echo_names_with(flow_ctx, ectx.actors)
@@ -407,12 +406,12 @@ func record_fight_deaths(t: int) -> void:
 # farming hole: repeating the payout requires re-entering the same situation, and there is no
 # situation to re-enter.
 #
-# Callers must persist: this mutates save data through the same _write_stage_back() seam the
+# Callers must persist: this mutates save data through the same RealmService.write_stage_back() call the
 # rest of the stage-explore writes use.
 static func claim_situation_defeat_consolation(flow_ctx_arg: FlowContext) -> bool:
 	if flow_ctx_arg.realm_id.is_empty() or flow_ctx_arg.stage_id.is_empty():
 		return true
-	var _stage := FlowStageExploreState._get_current_stage(flow_ctx_arg)
+	var _stage := RealmService.selected_stage(flow_ctx_arg)
 	if _stage.is_empty():
 		return true
 	var _emap_v: Variant = _stage.get("explore_map", {})
@@ -435,7 +434,7 @@ static func claim_situation_defeat_consolation(flow_ctx_arg: FlowContext) -> boo
 		_sits[_i] = _s
 		_emap["situations"] = _sits
 		_stage["explore_map"] = _emap
-		FlowStageExploreState._write_stage_back(flow_ctx_arg, _stage)
+		RealmService.write_stage_back(flow_ctx_arg, _stage)
 		return true
 	# last_situation_id names a situation that is no longer in the list — nothing to stamp.
 	return true
@@ -448,7 +447,7 @@ static func claim_situation_defeat_consolation(flow_ctx_arg: FlowContext) -> boo
 static func record_fight_earnings(flow_ctx_arg: FlowContext, claimant: bool, t: int) -> bool:
 	if flow_ctx_arg.active_encounter_objective_index >= 0:
 		return false
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx_arg)
+	var stage := RealmService.selected_stage(flow_ctx_arg)
 	if stage.is_empty():
 		return false
 	var sit_id := last_situation_id(stage)
@@ -479,7 +478,7 @@ static func record_fight_earnings(flow_ctx_arg: FlowContext, claimant: bool, t: 
 static func record_found_items(flow_ctx_arg: FlowContext, situation_id: String, finds: Array, t: int,
 		take: bool = true, cap_override: int = FindsRules.NO_OVERRIDE) -> Dictionary:
 	var out := { "taken": [], "left": [], "refused": [] }
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx_arg)
+	var stage := RealmService.selected_stage(flow_ctx_arg)
 	if stage.is_empty() or situation_id.is_empty():
 		return out
 	var cfg := ConfigService.get_inventory_cfg(flow_ctx_arg.config_service)
@@ -541,7 +540,7 @@ static func record_found_items(flow_ctx_arg: FlowContext, situation_id: String, 
 static func fight_row(flow_ctx_arg: FlowContext, claimant: bool) -> Dictionary:
 	if flow_ctx_arg.active_encounter_objective_index >= 0:
 		return {}
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx_arg)
+	var stage := RealmService.selected_stage(flow_ctx_arg)
 	if stage.is_empty():
 		return {}
 	return EarningsService.row_of(stage, EarningsService.fight_id(last_situation_id(stage), claimant))
@@ -564,7 +563,7 @@ static func last_situation_id(stage: Dictionary) -> String:
 ## pack order; `source` "gathered"/"held"). If no Ase or Ekwan was lost, `packs_lost` is created with
 ## `lost_ase` 0 and `lost_ekwan` 0. A defeat with no item keeps `{ lost_ase, lost_ekwan }` exactly.
 static func lose_unsettled_packs(flow_ctx_arg: FlowContext, t: int) -> int:
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx_arg)
+	var stage := RealmService.selected_stage(flow_ctx_arg)
 	if stage.is_empty():
 		return 0
 	EarningsService.ensure_objective_rows(stage, ConfigService.get_rewards_cfg(flow_ctx_arg.config_service),
@@ -771,13 +770,13 @@ static func has_retreat_pass_waiting(explore_map: Dictionary) -> bool:
 ## D-109: the roll key of the next combat retreat, built from saved numbers only. Counts the attempt on
 ## the stage record before the roll; the caller must request a save in the same dispatch.
 static func next_retreat_roll_key(flow_ctx_arg: FlowContext, encounter_id: String) -> String:
-	var stage := FlowStageExploreStateScript._get_current_stage(flow_ctx_arg)
+	var stage := RealmService.selected_stage(flow_ctx_arg)
 	var map_v: Variant = stage.get("explore_map", {})
 	var turn := int((map_v as Dictionary).get("turn_count", 0)) if map_v is Dictionary else 0
 	var attempt := int(stage.get("retreat_attempts", 0))
 	if not stage.is_empty():
 		stage["retreat_attempts"] = attempt + 1
-		FlowStageExploreStateScript._write_stage_back(flow_ctx_arg, stage)
+		RealmService.write_stage_back(flow_ctx_arg, stage)
 	var run_count := int(RealmService.get_active(flow_ctx_arg).get("run_count", 0))
 	return "encounter.retreat.%s.%d.%d.%d" % [encounter_id, run_count, turn, attempt]
 
@@ -792,7 +791,7 @@ static func next_retreat_roll_key(flow_ctx_arg: FlowContext, encounter_id: Strin
 static func apply_retreat_return(flow_ctx_arg: FlowContext, objective_index: int, t: int,
 		standoff: bool = false) -> Dictionary:
 	var out := { "situation_id": "", "can_reenter": false, "returns": false }
-	var stage := FlowStageExploreStateScript._get_current_stage(flow_ctx_arg)
+	var stage := RealmService.selected_stage(flow_ctx_arg)
 	var map_v: Variant = stage.get("explore_map", {})
 	if not (map_v is Dictionary) or (map_v as Dictionary).is_empty():
 		return out
@@ -819,7 +818,7 @@ static func apply_retreat_return(flow_ctx_arg: FlowContext, objective_index: int
 			(s_v as Dictionary)["standoff_count"] = out["standoff_count"]
 		break
 	stage["explore_map"] = explore_map
-	FlowStageExploreStateScript._write_stage_back(flow_ctx_arg, stage)
+	RealmService.write_stage_back(flow_ctx_arg, stage)
 	if flow_ctx_arg.logger != null:
 		flow_ctx_arg.logger.debug(t, "stage.retreat_return", "Retreat costs a turn; party goes back to the path", {
 			"stage_id": flow_ctx_arg.stage_id, "situation_id": sit_id,
@@ -833,7 +832,7 @@ static func apply_retreat_return(flow_ctx_arg: FlowContext, objective_index: int
 func mark_stage_objective_completed(objective_index: int, t: int) -> void:
 	if objective_index < 0:
 		return
-	var stage := FlowStageExploreStateScript._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		return
 	var objs_v: Variant = stage.get("objectives", [])
@@ -844,7 +843,7 @@ func mark_stage_objective_completed(objective_index: int, t: int) -> void:
 		objs[objective_index]["completed"] = true
 		stage["objectives"] = objs
 		EarningsService.record_objective(stage, objective_index, ConfigService.get_rewards_cfg(config_service), logger, t)
-		FlowStageExploreStateScript._write_stage_back(flow_ctx, stage)
+		RealmService.write_stage_back(flow_ctx, stage)
 		flow_ctx.request_save("stage.objective.completed")
 		logger.debug(t, "stage.objective.completed", "Stage objective marked completed", {
 			"stage_id":        flow_ctx.stage_id,
@@ -870,7 +869,7 @@ func resolve_combat_situation_and_objective(
 ) -> void:
 	if flow_ctx.stage_id.is_empty():
 		return
-	var stage := FlowStageExploreStateScript._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		return
 	var map_v: Variant = stage.get("explore_map", {})
@@ -919,7 +918,7 @@ func resolve_combat_situation_and_objective(
 
 	vmap["situations"] = vsits
 	stage["explore_map"] = vmap
-	FlowStageExploreStateScript._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.combat_resolved")
 	var log_data: Dictionary = {
 		"stage_id":     flow_ctx.stage_id,

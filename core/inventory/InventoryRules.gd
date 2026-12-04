@@ -22,7 +22,7 @@ const STAGE_KEY := "discard_used"
 ## The stage record of the active Realm at `current_stage_index` (the live Dictionary), or {}.
 static func saved_stage(ctx: FlowContext) -> Dictionary:
 	var realm_model := RealmService.get_active(ctx)
-	return FlowStageExploreState.stage_by_index(realm_model, int(realm_model.get("current_stage_index", 0)))
+	return RealmService.stage_by_index(realm_model, int(realm_model.get("current_stage_index", 0)))
 
 
 static func mode(ctx: FlowContext) -> String:

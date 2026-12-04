@@ -92,7 +92,7 @@ func handle_swap_start(action: Dictionary, t: int) -> FlowActionOutcome:
 	var origin := str(selected["id"])
 	if str(selected["side"]) == "find":
 		# A taken find is in the pack: the swap rules know it by its pack id.
-		var record := PickupEventService.record_of(FlowStageExploreState._get_current_stage(flow_ctx))
+		var record := PickupEventService.record_of(RealmService.selected_stage(flow_ctx))
 		if (record.get("taken", []) as Array).has(origin):
 			origin = EarningsService.item_id(str(record.get("situation_id", "")), origin)
 	var legal: Array = (swap["targets"] as Dictionary).get(origin, [])
@@ -165,7 +165,7 @@ func handle_continue(action: Dictionary, t: int) -> FlowActionOutcome:
 		return _deny(action, gate, t)
 	if _phase(t) != PickupSnapshotBuilder.PHASE_IDLE:
 		return _deny(action, "wrong_phase", t)
-	var record := PickupEventService.record_of(FlowStageExploreState._get_current_stage(flow_ctx))
+	var record := PickupEventService.record_of(RealmService.selected_stage(flow_ctx))
 	var pickup_result := PickupSnapshotBuilder.result_of(record)
 	finish(t)
 	if bool(record.get("debug_event", false)):
@@ -203,7 +203,7 @@ func _event_now_card(record: Dictionary, pickup_result: Dictionary, t: int) -> F
 ## Ends the event: writes the durable end mark (`phase` "done"), requests a save, clears the session and returns
 ## what the caller needs to route on.
 func finish(t: int) -> Dictionary:
-	var record := PickupEventService.record_of(FlowStageExploreState._get_current_stage(flow_ctx))
+	var record := PickupEventService.record_of(RealmService.selected_stage(flow_ctx))
 	var result := { "situation_id": str(record.get("situation_id", "")), "run_count": int(record.get("run_count", 0)),
 		"return_to": str(record.get("return_to", "")), "swap_used": not (record.get("swap", {}) as Dictionary).is_empty() }
 	if not record.is_empty():
@@ -216,7 +216,7 @@ func finish(t: int) -> Dictionary:
 
 ## "" when the event is open and the live snapshot is the pickup one, else the refusal key.
 func _gate() -> String:
-	var record := PickupEventService.record_of(FlowStageExploreState._get_current_stage(flow_ctx))
+	var record := PickupEventService.record_of(RealmService.selected_stage(flow_ctx))
 	if record.is_empty():
 		return "no_event"
 	if PickupEventService.is_ended(record):

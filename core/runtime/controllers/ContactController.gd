@@ -176,7 +176,7 @@ func handle_consult_echoes(action: Dictionary, t: int) -> FlowActionOutcome:
 	if echo_ids.size() > max_voices:
 		echo_ids = echo_ids.slice(0, max_voices)
 
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		return FlowActionOutcome.handled_outcome()
 	var map_v: Variant = stage.get("explore_map", {})
@@ -222,7 +222,7 @@ func handle_consult_echoes(action: Dictionary, t: int) -> FlowActionOutcome:
 	explore_map["pending_contact"] = contact
 	explore_map["contact_responses"] = contact_responses
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.consult_echoes")
 
 	logger.info(t, "stage.consult_echoes", "Echo consultation choices made", {
@@ -237,7 +237,7 @@ func handle_speak_response(action: Dictionary, t: int) -> FlowActionOutcome:
 	if speaking_id.is_empty():
 		return FlowActionOutcome.handled_outcome()
 
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		return FlowActionOutcome.handled_outcome()
 	var map_v: Variant = stage.get("explore_map", {})
@@ -434,7 +434,7 @@ func handle_speak_response(action: Dictionary, t: int) -> FlowActionOutcome:
 		)
 	explore_map["contact_responses"] = _next_responses
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.speak_response")
 
 	logger.info(t, "stage.speak_response", "Echo spoke; conversation continues", {
@@ -452,7 +452,7 @@ func handle_speak_response(action: Dictionary, t: int) -> FlowActionOutcome:
 
 # stage.disengage_contact — player exits mid-conversation. No outcome; stage continues.
 func handle_disengage_contact(_action: Dictionary, t: int) -> FlowActionOutcome:
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		return FlowActionOutcome.handled_outcome()
 	var map_v: Variant = stage.get("explore_map", {})
@@ -486,7 +486,7 @@ func handle_disengage_contact(_action: Dictionary, t: int) -> FlowActionOutcome:
 	explore_map["pending_contact"] = {}
 	explore_map["contact_responses"] = []
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.disengage_contact")
 
 	logger.info(t, log_reason, "Player disengaged from NPC conversation", {
@@ -598,7 +598,7 @@ func apply_contact_outcome(
 				explore_map["contact_fail_count"] = fail_count
 				explore_map["situations"] = map_situations
 				stage["explore_map"] = explore_map
-				FlowStageExploreState._write_stage_back(flow_ctx, stage)
+				RealmService.write_stage_back(flow_ctx, stage)
 				flow_ctx.request_save("stage.charge.fail")
 
 				logger.info(t, "stage.charge.fail", "Objective Charge failed — stage abandoned", {
@@ -650,7 +650,7 @@ func apply_contact_outcome(
 				# ally fields (see RecruitmentConsequenceService.clear_ally_fields_if_present).
 				explore_map["combat_intro_reason"] = "claimant_hostile"
 				stage["explore_map"] = explore_map
-				FlowStageExploreState._write_stage_back(flow_ctx, stage)
+				RealmService.write_stage_back(flow_ctx, stage)
 				flow_ctx.request_save("stage.claimant.combat_forced")
 
 				flow_ctx.active_encounter_objective_index = -1
@@ -721,7 +721,7 @@ func apply_contact_outcome(
 	explore_map["pending_contact"] = {}
 	explore_map["contact_responses"] = []
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.contact.resolved")
 
 	logger.info(t, "stage.contact.resolved", "NPC conversation resolved", {
