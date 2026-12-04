@@ -2,7 +2,7 @@
 
 Story-specific decisions for V2-WEAVE-003 (Thread reserve cap, held and loose Threads, expansion,
 dormant loss logic). Project-wide decisions stay in `ANSWERS.md`.
-Each entry: the decision, its source, its date. The approved plan holds D-01 to D-13.
+Each entry: the decision, its source, its date. The plan is in `docs/weave/v2-weave-003-plan.md`.
 
 **Naming note.** The plan text uses the word "fraying" for a Thread beyond the cap. Art and UI work
 since 2026-12-03 uses the working label "Loose". Both words mean the same state. The player-facing
