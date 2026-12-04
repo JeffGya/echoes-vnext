@@ -252,7 +252,7 @@ static func _t_map_locks_on_enter() -> Dictionary:
 	_inject_realm(ctx, 2, 1)
 
 	# Verify starts unlocked
-	var stage_before := FlowStageExploreStateScript._get_current_stage(ctx)
+	var stage_before := RealmService.selected_stage(ctx)
 	var em_before: Dictionary = stage_before.get("explore_map", {})
 	if bool(em_before.get("locked", true)):
 		return { "ok": false, "error": "Map should start unlocked" }
@@ -260,7 +260,7 @@ static func _t_map_locks_on_enter() -> Dictionary:
 	# enter() locks the map
 	FlowStageExploreStateScript._lock_map_if_needed(ctx, 1)
 
-	var stage_after := FlowStageExploreStateScript._get_current_stage(ctx)
+	var stage_after := RealmService.selected_stage(ctx)
 	var em_after: Dictionary = stage_after.get("explore_map", {})
 	if not bool(em_after.get("locked", false)):
 		return { "ok": false, "error": "Map should be locked after enter()" }
@@ -279,11 +279,11 @@ static func _t_map_lock_is_idempotent() -> Dictionary:
 	FlowStageExploreStateScript._lock_map_if_needed(ctx, 1)
 
 	# Manually add a marker to prove the map isn't reset
-	var stage := FlowStageExploreStateScript._get_current_stage(ctx)
+	var stage := RealmService.selected_stage(ctx)
 	var em: Dictionary = stage.get("explore_map", {})
 	em["turn_count"] = 99  # sentinel
 	stage["explore_map"] = em
-	FlowStageExploreStateScript._write_stage_back(ctx, stage)
+	RealmService.write_stage_back(ctx, stage)
 
 	# Lock again — should be no-op
 	ctx.save_request = false
@@ -292,7 +292,7 @@ static func _t_map_lock_is_idempotent() -> Dictionary:
 	if ctx.save_request:
 		return { "ok": false, "error": "save_request should NOT be set on second lock call" }
 
-	var stage2 := FlowStageExploreStateScript._get_current_stage(ctx)
+	var stage2 := RealmService.selected_stage(ctx)
 	var em2: Dictionary = stage2.get("explore_map", {})
 	if int(em2.get("turn_count", 0)) != 99:
 		return { "ok": false, "error": "Map turn_count was reset — lock is not idempotent" }
@@ -307,7 +307,7 @@ static func _t_advance_moves_party() -> Dictionary:
 
 	FlowStageExploreStateScript._lock_map_if_needed(ctx, 1)
 
-	var stage_before := FlowStageExploreStateScript._get_current_stage(ctx)
+	var stage_before := RealmService.selected_stage(ctx)
 	var em_before: Dictionary = stage_before.get("explore_map", {})
 	var turn_before := int(em_before.get("turn_count", 0))
 
@@ -325,9 +325,9 @@ static func _t_advance_moves_party() -> Dictionary:
 	em_before["party_pos"] = target_pos
 	em_before["turn_count"] = turn_before + 1
 	stage_before["explore_map"] = em_before
-	FlowStageExploreStateScript._write_stage_back(ctx, stage_before)
+	RealmService.write_stage_back(ctx, stage_before)
 
-	var stage_after := FlowStageExploreStateScript._get_current_stage(ctx)
+	var stage_after := RealmService.selected_stage(ctx)
 	var em_after: Dictionary = stage_after.get("explore_map", {})
 
 	if int(em_after.get("turn_count", 0)) != turn_before + 1:
@@ -349,7 +349,7 @@ static func _t_combat_situation_routes_encounter() -> Dictionary:
 	FlowStageExploreStateScript._lock_map_if_needed(ctx, 1)
 
 	# Mark combat situation as resolved (mirrors what engage_situation does before routing)
-	var stage := FlowStageExploreStateScript._get_current_stage(ctx)
+	var stage := RealmService.selected_stage(ctx)
 	var em: Dictionary = stage.get("explore_map", {})
 	var sits_v: Variant = em.get("situations", [])
 	var sits: Array = sits_v if sits_v is Array else []
@@ -373,7 +373,7 @@ static func _t_objectives_found_increments() -> Dictionary:
 	_inject_realm(ctx, 2, 1)
 	FlowStageExploreStateScript._lock_map_if_needed(ctx, 1)
 
-	var stage := FlowStageExploreStateScript._get_current_stage(ctx)
+	var stage := RealmService.selected_stage(ctx)
 	var em: Dictionary = stage.get("explore_map", {})
 	var before_found := int(em.get("objectives_found", 0))
 
@@ -391,9 +391,9 @@ static func _t_objectives_found_increments() -> Dictionary:
 
 	em["objectives_found"] = before_found + 1
 	stage["explore_map"] = em
-	FlowStageExploreStateScript._write_stage_back(ctx, stage)
+	RealmService.write_stage_back(ctx, stage)
 
-	var stage2 := FlowStageExploreStateScript._get_current_stage(ctx)
+	var stage2 := RealmService.selected_stage(ctx)
 	var em2: Dictionary = stage2.get("explore_map", {})
 	if int(em2.get("objectives_found", 0)) != before_found + 1:
 		return { "ok": false, "error": "objectives_found did not increment" }
@@ -407,7 +407,7 @@ static func _t_all_objectives_triggers_complete() -> Dictionary:
 	_inject_realm(ctx, 2, 1)
 	FlowStageExploreStateScript._lock_map_if_needed(ctx, 1)
 
-	var stage := FlowStageExploreStateScript._get_current_stage(ctx)
+	var stage := RealmService.selected_stage(ctx)
 	var em: Dictionary = stage.get("explore_map", {})
 	var obj_total := int(em.get("objectives_total", 0))
 
@@ -415,7 +415,7 @@ static func _t_all_objectives_triggers_complete() -> Dictionary:
 	em["objectives_found"] = obj_total
 	em["party_state"] = StageExploreModelScript.STATE_COMPLETE
 	stage["explore_map"] = em
-	FlowStageExploreStateScript._write_stage_back(ctx, stage)
+	RealmService.write_stage_back(ctx, stage)
 
 	var snap := _build_snap(ctx)
 	var data_v: Variant = snap.get("data", {})

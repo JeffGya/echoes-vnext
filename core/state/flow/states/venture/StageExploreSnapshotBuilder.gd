@@ -16,22 +16,8 @@ const StageStopPolicyScript   := preload("res://core/movement/StageStopPolicy.gd
 ## no service constructed (in particular never SanctumService.new(), whose SanctumState
 ## constructor can write to save_data via _ensure_sanctum_dict_exists()).
 ##
-## The purity claim was re-verified before the move: inside the 452 moved lines the only
-## assignments through a subscript are `actions["cta.advance_turn"]["disabled"] = true` and
-## the matching `actions["cta.return_home"]["disabled"] = true`, both into the locally built
-## `actions` dictionary. There are no `flow_ctx.<field> =`, no `explore_map[...] =`, no
-## `stage[...] =`, no `save_data[...] =`, no `.new(` and no `_write_stage_back()` calls.
-##
-## FOLLOWS THE SanctumSnapshotBuilder PRECEDENT EXACTLY, including its split: only the
-## build function moved. The projection helpers it calls (_get_current_stage,
-## _build_objective_entries, _build_situation_choices, _build_calling_actions,
-## _check_party_return_request, _project_traveled_path, _project_traveled_origin,
-## _project_travel_bark, _echo_picker_hint) stay on FlowStageExploreState and are called
-## across the file boundary — the same way SanctumSnapshotBuilder calls
-## FlowSanctumState._build_echo_detail_roster() and _build_active_effects(). Several of
-## those helpers have callers outside this builder (_get_current_stage has ~60 across core/
-## and tests/; _project_traveled_origin is asserted directly by SaveIntegrityTests), so
-## moving them would have been a second, unrelated refactor.
+## The selected stage comes from RealmService. Its record is live, so this builder
+## only reads it. Exploration-specific projection helpers live on FlowStageExploreState.
 ##
 ## FlowStageExploreState no longer declares build_snapshot() at all (mirroring
 ## FlowSanctumState, which likewise kept no delegating static). Every call site — enter(),
@@ -44,7 +30,7 @@ const StageStopPolicyScript   := preload("res://core/movement/StageStopPolicy.gd
 # Build the flow.stage_explore snapshot.
 # Follows the same static builder pattern as FlowSummonState / FlowStageMapState.
 static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 
 	# Guard: no active stage found
 	if stage.is_empty():

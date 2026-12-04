@@ -234,12 +234,12 @@ static func _t_ally_injection_adds_actor_and_marks_consumed() -> Dictionary:
 	var flow_ctx: FlowContext = env["flow_ctx"]
 	var t: int = env["t"]
 
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(flow_ctx)
 	var explore_map: Dictionary = stage.get("explore_map", {})
 	explore_map["ally_contact"] = { "id": "contact.ally.inject_test", "name": "Test Ally" }
 	explore_map["ally_consumed_in_encounter"] = false
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 
 	flow_ctx.dev_combat_objective = EncounterResolutionModes.COMBAT
 	flow_ctx.encounter_ctx = null
@@ -257,7 +257,7 @@ static func _t_ally_injection_adds_actor_and_marks_consumed() -> Dictionary:
 	if not found_ally:
 		return { "ok": false, "error": "No is_ally actor injected into ectx.actors despite explore_map.ally_contact being set" }
 
-	var stage_after: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage_after: Dictionary = RealmService.selected_stage(flow_ctx)
 	var map_after: Dictionary = stage_after.get("explore_map", {})
 	if not bool(map_after.get("ally_consumed_in_encounter", false)):
 		return { "ok": false, "error": "Expected explore_map.ally_consumed_in_encounter=true after ally auto-join" }
@@ -279,12 +279,12 @@ static func _t_ally_injection_places_on_walkable_unoccupied_cell() -> Dictionary
 	var flow_ctx: FlowContext = env["flow_ctx"]
 	var t: int = env["t"]
 
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(flow_ctx)
 	var explore_map: Dictionary = stage.get("explore_map", {})
 	explore_map["ally_contact"] = { "id": "contact.ally.inject_pos_test", "name": "Test Ally" }
 	explore_map["ally_consumed_in_encounter"] = false
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 
 	flow_ctx.dev_combat_objective = EncounterResolutionModes.COMBAT
 	flow_ctx.encounter_ctx = null
@@ -378,14 +378,14 @@ static func _t_claimant_failed_forces_combat_and_sets_markers() -> Dictionary:
 	flow_ctx.active_encounter_objective_index = 2
 	flow_ctx.dev_combat_objective = EncounterResolutionModes.COMBAT
 
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(flow_ctx)
 	var explore_map: Dictionary = stage.get("explore_map", {})
 	var sit_id := "sit_claimant_forced_test"
 	var situations: Array = explore_map.get("situations", [])
 	situations.append({ "id": sit_id, "resolved": false, "revealed": true, "is_objective": false, "objective_index": -1 })
 	explore_map["situations"] = situations
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 
 	var contact: Dictionary = { "id": sit_id, "role": "claimant", "outcome": "failed" }
 	# V2-INFRA-003 Phase 5 Slice C: _apply_contact_outcome moved to ContactController.
@@ -402,7 +402,7 @@ static func _t_claimant_failed_forces_combat_and_sets_markers() -> Dictionary:
 				% int(flow_ctx.active_encounter_objective_index)
 		}
 
-	var stage_after: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage_after: Dictionary = RealmService.selected_stage(flow_ctx)
 	var map_after: Dictionary = stage_after.get("explore_map", {})
 	if str(map_after.get("combat_intro_reason", "")) != "claimant_hostile":
 		return {
@@ -426,14 +426,14 @@ static func _t_claimant_failed_sets_fresh_encounter_id() -> Dictionary:
 	var stale_id := "realm.01.stage.0.earlier_fight"
 	flow_ctx.encounter_id = stale_id
 
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(flow_ctx)
 	var explore_map: Dictionary = stage.get("explore_map", {})
 	var sit_id := "sit_encounter_id_test"
 	var situations: Array = explore_map.get("situations", [])
 	situations.append({ "id": sit_id, "resolved": false, "revealed": true, "is_objective": false, "objective_index": -1 })
 	explore_map["situations"] = situations
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 
 	var contact: Dictionary = { "id": sit_id, "role": "claimant", "outcome": "failed" }
 	runtime._apply_action_outcome(
@@ -502,17 +502,17 @@ static func _t_debug_force_claimant_combat_survives_tick_reset() -> Dictionary:
 
 	# Sentinel on a field _reset_session_state() always clears to "" — proves the
 	# re-entry below really ran the reset, not a no-op.
-	var stage_before: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage_before: Dictionary = RealmService.selected_stage(flow_ctx)
 	var map_before: Dictionary = stage_before.get("explore_map", {})
 	map_before["last_situation_id"] = "sentinel_before_reset"
 	stage_before["explore_map"] = map_before
-	FlowStageExploreState._write_stage_back(flow_ctx, stage_before)
+	RealmService.write_stage_back(flow_ctx, stage_before)
 
 	# Real re-entry into flow.stage_explore — the same path every post-combat return
 	# (win or lose) takes. This is what wiped the old explore_map-nested counter.
 	FlowStageExploreState.new().enter(flow_ctx, t)
 
-	var stage_after: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage_after: Dictionary = RealmService.selected_stage(flow_ctx)
 	var map_after: Dictionary = stage_after.get("explore_map", {})
 	if str(map_after.get("last_situation_id", "sentinel_before_reset")) == "sentinel_before_reset":
 		return { "ok": false, "error": "last_situation_id sentinel survived — enter() did not run the real session reset" }
@@ -544,14 +544,14 @@ static func _t_nonobjective_charge_failed_sets_hostile_flag() -> Dictionary:
 	var flow_ctx: FlowContext = env["flow_ctx"]
 	var t: int = env["t"]
 
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(flow_ctx)
 	var explore_map: Dictionary = stage.get("explore_map", {})
 	var sit_id := "sit_charge_nonobj_test"
 	var situations: Array = explore_map.get("situations", [])
 	situations.append({ "id": sit_id, "resolved": false, "revealed": true, "is_objective": false, "objective_index": -1 })
 	explore_map["situations"] = situations
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 
 	var contact: Dictionary = { "id": sit_id, "role": "charge", "outcome": "failed" }
 	# V2-INFRA-003 Phase 5 Slice C: _apply_contact_outcome moved to ContactController.
@@ -561,7 +561,7 @@ static func _t_nonobjective_charge_failed_sets_hostile_flag() -> Dictionary:
 	runtime._apply_action_outcome(
 		runtime._contact_controller().apply_contact_outcome(contact, stage, explore_map, t), t)
 
-	var stage_after: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage_after: Dictionary = RealmService.selected_stage(flow_ctx)
 	var map_after: Dictionary = stage_after.get("explore_map", {})
 	if str(map_after.get("hostile_charge_sit_id", "")) != sit_id:
 		return {
@@ -582,14 +582,14 @@ static func _t_objective_charge_failed_does_not_set_hostile_flag() -> Dictionary
 	var flow_ctx: FlowContext = env["flow_ctx"]
 	var t: int = env["t"]
 
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(flow_ctx)
 	var explore_map: Dictionary = stage.get("explore_map", {})
 	var sit_id := "sit_charge_obj_test"
 	var situations: Array = explore_map.get("situations", [])
 	situations.append({ "id": sit_id, "resolved": false, "revealed": true, "is_objective": true, "objective_index": 0 })
 	explore_map["situations"] = situations
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 
 	var contact: Dictionary = { "id": sit_id, "role": "charge", "outcome": "failed" }
 	# V2-INFRA-003 Phase 5 Slice C: _apply_contact_outcome moved to ContactController.
@@ -599,7 +599,7 @@ static func _t_objective_charge_failed_does_not_set_hostile_flag() -> Dictionary
 	runtime._apply_action_outcome(
 		runtime._contact_controller().apply_contact_outcome(contact, stage, explore_map, t), t)
 
-	var stage_after: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage_after: Dictionary = RealmService.selected_stage(flow_ctx)
 	var map_after: Dictionary = stage_after.get("explore_map", {})
 	if not str(map_after.get("hostile_charge_sit_id", "")).is_empty():
 		return {
@@ -639,11 +639,11 @@ static func _t_charge_pressure_bumps_protect_duration_and_clears_flag() -> Dicti
 	if env_bumped.is_empty():
 		return { "ok": false, "error": "bumped setup failed (realm not created)" }
 	var flow_ctx_bumped: FlowContext = env_bumped["flow_ctx"]
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx_bumped)
+	var stage: Dictionary = RealmService.selected_stage(flow_ctx_bumped)
 	var explore_map: Dictionary = stage.get("explore_map", {})
 	explore_map["hostile_charge_sit_id"] = "sit_pressure_protect_test"
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx_bumped, stage)
+	RealmService.write_stage_back(flow_ctx_bumped, stage)
 
 	flow_ctx_bumped.dev_combat_objective = EncounterResolutionModes.PROTECT
 	flow_ctx_bumped.encounter_ctx = null
@@ -661,7 +661,7 @@ static func _t_charge_pressure_bumps_protect_duration_and_clears_flag() -> Dicti
 	if not bool(flow_ctx_bumped.encounter_ctx.charge_pressure_applied):
 		return { "ok": false, "error": "Expected ectx.charge_pressure_applied=true after PROTECT charge-pressure bump" }
 
-	var stage_after: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx_bumped)
+	var stage_after: Dictionary = RealmService.selected_stage(flow_ctx_bumped)
 	var map_after: Dictionary = stage_after.get("explore_map", {})
 	if not str(map_after.get("hostile_charge_sit_id", "x")).is_empty():
 		return {
@@ -692,11 +692,11 @@ static func _t_charge_pressure_bumps_endure_wave_size_and_clears_flag() -> Dicti
 	if env_bumped.is_empty():
 		return { "ok": false, "error": "bumped setup failed (realm not created)" }
 	var flow_ctx_bumped: FlowContext = env_bumped["flow_ctx"]
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx_bumped)
+	var stage: Dictionary = RealmService.selected_stage(flow_ctx_bumped)
 	var explore_map: Dictionary = stage.get("explore_map", {})
 	explore_map["hostile_charge_sit_id"] = "sit_pressure_endure_test"
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx_bumped, stage)
+	RealmService.write_stage_back(flow_ctx_bumped, stage)
 
 	flow_ctx_bumped.dev_combat_objective = EncounterResolutionModes.ENDURE
 	flow_ctx_bumped.encounter_ctx = null
@@ -714,7 +714,7 @@ static func _t_charge_pressure_bumps_endure_wave_size_and_clears_flag() -> Dicti
 	if not bool(flow_ctx_bumped.encounter_ctx.charge_pressure_applied):
 		return { "ok": false, "error": "Expected ectx.charge_pressure_applied=true after ENDURE charge-pressure bump" }
 
-	var stage_after: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx_bumped)
+	var stage_after: Dictionary = RealmService.selected_stage(flow_ctx_bumped)
 	var map_after: Dictionary = stage_after.get("explore_map", {})
 	if not str(map_after.get("hostile_charge_sit_id", "x")).is_empty():
 		return {
@@ -740,7 +740,7 @@ static func _t_charge_pressure_bumps_endure_wave_size_and_clears_flag() -> Dicti
 # exists for. Constructs the service directly instead of going through FlowRuntime.new()+
 # boot() (disk save I/O) + RealmService.get_or_create + 3-echo roster generation, none of
 # which this service reads. save_data is a bare dict matching the shape
-# FlowStageExploreState._get_current_stage/_write_stage_back and SanctumService
+# RealmService.selected_stage/write_stage_back and SanctumService
 # .get_active_party_echoes expect — same minimal-context pattern as
 # _t_final_snapshot_has_combat_intro_line_and_no_recruit_offer_key below.
 static func _light_recruitment_env(tag: String) -> Dictionary:
@@ -786,7 +786,7 @@ static func _make_ally_offer_env(tag: String, ally_dead: bool = false) -> Dictio
 	ectx.actors = [ally_actor]
 	flow_ctx.encounter_ctx = ectx
 
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(flow_ctx)
 	var explore_map: Dictionary = stage.get("explore_map", {})
 	explore_map["ally_contact"] = {
 		"id": "contact.ally.offer_test", "name": "Test Ally",
@@ -794,7 +794,7 @@ static func _make_ally_offer_env(tag: String, ally_dead: bool = false) -> Dictio
 		"morale": 70, "fear": 10, "conv_score_sum": 5.0, "winning_turns": 2, "turn_count": 3,
 	}
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 
 	env["ectx"] = ectx
 	return env
@@ -1093,14 +1093,14 @@ static func _t_clear_ally_fields_clears_contact_and_intro_not_companion_invite()
 	var flow_ctx: FlowContext = env["flow_ctx"]
 	var t: int = 0
 
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(flow_ctx)
 	var explore_map: Dictionary = stage.get("explore_map", {})
 	explore_map["ally_contact"] = { "id": "contact.ally.clear_test", "name": "Test Ally" }
 	explore_map["ally_contact_id"] = "contact.ally.clear_test"
 	explore_map["ally_consumed_in_encounter"] = true
 	explore_map["combat_intro_reason"] = "claimant_hostile"
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 
 	if not flow_ctx.save_data.has("sanctum") or not (flow_ctx.save_data["sanctum"] is Dictionary):
 		flow_ctx.save_data["sanctum"] = {}
@@ -1110,7 +1110,7 @@ static func _t_clear_ally_fields_clears_contact_and_intro_not_companion_invite()
 
 	service.clear_ally_fields_if_present(t)
 
-	var stage_after: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage_after: Dictionary = RealmService.selected_stage(flow_ctx)
 	var map_after: Dictionary = stage_after.get("explore_map", {})
 
 	if not (map_after.get("ally_contact", { "__missing__": true }) as Dictionary).is_empty():
@@ -1286,14 +1286,14 @@ static func _t_victory_return_clears_ally_fields_and_preserves_companion_invite(
 
 	# Simulate a PRIOR ally auto-join in this same multi-objective stage that was
 	# never torn down — the exact leak this bug produces without the fix.
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(flow_ctx)
 	var explore_map: Dictionary = stage.get("explore_map", {})
 	explore_map["ally_contact"] = { "id": "contact.ally.victory_return_test", "name": "Stale Ally" }
 	explore_map["ally_contact_id"] = "contact.ally.victory_return_test"
 	explore_map["ally_consumed_in_encounter"] = true
 	explore_map["combat_intro_reason"] = "claimant_hostile"
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 
 	# A pending Sanctum companion invite (from an earlier, unrelated victory) must
 	# survive this teardown untouched — it is not encounter-scoped.
@@ -1318,7 +1318,7 @@ static func _t_victory_return_clears_ally_fields_and_preserves_companion_invite(
 
 	runtime._apply_victory_return_to_explore(t)
 
-	var stage_after: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage_after: Dictionary = RealmService.selected_stage(flow_ctx)
 	var map_after: Dictionary = stage_after.get("explore_map", {})
 
 	if bool(map_after.get("ally_consumed_in_encounter", true)):
@@ -3834,16 +3834,16 @@ static func _t_escape_draw_path_unchanged() -> Dictionary:
 		directive, cfg)
 	var seen := {}
 	for turn in range(0, 12):
-		var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+		var stage := RealmService.selected_stage(flow_ctx)
 		var emap: Dictionary = stage["explore_map"]
 		emap["turn_count"] = turn
 		emap["party_state"] = StageExploreModel.STATE_EXPLORING
 		stage["explore_map"] = emap
-		FlowStageExploreState._write_stage_back(flow_ctx, stage)
+		RealmService.write_stage_back(flow_ctx, stage)
 		var roll := CampaignSeed.get_rng_from(seed_, "stage.escape.%s.%d" % [flow_ctx.stage_id, turn]).randi_range(0, 100)
 		var want := roll > maxi(0, 40 - bonus)
 		runtime.dispatch({ "type": "stage.return_home" })
-		var got := str((FlowStageExploreState._get_current_stage(flow_ctx)["explore_map"] as Dictionary).get("party_state", "")) == StageExploreModel.STATE_ESCAPED
+		var got := str((RealmService.selected_stage(flow_ctx)["explore_map"] as Dictionary).get("party_state", "")) == StageExploreModel.STATE_ESCAPED
 		seen[want] = true
 		if got != want:
 			return { "ok": false, "error": "turn %d: roll %d bonus %d expected escaped=%s got %s" % [turn, roll, bonus, want, got] }

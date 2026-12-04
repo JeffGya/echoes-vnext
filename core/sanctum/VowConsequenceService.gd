@@ -54,7 +54,6 @@ class_name VowConsequenceService
 extends RefCounted
 
 const FlowVowStateScript          := preload("res://core/state/flow/states/sanctum/FlowVowState.gd")
-const FlowStageExploreStateScript := preload("res://core/state/flow/states/venture/FlowStageExploreState.gd")
 
 var flow_ctx: FlowContext
 var config_service: ConfigService
@@ -107,7 +106,7 @@ func check_vow_discovery(t: int) -> void:
 	# Gather current stage situations (already updated by situation write-back before this call).
 	var situations: Array = []
 	if not flow_ctx.stage_id.is_empty():
-		var stage := FlowStageExploreStateScript._get_current_stage(flow_ctx)
+		var stage := RealmService.selected_stage(flow_ctx)
 		if not stage.is_empty():
 			var map_v: Variant = stage.get("explore_map", {})
 			if map_v is Dictionary:
@@ -325,7 +324,7 @@ func apply_vow_stage_complete_benefit(t: int) -> void:
 	# Gather current stage situations for the full-scout check.
 	var situations: Array = []
 	if not flow_ctx.stage_id.is_empty():
-		var stage := FlowStageExploreStateScript._get_current_stage(flow_ctx)
+		var stage := RealmService.selected_stage(flow_ctx)
 		if not stage.is_empty():
 			var map_v: Variant = stage.get("explore_map", {})
 			if map_v is Dictionary:
@@ -534,7 +533,7 @@ func store_vow_benefit_preview(t: int) -> void:
 	var cfg := config_service.get_balance()
 	var situations: Array = []
 	if not flow_ctx.stage_id.is_empty():
-		var stage := FlowStageExploreStateScript._get_current_stage(flow_ctx)
+		var stage := RealmService.selected_stage(flow_ctx)
 		if not stage.is_empty():
 			var map_v: Variant = stage.get("explore_map", {})
 			if map_v is Dictionary:

@@ -26,7 +26,6 @@ extends RefCounted
 
 const SituationModelScript        := preload("res://core/realms/SituationModel.gd")
 const StageExploreModelScript     := preload("res://core/realms/StageExploreModel.gd")
-const FlowStageExploreStateScript := preload("res://core/state/flow/states/venture/FlowStageExploreState.gd")
 const ObjectiveModelScript        := preload("res://core/realms/ObjectiveModel.gd")
 
 
@@ -106,22 +105,22 @@ static func _inject_stage(
 # ActiveStageService.gd:586+594, ContactController.gd:587+714). A fixture that completes an
 # objective must therefore bump this too, or it describes a state the game cannot reach.
 static func _set_objectives_found(ctx: FlowContext, found: int) -> void:
-	var stage := FlowStageExploreStateScript._get_current_stage(ctx)
+	var stage := RealmService.selected_stage(ctx)
 	var map_v: Variant = stage.get("explore_map", {})
 	var explore_map: Dictionary = map_v if map_v is Dictionary else {}
 	explore_map["objectives_found"] = found
 	stage["explore_map"] = explore_map
-	FlowStageExploreStateScript._write_stage_back(ctx, stage)
+	RealmService.write_stage_back(ctx, stage)
 
 
 # Mark objective `idx` completed on the injected stage. Production also bumps objectives_found
 # in the same write; the gate no longer reads it, so the helper does not.
 static func _complete_objective(ctx: FlowContext, idx: int) -> void:
-	var stage := FlowStageExploreStateScript._get_current_stage(ctx)
+	var stage := RealmService.selected_stage(ctx)
 	var objs: Array = stage.get("objectives", [])
 	(objs[idx] as Dictionary)["completed"] = true
 	stage["objectives"] = objs
-	FlowStageExploreStateScript._write_stage_back(ctx, stage)
+	RealmService.write_stage_back(ctx, stage)
 
 
 static func _gate_open(ctx: FlowContext) -> bool:
@@ -289,7 +288,7 @@ static func _t_mark_objective_completed() -> Dictionary:
 	_inject_stage(ctx, [obj1], [sit1])
 
 	# Simulate what _handle_complete_stage does: mark situation resolved + objective completed.
-	var stage := FlowStageExploreStateScript._get_current_stage(ctx)
+	var stage := RealmService.selected_stage(ctx)
 	var map_v: Variant = stage.get("explore_map", {})
 	var explore_map: Dictionary = map_v if map_v is Dictionary else {}
 	var sits_v: Variant = explore_map.get("situations", [])
@@ -313,10 +312,10 @@ static func _t_mark_objective_completed() -> Dictionary:
 
 	explore_map["situations"] = sits
 	stage["explore_map"] = explore_map
-	FlowStageExploreStateScript._write_stage_back(ctx, stage)
+	RealmService.write_stage_back(ctx, stage)
 
 	# Verify objective is now completed.
-	var updated_stage := FlowStageExploreStateScript._get_current_stage(ctx)
+	var updated_stage := RealmService.selected_stage(ctx)
 	var upd_objs_v: Variant = updated_stage.get("objectives", [])
 	var upd_objs: Array = upd_objs_v if upd_objs_v is Array else []
 	if upd_objs.is_empty():
@@ -379,12 +378,12 @@ static func _t_ignore_clears_pending() -> Dictionary:
 	_inject_stage(ctx, [obj1], [sit1])
 
 	# Manually set pending_situation_id to simulate advance_turn parking the party.
-	var stage := FlowStageExploreStateScript._get_current_stage(ctx)
+	var stage := RealmService.selected_stage(ctx)
 	var map_v: Variant = stage.get("explore_map", {})
 	var explore_map: Dictionary = map_v if map_v is Dictionary else {}
 	explore_map["pending_situation_id"] = "sit.0"
 	stage["explore_map"] = explore_map
-	FlowStageExploreStateScript._write_stage_back(ctx, stage)
+	RealmService.write_stage_back(ctx, stage)
 
 	var snap := StageExploreSnapshotBuilder.build(ctx, 1)
 	var actions_v: Variant = snap.get("actions", {})
@@ -393,15 +392,15 @@ static func _t_ignore_clears_pending() -> Dictionary:
 		return { "ok": false, "error": "cta.ignore_situation absent when pending" }
 
 	# Simulate ignore: clear pending_situation_id without marking resolved.
-	var stage2 := FlowStageExploreStateScript._get_current_stage(ctx)
+	var stage2 := RealmService.selected_stage(ctx)
 	var map2_v: Variant = stage2.get("explore_map", {})
 	var map2: Dictionary = map2_v if map2_v is Dictionary else {}
 	map2["pending_situation_id"] = ""
 	stage2["explore_map"] = map2
-	FlowStageExploreStateScript._write_stage_back(ctx, stage2)
+	RealmService.write_stage_back(ctx, stage2)
 
 	# Verify situation is NOT resolved.
-	var stage3 := FlowStageExploreStateScript._get_current_stage(ctx)
+	var stage3 := RealmService.selected_stage(ctx)
 	var map3_v: Variant = stage3.get("explore_map", {})
 	var map3: Dictionary = map3_v if map3_v is Dictionary else {}
 	var sits3_v: Variant = map3.get("situations", [])

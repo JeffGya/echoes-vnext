@@ -369,7 +369,7 @@ static func _engaged_retreat(tag: String, objective: bool, success_pct: int = 10
 	if env.is_empty():
 		return { "ok": false, "error": "setup failed for %s" % tag }
 	var flow_ctx: FlowContext = env["flow_ctx"]
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	var emap: Dictionary = stage["explore_map"]
 	var sit: Dictionary = (emap["situations"] as Array)[0]
 	sit["revealed"] = true
@@ -388,7 +388,7 @@ static func _engaged_retreat(tag: String, objective: bool, success_pct: int = 10
 
 
 static func _explore_map_of(flow_ctx: FlowContext) -> Dictionary:
-	return FlowStageExploreState._get_current_stage(flow_ctx).get("explore_map", {})
+	return RealmService.selected_stage(flow_ctx).get("explore_map", {})
 
 
 static func _sit_of(flow_ctx: FlowContext, sit_id: String) -> Dictionary:
@@ -437,7 +437,7 @@ static func _t_success_costs_one_turn() -> Dictionary:
 		m.append("expected 50 - 10 Ase, got %d" % ase)
 	if (r["card"] as Dictionary).get("data", {}).has("ase_awarded"):
 		m.append("the retreat card carries an amount")
-	var st := FlowStageExploreState._get_current_stage(flow_ctx)
+	var st := RealmService.selected_stage(flow_ctx)
 	if st.has("settle_count") or st.has("settled_ase"):
 		m.append("a retreat settled")
 	return { "ok": m.is_empty(), "error": "; ".join(m) }
@@ -551,7 +551,7 @@ static func _standoff(tag: String, objective: bool, refuse: bool = true, prior_c
 	if not bool(r.get("ok", false)):
 		return r
 	var flow_ctx: FlowContext = r["flow_ctx"]
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	EarningsService.add_row(stage, EarningsService.make_row("enc:old", "encounter", "fight", 6, 0))
 	if prior_count > 0:
 		_sit_of(flow_ctx, str(r["sit_id"]))["standoff_count"] = prior_count
@@ -580,7 +580,7 @@ static func _t_standoff_steps_back() -> Dictionary:
 	var actions: Dictionary = card.get("actions", {})
 	var emap := _explore_map_of(flow_ctx)
 	var sit := _sit_of(flow_ctx, str(r["sit_id"]))
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	var m: Array = []
 	if str(card.get("type", "")) != FlowStateIds.RESOLVE or str(data.get("run_type", "")) != "standoff":
 		m.append("expected a flow.resolve card with run_type standoff, got %s / %s" % [card.get("type"), data.get("run_type")])
@@ -769,7 +769,7 @@ static func _t_standoff_records_deaths() -> Dictionary:
 	if not bool(r.get("ok", false)):
 		return r
 	var flow_ctx: FlowContext = r["flow_ctx"]
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	stage["lost_echo_names"] = ["Earlier"]
 	var dead := _echo_actor(flow_ctx.encounter_ctx, 1)
 	dead["is_dead"] = true
@@ -963,10 +963,10 @@ static func _t_stalled_rerun_deterministic() -> Dictionary:
 	var runtime: FlowRuntime = env["runtime"]
 	var flow_ctx: FlowContext = env["flow_ctx"]
 	var limit := CombatRoundtripIntegrationTests._no_progress_round_limit(runtime)
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	stage["explore_map"] = { "turn_count": 3, "last_situation_id": "", "situations": [] }
 	stage["retreat_attempts"] = 2
-	FlowStageExploreState._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 	var first := _stall_trace(runtime, flow_ctx, limit)
 	if int(_explore_map_of(flow_ctx).get("turn_count", -1)) != 4:
 		return { "ok": false, "error": "the standoff did not move the stage turn, so the rerun proves nothing" }
@@ -1059,7 +1059,7 @@ static func _t_roll_same_after_reload() -> Dictionary:
 		var live_success: bool = (r["flow_ctx"] as FlowContext).encounter_ctx == null
 		var again := FlowRuntime.new(StructuredLogger.new(), ConfigService.new(), (r["runtime"] as FlowRuntime).save_path)
 		again.boot()
-		var stage := FlowStageExploreState._get_current_stage(again.flow_ctx)
+		var stage := RealmService.selected_stage(again.flow_ctx)
 		var attempts := int(stage.get("retreat_attempts", -1))
 		var turn := int(stage.get("explore_map", {}).get("turn_count", -1)) - (1 if live_success else 0)
 		var run_count := int(RealmService.get_active(again.flow_ctx).get("run_count", 0))
@@ -1091,19 +1091,19 @@ static func _t_attempt_count_saved_and_keys_differ() -> Dictionary:
 			return r
 		var again := FlowRuntime.new(StructuredLogger.new(), ConfigService.new(), (r["runtime"] as FlowRuntime).save_path)
 		again.boot()
-		var n := int(FlowStageExploreState._get_current_stage(again.flow_ctx).get("retreat_attempts", -1))
+		var n := int(RealmService.selected_stage(again.flow_ctx).get("retreat_attempts", -1))
 		if n != 1:
 			m.append("pct %d: expected retreat_attempts 1 on disk after one attempt, got %d" % [pct, n])
 	var denied: Dictionary = _engaged_retreat("rt_att_denied", false, 100, 5)
 	if not bool(denied.get("ok", false)):
 		return denied
-	if int(FlowStageExploreState._get_current_stage(denied["flow_ctx"]).get("retreat_attempts", 0)) != 0:
+	if int(RealmService.selected_stage(denied["flow_ctx"]).get("retreat_attempts", 0)) != 0:
 		m.append("a denied retreat counted as an attempt")
 	var r2: Dictionary = _engaged_retreat("rt_att_keys", false, 0, 50)
 	var ctx: FlowContext = r2["flow_ctx"]
 	var k1 := ActiveStageService.next_retreat_roll_key(ctx, "e")
 	var k2 := ActiveStageService.next_retreat_roll_key(ctx, "e")
-	if k1 == k2 or int(FlowStageExploreState._get_current_stage(ctx).get("retreat_attempts", 0)) != 3:
+	if k1 == k2 or int(RealmService.selected_stage(ctx).get("retreat_attempts", 0)) != 3:
 		m.append("expected two different keys and 3 attempts counted, got '%s' '%s'" % [k1, k2])
 	# Different keys give independent streams: the first draws must not all be equal.
 	var draws: Dictionary = {}
@@ -1174,7 +1174,7 @@ static func _t_retreat_passed_fight_only_target() -> Dictionary:
 		return env
 	var runtime: FlowRuntime = env["runtime"]
 	var flow_ctx: FlowContext = runtime.flow_ctx
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	var emap: Dictionary = stage["explore_map"]
 	var sits: Array = emap.get("situations", [])
 	if sits.is_empty():

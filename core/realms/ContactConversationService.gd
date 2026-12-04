@@ -124,7 +124,7 @@ func start_conversation(sit: Dictionary, sit_id: String, explore_map: Dictionary
 	explore_map["pending_contact"] = contact_work
 	explore_map["contact_responses"] = contact_responses
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.contact.start")
 
 	logger.info(t, "stage.contact.start", "NPC conversation started", {

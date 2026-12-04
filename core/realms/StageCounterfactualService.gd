@@ -8,7 +8,6 @@
 class_name StageCounterfactualService
 extends RefCounted
 
-const FlowStageExploreStateScript := preload("res://core/state/flow/states/venture/FlowStageExploreState.gd")
 const MovementPathServiceScript   := preload("res://core/movement/MovementPathService.gd")
 const AdapterScript               := preload("res://core/movement/StagePartyMovementAdapter.gd")
 const ExposureScript              := preload("res://core/movement/StageExposureMap.gd")
@@ -118,7 +117,7 @@ func name_deciders(directive: Dictionary, t: int, start_region: Dictionary = {})
 	dry_runs = 0
 	_cause_if_unnamed = Callable()
 	var out := {"plan": {}, "contributor_ids": [], "decisive_contributor_id": "", "reason_class": "", "cause": "", "dry_runs": 0}
-	var stage := FlowStageExploreStateScript._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		return out
 	var em_v: Variant = stage.get("explore_map", {})

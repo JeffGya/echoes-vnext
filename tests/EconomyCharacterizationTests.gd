@@ -349,7 +349,7 @@ static func _t_partial_payout() -> Dictionary:
 
 ## The stage base the way a payer reads it: RewardCalc.base_reward over the current stage's objectives.
 static func _stage_base(ctx: FlowContext, cfg: ConfigService, mode: String = RewardCalc.MODE_COMPLETED) -> int:
-	var objs: Array = FlowStageExploreState._get_current_stage(ctx).get("objectives", [])
+	var objs: Array = RealmService.selected_stage(ctx).get("objectives", [])
 	return RewardCalc.base_reward(objs, ConfigService.get_rewards_cfg(cfg), null, 0, mode, ctx.active_encounter_objective_index)
 
 
@@ -1651,7 +1651,7 @@ static func _final_card(tag: String, objectives: Array, victory: bool, kill_firs
 		return {}
 	var flow_ctx: FlowContext = env["flow_ctx"]
 	var ectx: EncounterContext = env["ectx"]
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(flow_ctx)
 	stage["objectives"] = objectives
 	stage["settlement_receipt"] = {}
 	stage["explore_map"] = {
@@ -2377,7 +2377,7 @@ static func _t_settle_return_home_dispatch() -> Dictionary:
 	var m: Array = []
 	var runtime: FlowRuntime = env["runtime"]
 	var flow_ctx: FlowContext = runtime.flow_ctx
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	stage["objectives"] = [_obj(0, "shrine", true), _obj(1, "recover", true), _carry_boss()]
 	var emap: Dictionary = stage["explore_map"]
 	var sits: Array = emap.get("situations", [])
@@ -2445,7 +2445,7 @@ static func _t_settle_retreat_pays_nothing() -> Dictionary:
 		return { "ok": false, "error": "harness did not build an encounter" }
 	var m: Array = []
 	var flow_ctx: FlowContext = env["flow_ctx"]
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	stage["objectives"] = [_obj(0, "shrine", true), _obj(1, "recover", true), _carry_boss()]
 	stage["explore_map"] = { "situations": [{ "id": "sit.econ", "resolved": false, "revealed": true }] }
 	flow_ctx.save_data["economy"]["ase"] = 50
@@ -2456,7 +2456,7 @@ static func _t_settle_retreat_pays_nothing() -> Dictionary:
 		{ "type": "encounter.retreat", "ase_cost": 999 })
 	var data: Dictionary = out.get("data", {})
 	var econ: Dictionary = flow_ctx.save_data["economy"]
-	var st := FlowStageExploreState._get_current_stage(flow_ctx)
+	var st := RealmService.selected_stage(flow_ctx)
 	# REWRITTEN (6.4, D-110): the old check read carry_retreat_preview (always 0/0 since D-106, no reader).
 	# The field is removed; the pre-combat data must not carry it or the old tier label.
 	for gone in ["carry_retreat_preview", "retreat_tier_label"]:
@@ -2549,7 +2549,7 @@ static func _t_death_record() -> Dictionary:
 	var ectx: EncounterContext = env["ectx"]
 	var runtime: FlowRuntime = env["runtime"]
 	var first := str(env["dead_name"])
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(flow_ctx)
 
 	# (i) the builder wrote nothing; the hook writes.
 	if stage.has("lost_echo_names"):
@@ -2636,7 +2636,7 @@ static func _t_death_record_old_and_replay() -> Dictionary:
 		return { "ok": false, "error": "harness did not build an encounter" }
 	var fc: FlowContext = env["flow_ctx"]
 	# (c) a stage without the field reads empty and nothing needs a migration.
-	if FlowStageExploreState._get_current_stage(fc).has("lost_echo_names") \
+	if RealmService.selected_stage(fc).has("lost_echo_names") \
 			or not ActiveStageService.stage_lost_echo_names(fc).is_empty():
 		m.append("(c) a stage without the field does not read empty")
 	# (h) the replayed card keeps both keys.
@@ -2708,7 +2708,7 @@ static func _t_stipend_record_no_encounter() -> Dictionary:
 	ctx.save_data["sanctum"] = { "roster": roster, "active_party_ids": ids }
 	var svc := StageSettlementService.new(ctx, ctx.config_service, null, null)
 	# (e) an old save has no field; (c) an empty record. Both leave everyone home.
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(ctx)
+	var stage: Dictionary = RealmService.selected_stage(ctx)
 	if stage.has("lost_echo_names"):
 		m.append("fixture stage already has the field")
 	var row := _stipend_row(svc.preview())
@@ -2816,7 +2816,7 @@ static func _t_charge_after_death() -> Dictionary:
 	var dead := str(r["dead_name"])
 	rt.flow_ctx.realm_id = "realm.01"
 	rt.flow_ctx.stage_id = "stage.0"
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(rt.flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(rt.flow_ctx)
 	var objs: Array = stage["objectives"]
 	(objs[0] as Dictionary)["completed"] = false
 	rt._stage_explore_session_service().mark_stage_objective_completed(0, 9)
@@ -2962,7 +2962,7 @@ static func _t_earnings_hooks() -> Dictionary:
 	var rt: FlowRuntime = env["runtime"]
 	rt.flow_ctx.realm_id = "realm.01"
 	rt.flow_ctx.stage_id = "stage.0"
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(rt.flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(rt.flow_ctx)
 	var kind := str((stage["objectives"][0] as Dictionary)["type"])
 	(stage["objectives"][0] as Dictionary)["completed"] = false
 	stage["earnings"] = []
@@ -2982,7 +2982,7 @@ static func _t_earnings_hooks() -> Dictionary:
 	var env_b := _final_card("econ_char_earn_hook_b", [_req(0, "combat", false), boss], true)
 	if env_b.is_empty():
 		return { "ok": false, "error": "harness did not build an encounter" }
-	var stage_b: Dictionary = FlowStageExploreState._get_current_stage(env_b["flow_ctx"])
+	var stage_b: Dictionary = RealmService.selected_stage(env_b["flow_ctx"])
 	if EarningsService.rows_of(stage_b).size() != 1 or str((EarningsService.rows_of(stage_b)[0] as Dictionary)["id"]) != "obj:0:0" \
 			or int((EarningsService.rows_of(stage_b)[0] as Dictionary)["ase"]) != 20:
 		m.append("B: rows %s, expected one combat row of 20" % JSON.stringify(EarningsService.rows_of(stage_b)))
@@ -2992,7 +2992,7 @@ static func _t_earnings_hooks() -> Dictionary:
 	# The objective stays completed: flow.complete_stage refuses a stage that is not completable.
 	var env_c := _final_card("econ_char_earn_hook_c", [_req(0, "combat", false), boss], true)
 	var rt_c: FlowRuntime = env_c["runtime"]
-	var stage_c: Dictionary = FlowStageExploreState._get_current_stage(env_c["flow_ctx"])
+	var stage_c: Dictionary = RealmService.selected_stage(env_c["flow_ctx"])
 	stage_c["earnings"] = []
 	stage_c["settlement_receipt"] = { "version": 1, "result_id": "x", "settled": true, "outcome": "cleared", "settled_t": 1 }
 	for sit_v in (stage_c["explore_map"]["situations"] as Array):
@@ -3017,7 +3017,7 @@ static func _fight_env(tag: String, victory: bool, objective_index: int = -1, cl
 		return {}
 	var flow_ctx: FlowContext = env["flow_ctx"]
 	var ectx: EncounterContext = env["ectx"]
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(flow_ctx)
 	stage["objectives"] = [_req(0, "combat", false), ObjectiveModel.make(2, ObjectiveModel.TYPE_BOSS, 2, {}, false, false)]
 	stage["settlement_receipt"] = {}
 	stage["earnings"] = []
@@ -3217,7 +3217,7 @@ static func _t_packs_found() -> Dictionary:
 	rt.flow_ctx.realm_id = "realm.01"
 	rt.flow_ctx.stage_id = "stage.0"
 	rt.flow_ctx.save_data["economy"]["ase"] = 0
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(rt.flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(rt.flow_ctx)
 	stage["earnings"] = []
 	var emap: Dictionary = stage["explore_map"]
 	var sits: Array = emap.get("situations", [])
@@ -3546,7 +3546,7 @@ static func _t_packs_cards() -> Dictionary:
 	var rt: FlowRuntime = genv["runtime"]
 	rt.flow_ctx.realm_id = "realm.01"
 	rt.flow_ctx.stage_id = "stage.0"
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(rt.flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(rt.flow_ctx)
 	stage["earnings"] = []
 	var sits: Array = stage["explore_map"].get("situations", [])
 	sits.append({ "id": "sit.claim", "type": "npc", "revealed": true, "resolved": false, "is_objective": false, "objective_index": -1 })

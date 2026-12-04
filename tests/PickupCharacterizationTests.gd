@@ -220,9 +220,9 @@ static func _won_fight(tag: String, prepare: Callable = Callable()) -> Dictionar
 	var rt: FlowRuntime = env["runtime"]
 	var fc: FlowContext = env["flow_ctx"]
 	var sit := str((env["sit_ids"] as Array)[0])
-	var stage := FlowStageExploreState._get_current_stage(fc)
+	var stage := RealmService.selected_stage(fc)
 	(stage["explore_map"] as Dictionary)["last_situation_id"] = sit
-	FlowStageExploreState._write_stage_back(fc, stage)
+	RealmService.write_stage_back(fc, stage)
 	rt.dispatch({ "type": "stage.engage_situation", "situation_id": sit })
 	var ectx: EncounterContext = fc.encounter_ctx
 	if ectx == null:
@@ -283,7 +283,7 @@ static func _t_won_fight_order() -> Dictionary:
 	bond_keys.sort()
 	if str(bond_keys) != str(["aftermath", "rivals", "triggers"]):
 		m.append("bond_outcome keys %s: the bond block runs in the ending dispatch" % str(bond_keys))
-	var stage := FlowStageExploreState._get_current_stage(fc)
+	var stage := RealmService.selected_stage(fc)
 	if str(EarningsService.rows_of(stage).map(func(r): return str((r as Dictionary)["id"]))) != str(["enc:%s" % str(env["sit"])]):
 		m.append("fight rows %s, expected the one fight row" % str(EarningsService.rows_of(stage)))
 	var actions: Dictionary = fc.last_snapshot.get("actions", {})
@@ -391,7 +391,7 @@ static func _t_win_no_finds_pinned() -> Dictionary:
 	var fc: FlowContext = env["fc"]
 	var save := rt.get_save_data()
 	var snap: Dictionary = fc.last_snapshot
-	var stage := FlowStageExploreState._get_current_stage(fc)
+	var stage := RealmService.selected_stage(fc)
 	var got := {
 		"snapshot_data": _hash(snap["data"]), "snapshot_meta_t": int((snap["meta"] as Dictionary)["t"]),
 		"stage": _hash(stage), "inventory": _hash(save["inventory"]), "pending_result": _hash(PendingResultService.read(save)),

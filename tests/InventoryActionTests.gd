@@ -34,6 +34,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("inventory_actions/discard_a_pack_piece", Callable(InventoryActionTests, "_t_discard_pack"))
 	runner.register_test("inventory_actions/discard_refusals_change_nothing", Callable(InventoryActionTests, "_t_refusals"))
 	runner.register_test("inventory_actions/discard_with_an_open_path", Callable(InventoryActionTests, "_t_path_open"))
+	runner.register_test("inventory_actions/explore_and_discard_use_different_stage_indexes", Callable(InventoryActionTests, "_t_distinct_stage_indexes"))
 	runner.register_test("inventory_actions/producer_direct", Callable(InventoryActionTests, "_t_produce_direct"))
 	runner.register_test("inventory_actions/producer_denials_change_nothing", Callable(InventoryActionTests, "_t_produce_denials"))
 	runner.register_test("inventory_actions/producer_gather_needs_a_live_path", Callable(InventoryActionTests, "_t_produce_gather"))
@@ -664,7 +665,57 @@ static func _explore_env(tag: String, cap: int, pack: int) -> Dictionary:
 
 
 static func _stage_of(env: Dictionary) -> Dictionary:
-	return FlowStageExploreState._get_current_stage((env["runtime"] as FlowRuntime).flow_ctx)
+	return RealmService.selected_stage((env["runtime"] as FlowRuntime).flow_ctx)
+
+
+## A discard rebuilds the exploration snapshot from the selected stage and marks the saved current stage.
+static func _t_distinct_stage_indexes() -> Dictionary:
+	var env := _explore_env("distinct_stage_indexes", 2, 2)
+	if not bool(env.get("ok", false)):
+		return env
+	var rt: FlowRuntime = env["runtime"]
+	var save := rt.get_save_data()
+	var realm := VentureCharacterizationTests._realm(save, rt.flow_ctx.realm_id)
+	var stages: Array = realm.get("stages", [])
+	if str(_snap(env).get("type", "")) != FlowStateIds.STAGE_EXPLORE or stages.is_empty():
+		TestSaveHarness.remove_save_artifacts(rt.save_path)
+		return { "ok": false, "error": "test setup failed: expected a stage on the exploration screen" }
+	var stage_zero: Dictionary = stages[0]
+	var selected := stage_zero.duplicate(true)
+	var saved_current := stage_zero.duplicate(true)
+	selected["index"] = 1
+	saved_current["index"] = 2
+	stage_zero["explore_map"]["turn_count"] = 10
+	selected["explore_map"]["turn_count"] = 11
+	saved_current["explore_map"]["turn_count"] = 12
+	realm["stages"] = [saved_current, stage_zero, selected]
+	realm["current_stage_index"] = 2
+	rt.flow_ctx.stage_id = "stage.1"
+	_seed(env, ["ph_weapon_a", "ph_charm_a", "ph_relic_a", "ph_armor_a"])
+
+	var m: Array = []
+	var flushes := _dispatch(env, _discard("it.3"))
+	if flushes != 1:
+		m.append("expected one save flush for the discard, got %d" % flushes)
+	var data: Dictionary = _snap(env).get("data", {})
+	if int(data.get("turn_count", -1)) != 11:
+		m.append("exploration snapshot did not read selected stage 1: turn count %s" % str(data.get("turn_count")))
+	if _ids(env, "pack") != ["it.4"]:
+		m.append("the first discard did not remove only it.3 from the pack")
+	if not bool(saved_current.get("discard_used", false)) or selected.has("discard_used") or stage_zero.has("discard_used"):
+		m.append("only saved current stage 2 should receive the discard mark")
+
+	var before_repeat := JSON.stringify(save, "", true)
+	var logger: StructuredLogger = env["logger"]
+	logger.clear()
+	var refused := rt.dispatch(_discard("it.4"))
+	var refusal: Dictionary = refused.get("data", {}).get("inventory", {}).get("refused", {})
+	if str(refusal.get("reason", "")) != "path_used":
+		m.append("expected the next discard to be refused with path_used")
+	if _flushes(logger) != 0 or JSON.stringify(save, "", true) != before_repeat:
+		m.append("the refused discard changed the save or caused a save flush")
+	TestSaveHarness.remove_save_artifacts(rt.save_path)
+	return _result(m)
 
 
 ## Sets the realm seed so the first leave rolls "all" and the escape succeeds. Returns false when none is found.
@@ -836,13 +887,13 @@ static func _t_stage_clear_card_items() -> Dictionary:
 		m.append("card items %s, expected %s" % [str(data.get("items")), str(want)])
 	if not data.has("stage_payout_rows") or data.has("stage_clear_items"):
 		m.append("card keys %s" % str(data.keys()))
-	var stage := FlowStageExploreState._get_current_stage(rt.flow_ctx)
+	var stage := RealmService.selected_stage(rt.flow_ctx)
 	if EarningsService.open_item_rows(stage).size() != 1 or not (rt.get_save_data()["inventory"]["items"] as Array).is_empty():
 		m.append("building the card changed the rows or the Sanctum")
 	if "pending_stage_clear_items" in rt.flow_ctx:
 		m.append("the old context field still exists")
 	var out: Dictionary = rt.dispatch({ "type": "flow.complete_stage", "destination": FlowStateIds.SANCTUM })
-	var row: Dictionary = EarningsService.rows_of(FlowStageExploreState._get_current_stage(rt.flow_ctx)).filter(
+	var row: Dictionary = EarningsService.rows_of(RealmService.selected_stage(rt.flow_ctx)).filter(
 		func(r): return EarningsService.is_item_row(r))[0]
 	var entry: Dictionary = (row["items"] as Array)[0]
 	if not bool(row.get("settled", false)) or str(entry.get("fate", "")) != "carried" or str(entry.get("reason_key", "")) != "ok" \
@@ -906,7 +957,7 @@ static func _stage_clear_card(tag: String, with_item: bool) -> Dictionary:
 		var rt: FlowRuntime = env["runtime"]
 		(rt.config_service._balance["data"] as Dictionary)["inventory"] = InventoryServiceTests._cfg(2, 2, 5)
 		if with_item:
-			EarningsService.record_item(FlowStageExploreState._get_current_stage(rt.flow_ctx), "s0", "a", ItemPacksTests._entry("ph_armor_a")))
+			EarningsService.record_item(RealmService.selected_stage(rt.flow_ctx), "s0", "a", ItemPacksTests._entry("ph_armor_a")))
 
 
 ## `data.inventory.path` is present only in the path view (D-40). A Sanctum screen with a live saved path has no

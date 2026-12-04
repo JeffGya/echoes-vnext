@@ -41,7 +41,6 @@
 class_name RecruitmentConsequenceService
 extends RefCounted
 
-const FlowStageExploreStateScript := preload("res://core/state/flow/states/venture/FlowStageExploreState.gd")
 
 var flow_ctx: FlowContext
 var config_service: ConfigService
@@ -87,7 +86,7 @@ func compute_ally_recruit_offer_if_eligible(is_victory: bool, rounds_total: int,
 	if _aro_ally.is_empty() or bool(_aro_ally.get("is_dead", false)):
 		return
 
-	var _aro_stage: Dictionary = FlowStageExploreStateScript._get_current_stage(flow_ctx)
+	var _aro_stage: Dictionary = RealmService.selected_stage(flow_ctx)
 	if _aro_stage.is_empty():
 		return
 	var _aro_map_v: Variant = _aro_stage.get("explore_map", {})
@@ -150,7 +149,7 @@ func compute_ally_recruit_offer_if_eligible(is_victory: bool, rounds_total: int,
 	# Mark this encounter's roll as evaluated regardless of outcome — compute-once guard.
 	_aro_map["ally_recruit_rolled_encounter_id"] = _aro_encounter_id
 	_aro_stage["explore_map"] = _aro_map
-	FlowStageExploreStateScript._write_stage_back(flow_ctx, _aro_stage)
+	RealmService.write_stage_back(flow_ctx, _aro_stage)
 	flow_ctx.request_save("sanctum.companion_invite")
 	logger.info(t, "combat.ally_recruit_offer", "Ally recruit offer evaluated", {
 		"encounter_id":   _aro_encounter_id,
@@ -200,7 +199,7 @@ func compute_ally_recruit_offer_if_eligible(is_victory: bool, rounds_total: int,
 # one battle either way). No-op (and no write) when nothing is set, so the common no-ally
 # path stays byte-identical.
 func clear_ally_fields_if_present(t: int) -> void:
-	var _acf_stage: Dictionary = FlowStageExploreStateScript._get_current_stage(flow_ctx)
+	var _acf_stage: Dictionary = RealmService.selected_stage(flow_ctx)
 	if _acf_stage.is_empty():
 		return
 	var _acf_map_v: Variant = _acf_stage.get("explore_map", {})
@@ -225,7 +224,7 @@ func clear_ally_fields_if_present(t: int) -> void:
 	if _acf_has_intro_marker:
 		_acf_map["combat_intro_reason"] = ""
 	_acf_stage["explore_map"] = _acf_map
-	FlowStageExploreStateScript._write_stage_back(flow_ctx, _acf_stage)
+	RealmService.write_stage_back(flow_ctx, _acf_stage)
 	flow_ctx.request_save("encounter.ally_cleared")
 	if _acf_has_ally:
 		logger.info(t, "stage.ally.cleared", "Temporary ally auto-join fields cleared at encounter teardown", {

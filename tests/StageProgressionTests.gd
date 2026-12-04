@@ -52,6 +52,72 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("realm_prog/advance_empty_model",               Callable(StageProgressionTests, "_t_advance_empty_model"))
 	runner.register_test("realm_prog/stage_map_emits_stages_remaining",  Callable(StageProgressionTests, "_t_stage_map_emits_stages_remaining"))
 	runner.register_test("realm_prog/stage_map_redirects_on_empty_realm",Callable(StageProgressionTests, "_t_stage_map_redirects_on_empty_realm"))
+	runner.register_test("realm_prog/stage_lookup_keeps_fallbacks", Callable(StageProgressionTests, "_t_stage_lookup_keeps_fallbacks"))
+	runner.register_test("realm_prog/stage_lookup_returns_live_record", Callable(StageProgressionTests, "_t_stage_lookup_returns_live_record"))
+	runner.register_test("realm_prog/stage_write_back_replaces_by_record_index", Callable(StageProgressionTests, "_t_stage_write_back_replaces_by_record_index"))
+
+
+static func _t_stage_lookup_keeps_fallbacks() -> Dictionary:
+	var ctx := _make_ctx()
+	ctx.stage_id = "stage.2"
+	if not RealmService.selected_stage(ctx).is_empty():
+		return { "ok": false, "error": "A missing Realm should return an empty stage" }
+	ctx.save_data["realms"] = []
+	if not RealmService.selected_stage(ctx).is_empty():
+		return { "ok": false, "error": "Invalid Realm storage should return an empty stage" }
+	ctx.save_data["realms"] = { ctx.realm_id: [] }
+	if not RealmService.selected_stage(ctx).is_empty():
+		return { "ok": false, "error": "An invalid Realm record should return an empty stage" }
+
+	var realm := { "stages": {} }
+	ctx.save_data["realms"][ctx.realm_id] = realm
+	if not RealmService.selected_stage(ctx).is_empty():
+		return { "ok": false, "error": "An invalid stage list should return an empty stage" }
+	realm["stages"] = [false, { "index": 0 }]
+	if not RealmService.selected_stage(ctx).is_empty():
+		return { "ok": false, "error": "A missing stage number should return an empty stage" }
+	ctx.stage_id = "unselected"
+	if RealmService.selected_stage(ctx).get("index", -1) != 0:
+		return { "ok": false, "error": "A stage ID without a dot should still look up stage zero" }
+	return { "ok": not ctx.save_request, "error": "A stage lookup must not request a save" }
+
+
+static func _t_stage_lookup_returns_live_record() -> Dictionary:
+	var ctx := _make_ctx()
+	ctx.stage_id = "realm.01.stage.1"
+	var stages := [{ "index": 2 }, { "index": 0 }, { "index": 1 }]
+	ctx.save_data["realms"][ctx.realm_id] = { "stages": stages }
+	var selected := RealmService.selected_stage(ctx)
+	selected["test_mark"] = true
+	if stages[0].has("test_mark") or stages[1].has("test_mark") or not stages[2].has("test_mark"):
+		return { "ok": false, "error": "Edits should reach the original stage with stored index one" }
+	return { "ok": not ctx.save_request, "error": "A stage lookup must not request a save" }
+
+
+static func _t_stage_write_back_replaces_by_record_index() -> Dictionary:
+	var ctx := _make_ctx()
+	ctx.stage_id = "stage.1"
+	var stages := [{ "index": 2, "old_field": true }, { "index": 0 }, { "index": 1 }]
+	var realm := { "stages": stages }
+	ctx.save_data["realms"][ctx.realm_id] = realm
+	var replacement := { "index": 2, "new_field": true }
+	RealmService.write_stage_back(ctx, replacement)
+	if stages != [replacement, { "index": 0 }, { "index": 1 }]:
+		return { "ok": false, "error": "Write-back should replace only the entry with the supplied index" }
+	RealmService.write_stage_back(ctx, { "index": 5 })
+	RealmService.write_stage_back(ctx, { "index": -1 })
+	RealmService.write_stage_back(ctx, {})
+	if stages != [replacement, { "index": 0 }, { "index": 1 }]:
+		return { "ok": false, "error": "Write-back should leave the list alone without a matching index" }
+	realm["stages"] = "invalid"
+	RealmService.write_stage_back(ctx, replacement)
+	if realm["stages"] != "invalid":
+		return { "ok": false, "error": "Write-back should leave an invalid stage list alone" }
+	ctx.realm_id = "missing"
+	RealmService.write_stage_back(ctx, replacement)
+	if ctx.save_data["realms"].has("missing"):
+		return { "ok": false, "error": "Write-back should leave a missing Realm alone" }
+	return { "ok": not ctx.save_request, "error": "Stage write-back must leave the save request to the caller" }
 
 
 # ─── Test 1 — advance_stage increments current_stage_index ──────────────────

@@ -181,7 +181,7 @@ static func _card_vs_sim(directive_id: String) -> Dictionary:
 	ConversationRepairTests._restore_save(bak)
 	TestSaveHarness.remove_save_artifacts(ConversationRepairTests.TEST_SAVE_PATH)
 	var sim: Dictionary = {}
-	for r_v in FlowStageExploreState._get_current_stage(runtime.flow_ctx).get("explore_map", {}).get("contact_responses", []):
+	for r_v in RealmService.selected_stage(runtime.flow_ctx).get("explore_map", {}).get("contact_responses", []):
 		sim[str(r_v.get("echo_id", ""))] = str(r_v.get("bid_type", ""))
 	var card: Dictionary = {}
 	for c_v in snap.get("data", {}).get("contact_echo_bids", []):

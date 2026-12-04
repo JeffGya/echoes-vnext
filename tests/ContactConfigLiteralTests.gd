@@ -117,7 +117,7 @@ static func _engage(contact_fear: int, contact_morale: int, echo_fears: Array, o
 	var runtime: FlowRuntime = _make_env(contact_fear, contact_morale, echo_fears)["runtime"]
 	_apply(runtime.flow_ctx.config_service, overrides)
 	var snap: Dictionary = runtime.dispatch({ "type": "stage.engage_situation", "situation_id": "sit.t1" })
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(runtime.flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(runtime.flow_ctx)
 	var em: Dictionary = stage.get("explore_map", {})
 	ConversationRepairTests._restore_save(bak)
 	return { "snap": snap, "contact": em.get("pending_contact", {}), "responses": em.get("contact_responses", []), "runtime": runtime }
@@ -169,7 +169,7 @@ static func _t_voices_and_party() -> Dictionary:
 		_apply(runtime.flow_ctx.config_service, pair[0])
 		runtime.dispatch({ "type": "stage.engage_situation", "situation_id": "sit.t1" })
 		runtime.dispatch({ "type": "stage.consult_echoes", "echo_ids": ids })
-		var em: Dictionary = FlowStageExploreState._get_current_stage(runtime.flow_ctx).get("explore_map", {})
+		var em: Dictionary = RealmService.selected_stage(runtime.flow_ctx).get("explore_map", {})
 		var got: int = (em.get("pending_contact", {}).get("consulted_ids_this_turn", []) as Array).size()
 		ConversationRepairTests._restore_save(bak)
 		if got != int(pair[1]):

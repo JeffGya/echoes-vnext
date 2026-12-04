@@ -72,7 +72,7 @@ static func fallen_party_ids(flow_ctx: FlowContext, actors: Array) -> Array:
 ## `event_now` marks the record `debug_event` (no fight card behind it).
 static func open_after_win(flow_ctx: FlowContext, situation_id: String, rank: String, fallen_ids: Array,
 		return_to: String, armed: Array, t: int, debug: Dictionary = {}) -> Dictionary:
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty() or situation_id.is_empty():
 		return {}
 	var realm := RealmService.get_active(flow_ctx)
@@ -179,7 +179,7 @@ static func _row_name(inv_cfg: Dictionary, type_id: String, debug: Dictionary) -
 ## `pack_id` (a held piece or stack id, or an item row id, as `PickupSwapRules.pack_entries` lists them) is lost
 ## with reason `swapped`. Returns { ok, reason_key }: the `PickupSwapRules.pair` refusals, or `no_event`.
 static func commit_swap(flow_ctx: FlowContext, find_id: String, pack_id: String, t: int) -> Dictionary:
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	var record := record_of(stage)
 	if record.is_empty():
 		return { "ok": false, "reason_key": "no_event" }

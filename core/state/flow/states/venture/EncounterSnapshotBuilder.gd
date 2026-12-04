@@ -297,7 +297,7 @@ static func _build_objective_state(ectx: EncounterContext, combat_state: Diction
 static func _build_combat_intro_line(flow_ctx: FlowContext) -> String:
 	if flow_ctx == null:
 		return ""
-	var _cil_stage: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+	var _cil_stage: Dictionary = RealmService.selected_stage(flow_ctx)
 	if _cil_stage.is_empty():
 		return ""
 	var _cil_map_v: Variant = _cil_stage.get("explore_map", {})

@@ -34,7 +34,7 @@ func enter(ctx: RefCounted, t: int) -> void:
 
 	# 0 — an open pickup event of the pending result's win (D-58): the event is a snapshot phase, so a reload
 	# lands here. It resumes at idle; the card waits in the pending result until the event's Continue.
-	if PickupEventService.is_open_for(FlowStageExploreState._get_current_stage(flow_ctx),
+	if PickupEventService.is_open_for(RealmService.selected_stage(flow_ctx),
 			PendingResultService.read(flow_ctx.save_data)):
 		# UNWIRED (target: V2-INFRA-007): a reload during the pickup event skips the win steps (emotion drift, vow discovery, ally fields); see follow-ups row 13
 		flow_ctx.pickup_session = {}

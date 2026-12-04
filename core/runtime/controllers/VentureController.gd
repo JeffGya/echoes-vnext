@@ -331,7 +331,7 @@ func handle_return_home(_action: Dictionary, t: int) -> FlowActionOutcome:
 		logger.info(t, "stage.return.denied", "return_home refused: the party is not on the path", {
 			"reason_key": "not_on_path", "snapshot_type": _on_type })
 		return FlowActionOutcome.error_outcome("not_on_path")
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		logger.debug(t, "stage.return.no_stage", "return_home: no active stage", {})
 		return FlowActionOutcome.handled_outcome()
@@ -367,7 +367,7 @@ func handle_return_home(_action: Dictionary, t: int) -> FlowActionOutcome:
 		explore_map["party_state"] = StageExploreModel.STATE_ESCAPED
 		stage["explore_map"] = explore_map
 		InventoryRules.clear_path_marks(stage)
-		FlowStageExploreState._write_stage_back(flow_ctx, stage)
+		RealmService.write_stage_back(flow_ctx, stage)
 		flow_ctx.request_save("stage.escaped")
 
 		# D-104 to D-106: one roll settles the completed objectives not yet settled; the rest is lost.
@@ -393,7 +393,7 @@ func handle_return_home(_action: Dictionary, t: int) -> FlowActionOutcome:
 	explore_map["travel_snippet"] = ""
 	_voice_service().fire_anansi_snippet(explore_map, "return_home_failed", t)
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 	var snap_fail := StageExploreSnapshotBuilder.build(flow_ctx, t)
 	snap_fail["data"]["return_home_result"] = {
 		"success": false,
@@ -406,7 +406,7 @@ func handle_return_home(_action: Dictionary, t: int) -> FlowActionOutcome:
 ## Clears pending_situation_id — intel gathered (revealed state) is preserved. Party stays
 ## parked at the situation's position; the next Advance naturally bypasses it.
 func handle_ignore_situation(_action: Dictionary, t: int) -> FlowActionOutcome:
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		return FlowActionOutcome.handled_outcome()
 	var map_v: Variant = stage.get("explore_map", {})
@@ -435,7 +435,7 @@ func handle_ignore_situation(_action: Dictionary, t: int) -> FlowActionOutcome:
 
 	explore_map["pending_situation_id"] = ""
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.ignore_situation")
 
 	logger.debug(t, "stage.explore.situation_ignored", "Engagement popup dismissed — situation marked passed", {
@@ -473,7 +473,7 @@ func handle_standoff_return(action: Dictionary, _t: int) -> FlowActionOutcome:
 ## re-validates the stale snapshot. Pre-extraction the whole body sat inside the
 ## `not _stg.is_empty()` guard: with no active stage NOTHING happened, not even a refresh.
 func handle_dismiss_overlay(_action: Dictionary, t: int) -> FlowActionOutcome:
-	if FlowStageExploreState._get_current_stage(flow_ctx).is_empty():
+	if RealmService.selected_stage(flow_ctx).is_empty():
 		return FlowActionOutcome.handled_outcome()
 	return FlowActionOutcome.snapshot_outcome(StageExploreSnapshotBuilder.build(flow_ctx, t))
 
@@ -585,7 +585,7 @@ func handle_ledger_mark_seen(t: int) -> FlowActionOutcome:
 ## on victory routes to SANCTUM instead of STAGE_MAP); realm completion always wins.
 func handle_complete_stage(action: Dictionary, t: int) -> FlowActionOutcome:
 	var realm := RealmService.get_active(flow_ctx)
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	# The selected stage can still point to the last fight after the Realm advances.
 	if flow_ctx.stage_id.is_empty() or stage.is_empty() or bool(realm.get("is_completed", false)) \
 			or int(stage.get("index", -1)) != int(realm.get("current_stage_index", 0)):

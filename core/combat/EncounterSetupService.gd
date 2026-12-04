@@ -27,7 +27,7 @@
 # WHY THIS IS A SERVICE AND NOT A BUILDER. Steps 8 and 12 each call
 # flow_ctx.request_save(...) — "encounter.charge_pressure_consumed" and
 # "encounter.ally_joined" — and step 12 writes the stage back through
-# FlowStageExploreState._write_stage_back(). Setup is not a pure function of its inputs and
+# RealmService.write_stage_back(). Setup is not a pure function of its inputs and
 # cannot be made one without a behaviour change. Both saves are queued from inside the
 # dispatch that transitions into ENCOUNTER (FlowStateMachine.transition_to runs inside
 # FlowRuntime.dispatch), which is exactly where they landed before the move, so the reason
@@ -65,7 +65,7 @@
 #     stage_context.encounter_approach.situation_was_revealed
 #     the active realm model, via RealmService.get_active(flow_ctx): seed, virtue, stages[]
 #         (index, objectives[].type, objectives[].params)
-#     the current stage's explore_map, via FlowStageExploreState._get_current_stage:
+#     the current stage's explore_map, via RealmService.selected_stage:
 #         hostile_charge_sit_id, ally_contact, ally_consumed_in_encounter
 #
 #   READS  (flow_ctx)
@@ -99,7 +99,7 @@
 #   WRITES (save data)
 #     the current stage's explore_map.hostile_charge_sit_id -> "" (charge pressure consumed)
 #     the current stage's explore_map.ally_consumed_in_encounter -> true (ally joined)
-#     both through FlowStageExploreState._write_stage_back
+#     both through RealmService.write_stage_back
 #
 #   NOT TOUCHED: flow_ctx.last_snapshot (the caller sets it), flow_ctx.flow_machine,
 #   ectx.combat_state (it does not exist yet — CombatState.create() runs later, in
@@ -110,8 +110,8 @@
 #   .from_definition, ContactActorBuilder.build, GridService.place_actors, StageTerrain
 #   .generate / .walkable_set, RealmGenerator._resolve_terrain_signature, RealmService
 #   .get_active, ShrineService.select_purifier, LeadershipEmotionService.apply_fear_gain,
-#   ConfigService.get_enemy_actor_cfg, FlowStageExploreState._get_current_stage /
-#   _write_stage_back, and EncounterObjectiveSpawnService. None of them is a controller.
+#   ConfigService.get_enemy_actor_cfg, RealmService.selected_stage / write_stage_back,
+#   and EncounterObjectiveSpawnService. None of them is a controller.
 #
 # DETERMINISM — the strongest constraint on this file. Setup is where most encounter
 # randomness happens. Four seeded generators are drawn here and two more inside
@@ -510,7 +510,7 @@ func setup(t: int) -> void:
 			# PROTECT/ENDURE objective combat that reads it, then cleared. Other modes ignore it —
 			# it stays set until a protect/endure fight consumes it (intended, per design).
 			if _obj_mode_key == "protect" or _obj_mode_key == "endure":
-				var _cp_stage: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+				var _cp_stage: Dictionary = RealmService.selected_stage(flow_ctx)
 				if not _cp_stage.is_empty():
 					var _cp_map_v: Variant = _cp_stage.get("explore_map", {})
 					var _cp_map: Dictionary = _cp_map_v if _cp_map_v is Dictionary else {}
@@ -534,7 +534,7 @@ func setup(t: int) -> void:
 						flow_ctx.encounter_ctx.charge_pressure_applied = true
 						_cp_map["hostile_charge_sit_id"] = ""
 						_cp_stage["explore_map"] = _cp_map
-						FlowStageExploreState._write_stage_back(flow_ctx, _cp_stage)
+						RealmService.write_stage_back(flow_ctx, _cp_stage)
 						flow_ctx.request_save("encounter.charge_pressure_consumed")
 						if flow_ctx.logger != null:
 							flow_ctx.logger.info(t, "combat.charge_pressure.applied",
@@ -587,7 +587,7 @@ func setup(t: int) -> void:
 		# faction "echo"), append to all_actors BEFORE _ensure_unique_actor_ids. Gated on a durable
 		# ally_contact set by FlowRuntime._apply_contact_outcome's temporary_ally/good branch AND
 		# not yet consumed this stage session — one battle only.
-		var _ally_stage: Dictionary = FlowStageExploreState._get_current_stage(flow_ctx)
+		var _ally_stage: Dictionary = RealmService.selected_stage(flow_ctx)
 		if not _ally_stage.is_empty():
 			var _ally_map_v: Variant = _ally_stage.get("explore_map", {})
 			var _ally_map: Dictionary = _ally_map_v if _ally_map_v is Dictionary else {}
@@ -665,7 +665,7 @@ func setup(t: int) -> void:
 
 				_ally_map["ally_consumed_in_encounter"] = true
 				_ally_stage["explore_map"] = _ally_map
-				FlowStageExploreState._write_stage_back(flow_ctx, _ally_stage)
+				RealmService.write_stage_back(flow_ctx, _ally_stage)
 				flow_ctx.request_save("encounter.ally_joined")
 				if flow_ctx.logger != null:
 					flow_ctx.logger.info(t, "combat.ally.joined", "Temporary ally auto-joined encounter", {

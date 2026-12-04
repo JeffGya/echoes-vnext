@@ -157,6 +157,46 @@ static func get_active(ctx: FlowContext) -> Dictionary:
 	return model_v if model_v is Dictionary else {}
 
 
+## The live stage record selected by the flow, or {}. Inventory uses the Realm's saved stage number separately.
+static func selected_stage(ctx: FlowContext) -> Dictionary:
+	return stage_by_index(get_active(ctx), stage_index_from_id(ctx.stage_id))
+
+
+## The number at the end of a stage ID such as "stage.2" or "realm.01.stage.2".
+static func stage_index_from_id(stage_id: String) -> int:
+	if stage_id.contains("."):
+		var parts := stage_id.split(".")
+		return int(parts[parts.size() - 1])
+	return 0
+
+
+## The first live record with the requested stored index, or {}. List position can differ from the index.
+static func stage_by_index(realm_model: Dictionary, index: int) -> Dictionary:
+	var stages_v: Variant = realm_model.get("stages", [])
+	var stages: Array = stages_v if stages_v is Array else []
+	for s_v in stages:
+		var s: Dictionary = s_v if s_v is Dictionary else {}
+		if int(s.get("index", -1)) == index:
+			return s
+	return {}
+
+
+## Replace the matching entry in the active Realm by the supplied record's index. The caller requests the save.
+static func write_stage_back(ctx: FlowContext, stage: Dictionary) -> void:
+	var stage_index := int(stage.get("index", -1))
+	if stage_index < 0:
+		return
+	var stages_v: Variant = ctx.save_data.get("realms", {}).get(ctx.realm_id, {}).get("stages", [])
+	if not (stages_v is Array):
+		return
+	var stages: Array = stages_v
+	for i in range(stages.size()):
+		var s_v: Variant = stages[i]
+		if s_v is Dictionary and int((s_v as Dictionary).get("index", -1)) == stage_index:
+			stages[i] = stage
+			return
+
+
 # Compute per-realm locked status for the realm select snapshot.
 #
 # Returns a Dictionary keyed by realm_id → bool is_locked.

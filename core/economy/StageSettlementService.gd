@@ -97,8 +97,8 @@ func settle(stage_cleared: bool, t: int) -> Dictionary:
 	if realm_model.is_empty():
 		return {}
 
-	var stage_index := _stage_index()
-	var stage_ref := _stage_ref(realm_model, stage_index)
+	var stage_index := RealmService.stage_index_from_id(flow_ctx.stage_id)
+	var stage_ref := RealmService.stage_by_index(realm_model, stage_index)
 	if stage_ref.is_empty():
 		return {}
 
@@ -211,8 +211,8 @@ func preview() -> Dictionary:
 	var realm_model: Dictionary = RealmService.get_active(flow_ctx)
 	if realm_model.is_empty():
 		return {}
-	var stage_index := _stage_index()
-	var stage_ref := _stage_ref(realm_model, stage_index)
+	var stage_index := RealmService.stage_index_from_id(flow_ctx.stage_id)
+	var stage_ref := RealmService.stage_by_index(realm_model, stage_index)
 	if stage_ref.is_empty():
 		return {}
 	var receipt_v: Variant = stage_ref.get("settlement_receipt", {})
@@ -330,7 +330,7 @@ static func settle_plan(ctx: FlowContext, cfg_service: ConfigService,
 		"item_rows": 0, "held_pieces": 0, "settle_count": 0 }
 	if ctx.realm_id.is_empty() or ctx.stage_id.is_empty():
 		return plan
-	var stage_ref := _live_stage(ctx)
+	var stage_ref := RealmService.selected_stage(ctx)
 	if stage_ref.is_empty():
 		return plan
 	var reward_cfg := ConfigService.get_rewards_cfg(cfg_service)
@@ -400,7 +400,7 @@ static func carry_table(reward_cfg: Dictionary, retention_mul: float,
 ## "nothing_new". `items` is { kept, lost, kept_count, lost_count } (see `_item_report`).
 static func settle_leave(ctx: FlowContext, cfg_service: ConfigService, econ_service: EconomyService,
 		retention_mul: float, reason: String, logger: StructuredLogger, t: int) -> Dictionary:
-	var live := _live_stage(ctx)
+	var live := RealmService.selected_stage(ctx)
 	if not live.is_empty():
 		EarningsService.ensure_objective_rows(live, ConfigService.get_rewards_cfg(cfg_service), logger, t)
 	var plan := settle_plan(ctx, cfg_service, logger, t)
@@ -420,7 +420,7 @@ static func settle_leave(ctx: FlowContext, cfg_service: ConfigService, econ_serv
 		return result
 	var table := carry_table(reward_cfg, retention_mul, logger, t)
 	var realm_model: Dictionary = RealmService.get_active(ctx)
-	var stage_ref := _live_stage(ctx)
+	var stage_ref := RealmService.selected_stage(ctx)
 	if table.is_empty() or realm_model.is_empty() or stage_ref.is_empty():
 		return result
 
@@ -595,7 +595,7 @@ static func card_items(report: Dictionary) -> Dictionary:
 static func items_at_risk(ctx: FlowContext, cfg_service: ConfigService) -> Array:
 	var out: Array = []
 	var cfg := ConfigService.get_inventory_cfg(cfg_service)
-	var stage_ref := _live_stage(ctx) if not (ctx.realm_id.is_empty() or ctx.stage_id.is_empty()) else {}
+	var stage_ref := RealmService.selected_stage(ctx) if not (ctx.realm_id.is_empty() or ctx.stage_id.is_empty()) else {}
 	for r_v in EarningsService.open_item_rows(stage_ref):
 		for e_v in ((r_v as Dictionary)["items"] as Array):
 			if e_v is Dictionary:
@@ -639,30 +639,9 @@ static func retention_mul(directive: Dictionary) -> float:
 	return 1.0
 
 
-## The LIVE stage dict of the active stage, or {}.
-static func _live_stage(ctx: FlowContext) -> Dictionary:
-	return FlowStageExploreState._get_current_stage(ctx)
-
-
 # ---------------------------------------------------------------------------
 # Internals
 # ---------------------------------------------------------------------------
-
-## Zero-based index of the stage named by flow_ctx.stage_id ("stage.N", or "realm.x.stage.N").
-func _stage_index() -> int:
-	var sid := str(flow_ctx.stage_id)
-	if sid.contains("."):
-		var parts := sid.split(".")
-		return int(parts[parts.size() - 1])
-	return 0
-
-
-## The LIVE stage dict inside save_data (not a copy) — writing settlement_receipt onto the
-## return value must persist. Matched on the stage's own `index` field, the same way
-## FlowEncounterState resolved stage objectives before this moved.
-func _stage_ref(realm_model: Dictionary, stage_index: int) -> Dictionary:
-	return FlowStageExploreState.stage_by_index(realm_model, stage_index)
-
 
 ## Stage-clear Storyweight, moved verbatim from FlowEncounterState.build_final_snapshot().
 ##

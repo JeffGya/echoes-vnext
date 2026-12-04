@@ -33,7 +33,6 @@
 class_name PendingResultTests
 extends RefCounted
 
-const FlowStageExploreStateScript := preload("res://core/state/flow/states/venture/FlowStageExploreState.gd")
 
 
 static func register(runner) -> void:
@@ -201,7 +200,7 @@ static func _drive_withdrawal(tag: String, ase_before: int = -1) -> Dictionary:
 	var directive: Dictionary = runtime.directive_service.get_active_directive()
 	var escape_threshold: int = maxi(0, 40 - int(directive.get("escape_bonus", 0)))
 
-	var stage := FlowStageExploreStateScript._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		return { "ok": false, "error": "no active stage after entering exploration" }
 	var emap_v: Variant = stage.get("explore_map", {})
@@ -217,7 +216,7 @@ static func _drive_withdrawal(tag: String, ase_before: int = -1) -> Dictionary:
 		return { "ok": false, "error": "no turn_count in 0..199 produced a successful escape roll" }
 	explore_map["turn_count"] = chosen_turn
 	stage["explore_map"] = explore_map
-	FlowStageExploreStateScript._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 
 	if ase_before >= 0:
 		runtime.get_save_data()["economy"]["ase"] = ase_before

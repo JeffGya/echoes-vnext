@@ -1895,7 +1895,7 @@ func _open_pickup_event(final_snap: Dictionary, t: int) -> void:
 	var final_data_v: Variant = final_snap.get("data", {})
 	var final_data: Dictionary = final_data_v if final_data_v is Dictionary else {}
 	var record := PickupEventService.open_after_win(flow_ctx,
-		ActiveStageService.last_situation_id(FlowStageExploreState._get_current_stage(flow_ctx)),
+		ActiveStageService.last_situation_id(RealmService.selected_stage(flow_ctx)),
 		str(final_data.get("rank", "")), PickupEventService.fallen_party_ids(flow_ctx, flow_ctx.encounter_ctx.actors),
 		FlowStateIds.STAGE_EXPLORE, armed, t, flow_ctx.pickup_armed_opts)
 	if record.is_empty() or PickupEventService.is_ended(record):
