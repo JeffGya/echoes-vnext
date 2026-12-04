@@ -109,6 +109,13 @@ static func make_new_save(root_seed: int, app_version: String = "vNext-dev") -> 
 			# V2-MIG-002: additive V2 sanctum stubs
 			"continuity": 0,          # V2-SANCTUM-001+: Sanctum growth spine
 			"threads": {},            # V2-WEAVE-001+: Thread reserve (keyed by thread_id)
+			"thread_seq_next": 0,     # V2-WEAVE-003: next arrived_seq to hand out
+			"first_loose_used": false,   # V2-WEAVE-003: the one forgiven first loss has been used
+			"weave_since_tick": false,   # V2-WEAVE-003: a weave happened since the last loose tick (skips the next)
+			"defer_skip_run": 0,         # V2-WEAVE-003: Defers skipped in a row
+			"last_loose_token": "",      # V2-WEAVE-003: trigger id of the last advance (repeat guard)
+			"unravel_ledger": [],        # V2-WEAVE-003: one entry per unravelled or forgiven Thread
+			"cap_high_water": 0,      # V2-WEAVE-003: highest Thread reserve cap reached (never shrinks)
 			"rejection_counts": {},   # V2-CONTINUITY-001: Thread reject count per echo_id (escalating penalty)
 
 			# V2-SANCTUM-002: institution model (Foundation exception — Hearth + Training Grounds)

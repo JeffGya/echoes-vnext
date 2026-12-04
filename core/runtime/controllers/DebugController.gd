@@ -804,3 +804,119 @@ func _recipe_denied(t: int, reason_key: String, extra: Dictionary) -> FlowAction
 	data["reason_key"] = reason_key
 	logger.info(t, "debug.recipe.run.denied", "Dev recipe run denied", data)
 	return FlowActionOutcome.error_outcome(reason_key)
+
+
+const THREAD_DEBUG_REALM := "debug.thread"
+const THREAD_DEBUG_TIERS: Array = ["clean", "compromised", "broken"]
+const THREAD_DEBUG_MAX := 12
+const THREAD_AGE_TOKEN_PREFIX := "debug.age."
+
+
+func _thread_denied(t: int, type: String, reason: String, data: Dictionary) -> FlowActionOutcome:
+	data["reason"] = reason
+	logger.info(t, type + ".denied", "Dev thread command denied", data)
+	return FlowActionOutcome.handled_outcome()
+
+
+## Sanctum re-enters so its Thread lists rebuild; any other screen is left untouched.
+func _thread_saved_outcome(reason: String) -> FlowActionOutcome:
+	var outcome: FlowActionOutcome
+	if str(flow_ctx.last_snapshot.get("type", "")) == FlowStateIds.SANCTUM:
+		outcome = FlowActionOutcome.reenter_outcome()
+	else:
+		outcome = FlowActionOutcome.handled_outcome()
+	return outcome.with_save_reason(reason)
+
+
+## TEMPORARY (remove when V2-SANCTUM-004 wires the clock)
+## debug.thread.grant — payload { count: 1..12, virtue?: String, tier?: clean|compromised|broken }.
+## Adds Threads through ThreadService.add_thread, so each gets arrived_seq, loose_ticks 0 and a
+## unique id. Default virtue cycles data.contact.virtue_wheel by arrived_seq. Over the cap they
+## arrive loose. A bad value is logged and changes nothing.
+func handle_thread_grant(action: Dictionary, t: int) -> FlowActionOutcome:
+	var payload_v: Variant = action.get("payload", {})
+	var payload: Dictionary = payload_v if payload_v is Dictionary else {}
+	var count_v: Variant = payload.get("count", 1)
+	var virtue := str(payload.get("virtue", "")).strip_edges()
+	var tier := str(payload.get("tier", "clean")).strip_edges()
+	var req := { "count": count_v, "virtue": virtue, "tier": tier }
+	if typeof(count_v) != TYPE_INT or int(count_v) < 1 or int(count_v) > THREAD_DEBUG_MAX:
+		return _thread_denied(t, "debug.thread.grant", "count_out_of_range_1_%d" % THREAD_DEBUG_MAX, req)
+	var wheel_v: Variant = ConfigService.get_weaving_rite_cfg(config_service).get("virtue_wheel", [])
+	var wheel: Array = wheel_v if wheel_v is Array else []
+	if not virtue.is_empty() and not wheel.has(virtue):
+		return _thread_denied(t, "debug.thread.grant", "unknown_virtue", req)
+	if not THREAD_DEBUG_TIERS.has(tier):
+		return _thread_denied(t, "debug.thread.grant", "unknown_tier", req)
+	if virtue.is_empty() and wheel.is_empty():
+		return _thread_denied(t, "debug.thread.grant", "no_virtue_wheel_in_config", req)
+
+	var sanctum_v: Variant = flow_ctx.save_data.get("sanctum", {})
+	var sanctum: Dictionary = sanctum_v if sanctum_v is Dictionary else {}
+	var run_index := int(sanctum.get("thread_seq_next", 0))
+	var ids: Array = []
+	for i in range(int(count_v)):
+		var seq := int(sanctum.get("thread_seq_next", 0))
+		var v: String = virtue if not virtue.is_empty() else str(wheel[seq % wheel.size()])
+		var th := ThreadService.add_thread(flow_ctx.save_data, THREAD_DEBUG_REALM, i, run_index, v, tier)
+		ids.append(th["id"])
+	var cap := ThreadService.cap_for(flow_ctx.save_data, config_service)
+	var threads_v: Variant = sanctum.get("threads", {})
+	var total: int = (threads_v as Dictionary).size() if threads_v is Dictionary else 0
+	logger.info(t, "debug.thread.grant", "Dev Threads granted", {
+		"granted": ids, "tier": tier, "cap": cap, "held": mini(total, cap), "loose": maxi(0, total - cap),
+	})
+	return _thread_saved_outcome("debug.thread.grant")
+
+
+## TEMPORARY (remove when V2-SANCTUM-004 wires the clock)
+## debug.thread.age — payload { steps: 1..12 (default 1), trigger_id?: String }. The only production
+## caller of ThreadService.advance_reserve_loose. Tick ids: a given id, with "#<n>" when steps > 1;
+## else "debug.age.<k+1>" with k the larger of the saved last token's number and flow_ctx.debug_thread_age_seq. The service
+## ignores only a repeat of the LAST token, so a repeated "<id>" with steps > 1 is caught here: the
+## whole command is skipped when the last token is already "<id>#<steps>". Every step logs its full result.
+func handle_thread_age(action: Dictionary, t: int) -> FlowActionOutcome:
+	var payload_v: Variant = action.get("payload", {})
+	var payload: Dictionary = payload_v if payload_v is Dictionary else {}
+	var steps_v: Variant = payload.get("steps", 1)
+	var given := str(payload.get("trigger_id", "")).strip_edges()
+	if typeof(steps_v) != TYPE_INT or int(steps_v) < 1 or int(steps_v) > THREAD_DEBUG_MAX:
+		return _thread_denied(t, "debug.thread.age", "steps_out_of_range_1_%d" % THREAD_DEBUG_MAX, { "steps": steps_v })
+	if given.contains("#"):
+		return _thread_denied(t, "debug.thread.age", "trigger_id_contains_hash", { "trigger_id": given })
+	var steps := int(steps_v)
+	var sanctum_v: Variant = flow_ctx.save_data.get("sanctum", {})
+	var sanctum: Dictionary = sanctum_v if sanctum_v is Dictionary else {}
+	var last := str(sanctum.get("last_loose_token", ""))
+	var k := int(last.substr(THREAD_AGE_TOKEN_PREFIX.length())) if last.begins_with(THREAD_AGE_TOKEN_PREFIX) and last.substr(THREAD_AGE_TOKEN_PREFIX.length()).is_valid_int() else 0
+	k = maxi(k, flow_ctx.debug_thread_age_seq)
+	if not given.is_empty() and steps > 1 and last == "%s#%d" % [given, steps]:
+		logger.info(t, "debug.thread.age", "Dev Thread age repeat ignored", {
+			"step": 0, "steps": steps, "trigger_id": last, "loose_before_call": 0, "ignored_repeat": true,
+			"skipped": false, "skip_reason": "", "aged": [], "coming_undone": [], "forgiven": [], "unravelled": [], "note": "",
+		})
+		return FlowActionOutcome.handled_outcome()
+	var cfg := {
+		"threads": ConfigService.get_threads_cfg(config_service),
+		"continuity": ConfigService.get_continuity_cfg(config_service),
+		"weaving_rite": ConfigService.get_weaving_rite_cfg(config_service),
+	}
+	var loose_before := ThreadService.loose_ids(sanctum.get("threads", {}), ThreadService.cap_for(flow_ctx.save_data, config_service)).size()
+	for n in range(1, steps + 1):
+		var token: String
+		if given.is_empty():
+			k += 1
+			token = THREAD_AGE_TOKEN_PREFIX + str(k)
+		else:
+			token = given if steps == 1 else "%s#%d" % [given, n]
+		var res := ThreadService.advance_reserve_loose(flow_ctx.save_data, token, cfg, t, logger)
+		logger.info(t, "debug.thread.age", "Dev Thread age step %d of %d" % [n, steps], {
+			"step": n, "steps": steps, "trigger_id": token, "loose_before_call": loose_before,
+			"ignored_repeat": res["ignored_repeat"], "skipped": res["skipped"], "skip_reason": res["skip_reason"],
+			"aged": res["aged"], "coming_undone": res["coming_undone"], "forgiven": res["forgiven"],
+			"unravelled": res["unravelled"],
+			"note": "no loose Threads" if loose_before == 0 and not res["skipped"] and not res["ignored_repeat"] else "",
+		})
+		loose_before = ThreadService.loose_ids(sanctum.get("threads", {}), ThreadService.cap_for(flow_ctx.save_data, config_service)).size()
+	flow_ctx.debug_thread_age_seq = k
+	return _thread_saved_outcome("debug.thread.age")

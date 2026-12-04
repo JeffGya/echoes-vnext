@@ -56,7 +56,7 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 			roster = roster_v
 		var threads_v: Variant = sanctum.get("threads", {})
 		if threads_v is Dictionary:
-			thread_count = (threads_v as Dictionary).size()
+			thread_count = ThreadService.held_ids(threads_v as Dictionary, ThreadService.cap_for(flow_ctx.save_data, flow_ctx.config_service)).size()
 		var bonds_v: Variant = sanctum.get("bonds", [])
 		bonds = bonds_v if bonds_v is Array else []
 		var enc_v: Variant = sanctum.get("party_encounters", [])

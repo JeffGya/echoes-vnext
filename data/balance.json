@@ -3055,6 +3055,21 @@
 		},
 		"threads": {
 			"base_reserve_cap": 4,
+			"cap_by_band": {
+				"awakening": 4,
+				"habit": 4,
+				"role": 5,
+				"governance": 5,
+				"differentiation": 6,
+				"cultural_maturity": 6
+			},
+			"unravel_ticks": 3,
+			"clean_extra_ticks": 2,
+			"first_loose_forgiven": true,
+			"unravel_continuity_penalty": 3,
+			"unravel_morale_delta": -6,
+			"unravel_max_per_tick": 1,
+			"defer_pause_max_run": 2,
 			"segment_quality_by_grade": {
 				"S": "clean",
 				"A": "clean",

@@ -191,32 +191,25 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 	# V2-WEAVE-001: Thread reserve for ThreadReserveRow display
 	var _threads_src_v: Variant = sanctum.get("threads", {})
 	var _threads_src: Dictionary = _threads_src_v if _threads_src_v is Dictionary else {}
+	var _thread_reserve_cap: int = ThreadService.cap_for(flow_ctx.save_data, flow_ctx.config_service)
 	var _thread_reserve: Array = []
-	for _tid in _threads_src:
-		var _th_v: Variant = _threads_src[_tid]
-		if _th_v is Dictionary:
-			var _th: Dictionary = _th_v
-			_thread_reserve.append({
-				"virtue":       str(_th.get("virtue", "unknown")),
-				"quality_tier": str(_th.get("quality_tier", "broken")),
-			})
-	# Read reserve cap from config if available, otherwise default 4
-	var _thread_reserve_cap := 4
-	if flow_ctx.config_service != null:
-		var _bal_th_v: Variant = flow_ctx.config_service.get_balance()
-		var _bal_th: Dictionary = _bal_th_v if _bal_th_v is Dictionary else {}
-		var _bd_th_v: Variant = _bal_th.get("data", {})
-		var _bd_th: Dictionary = _bd_th_v if _bd_th_v is Dictionary else {}
-		var _th_cfg_v: Variant = _bd_th.get("threads", {})
-		var _th_cfg: Dictionary = _th_cfg_v if _th_cfg_v is Dictionary else {}
-		_thread_reserve_cap = int(_th_cfg.get("base_reserve_cap", 4))
+	for _tid in ThreadService.ordered_ids(_threads_src):
+		var _th: Dictionary = _threads_src[_tid]
+		_thread_reserve.append({
+			"virtue":       str(_th.get("virtue", "unknown")),
+			"quality_tier": str(_th.get("quality_tier", "broken")),
+		})
+	var _thread_cfgs := ConfigService.get_thread_cap_cfgs(flow_ctx.config_service)
+	var _reserve_view := ThreadService.reserve_view(_threads_src, _thread_reserve_cap, _thread_cfgs["threads"])
+	var _held_count: int = int(_reserve_view["held_count"])
+	var _last_forgiven := ThreadService.last_forgiven(sanctum)
 
 	# V2-WEAVE-002: Weaving Rite nav — enabled only when threads are available
 	actions["nav.weaving_rite"] = {
 		"type":     "weave.enter_rite",
 		"label":    "Weaving",
 		"slot":     "nav.weaving_rite",
-		"disabled": _thread_reserve.is_empty(),
+		"disabled": _held_count == 0,
 	}
 
 	# V2-SANCTUM-002: institution config + ground data
@@ -334,7 +327,12 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 		# V2-VOW-002: generic active-effects array for ActiveEffectsPanel (chips + popout).
 		"active_effects": FlowSanctumState._build_active_effects(flow_ctx),
 		"thread_reserve":     _thread_reserve,      # V2-WEAVE-001: Array[{virtue, quality_tier}]
-		"thread_reserve_cap": _thread_reserve_cap,  # V2-WEAVE-001: base reserve cap (default 4)
+		"thread_reserve_cap": _thread_reserve_cap,  # V2-WEAVE-001: current Thread reserve cap (ThreadService.cap_for)
+		"thread_held":        _reserve_view["held"],   # V2-WEAVE-003: Array[{id, virtue, quality_tier, arrived_seq}], oldest first
+		"thread_loose":       _reserve_view["loose"],  # V2-WEAVE-003: Array[{id, virtue, quality_tier, arrived_seq, step}], oldest first
+		"a_thread_is_loose":  _reserve_view["a_thread_is_loose"],  # V2-WEAVE-003: derived unease fact (D-08)
+		"thread_forgiven_used": bool(sanctum.get("first_loose_used", false)),  # V2-WEAVE-003: D-35
+		"thread_last_forgiven": _last_forgiven,        # V2-WEAVE-003: ledger entry or {}
 		"sanctum_layout": SanctumLayoutService.snapshot_layout(flow_ctx.save_data, _inst_snapshot),
 		"sanctum_occupants": SanctumLayoutService.snapshot_occupants(flow_ctx.save_data, roster, active_party_ids, _inst_snapshot),
 		"echo_detail_roster": echo_detail_roster,

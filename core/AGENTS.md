@@ -109,6 +109,16 @@ GridService.place_actors(echo_actors, enemy_actors, board_cfg, rng) -> void
 ```gdscript
 ThreadService.crystallize_threads(realm_id, save_data, cfg, t, logger) -> Array
 ThreadService.get_recovery_band(segments, cfg) -> String  # "strong"/"compromised"/"weak"
+ThreadService.add_thread(save_data, realm_id, index, run_index, virtue, quality_tier) -> Dictionary  # the only intake: arrived_seq, loose_ticks 0, unique id
+ThreadService.reserve_cap(threads_cfg, continuity_cfg, save_data) -> int  # max(base_reserve_cap, cap_by_band[band], cap_high_water); pure read
+ThreadService.cap_for(save_data, config_service) -> int  # reserve_cap for a caller that holds the ConfigService
+ThreadService.held_ids(threads, cap) -> Array  # first `cap` ids by arrived_seq
+ThreadService.loose_ids(threads, cap) -> Array  # every id after the first `cap`
+ThreadService.reserve_view(threads, cap, threads_cfg) -> Dictionary  # held/loose entries and counts for snapshots; never writes
+ThreadService.loose_step(thread, threads_cfg) -> String  # "loose" | "last_step"
+ThreadService.last_forgiven(sanctum) -> Dictionary  # last forgiven ledger entry, or {}
+ThreadService.advance_reserve_loose(save_data, trigger_id, cfg, t, logger) -> Dictionary  # one loss tick; ignores a repeat of the LAST token; only the debug command calls it
+ThreadService.note_weave_outcome(save_data, outcome, threads_cfg) -> void  # Accept/Reject (and a limited Defer) skip the next tick
 ```
 Call order: `RealmService.contribute_segment()` BEFORE `advance_stage()`. Then `crystallize_threads()` AFTER realm confirmed complete.
 

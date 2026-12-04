@@ -149,6 +149,7 @@ var pending_scout_return_items: Dictionary = {}    # { kept, lost } item report 
 var pending_inventory_refusal: Dictionary = {}  # one-shot: { action: "move"|"discard", reason: String } of a refused inventory action; the rebuilt snapshot shows it as data.inventory.refused, then dispatch() clears it. Never persisted
 var pending_return_confirm: bool = false      # one-shot: the standoff card asked for the Sanctum return confirmation; the next stage_explore snapshot shows it, then dispatch() clears it. Never persisted
 var pickup_session: Dictionary = {}  # volatile pickup event state { phase, swap_origin, swap_target, selected } (PickupController). Never persisted; a reload resumes at idle
+var debug_thread_age_seq: int = 0  # TEMPORARY (debug.thread.age): highest generated tick number this session, so a given id between two generated ones cannot restart the count. Never persisted
 var pickup_armed: Array = []  # debug finds for the next won fight (PickupFinds). Never persisted
 var pickup_armed_opts: Dictionary = {}  # debug options of the armed finds { count?, cap?, chooser_id? }. Never persisted
 

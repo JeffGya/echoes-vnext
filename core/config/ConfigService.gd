@@ -116,6 +116,20 @@ static func get_continuity_cfg(config_service: ConfigService) -> Dictionary:
 	return cont_v if cont_v is Dictionary else {}
 
 
+## data.threads and data.continuity from ONE balance copy: the two inputs of ThreadService.reserve_cap.
+static func get_thread_cap_cfgs(config_service: ConfigService) -> Dictionary:
+	if config_service == null:
+		return { "threads": {}, "continuity": {} }
+	var data_v: Variant = config_service.get_balance().get("data", {})
+	var data: Dictionary = data_v if data_v is Dictionary else {}
+	var threads_v: Variant = data.get("threads", {})
+	var cont_v: Variant = data.get("continuity", {})
+	return {
+		"threads": threads_v if threads_v is Dictionary else {},
+		"continuity": cont_v if cont_v is Dictionary else {},
+	}
+
+
 ## data.sanctum.bond_thresholds — feeds SocialGraphService.get_bond_type()/
 ## get_rival_pairs_in_party()/etc., which take this dict as an argument.
 static func get_bond_thresholds_cfg(config_service: ConfigService) -> Dictionary:
@@ -418,6 +432,26 @@ static func get_realm_order(config_service: ConfigService) -> Array:
 	var data: Dictionary = data_v if data_v is Dictionary else {}
 	var order_v: Variant = data.get("realm_order", [])
 	return order_v if order_v is Array else []
+
+
+## data.weaving_rite with the data.contact identity tables overlaid (vector_virtue_composition,
+## calling_to_virtue_primary, virtue_wheel). Two readers: WeaveController and DebugController.
+static func get_weaving_rite_cfg(config_service: ConfigService) -> Dictionary:
+	if config_service == null:
+		return {}
+	var data_v: Variant = config_service.get_balance().get("data", {})
+	var data: Dictionary = data_v if data_v is Dictionary else {}
+	var rite_v: Variant = data.get("weaving_rite", {})
+	var rite: Dictionary = (rite_v if rite_v is Dictionary else {}).duplicate(true)
+	var contact_v: Variant = data.get("contact", {})
+	var contact: Dictionary = contact_v if contact_v is Dictionary else {}
+	var composition_v: Variant = contact.get("vector_virtue_composition", {})
+	rite["vector_virtue_composition"] = composition_v if composition_v is Dictionary else {}
+	var calling_primary_v: Variant = contact.get("calling_to_virtue_primary", {})
+	rite["calling_to_virtue_primary"] = calling_primary_v if calling_primary_v is Dictionary else {}
+	var virtue_wheel_v: Variant = contact.get("virtue_wheel", [])
+	rite["virtue_wheel"] = virtue_wheel_v if virtue_wheel_v is Array else []
+	return rite
 
 
 ## data.threads — the V2-WEAVE-001 Thread block (segment_quality_by_grade and the

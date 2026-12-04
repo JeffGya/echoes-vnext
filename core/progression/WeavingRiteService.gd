@@ -25,8 +25,15 @@ const _OPPOSITE_PAIRS: Dictionary = {
 # data.contact for the full three-table canonical scheme.
 
 
-static func get_candidates(thread: Dictionary, roster: Array, save_data: Dictionary, cfg: Dictionary) -> Array:
+## Returns [] for a Thread that is not held (loose, or not in the reserve). cap = ThreadService.reserve_cap.
+static func get_candidates(thread: Dictionary, roster: Array, save_data: Dictionary, cfg: Dictionary, cap: int) -> Array:
 	var out: Array = []
+	var sanctum_v: Variant = save_data.get("sanctum", {})
+	var sanctum: Dictionary = sanctum_v if sanctum_v is Dictionary else {}
+	var threads_v: Variant = sanctum.get("threads", {})
+	var threads: Dictionary = threads_v if threads_v is Dictionary else {}
+	if not ThreadService.is_held(threads, cap, str(thread.get("id", ""))):
+		return out
 	for echo_v in roster:
 		if not (echo_v is Dictionary):
 			continue
@@ -74,6 +81,28 @@ static func get_candidates(thread: Dictionary, roster: Array, save_data: Diction
 	return out
 
 
+## Echo ids drawn by a Thread's loss: fit >= fit_threshold_accept, best fit first, ties by id, at most
+## max_candidates. No held check (a loose Thread is the one that unravels). cfg = rite cfg with identity overlay.
+static func drawn_echoes(thread: Dictionary, roster: Array, save_data: Dictionary, cfg: Dictionary) -> Array:
+	var threshold := float(cfg.get("fit_threshold_accept", 0.55))
+	var fits: Array = []
+	for echo_v in roster:
+		if not (echo_v is Dictionary):
+			continue
+		var fit := _compute_fit(echo_v, thread, save_data, cfg)
+		if fit >= threshold:
+			fits.append({ "id": str((echo_v as Dictionary).get("id", "")), "fit": fit })
+	fits.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if not is_equal_approx(float(a["fit"]), float(b["fit"])):
+			return float(a["fit"]) > float(b["fit"])
+		return str(a["id"]) < str(b["id"])
+	)
+	var out: Array = []
+	for f in fits.slice(0, maxi(1, int(cfg.get("max_candidates", 3)))):
+		out.append(f["id"])
+	return out
+
+
 static func resolve_outcome(echo: Dictionary, thread: Dictionary, save_data: Dictionary, cfg: Dictionary) -> String:
 	var fit_score := _compute_fit(echo, thread, save_data, cfg)
 	var readiness_score := _compute_readiness(echo, thread, save_data)
@@ -87,7 +116,8 @@ static func resolve_outcome(echo: Dictionary, thread: Dictionary, save_data: Dic
 	return "reject"
 
 
-static func apply_outcome(outcome: String, echo_id: String, thread_id: String, save_data: Dictionary, logger, t: int) -> void:
+## Refuses (warn log, no change) an invalid outcome or a Thread that is not held. cap = ThreadService.reserve_cap.
+static func apply_outcome(outcome: String, echo_id: String, thread_id: String, save_data: Dictionary, logger, t: int, cap: int) -> void:
 	if outcome != "accept" and outcome != "reject" and outcome != "defer":
 		if logger != null:
 			logger.warn(t, "weave.apply.invalid_outcome", "Invalid weaving outcome", {
@@ -106,6 +136,14 @@ static func apply_outcome(outcome: String, echo_id: String, thread_id: String, s
 	var threads: Dictionary = threads_v if threads_v is Dictionary else {}
 	var thread_v: Variant = threads.get(thread_id, {})
 	var thread: Dictionary = thread_v if thread_v is Dictionary else {}
+	if not ThreadService.is_held(threads, cap, thread_id):
+		if logger != null:
+			logger.warn(t, "weave.apply.not_held", "Weaving outcome refused: Thread is not held", {
+				"outcome": outcome,
+				"echo_id": echo_id,
+				"thread_id": thread_id,
+			})
+		return
 
 	var roster_v: Variant = sanctum.get("roster", [])
 	var roster: Array = roster_v if roster_v is Array else []

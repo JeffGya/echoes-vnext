@@ -86,8 +86,8 @@ func handle_start_for_echo(action: Dictionary, t: int) -> FlowActionOutcome:
 	var sanctum: Dictionary = sanctum_v if sanctum_v is Dictionary else {}
 	var threads_v: Variant = sanctum.get("threads", {})
 	var threads: Dictionary = threads_v if threads_v is Dictionary else {}
-	if threads.is_empty():
-		logger.debug(t, "weave.start_for_echo.denied", "No threads in reserve", {
+	if ThreadService.held_ids(threads, _reserve_cap()).is_empty():
+		logger.debug(t, "weave.start_for_echo.denied", "No held threads in reserve", {
 			"echo_id": echo_id,
 		})
 		return FlowActionOutcome.handled_outcome()
@@ -105,7 +105,12 @@ func handle_select_thread(action: Dictionary, t: int) -> FlowActionOutcome:
 		logger.debug(t, "weave.select_thread.ignored", "Selection ignored outside rite state", {})
 		return FlowActionOutcome.handled_outcome()
 
-	flow_ctx.selected_weave_thread_id = str(action.get("thread_id", ""))
+	var picked_id := str(action.get("thread_id", ""))
+	if not ThreadService.is_held(_reserve_threads(), _reserve_cap(), picked_id):
+		logger.debug(t, "weave.select_thread.denied", "Thread is not held", { "thread_id": picked_id })
+		return FlowActionOutcome.handled_outcome()
+
+	flow_ctx.selected_weave_thread_id = picked_id
 	flow_ctx.weave_resolution = {}
 	flow_ctx.weave_commit_locked = false
 	return FlowActionOutcome.snapshot_outcome(FlowWeavingRiteStateScript.build_snapshot(flow_ctx, t))
@@ -141,6 +146,14 @@ func handle_begin_rite(t: int) -> FlowActionOutcome:
 		})
 		return FlowActionOutcome.snapshot_outcome(FlowWeavingRiteStateScript.build_snapshot(flow_ctx, t))
 	var thread: Dictionary = thread_v
+	# One cap for the whole rite, read before Continuity moves.
+	var cap := _reserve_cap()
+	if not ThreadService.is_held(threads, cap, thread_id):
+		logger.debug(t, "weave.begin_rite.denied", "Selected thread is not held", {
+			"thread_id": thread_id,
+		})
+		flow_ctx.selected_weave_thread_id = ""
+		return FlowActionOutcome.snapshot_outcome(FlowWeavingRiteStateScript.build_snapshot(flow_ctx, t))
 
 	var echo_ref := SanctumService.find_roster_echo(flow_ctx.save_data, echo_id)
 	if echo_ref.is_empty():
@@ -150,11 +163,12 @@ func handle_begin_rite(t: int) -> FlowActionOutcome:
 		return FlowActionOutcome.snapshot_outcome(FlowWeavingRiteStateScript.build_snapshot(flow_ctx, t))
 
 	var rite_cfg := _get_weaving_rite_cfg()
-	var resonance_candidates: Array = WeavingRiteServiceScript.get_candidates(thread, roster, flow_ctx.save_data, rite_cfg)
+	var resonance_candidates: Array = WeavingRiteServiceScript.get_candidates(thread, roster, flow_ctx.save_data, rite_cfg, cap)
 
 	var outcome: String = WeavingRiteServiceScript.resolve_outcome(echo_ref, thread, flow_ctx.save_data, rite_cfg)
 	flow_ctx.weave_commit_locked = true
-	WeavingRiteServiceScript.apply_outcome(outcome, echo_id, thread_id, flow_ctx.save_data, logger, t)
+	WeavingRiteServiceScript.apply_outcome(outcome, echo_id, thread_id, flow_ctx.save_data, logger, t, cap)
+	ThreadService.note_weave_outcome(flow_ctx.save_data, outcome, ConfigService.get_threads_cfg(config_service))
 
 	# V2-CONTINUITY-001: Thread outcome drives Continuity.
 	var _cont_cfg := ConfigService.get_continuity_cfg(config_service)
@@ -229,6 +243,17 @@ func handle_pick_echo(action: Dictionary, t: int) -> FlowActionOutcome:
 	flow_ctx.weave_resolution = {}
 	flow_ctx.weave_commit_locked = false
 	return FlowActionOutcome.snapshot_outcome(FlowWeavingRiteStateScript.build_snapshot(flow_ctx, t))
+
+
+func _reserve_cap() -> int:
+	return ThreadService.cap_for(flow_ctx.save_data, config_service)
+
+
+func _reserve_threads() -> Dictionary:
+	var sanctum_v: Variant = flow_ctx.save_data.get("sanctum", {})
+	var sanctum: Dictionary = sanctum_v if sanctum_v is Dictionary else {}
+	var threads_v: Variant = sanctum.get("threads", {})
+	return threads_v if threads_v is Dictionary else {}
 
 
 ## Moved verbatim from FlowRuntime._apply_weave_non_chosen_consequences. Applies morale/fear/
@@ -321,34 +346,6 @@ func _build_weave_aftermath_lines(outcome: String, echo: Dictionary, thread: Dic
 	return lines
 
 
-## Moved verbatim from FlowRuntime._get_weaving_rite_cfg.
+## The overlay lives in ConfigService.get_weaving_rite_cfg (shared with DebugController).
 func _get_weaving_rite_cfg() -> Dictionary:
-	if config_service == null:
-		return {}
-	var balance: Dictionary = config_service.get_balance()
-	var data_v: Variant = balance.get("data", {})
-	var data: Dictionary = data_v if data_v is Dictionary else {}
-	var rite_v: Variant = data.get("weaving_rite", {})
-	var rite: Dictionary = (rite_v if rite_v is Dictionary else {}).duplicate(true)
-
-	# V2-PROG-012 Phase 9: overlay the canonical identity tables from data.contact —
-	# same "overlay canonical source onto a local cfg copy" pattern as
-	# RecruitmentService.build_effective_cfg. WeavingRiteService reads
-	# cfg.vector_virtue_composition, cfg.calling_to_virtue_primary, and cfg.virtue_wheel;
-	# all three live canonically under data.contact, not data.weaving_rite (see
-	# balance.json's "_comment_identity" on data.contact for why).
-	var contact_v: Variant = data.get("contact", {})
-	var contact: Dictionary = contact_v if contact_v is Dictionary else {}
-	var composition_v: Variant = contact.get("vector_virtue_composition", {})
-	rite["vector_virtue_composition"] = composition_v if composition_v is Dictionary else {}
-	var calling_primary_v: Variant = contact.get("calling_to_virtue_primary", {})
-	rite["calling_to_virtue_primary"] = calling_primary_v if calling_primary_v is Dictionary else {}
-	# chore/finish-virtue-wheel-and-dead-config: WeavingRiteService._is_adjacent migrated
-	# off its hardcoded _VIRTUE_WHEEL const onto this overlaid cfg.virtue_wheel, matching
-	# the ConversationService._virtue_wheel_distance precedent. Without this overlay,
-	# _is_adjacent silently degrades to false for every pair (empty wheel -> find() == -1),
-	# disabling the 0.6 adjacent fit tier and the +0.1 calling-virtue-adjacency bonus.
-	var virtue_wheel_v: Variant = contact.get("virtue_wheel", [])
-	rite["virtue_wheel"] = virtue_wheel_v if virtue_wheel_v is Array else []
-
-	return rite
+	return ConfigService.get_weaving_rite_cfg(config_service)

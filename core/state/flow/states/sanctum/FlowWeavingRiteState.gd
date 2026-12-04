@@ -40,8 +40,9 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 		selected_echo_id = ""
 		selected_thread_id = ""
 
-	var thread_reserve := _collect_thread_reserve(threads)
-	var selected_thread := _find_thread(threads, selected_thread_id)
+	var held: Array = ThreadService.held_ids(threads, ThreadService.cap_for(flow_ctx.save_data, flow_ctx.config_service))
+	var thread_reserve := _collect_thread_reserve(threads, held)
+	var selected_thread := _find_thread(threads, selected_thread_id) if held.has(selected_thread_id) else {}
 	if selected_thread.is_empty():
 		selected_thread_id = ""
 
@@ -58,7 +59,7 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 	var invitation_lines: Array = []
 	if phase == "invitation":
 		var rite_cfg := _get_rite_cfg(flow_ctx)
-		invitation_lines = _build_invitation_lines(echo, selected_thread, flow_ctx.save_data, rite_cfg)
+		invitation_lines = _build_invitation_lines(echo, selected_thread, flow_ctx.save_data, rite_cfg, flow_ctx.config_service)
 
 	var outcome := str(resolution.get("outcome", ""))
 	var aftermath_lines_v: Variant = resolution.get("aftermath_lines", [])
@@ -161,11 +162,9 @@ static func _project_echo_view(echo: Dictionary) -> Dictionary:
 	}
 
 
-static func _collect_thread_reserve(threads: Dictionary) -> Array:
+static func _collect_thread_reserve(threads: Dictionary, held: Array) -> Array:
 	var out: Array = []
-	var ids := threads.keys()
-	ids.sort()
-	for tid_v in ids:
+	for tid_v in held:
 		var tid := str(tid_v)
 		var th_v: Variant = threads.get(tid, {})
 		if not (th_v is Dictionary):
@@ -175,6 +174,7 @@ static func _collect_thread_reserve(threads: Dictionary) -> Array:
 			"id": tid,
 			"virtue": str(th.get("virtue", "unknown")),
 			"quality_tier": str(th.get("quality_tier", "broken")),
+			"arrived_seq": int(th.get("arrived_seq", -1)),
 		})
 	return out
 
@@ -195,11 +195,11 @@ static func _find_echo(roster: Array, echo_id: String) -> Dictionary:
 	return {}
 
 
-static func _build_invitation_lines(echo: Dictionary, thread: Dictionary, save_data: Dictionary, cfg: Dictionary) -> Array:
+static func _build_invitation_lines(echo: Dictionary, thread: Dictionary, save_data: Dictionary, cfg: Dictionary, config_service: ConfigService) -> Array:
 	var thread_virtue := str(thread.get("virtue", "story"))
 	var echo_name := str(echo.get("name", "This echo"))
 
-	var candidates: Array = WeavingRiteServiceScript.get_candidates(thread, [echo], save_data, cfg)
+	var candidates: Array = WeavingRiteServiceScript.get_candidates(thread, [echo], save_data, cfg, ThreadService.cap_for(save_data, config_service))
 	if candidates.is_empty():
 		return [
 			"%s stands before the %s thread." % [echo_name, thread_virtue],
