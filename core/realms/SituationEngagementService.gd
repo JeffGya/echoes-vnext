@@ -115,7 +115,7 @@ func engage_situation(sit_id: String, econ: EconomyService, t: int) -> Dictionar
 		logger.debug(t, "stage.engage.no_id", "engage_situation: missing situation_id", {})
 		return { "outcome": "invalid" }
 
-	var stage := FlowStageExploreStateScript._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		return { "outcome": "invalid" }
 
@@ -160,7 +160,7 @@ func engage_situation(sit_id: String, econ: EconomyService, t: int) -> Dictionar
 
 	explore_map["situations"] = situations
 	stage["explore_map"] = explore_map
-	FlowStageExploreStateScript._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.engage_situation")
 
 	# VOW-001: evaluate engage condition (obi_nnim_kyere revealed check).
@@ -321,7 +321,7 @@ func engage_situation(sit_id: String, econ: EconomyService, t: int) -> Dictionar
 		explore_map["objectives_found"] = int(explore_map.get("objectives_found", 0)) + 1
 	explore_map["situations"] = situations
 	stage["explore_map"] = explore_map
-	FlowStageExploreStateScript._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.resolve_in_explore")
 
 	# P1 CLOSE: Build emotion_summary (post deltas applied).
@@ -405,7 +405,7 @@ func resolve_situation_choice(sit_id: String, choice_id: String, t: int) -> Dict
 		})
 		return { "outcome": "invalid" }
 
-	var stage := FlowStageExploreStateScript._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		return { "outcome": "invalid" }
 
@@ -494,7 +494,7 @@ func resolve_situation_choice(sit_id: String, choice_id: String, t: int) -> Dict
 			break
 	explore_map["situations"] = situations
 	stage["explore_map"] = explore_map
-	FlowStageExploreStateScript._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.resolve_choice")
 
 	# P1 CLOSE: Build emotion_summary and effects, then route to RESOLVE screen.

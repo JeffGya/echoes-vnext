@@ -188,7 +188,7 @@ static func _make_runtime(save_data: Dictionary, logger: StructuredLogger) -> Fl
 # Puts a contact directly into "pending_contact" with one winning response, bypassing
 # consult/bid generation (covered elsewhere) so speak_response can be dispatched in isolation.
 static func _seed_pending_contact_with_response(runtime: FlowRuntime, contact: Dictionary) -> void:
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(runtime.flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(runtime.flow_ctx)
 	var explore_map: Dictionary = stage.get("explore_map", {})
 	explore_map["pending_contact"] = contact
 	explore_map["contact_responses"] = [{
@@ -201,13 +201,13 @@ static func _seed_pending_contact_with_response(runtime: FlowRuntime, contact: D
 		"bid_type":         "alignment",
 	}]
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(runtime.flow_ctx, stage)
+	RealmService.write_stage_back(runtime.flow_ctx, stage)
 
 
 # Same as _seed_pending_contact_with_response but with a resonance_score below the
 # storyweight_speak_threshold (0.5 default) — for the losing-turn test.
 static func _seed_pending_contact_with_losing_response(runtime: FlowRuntime, contact: Dictionary) -> void:
-	var stage: Dictionary = FlowStageExploreState._get_current_stage(runtime.flow_ctx)
+	var stage: Dictionary = RealmService.selected_stage(runtime.flow_ctx)
 	var explore_map: Dictionary = stage.get("explore_map", {})
 	explore_map["pending_contact"] = contact
 	explore_map["contact_responses"] = [{
@@ -220,7 +220,7 @@ static func _seed_pending_contact_with_losing_response(runtime: FlowRuntime, con
 		"bid_type":         "reactive",
 	}]
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(runtime.flow_ctx, stage)
+	RealmService.write_stage_back(runtime.flow_ctx, stage)
 
 
 static func _find_echo(roster: Array, id: String) -> Dictionary:

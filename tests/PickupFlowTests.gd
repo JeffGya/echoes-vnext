@@ -72,7 +72,7 @@ static func _prepare(env: Dictionary, cfg: ConfigService, finds: Array, objectiv
 		(ob_v as Dictionary)["keeper_intro_complete"] = true
 		(ob_v as Dictionary)["keeper_intro_step"] = "complete"
 	fc.pickup_armed = finds.duplicate(true)
-	var stage := FlowStageExploreState._get_current_stage(fc)
+	var stage := RealmService.selected_stage(fc)
 	if objective:
 		stage["objectives"] = [ObjectiveModel.make(0, ObjectiveModel.TYPE_COMBAT, 1)]
 		var sits: Array = (stage["explore_map"] as Dictionary)["situations"]
@@ -81,7 +81,7 @@ static func _prepare(env: Dictionary, cfg: ConfigService, finds: Array, objectiv
 	if lost_index >= 0:
 		var roster: Array = fc.save_data["sanctum"]["roster"]
 		stage["lost_echo_names"] = [str((roster[lost_index] as Dictionary).get("name", ""))]
-	FlowStageExploreState._write_stage_back(fc, stage)
+	RealmService.write_stage_back(fc, stage)
 
 
 static func _fight(tag: String, pack: int, cap: int, types: Array, objective: bool = false, lost_index: int = -1,
@@ -111,7 +111,7 @@ static func _last_denied(fc: FlowContext) -> String:
 
 
 static func _stage(fc: FlowContext) -> Dictionary:
-	return FlowStageExploreState._get_current_stage(fc)
+	return RealmService.selected_stage(fc)
 
 
 static func _record(fc: FlowContext) -> Dictionary:
@@ -371,7 +371,7 @@ static func _t_reload() -> Dictionary:
 	# A record of another win (win_t != created_t) is not resumed. Probe on a scratch path, so the file stays.
 	var rw := _reboot(path, cfg_like)
 	rw.save_path = path + ".win_t_probe.json"
-	var rw_stage := FlowStageExploreState.stage_by_index(rw.get_save_data()["realms"]["realm.01"], 0)
+	var rw_stage := RealmService.stage_by_index(rw.get_save_data()["realms"]["realm.01"], 0)
 	PickupEventService.record_of(rw_stage)["win_t"] = int(PickupEventService.record_of(rw_stage)["win_t"]) + 1
 	var probe := rw.dispatch({ "type": "flow.continue" })
 	if str(probe.get("type", "")) != FlowStateIds.RESOLVE:
@@ -541,7 +541,7 @@ static func _t_reload_after_swap() -> Dictionary:
 	var r2 := _reboot(rt.save_path, { "pack": 1, "cap": 2 })
 	var out := r2.dispatch({ "type": "flow.continue" })
 	var d: Dictionary = out.get("data", {}) if out.get("data", {}) is Dictionary else {}
-	var r2_rec := PickupEventService.record_of(FlowStageExploreState._get_current_stage(r2.flow_ctx))
+	var r2_rec := PickupEventService.record_of(RealmService.selected_stage(r2.flow_ctx))
 	if str(out.get("type", "")) != FlowStateIds.PICKUP or str(d.get("phase", "")) != PickupSnapshotBuilder.PHASE_IDLE:
 		m.append("reload: type '%s', phase '%s'" % [out.get("type", ""), d.get("phase", "")])
 	elif not bool((d["swap"] as Dictionary)["spent"]) or int(d["swap_left"]) != 0 \
@@ -549,7 +549,7 @@ static func _t_reload_after_swap() -> Dictionary:
 		m.append("reload swap view %s, swap_left %s" % [ItemPacksTests._norm(d["swap"]), str(d["swap_left"])])
 	if str((r2_rec.get("swap", {}) as Dictionary).get("find_id", "")) != y \
 			or str(((r2_rec.get("swap", {}) as Dictionary).get("dropped", {}) as Dictionary).get("type_id", "")) != _type_of_find(rec, x) \
-			or not PickupEventService.swap_used(FlowStageExploreState._get_current_stage(r2.flow_ctx)):
+			or not PickupEventService.swap_used(RealmService.selected_stage(r2.flow_ctx)):
 		m.append("reload record swap %s" % ItemPacksTests._norm(r2_rec.get("swap", {})))
 	var res := r2.dispatch({ "type": "pickup.continue", "payload": {} })
 	var pr_v: Variant = (res.get("data", {}) as Dictionary).get("pickup_result", null)

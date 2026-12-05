@@ -470,9 +470,9 @@ static func _p3_fight(tag: String, prepare: Callable) -> Dictionary:
 	var rt: FlowRuntime = env["runtime"]
 	var fc: FlowContext = env["flow_ctx"]
 	var sit := str((env["sit_ids"] as Array)[0])
-	var stage := FlowStageExploreState._get_current_stage(fc)
+	var stage := RealmService.selected_stage(fc)
 	(stage["explore_map"] as Dictionary)["last_situation_id"] = sit
-	FlowStageExploreState._write_stage_back(fc, stage)
+	RealmService.write_stage_back(fc, stage)
 	rt.dispatch({ "type": "stage.engage_situation", "situation_id": sit })
 	var ectx: EncounterContext = fc.encounter_ctx
 	var out := { "ok": false, "error": "engage did not enter combat", "rt": rt, "fc": fc, "trace": trace }

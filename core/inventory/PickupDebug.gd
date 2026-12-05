@@ -156,7 +156,7 @@ static func place_errors(flow_ctx: FlowContext) -> Array:
 	elif type != FlowStateIds.STAGE_EXPLORE:
 		errors.append({ "key": "wrong_place", "text": "Needs the path view. You are in %s." % _PLACES.get(type, "an unknown screen (%s)" % type) })
 	var live := not flow_ctx.realm_id.is_empty() and not flow_ctx.stage_id.is_empty() \
-		and not FlowStageExploreState._get_current_stage(flow_ctx).is_empty()
+		and not RealmService.selected_stage(flow_ctx).is_empty()
 	if not live:
 		errors.append({ "key": "no_live_path", "text": "Needs a live path. Begin a path in a realm first." })
 	if SanctumService.get_party_actors_static(flow_ctx.save_data).is_empty():
@@ -234,7 +234,7 @@ static func command(mode: String, spec: Dictionary) -> String:
 ## open (a stamp that is not this call's own counts as not opened): the pieces about to change are restored.
 static func run(flow_ctx: FlowContext, logger: StructuredLogger, prep: Dictionary, t: int) -> FlowActionOutcome:
 	var spec: Dictionary = prep["spec"]
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	var saved := _snapshot(flow_ctx, stage, prep)
 	var reserved := EarningsService.open_item_rows_in_save(flow_ctx.save_data)
 	for entry in prep["held"]:

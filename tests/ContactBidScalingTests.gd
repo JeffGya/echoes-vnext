@@ -17,6 +17,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("conversation_repair/bid_seek_unchanged", Callable(ContactBidScalingTests, "_t_seek"))
 	runner.register_test("conversation_repair/bid_s4_standing_contrast", Callable(ContactBidScalingTests, "_t_standing"))
 	runner.register_test("conversation_repair/bid_snapshot_matches_simulation", Callable(ContactBidScalingTests, "_t_parity"))
+	runner.register_test("conversation_repair/contact_choices_across_turns", Callable(ContactBidScalingTests, "_t_choices_across_turns"))
 
 
 static func _fail(msg: String) -> Dictionary:
@@ -181,7 +182,7 @@ static func _card_vs_sim(directive_id: String) -> Dictionary:
 	ConversationRepairTests._restore_save(bak)
 	TestSaveHarness.remove_save_artifacts(ConversationRepairTests.TEST_SAVE_PATH)
 	var sim: Dictionary = {}
-	for r_v in FlowStageExploreState._get_current_stage(runtime.flow_ctx).get("explore_map", {}).get("contact_responses", []):
+	for r_v in RealmService.selected_stage(runtime.flow_ctx).get("explore_map", {}).get("contact_responses", []):
 		sim[str(r_v.get("echo_id", ""))] = str(r_v.get("bid_type", ""))
 	var card: Dictionary = {}
 	for c_v in snap.get("data", {}).get("contact_echo_bids", []):
@@ -197,3 +198,111 @@ static func _t_parity() -> Dictionary:
 		if str(r["card"].get(pair[1], "?")) != pair[2]:
 			return _fail("%s: %s expected bid '%s', card %s" % [pair[0], pair[1], pair[2], r["card"]])
 	return { "ok": true }
+
+
+static func _t_choices_across_turns() -> Dictionary:
+	var backup := ConversationRepairTests._capture_save()
+	for directive_id in [SCOUT, SEEK]:
+		for party_size in [2, 3, 4]:
+			TestSaveHarness.remove_save_artifacts(ConversationRepairTests.TEST_SAVE_PATH)
+			var result := _check_choices(directive_id, party_size)
+			if not result.is_empty():
+				ConversationRepairTests._restore_save(backup)
+				return _fail("%s, party of %d: %s" % [directive_id, party_size, result])
+	ConversationRepairTests._restore_save(backup)
+	return { "ok": true }
+
+
+static func _check_choices(directive_id: String, party_size: int) -> String:
+	var contact := ContactModelScript.make("contact.choices", "claimant", "courage", "wisdom", 24, 68, "bold", "Nana Adwoa", 3)
+	var save := ConversationRepairTests._make_save_with_contact_situation(contact)
+	save["stage_context"]["active_directive_id"] = directive_id
+	var party := [
+		_echo("a", "aduro", 10, 1, 10),
+		_echo("b", "aduro", 10, 6, 1000),
+		_echo("c", "okofor", 80),
+		_echo("d", "okofor", 80),
+	].slice(0, party_size)
+	var roster_ids := party.map(func(echo: Dictionary) -> String: return str(echo["id"]))
+	var active_ids := roster_ids.duplicate()
+	active_ids.reverse()
+	save["sanctum"]["active_party_ids"] = active_ids
+	save["sanctum"]["roster"] = [_echo("reserve", "aduro", 10)] + party
+	var runtime := ConversationRepairTests._make_runtime(save, ConversationRepairTests._make_logger())
+	var snap := runtime.dispatch({ "type": "stage.engage_situation", "situation_id": "sit.t1" })
+	var auto_ids: Array = roster_ids if party_size <= 3 else []
+	var error := _check_choices_snapshot(runtime, snap, party, auto_ids, {}, 0)
+	if not error.is_empty():
+		return "opening: " + error
+
+	if party_size > 3:
+		snap = runtime.dispatch({ "type": "stage.consult_echoes", "echo_ids": ["d", "b", "a", "c"] })
+		error = _check_choices_snapshot(runtime, snap, party, ["a", "b", "d"], { "c": 1 }, 0)
+		if not error.is_empty():
+			return "first consultation: " + error
+
+	# Change a current roster value after responses have been offered. The next
+	# choice uses the live Echo, and the speak action still uses the stored response.
+	party[1]["name"] = "Updated Echo"
+	party[1]["emotion"]["fear_current"] = 95
+	snap = runtime.dispatch({ "type": "stage.speak_response", "echo_id": "a" })
+	var ignored: Dictionary = { "c": 1 } if party_size > 3 else {}
+	error = _check_choices_snapshot(runtime, snap, party, auto_ids, ignored, 1)
+	if not error.is_empty():
+		return "next turn: " + error
+	if snap["data"]["contact_echo_bids"][1]["bid_type"] != "reactive" \
+		or snap["data"]["contact_echo_bids"][1]["echo_name"] != "Updated Echo":
+		return "the next turn did not read the updated Echo"
+
+	if party_size > 3:
+		snap = runtime.dispatch({ "type": "stage.consult_echoes", "echo_ids": ["c", "a", "b", "d"] })
+		error = _check_choices_snapshot(runtime, snap, party, ["a", "b", "c"], { "c": 1, "d": 1 }, 1)
+		if not error.is_empty():
+			return "second consultation: " + error
+	return ""
+
+
+static func _check_choices_snapshot(
+	runtime: FlowRuntime, snap: Dictionary, party: Array, response_ids: Array, ignored: Dictionary, turn: int
+) -> String:
+	var stage := RealmService.selected_stage(runtime.flow_ctx)
+	var explore: Dictionary = stage["explore_map"]
+	var contact: Dictionary = explore["pending_contact"]
+	if contact.is_empty() or int(contact["turn_current"]) != turn:
+		return "expected contact turn %d" % turn
+	if contact.get("ignored_bid_counts", {}) != ignored:
+		return "expected ignored bids %s, got %s" % [ignored, contact.get("ignored_bid_counts", {})]
+	var config: ConfigService = runtime.flow_ctx.config_service
+	var save := runtime.flow_ctx.save_data
+	var effects := _fx(config, str(save["stage_context"]["active_directive_id"]))
+	var balance := ConfigService.get_balance_data(config)
+	var bids := ConversationService.compute_bids(
+		party, contact, effects, ConfigService.get_contact_bid_cfg(config),
+		ConversationService.party_widths(save, balance)
+	)
+	var cards: Array = snap["data"]["contact_echo_bids"]
+	var card_ids := cards.map(func(card: Dictionary) -> String: return str(card["echo_id"]))
+	var party_ids := party.map(func(echo: Dictionary) -> String: return str(echo["id"]))
+	if card_ids != party_ids:
+		return "expected picker order %s, got %s" % [party_ids, card_ids]
+	for card: Dictionary in cards:
+		if card["bid_type"] != bids[card["echo_id"]]:
+			return "picker bid differs for %s" % card["echo_id"]
+	var selected := party.filter(func(echo: Dictionary) -> bool: return echo["id"] in response_ids)
+	var expected := ConversationService.generate_responses(
+		selected, contact, balance["contact"], ContactResponseService.load_responses(),
+		int(snap["meta"]["t"]), bids, float(effects.get("conversation_resonance_bonus", 0.0))
+	)
+	if explore["contact_responses"] != expected:
+		return "stored responses differ from the expected text, order, or scores"
+	var displayed: Array = snap["data"]["contact_responses"]
+	if displayed.map(func(response: Dictionary) -> String: return str(response["echo_id"])) != response_ids:
+		return "expected response order %s" % [response_ids]
+	for i in range(displayed.size()):
+		for key: String in displayed[i]:
+			if displayed[i][key] != expected[i].get(key):
+				return "response %s differs on screen for %s" % [key, response_ids[i]]
+	var has_picker: bool = snap["actions"].has("cta.consult_echoes")
+	if has_picker != response_ids.is_empty():
+		return "picker action does not match the response state"
+	return ""

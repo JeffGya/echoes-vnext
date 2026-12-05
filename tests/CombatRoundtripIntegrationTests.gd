@@ -343,7 +343,7 @@ static func _setup_two_combat_situations(seed_tag: String) -> Dictionary:
 	flow_ctx.save_data["sanctum"]["roster"] = roster
 	flow_ctx.save_data["sanctum"]["active_party_ids"] = party_ids
 
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	var map_v: Variant = stage.get("explore_map", {})
 	var explore_map: Dictionary = map_v if map_v is Dictionary else {}
 	var sits_v: Variant = explore_map.get("situations", [])
@@ -370,7 +370,7 @@ static func _setup_two_combat_situations(seed_tag: String) -> Dictionary:
 		sit_ids.append(str(s.get("id", "")))
 	explore_map["situations"] = situations
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 
 	return { "runtime": runtime, "flow_ctx": flow_ctx, "sit_ids": sit_ids }
 

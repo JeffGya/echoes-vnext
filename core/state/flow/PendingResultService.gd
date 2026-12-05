@@ -427,7 +427,7 @@ static func _copy_array(v: Variant) -> Array:
 
 
 ## Zero-based index of the stage named by a stage_id ("stage.N", or "realm.x.stage.N").
-## Same derivation as StageSettlementService._stage_index() and producer A's inline copy.
+## Same derivation as RealmService.stage_index_from_id() and producer A's inline copy.
 static func _stage_index(stage_id: String) -> int:
 	if stage_id.contains("."):
 		var parts := stage_id.split(".")

@@ -74,7 +74,7 @@ static func _set_situation_flag(ctx: FlowContext, sit_id: String, key: String, v
 
 # Read a situation field from save_data after a session reset.
 static func _get_situation_field(ctx: FlowContext, sit_id: String, key: String) -> Variant:
-	var stage := FlowStageExploreStateScript._get_current_stage(ctx)
+	var stage := RealmService.selected_stage(ctx)
 	var em_v: Variant = stage.get("explore_map", {})
 	var em: Dictionary = em_v if em_v is Dictionary else {}
 	var sits_v: Variant = em.get("situations", [])
@@ -164,7 +164,7 @@ static func _t_objectives_found_recomputed() -> Dictionary:
 
 	FlowStageExploreStateScript._reset_session_state(ctx, 2)
 
-	var stage := FlowStageExploreStateScript._get_current_stage(ctx)
+	var stage := RealmService.selected_stage(ctx)
 	var em_v: Variant = stage.get("explore_map", {})
 	var em: Dictionary = em_v if em_v is Dictionary else {}
 	var obj_found := int(em.get("objectives_found", -1))

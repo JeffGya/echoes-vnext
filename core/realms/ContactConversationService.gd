@@ -55,6 +55,22 @@ func _init(_flow_ctx: FlowContext, _config_service: ConfigService, _logger: Stru
 	logger = _logger
 
 
+## Prepare bids for the full, roster-ordered party at the point of use.
+## Callers keep control of when to consult and which Echoes produce responses.
+static func prepare_choices(
+	save_data: Dictionary, config: ConfigService, contact: Dictionary, party: Array
+) -> Dictionary:
+	var directive := DirectiveService.resolve(save_data, ConfigService.get_directives_cfg(config))
+	var effects: Dictionary = directive.get("contact_effects", {})
+	var widths := ConversationService.party_widths(save_data, ConfigService.get_balance_data(config))
+	return {
+		"bids": ConversationService.compute_bids(
+			party, contact, effects, ConfigService.get_contact_bid_cfg(config), widths
+		),
+		"resonance_bonus": float(effects.get("conversation_resonance_bonus", 0.0)),
+	}
+
+
 # V2-STAGE-003: NPC conversation setup. Called when sit_type == TYPE_NPC and the situation's
 # contact dict is non-empty. Moved verbatim from FlowRuntime._start_contact_conversation()
 # except for the two trailing snapshot-publication lines, which the caller now expresses as a
@@ -85,16 +101,8 @@ func start_conversation(sit: Dictionary, sit_id: String, explore_map: Dictionary
 	var contact_cfg_bal_v: Variant = _sit_bal.get("contact", {})
 	var contact_cfg_bal: Dictionary = contact_cfg_bal_v if contact_cfg_bal_v is Dictionary else {}
 
-	var _dir_fx: Dictionary = DirectiveService.resolve(flow_ctx.save_data, ConfigService.get_directives_cfg(config_service)).get("contact_effects", {})
-
-	# Build party echoes (active party only)
-	var _party_echoes := SanctumService.get_active_party_echoes(flow_ctx.save_data)
-
-	# Compute initial bids
-	var bid_state := ConversationService.compute_bids(
-		_party_echoes, contact_work, _dir_fx, ConfigService.get_contact_bid_cfg(config_service),
-		ConversationService.party_widths(flow_ctx.save_data, ConfigService.get_balance_data(config_service))
-	)
+	var party := SanctumService.get_active_party_echoes(flow_ctx.save_data)
+	var choices := prepare_choices(flow_ctx.save_data, config_service, contact_work, party)
 
 	# Set NPC opening line from burden_variant (authored in contact_responses.json), when available.
 	# NOTE: contact_responses.json is keyed by calling, not by contact role, and no entry
@@ -115,16 +123,16 @@ func start_conversation(sit: Dictionary, sit_id: String, explore_map: Dictionary
 
 	# Auto-generate responses when the party fits the voice cap
 	var contact_responses: Array = []
-	if _party_echoes.size() <= ConfigService.get_contact_max_voices_per_turn(config_service):
+	if party.size() <= ConfigService.get_contact_max_voices_per_turn(config_service):
 		contact_responses = ConversationService.generate_responses(
-			_party_echoes, contact_work, contact_cfg_bal, response_data, t, bid_state,
-			float(_dir_fx.get("conversation_resonance_bonus", 0.0))
+			party, contact_work, contact_cfg_bal, response_data, t,
+			choices["bids"], choices["resonance_bonus"]
 		)
 
 	explore_map["pending_contact"] = contact_work
 	explore_map["contact_responses"] = contact_responses
 	stage["explore_map"] = explore_map
-	FlowStageExploreState._write_stage_back(flow_ctx, stage)
+	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.contact.start")
 
 	logger.info(t, "stage.contact.start", "NPC conversation started", {

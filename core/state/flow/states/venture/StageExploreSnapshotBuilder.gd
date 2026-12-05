@@ -16,22 +16,8 @@ const StageStopPolicyScript   := preload("res://core/movement/StageStopPolicy.gd
 ## no service constructed (in particular never SanctumService.new(), whose SanctumState
 ## constructor can write to save_data via _ensure_sanctum_dict_exists()).
 ##
-## The purity claim was re-verified before the move: inside the 452 moved lines the only
-## assignments through a subscript are `actions["cta.advance_turn"]["disabled"] = true` and
-## the matching `actions["cta.return_home"]["disabled"] = true`, both into the locally built
-## `actions` dictionary. There are no `flow_ctx.<field> =`, no `explore_map[...] =`, no
-## `stage[...] =`, no `save_data[...] =`, no `.new(` and no `_write_stage_back()` calls.
-##
-## FOLLOWS THE SanctumSnapshotBuilder PRECEDENT EXACTLY, including its split: only the
-## build function moved. The projection helpers it calls (_get_current_stage,
-## _build_objective_entries, _build_situation_choices, _build_calling_actions,
-## _check_party_return_request, _project_traveled_path, _project_traveled_origin,
-## _project_travel_bark, _echo_picker_hint) stay on FlowStageExploreState and are called
-## across the file boundary — the same way SanctumSnapshotBuilder calls
-## FlowSanctumState._build_echo_detail_roster() and _build_active_effects(). Several of
-## those helpers have callers outside this builder (_get_current_stage has ~60 across core/
-## and tests/; _project_traveled_origin is asserted directly by SaveIntegrityTests), so
-## moving them would have been a second, unrelated refactor.
+## The selected stage comes from RealmService. Its record is live, so this builder
+## only reads it. Exploration-specific projection helpers live on FlowStageExploreState.
 ##
 ## FlowStageExploreState no longer declares build_snapshot() at all (mirroring
 ## FlowSanctumState, which likewise kept no delegating static). Every call site — enter(),
@@ -44,7 +30,7 @@ const StageStopPolicyScript   := preload("res://core/movement/StageStopPolicy.gd
 # Build the flow.stage_explore snapshot.
 # Follows the same static builder pattern as FlowSummonState / FlowStageMapState.
 static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 
 	# Guard: no active stage found
 	if stage.is_empty():
@@ -168,22 +154,11 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 				"bid_type":            str(resp.get("bid_type",            "")),
 			})
 
-		# Echo bids — build from party echoes
-		var sanctum_bids_v: Variant = flow_ctx.save_data.get("sanctum", {})
-		var sanctum_bids: Dictionary = sanctum_bids_v if sanctum_bids_v is Dictionary else {}
-		var bid_party_ids_v: Variant = sanctum_bids.get("active_party_ids", [])
-		var bid_party_ids: Array = bid_party_ids_v if bid_party_ids_v is Array else []
-		var bid_roster_v: Variant = sanctum_bids.get("roster", [])
-		var bid_roster: Array = bid_roster_v if bid_roster_v is Array else []
-		var bid_party: Array = []
-		for be_v in bid_roster:
-			if be_v is Dictionary and str((be_v as Dictionary).get("id", "")) in bid_party_ids:
-				bid_party.append(be_v)
-		# The same bid function the simulation calls, so the card equals the conversation.
-		var bid_dir_fx: Dictionary = DirectiveService.resolve(flow_ctx.save_data, ConfigService.get_directives_cfg(flow_ctx.config_service)).get("contact_effects", {})
-		var bid_by_id := ConversationService.compute_bids(
-			bid_party, pending_contact, bid_dir_fx, ConfigService.get_contact_bid_cfg(flow_ctx.config_service),
-			ConversationService.party_widths(flow_ctx.save_data, ConfigService.get_balance_data(flow_ctx.config_service)))
+		var bid_party := SanctumService.get_active_party_echoes(flow_ctx.save_data)
+		var choices := ContactConversationService.prepare_choices(
+			flow_ctx.save_data, flow_ctx.config_service, pending_contact, bid_party
+		)
+		var bid_by_id: Dictionary = choices["bids"]
 		for be_v in bid_party:
 			var be: Dictionary = be_v
 			var be_calling := str(be.get("calling", ""))

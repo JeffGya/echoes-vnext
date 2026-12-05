@@ -45,7 +45,7 @@ const TONE_FULL := "full"
 
 
 static func build(flow_ctx: FlowContext, t: int, session: Dictionary = {}) -> Dictionary:
-	var stage := FlowStageExploreState._get_current_stage(flow_ctx)
+	var stage := RealmService.selected_stage(flow_ctx)
 	var record := PickupEventService.record_of(stage).duplicate(true)
 	if record.is_empty():
 		return { "type": FlowStateIds.PICKUP, "data": { "error": "no_pickup_event" }, "actions": {}, "meta": { "t": t } }
