@@ -115,6 +115,7 @@ static func make_new_save(root_seed: int, app_version: String = "vNext-dev") -> 
 			"defer_skip_run": 0,         # V2-WEAVE-003: Defers skipped in a row
 			"last_loose_token": "",      # V2-WEAVE-003: trigger id of the last advance (repeat guard)
 			"unravel_ledger": [],        # V2-WEAVE-003: one entry per unravelled or forgiven Thread
+			"thread_events_seen": 0,     # V2-WEAVE-003: count of ledger entries the player has seen (D-37)
 			"cap_high_water": 0,      # V2-WEAVE-003: highest Thread reserve cap reached (never shrinks)
 			"rejection_counts": {},   # V2-CONTINUITY-001: Thread reject count per echo_id (escalating penalty)
 

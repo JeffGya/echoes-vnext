@@ -1,7 +1,152 @@
-[gd_scene load_steps=2 format=3 uid="uid://thread_slot_item"]
+[gd_scene format=3 uid="uid://thread_slot_item"]
 
 [ext_resource type="Script" path="res://ui/components/ThreadSlotItem.gd" id="1_threadslot"]
+[ext_resource type="Texture2D" path="res://assets/ui/thread/bubble.png" id="2_bubble"]
+[ext_resource type="Texture2D" path="res://assets/ui/thread/interior.png" id="3_interior"]
+[ext_resource type="Texture2D" path="res://assets/ui/thread/glass.png" id="4_glass"]
+[ext_resource type="Texture2D" path="res://assets/ui/thread/rope.png" id="5_rope"]
+[ext_resource type="Texture2D" path="res://assets/ui/thread/tie.png" id="6_tie"]
+
+[sub_resource type="Gradient" id="Gradient_hole"]
+offsets = PackedFloat32Array(0, 0.93, 0.98)
+colors = PackedColorArray(0.070588, 0.039216, 0.015686, 1, 0.070588, 0.039216, 0.015686, 1, 0.070588, 0.039216, 0.015686, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_hole"]
+gradient = SubResource("Gradient_hole")
+width = 64
+height = 64
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_selected"]
+; Selected: round gold ring with a dark outer ring. Borders are hairlines: fixed on purpose.
+draw_center = false
+border_width_left = 4
+border_width_top = 4
+border_width_right = 4
+border_width_bottom = 4
+border_color = Color(0.894, 0.776, 0.455, 1)
+corner_radius_top_left = 256
+corner_radius_top_right = 256
+corner_radius_bottom_right = 256
+corner_radius_bottom_left = 256
+shadow_color = Color(0.239, 0.157, 0.09, 1)
+shadow_size = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_inspected"]
+; Inspected loose Thread: a thinner, square-cornered ring, so the shape differs from the selected ring (not colour alone).
+draw_center = false
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.894, 0.776, 0.455, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+shadow_color = Color(0.239, 0.157, 0.09, 1)
+shadow_size = 2
 
 [node name="ThreadSlotItem" type="Control"]
-custom_minimum_size = Vector2(48, 48)
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 3
+anchors_preset = 0
+mouse_filter = 1
 script = ExtResource("1_threadslot")
+
+[node name="Art" type="Node2D" parent="."]
+unique_name_in_owner = true
+
+[node name="Ties" type="Node2D" parent="Art"]
+unique_name_in_owner = true
+visible = false
+
+[node name="TieTop" type="Sprite2D" parent="Art/Ties"]
+texture_filter = 4
+unique_name_in_owner = true
+texture = ExtResource("6_tie")
+
+[node name="TieBottom" type="Sprite2D" parent="Art/Ties"]
+texture_filter = 4
+unique_name_in_owner = true
+texture = ExtResource("6_tie")
+
+[node name="Ball" type="Sprite2D" parent="Art"]
+texture_filter = 4
+unique_name_in_owner = true
+z_index = 1
+
+[node name="BallFrom" type="Sprite2D" parent="Art"]
+texture_filter = 4
+unique_name_in_owner = true
+visible = false
+z_index = 1
+
+[node name="Shell" type="Node2D" parent="Art"]
+unique_name_in_owner = true
+rotation = 0.0
+
+[node name="Tint" type="Sprite2D" parent="Art/Shell"]
+texture_filter = 4
+unique_name_in_owner = true
+z_index = 2
+texture = ExtResource("3_interior")
+
+[node name="Outline" type="Sprite2D" parent="Art/Shell"]
+texture_filter = 4
+z_index = 3
+texture = ExtResource("2_bubble")
+
+[node name="Glass" type="Sprite2D" parent="Art/Shell"]
+texture_filter = 4
+z_index = 4
+position = Vector2(-0.43, -0.86)
+texture = ExtResource("4_glass")
+
+[node name="HoleTop" type="Sprite2D" parent="Art/Shell"]
+texture_filter = 4
+unique_name_in_owner = true
+z_index = 5
+position = Vector2(-0.22, -163.68)
+texture = SubResource("GradientTexture2D_hole")
+
+[node name="HoleBottom" type="Sprite2D" parent="Art/Shell"]
+texture_filter = 4
+unique_name_in_owner = true
+z_index = 5
+position = Vector2(-0.22, 161.3)
+texture = SubResource("GradientTexture2D_hole")
+
+[node name="RopeStubTop" type="Sprite2D" parent="Art/Shell"]
+texture_filter = 4
+unique_name_in_owner = true
+z_index = 6
+position = Vector2(-0.22, -163.68)
+texture = ExtResource("5_rope")
+region_enabled = true
+region_rect = Rect2(0, 200, 67, 36)
+
+[node name="RopeStubBottom" type="Sprite2D" parent="Art/Shell"]
+texture_filter = 4
+unique_name_in_owner = true
+z_index = 6
+position = Vector2(-0.22, 161.3)
+texture = ExtResource("5_rope")
+region_enabled = true
+region_rect = Rect2(0, 200, 67, 36)
+
+[node name="SelectedRing" type="Panel" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_selected")
+
+[node name="InspectedRing" type="Panel" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_inspected")

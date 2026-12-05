@@ -31,6 +31,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("board_camera.pointer/placement_drag_pans_and_picks_nothing",  Callable(BoardCameraPointerTests, "_t_placement_drag_pans_and_picks_nothing"))
 	runner.register_test("board_camera.pointer/placement_cancel_works_after_board_taps", Callable(BoardCameraPointerTests, "_t_placement_cancel_works_after_board_taps"))
 	runner.register_test("board_camera.pointer/panel_kinds_stop_a_pan",                 Callable(BoardCameraPointerTests, "_t_panel_kinds_stop_a_pan"))
+	runner.register_test("board_camera.pointer/thread_string_press_starts_nothing",     Callable(BoardCameraPointerTests, "_t_thread_string_press_starts_nothing"))
 	runner.register_test("board_camera.pointer/clipped_button_does_not_block_open_board", Callable(BoardCameraPointerTests, "_t_clipped_button_does_not_block_open_board"))
 
 
@@ -176,6 +177,38 @@ static func _t_press_on_a_button_starts_nothing() -> Dictionary:
 		return { "ok": false, "error": "A press on a rail button started a gesture" }
 	if moved:
 		return { "ok": false, "error": "A drag from a rail button panned the board" }
+	return { "ok": true }
+
+
+static func _t_thread_string_press_starts_nothing() -> Dictionary:
+	var fx := _fixture()
+	if fx.is_empty():
+		return _no_fixture()
+	var vp := fx["viewport"] as SubViewport
+	var shell := fx["shell"] as SanctumShell
+	var cam := fx["camera"] as BoardCameraController
+	var tracker := fx["pointer"] as BoardPointerTracker
+	var snap := BoardCameraInputTests._echo_occupant_snapshot(2, ["echo_a", "echo_b"])
+	var data: Dictionary = snap["data"]
+	data["thread_held"] = [{ "virtue": "courage", "quality_tier": "clean", "arrived_seq": 1 }]
+	data["thread_loose"] = []
+	data["thread_reserve_cap"] = 4
+	shell.set_snapshot(snap)
+	SanctumLayoutTests._force_control_layout(shell)
+	var ts := shell.find_child("ThreadString", true, false) as ThreadString
+	if ts == null or not ts.is_visible_in_tree():
+		return _fail(vp, "Thread string hidden; premise failed")
+	var strip := ts.get_global_rect().position + Vector2(float(ts.lane_width()) * 0.5, 20.0)
+	var tassel: Vector2 = ts.get_global_rect().position + (ts.call("_tassel_point") as Vector2)
+	for point: Vector2 in [strip, tassel]:
+		var before := cam.position
+		_press(vp, point, true)
+		var started := tracker.is_pointer_down()
+		_move(vp, point + Vector2(-40, 0), Vector2(-40, 0))
+		_press(vp, point + Vector2(-40, 0), false)
+		if started or cam.position != before:
+			return _fail(vp, "A press on the thread string at %s started a board gesture (down=%s, camera moved=%s)" % [point, started, cam.position != before])
+	vp.free()
 	return { "ok": true }
 
 

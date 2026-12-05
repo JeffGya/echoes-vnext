@@ -526,6 +526,9 @@ func dispatch(action: Dictionary) -> Dictionary:
 
 			"sanctum.unlock_skill":
 				_apply_action_outcome(_progression_controller().handle_unlock_skill(action, t), t)
+
+			"sanctum.thread.events_seen":
+				_apply_action_outcome(_sanctum_controller().handle_thread_events_seen(t), t)
 	
 			# ---- Weaving Rite (V2-WEAVE-002) ----
 			# V2-INFRA-003 Phase 4 Slice 1: routed to WeaveController, the first bounded
@@ -955,6 +958,7 @@ func _handle_new_game(t: int) -> void:
 	flow_ctx.pickup_session = {}
 	flow_ctx.pickup_armed = []
 	flow_ctx.pickup_armed_opts = {}
+	flow_ctx.last_realm_threads_earned = []
 
 	econ = EconomyService.new(flow_ctx.save_data)
 	directive_service = DirectiveService.new(flow_ctx.save_data)  # DIRECTIVE-001
@@ -1248,7 +1252,8 @@ func _onboarding_controller() -> OnboardingController:
 ## flow_ctx.last_snapshot from a controller, calls flow_machine.transition()/
 ## refresh_snapshot() on a controller's behalf, or turns a controller's save_reasons into an
 ## actual flow_ctx.request_save() call. error_code is available on the outcome for
-## future controllers; this slice's 6 weave actions never set error_code.
+## future controllers. WeaveController sets it on refused picks (thread_loose, thread_not_held,
+## echo_not_found). dispatch() does not read it; the UI sees only the unchanged snapshot.
 func _apply_action_outcome(outcome: FlowActionOutcome, t: int) -> void:
 	if outcome == null:
 		return

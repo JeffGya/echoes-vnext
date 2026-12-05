@@ -2,13 +2,14 @@ extends Control
 class_name WeavingRiteScreen
 
 signal action_requested(action: Dictionary)
+## Back from the Thread step: the shell plays the zoom out, then sends the action (D-28).
+signal thread_zoom_requested(action: Dictionary)
 
 @onready var _phase_label: Label = %PhaseLabel
 @onready var _root_panel: PanelContainer = %RootPanel
-@onready var _content_area: GridContainer = %ContentArea
-@onready var _thread_card_grid: GridContainer = %ThreadCardGrid
-
-@onready var _thread_panel: VBoxContainer = %ThreadPanel
+@onready var _thread_host: Control = %ThreadStringHost
+@onready var _thread_string: ThreadString = %ThreadString
+@onready var _thread_lane: ScrollContainer = %ThreadLane
 @onready var _echo_panel: VBoxContainer = %EchoPanel
 @onready var _echo_picker_section: VBoxContainer = %EchoPickerSection
 @onready var _resolution_panel: VBoxContainer = %ResolutionPanel
@@ -25,9 +26,8 @@ signal action_requested(action: Dictionary)
 
 var _last_snapshot: Dictionary = {}
 var _thread_items: Array = []
-
-var _thread_cards: Array = []
-var _thread_rows: Array = []
+var _loose_items: Array = []
+var _inspect_seq: Variant = null  # UI only: the loose Thread being looked at. Never sent.
 var _echo_picker_rows: Array = []
 var _echo_picker_ids: Array = []
 var _echo_picker_extra_rows: Array = []  # dynamically created for rosters > 6
@@ -35,29 +35,21 @@ var _invitation_labels: Array = []
 var _aftermath_labels: Array = []
 var _non_chosen_labels: Array = []
 var _bottom_content_exclusion := 108
-var _layout_profile: StringName = &"standard"
+const _TUNING := preload("res://assets/ui/thread/thread_rope_tuning.tres")
+const LOOSE_REASON := ThreadUiText.LOOSE_REASON
+const CHOSEN_MARK := "◆"  # shape plus word, so the choice never rests on colour alone
+const CHOSEN_BUTTON := ThreadUiText.CHOSEN_BUTTON
+
+var _window := Vector2i(1280, 720)
+var _screen_left := 0.0
+var _screen_top := 0.0
+var _screen_right := 1280.0
+var _picking := true
 
 
 func _ready() -> void:
-	_thread_rows = [
-		{ "row": %ThreadRow1, "label": %ThreadLabel1, "button": %ThreadSelectButton1 },
-		{ "row": %ThreadRow2, "label": %ThreadLabel2, "button": %ThreadSelectButton2 },
-		{ "row": %ThreadRow3, "label": %ThreadLabel3, "button": %ThreadSelectButton3 },
-		{ "row": %ThreadRow4, "label": %ThreadLabel4, "button": %ThreadSelectButton4 },
-		{ "row": %ThreadRow5, "label": %ThreadLabel5, "button": %ThreadSelectButton5 },
-		{ "row": %ThreadRow6, "label": %ThreadLabel6, "button": %ThreadSelectButton6 },
-	]
-	for i in range(_thread_rows.size()):
-		var button: Button = _thread_rows[i]["button"]
-		button.pressed.connect(_on_thread_row_pressed.bind(i))
-		(_thread_rows[i]["row"] as HBoxContainer).visible = false
-
-	_thread_cards = [%ThreadCard1, %ThreadCard2, %ThreadCard3, %ThreadCard4, %ThreadCard5, %ThreadCard6]
-	for card_v in _thread_cards:
-		if card_v is Node:
-			var card: Node = card_v
-			if card.has_signal("selected"):
-				card.connect("selected", Callable(self, "_on_thread_card_selected"))
+	_thread_string.bead_pressed.connect(_on_thread_bead_pressed)
+	_apply_window()
 
 	_echo_picker_rows = [
 		{ "row": %EchoPickerRow1, "label": %EchoPickerLabel1, "button": %EchoPickerButton1 },
@@ -88,7 +80,6 @@ func set_snapshot(snapshot: Dictionary) -> void:
 func set_layout(layout: Dictionary) -> void:
 	var safe: Vector4 = layout.get("safe_insets", Vector4.ZERO)
 	var profile: StringName = layout.get("profile", &"standard")
-	_layout_profile = profile
 	var logical_size_v: Variant = layout.get("logical_size", Vector2(1280, 720))
 	var logical_size: Vector2 = logical_size_v if logical_size_v is Vector2 else Vector2(1280, 720)
 	var viewport_w := float(logical_size.x)
@@ -102,14 +93,15 @@ func set_layout(layout: Dictionary) -> void:
 	offset_top = maxf(16.0, ceilf(safe.y))
 	offset_right = -(viewport_w - left - content_w)
 	offset_bottom = -float(_bottom_content_exclusion)
-	var thread_grid := _thread_card_grid if _thread_card_grid != null else find_child("ThreadCardGrid", true, false) as GridContainer
-	if thread_grid != null:
-		thread_grid.columns = 3
-	var phase := str(_last_snapshot.get("data", {}).get("phase", "thread_select"))
-	_apply_responsive_composition(phase)
+	_window = Vector2i(logical_size)
+	_screen_left = left
+	_screen_top = offset_top
+	_screen_right = left + content_w
+	_apply_window()
 
 func set_bottom_content_exclusion(value: int) -> void:
 	_bottom_content_exclusion = maxi(0, value)
+	_sync_thread_host()
 
 func _render() -> void:
 	var data_v: Variant = _last_snapshot.get("data", {})
@@ -117,7 +109,7 @@ func _render() -> void:
 	var actions_v: Variant = _last_snapshot.get("actions", {})
 	var actions: Dictionary = actions_v if actions_v is Dictionary else {}
 
-	var phase := str(data.get("phase", "thread_select"))
+	var phase := str(data.get("phase", "select"))
 	_phase_label.text = _phase_title(phase)
 	_apply_phase_visibility(phase)
 
@@ -131,55 +123,64 @@ func _render() -> void:
 func _render_threads(data: Dictionary) -> void:
 	var reserve_v: Variant = data.get("thread_reserve", [])
 	_thread_items = reserve_v if reserve_v is Array else []
-	var selected_thread_id := str(data.get("selected_thread_id", ""))
+	var loose_v: Variant = data.get("thread_loose", [])
+	_loose_items = loose_v if loose_v is Array else []
+	_thread_string.set_snapshot({ "data": data })
+	_sync_thread_host()
+	_empty_thread_label.visible = _thread_items.is_empty() and _loose_items.is_empty()
+	_mark_thread_selection(str(data.get("selected_thread_id", "")))
 
-	if not _thread_cards.is_empty():
-		for i in range(_thread_cards.size()):
-			var card_v: Variant = _thread_cards[i]
-			if not (card_v is Node):
-				continue
-			var card: Node = card_v
-			if i >= _thread_items.size():
-				card.visible = false
-				continue
-			var card_item_v: Variant = _thread_items[i]
-			if not (card_item_v is Dictionary):
-				card.visible = false
-				continue
-			var card_item: Dictionary = card_item_v
-			var card_id := str(card_item.get("id", ""))
-			card.call("bind_thread", card_item, card_id == selected_thread_id, "Offer")
-			card.call("set_selectable", true)
-		for row_info in _thread_rows:
-			(row_info["row"] as HBoxContainer).visible = false
-		_empty_thread_label.visible = _thread_items.is_empty()
+
+func _apply_window() -> void:
+	if not is_node_ready():
 		return
+	_thread_string.set_window(_window)
+	_sync_thread_host()
 
-	for i in range(_thread_rows.size()):
-		var row: HBoxContainer = _thread_rows[i]["row"]
-		var label: Label = _thread_rows[i]["label"]
-		var button: Button = _thread_rows[i]["button"]
-		if i >= _thread_items.size():
-			row.visible = false
-			continue
 
-		var item_v: Variant = _thread_items[i]
-		if not (item_v is Dictionary):
-			row.visible = false
-			continue
-		var item: Dictionary = item_v
-		var item_id := str(item.get("id", ""))
-		var is_selected := item_id == selected_thread_id
+## D-53: the lane is a scroll column on the background at the right edge of the screen, full height. The pin top starts
+## ThreadRopeTuning.weave_pin_top below the screen top; the rope runs on past the bottom and scrolls out of the top. The card
+## ends left of the lane and the name tag room.
+func _sync_thread_host() -> void:
+	var pin_top := ceilf(_thread_string.pin_radius()) + float(_TUNING.weave_pin_top(_window.y))  # the rope starts at the pin centre
+	var size := _thread_string.content_size()
+	_thread_host.custom_minimum_size = Vector2(size.x, pin_top + size.y + float(_bottom_content_exclusion))
+	_thread_string.pin_to(pin_top)
+	var lane_left := float(_window.x) - size.x
+	_thread_lane.offset_left = lane_left - _screen_left
+	_thread_lane.offset_right = float(_window.x) - _screen_left
+	_thread_lane.offset_top = -_screen_top
+	_thread_lane.offset_bottom = float(_window.y) - _screen_top
+	_thread_lane.visible = _picking
+	var limit := lane_left - float(_thread_string.gap_to_panel())
+	_root_panel.offset_right = -maxf(0.0, _screen_right - limit) if _picking else 0.0
 
-		var virtue := _title_case(str(item.get("virtue", "unknown")))
-		var quality := _title_case(str(item.get("quality_tier", "broken")))
-		label.text = "%s • %s" % [virtue, quality]
-		button.text = "Selected" if is_selected else "Offer"
-		button.disabled = is_selected
-		row.modulate = Color(1.0, 0.92, 0.72) if is_selected else Color(1, 1, 1)
-		row.visible = true
 
-	_empty_thread_label.visible = _thread_items.is_empty()
+## Marks the inspected loose Thread, else the held Thread the server selected. The name tag follows the mark.
+func _mark_thread_selection(selected_thread_id: String) -> void:
+	if _inspect_seq != null:
+		var loose := _entry_for_seq(_loose_items, int(_inspect_seq))
+		if not loose.is_empty():
+			_thread_string.set_selected(_inspect_seq, ThreadSlotItem.MARK_INSPECTED, "%s\n%s" % [_thread_name(loose), LOOSE_REASON])
+			return
+		_inspect_seq = null
+	for entry_v in _thread_items:
+		var entry: Dictionary = entry_v if entry_v is Dictionary else {}
+		if not selected_thread_id.is_empty() and str(entry.get("id", "")) == selected_thread_id:
+			_thread_string.set_selected(int(entry.get("arrived_seq", -1)), ThreadSlotItem.MARK_SELECTED, _thread_name(entry))
+			return
+	_thread_string.set_selected(null, ThreadSlotItem.MARK_NONE, "")
+
+
+static func _entry_for_seq(list: Array, seq: int) -> Dictionary:
+	for entry_v in list:
+		if entry_v is Dictionary and int((entry_v as Dictionary).get("arrived_seq", -1)) == seq:
+			return entry_v
+	return {}
+
+
+func _thread_name(entry: Dictionary) -> String:
+	return ThreadString.name_text(entry)
 
 
 func _render_invitation(data: Dictionary, phase: String) -> void:
@@ -199,12 +200,10 @@ func _render_invitation(data: Dictionary, phase: String) -> void:
 	if invitation_v is Array:
 		lines = invitation_v
 
-	if phase == "echo_missing":
-		if _echo_panel_title != null:
+	if phase == "select":
+		if selected_echo.is_empty() and _echo_panel_title != null:
 			_echo_panel_title.text = "Choose an Echo"
 		lines = []
-	elif phase == "thread_select":
-		lines = ["Choose one Thread to offer.", "The house will answer once the rite begins."]
 
 	for i in range(_invitation_labels.size()):
 		var label: Label = _invitation_labels[i]
@@ -223,7 +222,7 @@ func _render_invitation(data: Dictionary, phase: String) -> void:
 	var select_2: Node = %CandidateSelectButton2
 	var select_3: Node = %CandidateSelectButton3
 	if row_1 != null:
-		row_1.visible = phase != "echo_missing"
+		row_1.visible = phase == "invitation"
 	if row_2 != null:
 		row_2.visible = false
 	if row_3 != null:
@@ -235,7 +234,7 @@ func _render_invitation(data: Dictionary, phase: String) -> void:
 	if select_3 != null:
 		select_3.visible = false
 
-	_empty_candidate_label.visible = lines.is_empty() and phase != "echo_missing"
+	_empty_candidate_label.visible = phase == "select" and (data.get("echo_candidates", []) as Array).is_empty()
 
 
 func _render_echo_picker(data: Dictionary, phase: String) -> void:
@@ -246,7 +245,7 @@ func _render_echo_picker(data: Dictionary, phase: String) -> void:
 	_echo_picker_extra_rows.clear()
 
 	_echo_picker_ids.clear()
-	if phase != "echo_missing":
+	if phase == "aftermath":
 		_echo_picker_section.visible = false
 		for rd in _echo_picker_rows:
 			(rd["row"] as HBoxContainer).visible = false
@@ -254,6 +253,8 @@ func _render_echo_picker(data: Dictionary, phase: String) -> void:
 
 	var candidates_v: Variant = data.get("echo_candidates", [])
 	var candidates: Array = candidates_v if candidates_v is Array else []
+	var chosen_v: Variant = data.get("selected_echo", {})
+	var chosen_id := str((chosen_v as Dictionary).get("id", "")) if chosen_v is Dictionary else ""
 	_echo_picker_ids.resize(candidates.size())
 
 	# Populate all candidates. Pre-built rows handle the first 6.
@@ -271,12 +272,17 @@ func _render_echo_picker(data: Dictionary, phase: String) -> void:
 		var label_text := echo_name
 		if not calling.is_empty():
 			label_text = "%s • %s" % [echo_name, _title_case(calling)]
+		var is_chosen := not chosen_id.is_empty() and echo_id == chosen_id
+		if is_chosen:
+			label_text = "%s %s" % [CHOSEN_MARK, label_text]
+		var button_text := CHOSEN_BUTTON if is_chosen else "Choose"
 		_echo_picker_ids[i] = echo_id
 
 		if i < _echo_picker_rows.size():
 			# Pre-built row
 			var rd: Dictionary = _echo_picker_rows[i]
 			(rd["label"] as Label).text = label_text
+			(rd["button"] as Button).text = button_text
 			(rd["row"] as HBoxContainer).visible = true
 		else:
 			# Extra row — duplicate the first pre-built row as a template.
@@ -289,6 +295,7 @@ func _render_echo_picker(data: Dictionary, phase: String) -> void:
 			if extra_label != null:
 				extra_label.text = label_text
 			if extra_btn != null:
+				extra_btn.text = button_text
 				var idx_capture := i
 				extra_btn.pressed.connect(_on_echo_picker_row_pressed.bind(idx_capture))
 			_echo_picker_section.add_child(extra_row)
@@ -342,23 +349,17 @@ func _render_resolution(data: Dictionary) -> void:
 
 
 func _apply_phase_visibility(phase: String) -> void:
-	_thread_panel.visible = phase == "thread_select" or phase == "invitation"
-	_echo_panel.visible = phase == "echo_missing" or phase == "thread_select" or phase == "invitation"
+	_picking = phase == "select" or phase == "invitation"
+	_echo_panel.visible = _picking
 	_resolution_panel.visible = phase == "aftermath"
-	_apply_responsive_composition(phase)
-
-
-func _apply_responsive_composition(phase: String) -> void:
-	var content_grid := _content_area if _content_area != null else find_child("ContentArea", true, false) as GridContainer
-	if content_grid == null:
-		return
-	var has_two_panels := phase == "thread_select" or phase == "invitation"
-	content_grid.columns = 2 if has_two_panels and _layout_profile != &"compact" else 1
+	_sync_thread_host()
 
 
 func _apply_action_slots(actions: Dictionary) -> void:
 	_apply_slot_to_button(actions, "nav.back", _back_button, "Back")
 	_apply_slot_to_button(actions, "cta.begin_rite", _begin_rite_button, "Begin Rite")
+	if _inspect_seq != null:
+		_begin_rite_button.disabled = true
 	_apply_slot_to_button(actions, "cta.confirm", _confirm_button, "Confirm")
 
 
@@ -373,7 +374,23 @@ func _apply_slot_to_button(actions: Dictionary, slot: String, button: Button, fa
 		button.disabled = true
 
 
+func thread_string() -> ThreadString:
+	return _thread_string
+
+
+func thread_scroll() -> ScrollContainer:
+	return _thread_lane
+
+
 func _on_back_pressed() -> void:
+	var data_v: Variant = _last_snapshot.get("data", {})
+	var actions_v: Variant = _last_snapshot.get("actions", {})
+	var back_v: Variant = (actions_v as Dictionary).get("nav.back", {}) if actions_v is Dictionary else {}
+	var phase := str((data_v as Dictionary).get("phase", "select")) if data_v is Dictionary else "select"
+	if phase == "select" and _thread_string.is_visible_in_tree() and back_v is Dictionary \
+			and not (back_v as Dictionary).is_empty() and not bool((back_v as Dictionary).get("disabled", false)):
+		thread_zoom_requested.emit((back_v as Dictionary).duplicate())
+		return
 	_emit_slot_action("nav.back")
 
 
@@ -385,26 +402,25 @@ func _on_confirm_pressed() -> void:
 	_emit_slot_action("cta.confirm")
 
 
-func _on_thread_row_pressed(index: int) -> void:
-	if index < 0 or index >= _thread_items.size():
+func _on_thread_bead_pressed(key: int, state: StringName) -> void:
+	var data_v: Variant = _last_snapshot.get("data", {})
+	var data: Dictionary = data_v if data_v is Dictionary else {}
+	if state == ThreadSlotItem.STATE_HELD:
+		_inspect_seq = null
+		var entry := _entry_for_seq(_thread_items, key)
+		var thread_id := str(entry.get("id", ""))
+		_refresh_thread_marks(data)
+		if not thread_id.is_empty():
+			action_requested.emit({ "type": "weave.select_thread", "thread_id": thread_id })
 		return
-	var item_v: Variant = _thread_items[index]
-	if not (item_v is Dictionary):
-		return
-	var item: Dictionary = item_v
-	action_requested.emit({
-		"type": "weave.select_thread",
-		"thread_id": str(item.get("id", "")),
-	})
+	_inspect_seq = null if _inspect_seq != null and int(_inspect_seq) == key else key
+	_refresh_thread_marks(data)
 
 
-func _on_thread_card_selected(thread_id: String) -> void:
-	if thread_id.is_empty():
-		return
-	action_requested.emit({
-		"type": "weave.select_thread",
-		"thread_id": thread_id,
-	})
+func _refresh_thread_marks(data: Dictionary) -> void:
+	_mark_thread_selection(str(data.get("selected_thread_id", "")))
+	var actions_v: Variant = _last_snapshot.get("actions", {})
+	_apply_action_slots(actions_v if actions_v is Dictionary else {})
 
 
 func _on_echo_picker_row_pressed(index: int) -> void:
@@ -413,6 +429,9 @@ func _on_echo_picker_row_pressed(index: int) -> void:
 	var echo_id := str(_echo_picker_ids[index])
 	if echo_id.is_empty():
 		return
+	_inspect_seq = null
+	var data_v: Variant = _last_snapshot.get("data", {})
+	_refresh_thread_marks(data_v if data_v is Dictionary else {})
 	action_requested.emit({ "type": "weave.pick_echo", "echo_id": echo_id })
 
 
@@ -428,10 +447,8 @@ func _emit_slot_action(slot: String) -> void:
 
 func _phase_title(phase: String) -> String:
 	match phase:
-		"echo_missing":
-			return "Choose Echo"
-		"thread_select":
-			return "Choose Thread"
+		"select":
+			return ThreadUiText.WEAVE_HEADER_SELECT
 		"invitation":
 			return "Invitation"
 		"aftermath":

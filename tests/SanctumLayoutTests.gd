@@ -51,11 +51,16 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("sanctum.layout/profile_driven_composition",         Callable(SanctumLayoutTests, "_t_profile_driven_composition"))
 	runner.register_test("sanctum.layout/overview_header_drives_body_geometry", Callable(SanctumLayoutTests, "_t_overview_header_drives_body_geometry"))
 	runner.register_test("sanctum.layout/weaving_compact_scroll_geometry",    Callable(SanctumLayoutTests, "_t_weaving_compact_scroll_geometry"))
+	runner.register_test("sanctum.layout/weave_select_card_and_lane_at_all_sizes", Callable(SanctumLayoutTests, "_t_weave_select_card_and_lane_at_all_sizes"))
+	runner.register_test("sanctum.layout/weave_fourth_held_bead_visible_without_scroll", Callable(SanctumLayoutTests, "_t_weave_fourth_held_bead_visible_without_scroll"))
+	runner.register_test("sanctum.layout/weave_lane_last_bead_clears_rail_at_max_scroll", Callable(SanctumLayoutTests, "_t_weave_lane_last_bead_clears_rail_at_max_scroll"))
 	runner.register_test("sanctum.layout/sanctum_rail_target_minima",         Callable(SanctumLayoutTests, "_t_sanctum_rail_target_minima"))
 	runner.register_test("sanctum.layout/sanctum_rail_width_caps",            Callable(SanctumLayoutTests, "_t_sanctum_rail_width_caps"))
 	runner.register_test("sanctum.layout/return_notice_does_not_block_rail",   Callable(SanctumLayoutTests, "_t_return_notice_does_not_block_rail"))
 	runner.register_test("sanctum.layout/ancestor_hide_disables_shell_layers", Callable(SanctumLayoutTests, "_t_ancestor_hide_disables_shell_layers"))
 	runner.register_test("sanctum.layout/notification_compact_safe_scroll",    Callable(SanctumLayoutTests, "_t_notification_compact_safe_scroll"))
+	runner.register_test("sanctum.layout/thread_string_full_cap_above_bottom_inset", Callable(SanctumLayoutTests, "_t_thread_string_full_cap_above_bottom_inset"))
+	runner.register_test("sanctum.layout/thread_string_clears_ase_card_children", Callable(SanctumLayoutTests, "_t_thread_string_clears_ase_card_children"))
 
 
 static func _make_save(roster: Array = [], institutions: Dictionary = {}) -> Dictionary:
@@ -519,20 +524,21 @@ static func _t_profile_driven_composition() -> Dictionary:
 	weaving.call("set_layout", compact_layout)
 	if (weaving.find_child("ContentArea", true, false) as GridContainer).columns != 1:
 		_free_tree_node(weaving)
-		return { "ok": false, "error": "Weaving compact must use one content column" }
-	if (weaving.find_child("ThreadCardGrid", true, false) as GridContainer).columns != 3:
+		return { "ok": false, "error": "Weaving compact card must use one content column (D-53: the rope is in the lane)" }
+	var weave_string := weaving.find_child("ThreadString", true, false) as ThreadString
+	if weave_string == null or weave_string.mode != ThreadString.MODE_WEAVE:
 		_free_tree_node(weaving)
-		return { "ok": false, "error": "Weaving compact landscape must retain three thread columns" }
+		return { "ok": false, "error": "Weaving screen must hold one ThreadString in weave mode" }
 	var compact_weaving_width: float = 960.0 + weaving.offset_right - weaving.offset_left
 	weaving.call("set_layout", standard_layout)
-	if (weaving.find_child("ContentArea", true, false) as GridContainer).columns != 2:
+	if (weaving.find_child("ContentArea", true, false) as GridContainer).columns != 1:
 		_free_tree_node(weaving)
-		return { "ok": false, "error": "Weaving standard must use two content columns" }
+		return { "ok": false, "error": "Weaving standard must use one content column" }
 	var standard_weaving_width: float = 1280.0 + weaving.offset_right - weaving.offset_left
 	weaving.call("set_layout", wide_layout)
-	if (weaving.find_child("ContentArea", true, false) as GridContainer).columns != 2:
+	if (weaving.find_child("ContentArea", true, false) as GridContainer).columns != 1:
 		_free_tree_node(weaving)
-		return { "ok": false, "error": "Weaving wide must use two content columns" }
+		return { "ok": false, "error": "Weaving wide must use one content column" }
 	var weaving_width: float = 1920.0 + weaving.offset_right - weaving.offset_left
 	weaving.set("_last_snapshot", { "data": { "phase": "aftermath" } })
 	weaving.call("set_layout", wide_layout)
@@ -540,17 +546,18 @@ static func _t_profile_driven_composition() -> Dictionary:
 		_free_tree_node(weaving)
 		return { "ok": false, "error": "Weaving single-panel phases must span the full content width" }
 	var content_area := weaving.find_child("ContentArea", true, false) as GridContainer
-	var thread_panel := weaving.find_child("ThreadPanel", true, false) as Control
+	var thread_lane := weaving.find_child("ThreadLane", true, false) as Control
+	var card := weaving.find_child("RootPanel", true, false) as Control
 	var echo_panel := weaving.find_child("EchoPanel", true, false) as Control
 	var resolution_panel := weaving.find_child("ResolutionPanel", true, false) as Control
-	var thread_card := weaving.find_child("ThreadCard1", true, false) as Control
+	var thread_host := weaving.find_child("ThreadStringHost", true, false) as Control
 	if content_area == null or content_area.size_flags_horizontal != Control.SIZE_EXPAND_FILL \
-			or thread_panel == null or thread_panel.size_flags_horizontal != Control.SIZE_EXPAND_FILL \
+			or thread_lane == null or card == null or card.is_ancestor_of(thread_lane) \
 			or echo_panel == null or echo_panel.size_flags_horizontal != Control.SIZE_EXPAND_FILL \
 			or resolution_panel == null or resolution_panel.size_flags_horizontal != Control.SIZE_EXPAND_FILL \
-			or thread_card == null or thread_card.size_flags_horizontal != Control.SIZE_EXPAND_FILL:
+			or thread_host == null or thread_host.size_flags_horizontal == Control.SIZE_EXPAND_FILL:
 		_free_tree_node(weaving)
-		return { "ok": false, "error": "Weaving authored panels do not expand into their available grid columns" }
+		return { "ok": false, "error": "Weaving: the Echo column must expand and the rope lane must be outside the card" }
 	_free_tree_node(weaving)
 
 	var realms := _instantiate_in_tree(RealmSelectScreenScene)
@@ -591,12 +598,14 @@ static func _t_profile_driven_composition() -> Dictionary:
 	sanctum.call("set_layout", wide_layout)
 	var wide_header_width := (sanctum.find_child("HeaderCard", true, false) as Control).custom_minimum_size.x
 	var wide_left_width := (sanctum.find_child("LeftStack", true, false) as Control).offset_right
-	var wide_right_width := -(sanctum.find_child("RightStack", true, false) as Control).offset_left
+	var wide_right_node := sanctum.find_child("RightStack", true, false) as Control
+	var wide_right_span := -wide_right_node.offset_left
+	var wide_right_width := wide_right_node.offset_right - wide_right_node.offset_left
 	_free_tree_node(sanctum)
 	if compact_header_width >= wide_header_width:
 		return { "ok": false, "error": "Sanctum hub wide header cap did not expand from compact" }
 	var compact_spatial_clearance := 960.0 - compact_left_width - compact_right_width
-	var wide_spatial_clearance := 1920.0 - wide_left_width - wide_right_width
+	var wide_spatial_clearance := 1920.0 - wide_left_width - wide_right_span
 	if wide_spatial_clearance <= compact_spatial_clearance:
 		return { "ok": false, "error": "Sanctum wide profile does not expose more spatial field" }
 	if wide_left_width > 360.0 or wide_right_width > 340.0:
@@ -629,7 +638,8 @@ static func _t_overview_header_drives_body_geometry() -> Dictionary:
 			"ase_rate_per_hour": 1.5,
 			"ekwan_balance": 3,
 			"party_slots": [],
-			"thread_reserve": [],
+			"thread_held": [],
+			"thread_loose": [],
 			"thread_reserve_cap": 4,
 			"active_vow": {
 				"proverb_twi": "Praye, se woyi baako a na ebu; wokabomu a emmu",
@@ -647,10 +657,6 @@ static func _t_overview_header_drives_body_geometry() -> Dictionary:
 	var management := sanctum.find_child("SanctumMgmtBtn", true, false) as Button
 	var header_copy := sanctum.find_child("HeaderCopy", true, false) as HBoxContainer
 	var vow_copy := sanctum.find_child("VowCopyStack", true, false) as VBoxContainer
-	var thread_header := sanctum.find_child("ThreadHeader", true, false) as Label
-	var thread_empty := sanctum.find_child("ThreadEmptyLabel", true, false) as Label
-	var thread_note := sanctum.find_child("ThreadNoteLabel", true, false) as Label
-	var thread_count := sanctum.find_child("ThreadCountLabel", true, false) as Label
 	var top_band := sanctum.find_child("TopBand", true, false) as Control
 	var layout_root := sanctum.find_child("LayoutRoot", true, false) as Control
 	var overview_flow := sanctum.find_child("OverviewFlow", true, false) as Control
@@ -660,15 +666,13 @@ static func _t_overview_header_drives_body_geometry() -> Dictionary:
 	var left_stack := sanctum.find_child("LeftStack", true, false) as Control
 	var right_stack := sanctum.find_child("RightStack", true, false) as Control
 	var party_panel := sanctum.find_child("PartyPanel", true, false) as Control
-	var thread_panel := sanctum.find_child("ThreadPanel", true, false) as Control
+	var thread_string := sanctum.find_child("ThreadString", true, false) as Control
 	if title == null or vow_mantra == null or vow_compliance == null or guidance == null \
 			or management == null or header_copy == null or vow_copy == null \
-			or thread_header == null or thread_empty == null \
-			or thread_note == null or thread_count == null \
 			or top_band == null or layout_root == null or overview_flow == null or overview_body == null \
 			or header_card == null or ase_card == null \
 			or left_stack == null or right_stack == null \
-			or party_panel == null or thread_panel == null:
+			or party_panel == null or thread_string == null:
 		viewport.free()
 		return { "ok": false, "error": "Sanctum overview responsive fixture is incomplete" }
 	if sanctum.find_child("TitleScroll", true, false) != null \
@@ -731,7 +735,7 @@ static func _t_overview_header_drives_body_geometry() -> Dictionary:
 		var left_rect := left_stack.get_global_rect()
 		var right_rect := right_stack.get_global_rect()
 		var party_rect := party_panel.get_global_rect()
-		var thread_rect := thread_panel.get_global_rect()
+		var thread_rect := thread_string.get_global_rect()
 		if not is_equal_approx(header_card.custom_minimum_size.x, float(case["header_width"])):
 			viewport.free()
 			return { "ok": false, "error": "Sanctum header width ignored the %s profile" % str(case["name"]) }
@@ -746,20 +750,33 @@ static func _t_overview_header_drives_body_geometry() -> Dictionary:
 		if not screen_rect.encloses(header_rect) or not screen_rect.encloses(ase_rect):
 			viewport.free()
 			return { "ok": false, "error": "Sanctum header or Ase card escaped the safe screen at %s" % str(case["name"]) }
-		if str(case["name"]) == "compact" and right_rect.position.x - left_rect.end.x < 260.0:
+		if str(case["name"]) == "compact" and thread_rect.position.x - left_rect.end.x < 260.0:
 			viewport.free()
-			return { "ok": false, "error": "Compact Sanctum side cards left too little spatial field" }
-		if str(case["name"]) == "compact" and (not is_equal_approx(right_rect.size.x, 280.0) or thread_rect.size.x > 284.5):
+			return { "ok": false, "error": "Compact Sanctum side furniture left too little spatial field" }
+		if str(case["name"]) == "compact" and not is_equal_approx(right_rect.size.x, 280.0):
 			viewport.free()
-			return { "ok": false, "error": "Compact Thread Reserve exceeded its authored 280-unit side-card cap" }
-		if str(case["name"]) == "compact" and screen_rect.end.y - thread_rect.end.y < 15.5:
+			return { "ok": false, "error": "Compact Sanctum right stack lost its authored 280-unit width" }
+		if right_rect.end.x > thread_rect.position.x - 7.5:
 			viewport.free()
-			return { "ok": false, "error": "Compact Thread Reserve did not retain the 16-unit safe bottom inset" }
+			return { "ok": false, "error": "Active Effects stack was not moved left of the Thread string by lane width plus 8 at %s: right=%s string=%s" % [str(case["name"]), str(right_rect), str(thread_rect)] }
+		if screen_rect.end.y - thread_rect.end.y < 15.5:
+			viewport.free()
+			return { "ok": false, "error": "Thread string did not keep the 16-unit safe bottom inset at %s" % str(case["name"]) }
+		if absf(thread_rect.position.y - (ase_rect.end.y + float(thread_string.call("pin_clearance")))) > 1.0 or thread_rect.end.x > float(viewport.size.x) + 0.5:
+			viewport.free()
+			return { "ok": false, "error": "Thread string is not pinned under the Ase card, inside the screen, at %s: ase=%s string=%s" % [str(case["name"]), str(ase_rect), str(thread_rect)] }
+		var pin_rect := (thread_string.find_child("Pin", true, false) as Control).get_global_rect()
+		var ekwan_bottom := (sanctum.find_child("EkwanLabel", true, false) as Control).get_global_rect().end.y
+		var overlap_share: float = (load("res://assets/ui/thread/thread_rope_tuning.tres") as Resource).get("pin_overlap_share")
+		var pin_sink := ase_rect.end.y - pin_rect.position.y
+		if absf(pin_sink - overlap_share * pin_rect.size.y) > 1.0 or pin_rect.position.y < ekwan_bottom:
+			viewport.free()
+			return { "ok": false, "error": "Pin does not sink the tuned share of its diameter into the Ase card, or it rises over the Ekwan label at %s: sink=%.2f diameter=%.2f ekwan_bottom=%.2f pin_top=%.2f" % [str(case["name"]), pin_sink, pin_rect.size.y, ekwan_bottom, pin_rect.position.y] }
 		if header_rect.intersects(party_rect) or top_rect.intersects(party_rect) \
-				or header_rect.intersects(thread_rect) or top_rect.intersects(thread_rect):
+				or header_rect.intersects(thread_rect) or ase_rect.intersects(thread_rect) or party_rect.intersects(thread_rect):
 			var overlap_error := {
 				"ok": false,
-				"error": "Sanctum header overlaps Departure Party or Thread Reserve at %s: top=%s header=%s party=%s thread=%s body=%s" % [
+				"error": "Sanctum header overlaps Departure Party or Thread string at %s: top=%s header=%s party=%s thread=%s body=%s" % [
 					str(case["name"]),
 					str(top_rect),
 					str(header_rect),
@@ -777,7 +794,7 @@ static func _t_overview_header_drives_body_geometry() -> Dictionary:
 			viewport.free()
 			return overlap_error
 		if party_rect.position.y < body_rect.position.y - 0.5 \
-				or thread_rect.position.y < body_rect.position.y - 0.5 \
+				or thread_rect.position.y < ase_rect.end.y - 0.5 \
 				or party_rect.end.y > screen_rect.end.y + 0.5 \
 				or thread_rect.end.y > screen_rect.end.y + 0.5:
 			var bounds_error := {
@@ -796,10 +813,9 @@ static func _t_overview_header_drives_body_geometry() -> Dictionary:
 			if not header_label.visible or not header_rect.encloses(header_label.get_global_rect()):
 				viewport.free()
 				return { "ok": false, "error": "%s escaped or disappeared from the Sanctum header at %s" % [header_label.name, str(case["name"])] }
-		for thread_label in [thread_header, thread_count, thread_empty, thread_note]:
-			if not thread_label.visible or not thread_rect.encloses(thread_label.get_global_rect()):
-				viewport.free()
-				return { "ok": false, "error": "%s escaped or disappeared from Thread Reserve at %s" % [thread_label.name, str(case["name"])] }
+		if not thread_string.visible or thread_rect.size.x < 48.0 or thread_rect.size.y < 48.0:
+			viewport.free()
+			return { "ok": false, "error": "Thread string disappeared or fell below the 48-unit strip at %s: %s" % [str(case["name"]), str(thread_rect)] }
 		if management.get_global_rect().size.x < 48.0 or management.get_global_rect().size.y < 48.0:
 			viewport.free()
 			return { "ok": false, "error": "Sanctum Institutions action fell below the 48-unit target at %s" % str(case["name"]) }
@@ -832,23 +848,29 @@ static func _t_weaving_compact_scroll_geometry() -> Dictionary:
 		"logical_size": Vector2(960, 540),
 	})
 	var threads: Array = []
+	var loose: Array = []
 	for i in range(6):
 		threads.append({
 			"id": "thread.test.%d" % i,
 			"virtue": "courage",
 			"quality_tier": "clean",
+			"arrived_seq": i,
 		})
+	for i in range(4):
+		loose.append({ "id": "thread.loose.%d" % i, "virtue": "truth", "quality_tier": "broken", "arrived_seq": 10 + i, "step": "loose" })
 	weaving.call("set_snapshot", {
 		"type": "flow.weaving_rite",
 		"meta": { "t": 0 },
 		"data": {
-			"phase": "thread_select",
+			"phase": "select",
 			"selected_echo": {
 				"name": "Akua",
 				"standing": 1,
 				"calling_origin": "uncalled",
 			},
 			"thread_reserve": threads,
+			"thread_loose": loose,
+			"thread_reserve_cap": 6,
 			"selected_thread_id": "",
 			"invitation_lines": [],
 			"outcome": "",
@@ -858,33 +880,32 @@ static func _t_weaving_compact_scroll_geometry() -> Dictionary:
 		"actions": {},
 	})
 	_force_control_layout(weaving)
-	var scroll := weaving.find_child("ContentScroll", true, false) as ScrollContainer
-	var content := weaving.find_child("ContentArea", true, false) as Control
+	var scroll := weaving.find_child("ThreadLane", true, false) as ScrollContainer
+	var content := weaving.find_child("ThreadStringHost", true, false) as Control
 	var action_bar := weaving.find_child("ActionBar", true, false) as Control
 	if scroll == null or content == null or action_bar == null:
 		viewport.free()
 		return { "ok": false, "error": "Weaving compact scene lacks authored scroll body or fixed ActionBar" }
-	var visible_cards := 0
-	for i in range(1, 7):
-		var card := weaving.find_child("ThreadCard%d" % i, true, false) as Control
-		if card != null and card.visible:
-			visible_cards += 1
-	if visible_cards != 6:
+	var string_rows := (weaving.find_child("ThreadString", true, false) as ThreadString).rows()
+	if string_rows.size() != 10:
 		viewport.free()
-		return { "ok": false, "error": "Expected six visible Thread cards, got %d" % visible_cards }
+		return { "ok": false, "error": "Expected 6 held and 4 loose Thread beads, got %d rows" % string_rows.size() }
 	if scroll.horizontal_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED:
 		viewport.free()
-		return { "ok": false, "error": "Weaving body must disable horizontal scrolling" }
+		return { "ok": false, "error": "Weaving rope lane must disable horizontal scrolling" }
 	if content.get_combined_minimum_size().y <= scroll.size.y:
 		viewport.free()
-		return { "ok": false, "error": "Compact six-card fixture did not exercise vertical overflow" }
+		return { "ok": false, "error": "Compact ten-bead fixture did not exercise vertical overflow of the rope lane" }
+	content.get_combined_minimum_size()
+	scroll.get_combined_minimum_size()
+	scroll.notification(Container.NOTIFICATION_SORT_CHILDREN)
 	var vbar := scroll.get_v_scroll_bar()
 	if vbar == null or vbar.max_value <= vbar.page:
 		viewport.free()
-		return { "ok": false, "error": "Weaving compact body cannot scroll to its overflow content" }
-	if scroll.size.x < 800.0 or content.size.x < 800.0:
+		return { "ok": false, "error": "Weaving compact rope lane cannot scroll to its overflow content" }
+	if scroll.size.y < 540.0 - 0.5 or not is_equal_approx(scroll.get_global_rect().end.x, 960.0):
 		viewport.free()
-		return { "ok": false, "error": "Weaving compact scroll body collapsed instead of using safe width" }
+		return { "ok": false, "error": "Weaving rope lane must take the full height at the right edge, got %s" % str(scroll.get_global_rect()) }
 	if _is_descendant_of(action_bar, scroll):
 		viewport.free()
 		return { "ok": false, "error": "Weaving ActionBar is inside the scrolling body" }
@@ -895,6 +916,126 @@ static func _t_weaving_compact_scroll_geometry() -> Dictionary:
 		return { "ok": false, "error": "Weaving ActionBar bottom %.1f exceeds safe content bottom %.1f" % [action_bottom, safe_content_bottom] }
 	viewport.free()
 	return { "ok": true }
+
+## A real SanctumShell at a logical `size` showing a rite snapshot. Returns { vp, screen }. The caller frees vp.
+static func _weave_in_shell(size: Vector2i, phase: String, held_count: int, loose_count := 0) -> Dictionary:
+	var tree := Engine.get_main_loop() as SceneTree
+	var host := tree.current_scene.get_node_or_null("UISnapshotRenderer") if tree != null and tree.current_scene != null else null
+	if host == null:
+		return {}
+	var vp := SubViewport.new()
+	vp.size = size
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	host.add_child(vp)
+	var shell := SanctumShellScene.instantiate() as SanctumShell
+	vp.add_child(shell)
+	var layout := ResponsiveLayoutController.calculate_layout(Vector2(size))
+	layout["logical_size"] = Vector2(size)  # `size` is the LOGICAL size; the viewport is not content-scaled here
+	shell.set_layout(layout)
+	shell.set_snapshot({ "type": "flow.sanctum", "meta": { "t": 1 }, "data": {}, "actions": {} })
+	var held: Array = []
+	for i in held_count:
+		held.append({ "id": "t.%d" % i, "virtue": "courage", "quality_tier": "clean", "arrived_seq": i })
+	var loose: Array = []
+	for i in loose_count:
+		loose.append({ "id": "t.l%d" % i, "virtue": "truth", "quality_tier": "broken", "arrived_seq": 10 + i, "step": "loose" })
+	var candidates: Array = []
+	for i in 6:
+		candidates.append({ "id": "e.%d" % i, "name": "Akua", "standing": 1, "calling": "okofor", "calling_origin": "uncalled" })
+	var picked := phase == "invitation"
+	shell.set_snapshot({ "type": "flow.weaving_rite", "meta": { "t": 2 },
+		"data": { "phase": phase, "thread_reserve": held, "thread_loose": loose, "thread_reserve_cap": 6,
+			"selected_thread_id": "t.0" if picked else "", "echo_candidates": candidates,
+			"selected_echo": { "id": "e.0", "name": "Akua", "standing": 1 } if picked else {}, "invitation_lines": [] },
+		"actions": { "cta.begin_rite": { "type": "weave.begin_rite", "label": "Begin Rite", "disabled": not picked } } })
+	_force_control_layout(vp)
+	return { "vp": vp, "screen": shell.get("_active_overlay") }
+
+
+static func _t_weave_select_card_and_lane_at_all_sizes() -> Dictionary:
+	for size in [Vector2i(1280, 720), Vector2i(1536, 864), Vector2i(1920, 1080), Vector2i(960, 540)]:
+		for phase in ["select", "invitation"]:
+			var env := _weave_in_shell(size, phase, 4)
+			if env.is_empty():
+				return { "ok": false, "error": "fixture host missing" }
+			var screen: Control = env["screen"]
+			var grid := screen.find_child("ContentArea", true, false) as GridContainer
+			var echo := screen.find_child("EchoPanel", true, false) as Control
+			var card := screen.find_child("RootPanel", true, false) as Control
+			var lane := screen.find_child("ThreadLane", true, false) as Control
+			var string_node := screen.find_child("ThreadString", true, false) as ThreadString
+			var why := ""
+			if grid.columns != 1:
+				why = "columns %d" % grid.columns
+			elif not echo.is_visible_in_tree() or not lane.is_visible_in_tree() or not string_node.is_visible_in_tree():
+				why = "the Echo list or the string is hidden"
+			elif card.get_global_rect().end.x > lane.get_global_rect().position.x + 0.5:
+				why = "the card overlaps the rope lane"
+			elif echo.size.x < 200.0:
+				why = "the Echo column is %.0f wide, under 200" % echo.size.x
+			elif absf(lane.get_global_rect().end.x - float(size.x)) > 0.5:
+				why = "the lane does not end at the screen edge"
+			(env["vp"] as Node).free()
+			if why != "":
+				return { "ok": false, "error": "%s %s: %s" % [str(size), phase, why] }
+	return { "ok": true }
+
+
+## The 4th held bead is a real need: the cap starts at 4 and a player holds 4 at once.
+static func _t_weave_fourth_held_bead_visible_without_scroll() -> Dictionary:
+	for size in [Vector2i(1280, 720), Vector2i(1536, 864), Vector2i(1920, 1080)]:
+		var env := _weave_in_shell(size, "select", 4)
+		if env.is_empty():
+			return { "ok": false, "error": "fixture host missing" }
+		var screen: Control = env["screen"]
+		var scroll := screen.find_child("ThreadLane", true, false) as ScrollContainer
+		var rope := screen.find_child("ThreadString", true, false) as ThreadString
+		var row := rope.row_for(3)
+		var bead := row.get_global_rect()
+		var view := scroll.get_global_rect()
+		var why := ""
+		if scroll.scroll_vertical != 0:
+			why = "the page starts scrolled"
+		elif absf(rope.pin_global().y - rope.pin_radius() - float((load("res://assets/ui/thread/thread_rope_tuning.tres") as ThreadRopeTuning).weave_pin_top(size.y))) > 1.5:
+			why = "the pin top is not at the Weave pin top"
+		elif bead.end.y > view.end.y + 0.5 or bead.position.y < view.position.y - 0.5:
+			why = "4th held bead spans y %.1f to %.1f, the visible body is %.1f to %.1f" % [bead.position.y, bead.end.y, view.position.y, view.end.y]
+		(env["vp"] as Node).free()
+		if why != "":
+			return { "ok": false, "error": "%s: %s" % [str(size), why] }
+	return { "ok": true }
+
+
+static func _t_weave_lane_last_bead_clears_rail_at_max_scroll() -> Dictionary:
+	for size in [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(1536, 864)]:
+		var env := _weave_in_shell(size, "select", 4, 12)
+		if env.is_empty():
+			return { "ok": false, "error": "fixture host missing" }
+		var screen: Control = env["screen"]
+		var shell := (env["vp"] as Node).get_child(0) as SanctumShell
+		var scroll := screen.find_child("ThreadLane", true, false) as ScrollContainer
+		var rope := screen.find_child("ThreadString", true, false) as ThreadString
+		var bar := scroll.get_v_scroll_bar()
+		scroll.scroll_vertical = int(bar.max_value)
+		_force_control_layout(env["vp"])
+		var rows := rope.rows()
+		var last_key := int(rope.get("_keys").back())
+		var rail_top := float(size.y) - float(shell.bottom_content_exclusion()) + float(shell.rail_gap())
+		var hit := rope.get_global_transform() * rope.hit_rect(last_key)
+		var centre_y := hit.get_center().y
+		var rope_end := rope.get_global_rect().end.y
+		var why := ""
+		if scroll.scroll_vertical < rope.bead_size():
+			why = "the lane does not scroll (%d), the check proves nothing" % scroll.scroll_vertical
+		elif rows.is_empty() or centre_y > rail_top:
+			why = "last bead hit centre y %.1f is below the rail top %.1f" % [centre_y, rail_top]
+		elif hit.end.y > rail_top or rope_end > rail_top:
+			why = "last bead hit bottom %.1f or rope end %.1f is below the rail top %.1f (the centre alone passes without the bottom room)" % [hit.end.y, rope_end, rail_top]
+		(env["vp"] as Node).free()
+		if why != "":
+			return { "ok": false, "error": "%s: %s" % [str(size), why] }
+	return { "ok": true }
+
 
 static func _t_return_notice_does_not_block_rail() -> Dictionary:
 	var tree := Engine.get_main_loop() as SceneTree
@@ -1176,6 +1317,91 @@ static func _push_pointer_click(viewport: SubViewport, position: Vector2) -> voi
 	release.button_index = MOUSE_BUTTON_LEFT
 	release.pressed = false
 	viewport.push_input(release, true)
+
+## Cap 6, a full string of loose beads and the +N chip: the longest string must stay above the bottom inset.
+static func _t_thread_string_full_cap_above_bottom_inset() -> Dictionary:
+	var tree := Engine.get_main_loop() as SceneTree
+	var fixture_host := tree.current_scene.get_node_or_null("UISnapshotRenderer") if tree != null and tree.current_scene != null else null
+	if fixture_host == null:
+		return { "ok": false, "error": "Ready fixture host unavailable for the full Thread string test" }
+	var tuning: ThreadRopeTuning = load("res://assets/ui/thread/thread_rope_tuning.tres")
+	var loose: Array = []
+	for i in tuning.sanctum_loose_max + 3:
+		loose.append({ "virtue": "wisdom", "quality_tier": "compromised", "arrived_seq": 100 + i, "step": "loose" })
+	var held: Array = []
+	for i in 3:
+		held.append({ "virtue": "courage", "quality_tier": "clean", "arrived_seq": 1 + i })
+	for size in [Vector2i(1280, 720), Vector2i(1536, 864), Vector2i(1920, 1080)]:
+		var viewport := SubViewport.new()
+		viewport.size = size
+		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		fixture_host.add_child(viewport)
+		var sanctum := SanctumScreenScene.instantiate() as Control
+		viewport.add_child(sanctum)
+		sanctum.call("set_snapshot", {
+			"type": "flow.sanctum", "meta": { "t": 1 },
+			"data": { "ase_balance": 42, "ase_rate_per_hour": 1.5, "ekwan_balance": 3, "party_slots": [],
+				"thread_held": held, "thread_loose": loose, "thread_reserve_cap": 6, "echo_detail_roster": [] },
+			"actions": {},
+		})
+		sanctum.call("set_bottom_content_exclusion", 16 + 88 + 8)
+		sanctum.call("set_layout", { "profile": &"standard", "logical_size": Vector2(size), "safe_insets": Vector4.ZERO })
+		_force_control_layout(sanctum)
+		sanctum.call("_refresh_overview_wrap_metrics")
+		_force_control_layout(sanctum)
+		var thread_string := sanctum.find_child("ThreadString", true, false) as ThreadString
+		var chip := thread_string.find_child("MoreChip", true, false) as Label
+		if thread_string.rows().size() < 6 or thread_string.rows().size() > 6 + tuning.sanctum_loose_max or not chip.visible:
+			viewport.free()
+			return { "ok": false, "error": "Fixture should draw cap 6, at most %d loose beads and the +N chip at %s" % [tuning.sanctum_loose_max, str(size)] }
+		var gap := sanctum.get_global_rect().end.y - thread_string.get_global_rect().end.y
+		viewport.free()
+		if gap < 15.5:
+			return { "ok": false, "error": "Full Thread string ends %.1f units above the bottom inset at %s, needs 16" % [gap, str(size)] }
+	return { "ok": true }
+
+static func _t_thread_string_clears_ase_card_children() -> Dictionary:
+	var tree := Engine.get_main_loop() as SceneTree
+	var fixture_host := tree.current_scene.get_node_or_null("UISnapshotRenderer") if tree != null and tree.current_scene != null else null
+	if fixture_host == null:
+		return { "ok": false, "error": "Ready fixture host unavailable for the Ase card clearance test" }
+	for window in [Vector2i(1280, 720), Vector2i(1536, 864), Vector2i(1920, 1080), Vector2i(2560, 1440)]:
+		var layout := ResponsiveLayoutController.calculate_layout(Vector2(window))
+		var logical: Vector2 = layout["logical_size"]
+		var viewport := SubViewport.new()
+		viewport.size = Vector2i(logical)
+		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		fixture_host.add_child(viewport)
+		var sanctum := SanctumScreenScene.instantiate() as Control
+		viewport.add_child(sanctum)
+		sanctum.call("set_snapshot", {
+			"type": "flow.sanctum", "meta": { "t": 1 },
+			"data": { "ase_balance": 42, "ase_rate_per_hour": 1.5, "ekwan_balance": 3, "party_slots": [],
+				"thread_held": [{ "virtue": "courage", "quality_tier": "clean", "arrived_seq": 1 }], "thread_loose": [],
+				"thread_reserve_cap": 6, "echo_detail_roster": [] },
+			"actions": {},
+		})
+		sanctum.call("set_bottom_content_exclusion", 16 + 88 + 8)
+		sanctum.call("set_layout", layout)
+		_force_control_layout(sanctum)
+		sanctum.call("_refresh_overview_wrap_metrics")
+		_force_control_layout(sanctum)
+		var card := sanctum.find_child("AseCard", true, false) as Control
+		var thread_string := sanctum.find_child("ThreadString", true, false) as ThreadString
+		var string_top := thread_string.get_global_rect().position.y
+		var pin_top := (thread_string.get_node("%Pin") as Control).get_global_rect().position.y
+		var lowest := card.get_global_rect().position.y
+		var lowest_name := "AseCard"
+		for node in card.find_children("*", "Control", true, false):
+			var child := node as Control
+			if child is Label and child.is_visible_in_tree() and child.get_global_rect().end.y > lowest:
+				lowest = child.get_global_rect().end.y
+				lowest_name = str(child.name)
+		var message := "%s: string top %.1f, pin top %.1f, lowest card label %s ends %.1f" % [str(window), string_top, pin_top, lowest_name, lowest]
+		viewport.free()
+		if minf(string_top, pin_top) < lowest - 0.5:
+			return { "ok": false, "error": "The Thread string (pin included) starts inside the Ase card. " + message }
+	return { "ok": true }
 
 static func _force_control_layout(root: Node) -> void:
 	for pass_index in range(4):

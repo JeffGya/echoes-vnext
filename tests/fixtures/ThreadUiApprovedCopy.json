@@ -1,0 +1,18 @@
+{
+ "WEAVE_HEADER_SELECT": "Choose an Echo and a Thread",
+ "LOOSE_REASON": "A loose Thread can't be woven.",
+ "CHOSEN_BUTTON": "Chosen",
+ "TAG_FORMAT": "%s · %s",
+ "RESULT_NEW": "New Threads: %d",
+ "RESULT_NONE": "No new Threads",
+ "RESULT_HINT_FULL": "The reserve is full. Weave a Thread to make space.",
+ "RESULT_TOTALS": "%d Threads · %d / %d held · %d loose",
+ "NOTICE_UNRAVEL": "A Thread has unraveled. To prevent this, weave Threads regularly and make space.",
+ "NOTICE_FORGIVEN": "A Thread was about to unravel. Anansi has spared it this time. Make sure to take care of your Threads and weave regularly.",
+ "tag(humility,clean)": "Humility · Clean",
+ "scene HeldCaption": "Held",
+ "scene LooseCaption": "Loose",
+ "scene Heading": "No new Threads",
+ "scene Hint": "The reserve is full. Weave a Thread to make space.",
+ "scene Totals": "0 Threads · 0 / 0 held · 0 loose"
+}

@@ -5,6 +5,7 @@
 [ext_resource type="Theme" uid="uid://8qssuuodths2" path="res://assets/theme/LivingTreeSystem.tres" id="2_q4uf4"]
 [ext_resource type="Script" path="res://ui/shared/BoardCamera.gd" id="3_bcam1"]
 [ext_resource type="PackedScene" path="res://ui/components/InventoryPanels.tscn" id="5_invpanels"]
+[ext_resource type="Script" path="res://ui/components/thread/ThreadZoom.gd" id="6_zoom"]
 
 [node name="SanctumShell" type="Control" unique_id=995803856]
 layout_mode = 3
@@ -167,6 +168,25 @@ size_flags_horizontal = 3
 theme_type_variation = &"ButtonSecondary"
 disabled = true
 text = "Weaving"
+
+[node name="ZoomLayer" type="CanvasLayer" parent="."]
+layer = 25
+
+[node name="ZoomShield" type="Control" parent="ZoomLayer"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="ThreadZoom" type="Node" parent="." node_paths=PackedStringArray("shield")]
+unique_name_in_owner = true
+script = ExtResource("6_zoom")
+shield = NodePath("../ZoomLayer/ZoomShield")
 
 [node name="NotificationLayer" type="CanvasLayer" parent="." unique_id=154086409]
 layer = 30

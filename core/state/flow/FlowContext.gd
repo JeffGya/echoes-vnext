@@ -104,7 +104,7 @@ var encounter_start_revealed_count: int = -1
 
 # V2-WEAVE-001: Threads crystallized from the most recently completed Realm (session-transient).
 # Populated by FlowRuntime._handle_complete_stage() on realm_complete.
-# Resets to [] on new game boot (FlowContext is freshly instantiated).
+# Reset to [] by boot() (fresh FlowContext) and by _handle_new_game.
 var last_realm_threads_earned: Array = []
 
 

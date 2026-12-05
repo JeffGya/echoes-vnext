@@ -1,6 +1,9 @@
 class_name ModalHost
 extends Control
 
+## Group the host is in while a modal is up. Controls under the modal read it to ignore input.
+const BLOCKING_GROUP := &"blocking_modal"
+
 signal action_requested(action: Dictionary)
 signal modal_dismissed(modal_id: StringName)
 
@@ -68,6 +71,7 @@ func _present_modal_scene(scene: PackedScene, payload: Dictionary = {}) -> bool:
 		return false
 	_modal_slot.add_child(modal)
 	_active_modal = modal
+	add_to_group(BLOCKING_GROUP)
 	visible = true
 	if modal.has_signal("action_requested"):
 		modal.connect("action_requested", Callable(self, "_on_modal_action_requested"))
@@ -88,6 +92,7 @@ func dismiss_modal() -> void:
 		_active_modal.queue_free()
 	_active_modal = null
 	_active_modal_id = &""
+	remove_from_group(BLOCKING_GROUP)
 	visible = false
 	if _previous_focus != null and is_instance_valid(_previous_focus) and _previous_focus.is_visible_in_tree():
 		_grab_focus_safely(_previous_focus)

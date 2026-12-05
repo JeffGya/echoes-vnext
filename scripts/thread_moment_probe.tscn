@@ -1,0 +1,55 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/thread_moment_probe.gd" id="1_probe"]
+[ext_resource type="PackedScene" path="res://ui/components/thread/ThreadString.tscn" id="2_string"]
+
+[node name="ThreadMomentProbe" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_probe")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.07, 0.1, 0.08, 1)
+
+[node name="AseCard" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -420.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = 90.0
+grow_horizontal = 0
+mouse_filter = 2
+color = Color(0.2, 0.17, 0.1, 1)
+
+[node name="ThreadString" parent="." instance=ExtResource("2_string")]
+unique_name_in_owner = true
+layout_mode = 1
+
+[node name="RefString" parent="." instance=ExtResource("2_string")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+
+[node name="Hud" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 12.0
+offset_top = 8.0
+offset_right = 600.0
+offset_bottom = 34.0
+text = "probe"

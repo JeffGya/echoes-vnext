@@ -203,6 +203,7 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 	var _reserve_view := ThreadService.reserve_view(_threads_src, _thread_reserve_cap, _thread_cfgs["threads"])
 	var _held_count: int = int(_reserve_view["held_count"])
 	var _last_forgiven := ThreadService.last_forgiven(sanctum)
+	var _unseen_events := ThreadService.unseen_events(sanctum)
 
 	# V2-WEAVE-002: Weaving Rite nav — enabled only when threads are available
 	actions["nav.weaving_rite"] = {
@@ -333,6 +334,7 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 		"a_thread_is_loose":  _reserve_view["a_thread_is_loose"],  # V2-WEAVE-003: derived unease fact (D-08)
 		"thread_forgiven_used": bool(sanctum.get("first_loose_used", false)),  # V2-WEAVE-003: D-35
 		"thread_last_forgiven": _last_forgiven,        # V2-WEAVE-003: ledger entry or {}
+		"thread_unseen_events": _unseen_events,        # V2-WEAVE-003: D-37, ledger entries after sanctum.thread_events_seen
 		"sanctum_layout": SanctumLayoutService.snapshot_layout(flow_ctx.save_data, _inst_snapshot),
 		"sanctum_occupants": SanctumLayoutService.snapshot_occupants(flow_ctx.save_data, roster, active_party_ids, _inst_snapshot),
 		"echo_detail_roster": echo_detail_roster,

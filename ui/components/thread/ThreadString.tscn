@@ -1,0 +1,112 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/components/thread/ThreadString.gd" id="1_string"]
+[ext_resource type="PackedScene" path="res://ui/components/ThreadSlotItem.tscn" id="2_item"]
+[ext_resource type="Texture2D" path="res://assets/ui/thread/tassel.png" id="3_tassel"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_chip"]
+; Margins and corners are set from ThreadString.gd (shares of the bead). The 1 px border is a hairline: fixed on purpose.
+bg_color = Color(0.2, 0.16, 0.06, 0.95)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.78, 0.63, 0.15, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pin"]
+; The 2 px border is a hairline: fixed on purpose. Corner 64 is larger than any pin, so the pin is always round.
+bg_color = Color(0.74, 0.55, 0.2, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.24, 0.16, 0.09, 1)
+corner_radius_top_left = 64
+corner_radius_top_right = 64
+corner_radius_bottom_right = 64
+corner_radius_bottom_left = 64
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_tag"]
+; Weave name tag. The 2 px border is a hairline: fixed on purpose. Margins are 8 so the text keeps clear of the border.
+bg_color = Color(0.102, 0.153, 0.118, 0.97)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.831, 0.686, 0.216, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+
+[node name="ThreadString" type="Control"]
+layout_mode = 3
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+grow_horizontal = 0
+script = ExtResource("1_string")
+item_scene = ExtResource("2_item")
+
+[node name="Rope" type="Line2D" parent="."]
+texture_filter = 4
+unique_name_in_owner = true
+texture_repeat = 2
+joint_mode = 2
+texture_mode = 1
+
+[node name="Beads" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="GhostItem" parent="." instance=ExtResource("2_item")]
+unique_name_in_owner = true
+visible = false
+mouse_filter = 2
+
+[node name="Tassel" type="Sprite2D" parent="."]
+texture_filter = 4
+unique_name_in_owner = true
+z_index = 1
+texture = ExtResource("3_tassel")
+
+[node name="MoreChip" type="Label" parent="."]
+unique_name_in_owner = true
+visible = false
+z_index = 1
+layout_mode = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.91, 0.69, 1)
+theme_override_styles/normal = SubResource("StyleBoxFlat_chip")
+text = "+0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Pin" type="Panel" parent="."]
+unique_name_in_owner = true
+z_index = 2
+layout_mode = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_pin")
+
+[node name="NameTag" type="Label" parent="."]
+unique_name_in_owner = true
+visible = false
+z_index = 3
+layout_mode = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.961, 0.945, 0.906, 1)
+theme_override_styles/normal = SubResource("StyleBoxFlat_tag")
+autowrap_mode = 3
+
+[connection signal="gui_input" from="NameTag" to="." method="_on_tag_input"]

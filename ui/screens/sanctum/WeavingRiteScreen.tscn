@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://ui/screens/sanctum/WeavingRiteScreen.gd" id="1_weave"]
-[ext_resource type="PackedScene" path="res://ui/components/ThreadSigilCard.tscn" id="2_thread_sigil"]
+[ext_resource type="PackedScene" path="res://ui/components/thread/ThreadString.tscn" id="2_thread_string"]
 
 [node name="WeavingRiteScreen" type="Control"]
 layout_mode = 3
@@ -24,13 +24,13 @@ grow_vertical = 2
 [node name="RootMargin" type="MarginContainer" parent="RootPanel"]
 layout_mode = 2
 theme_override_constants/margin_left = 16
-theme_override_constants/margin_top = 64
+theme_override_constants/margin_top = 48
 theme_override_constants/margin_right = 16
 theme_override_constants/margin_bottom = 16
 
 [node name="MainVBox" type="VBoxContainer" parent="RootPanel/RootMargin"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
 [node name="HeaderBar" type="PanelContainer" parent="RootPanel/RootMargin/MainVBox"]
 layout_mode = 2
@@ -38,9 +38,9 @@ layout_mode = 2
 [node name="HeaderMargin" type="MarginContainer" parent="RootPanel/RootMargin/MainVBox/HeaderBar"]
 layout_mode = 2
 theme_override_constants/margin_left = 16
-theme_override_constants/margin_top = 12
+theme_override_constants/margin_top = 8
 theme_override_constants/margin_right = 16
-theme_override_constants/margin_bottom = 12
+theme_override_constants/margin_bottom = 8
 
 [node name="HeaderRow" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/HeaderBar/HeaderMargin"]
 layout_mode = 2
@@ -75,180 +75,6 @@ size_flags_vertical = 3
 columns = 1
 theme_override_constants/separation = 10
 
-[node name="ThreadPanel" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
-
-[node name="ThreadPanelTitle" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "Choose a Thread"
-
-[node name="ThreadReserveList" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="ThreadRow1" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadReserveList"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="ThreadLabel1" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadReserveList/ThreadRow1"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Thread"
-
-[node name="ThreadSelectButton1" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadReserveList/ThreadRow1"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(140, 48)
-layout_mode = 2
-text = "Select"
-
-[node name="ThreadRow2" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadReserveList"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="ThreadLabel2" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadReserveList/ThreadRow2"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Thread"
-
-[node name="ThreadSelectButton2" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadReserveList/ThreadRow2"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(140, 48)
-layout_mode = 2
-text = "Select"
-
-[node name="ThreadRow3" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadReserveList"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="ThreadLabel3" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadReserveList/ThreadRow3"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Thread"
-
-[node name="ThreadSelectButton3" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadReserveList/ThreadRow3"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(140, 48)
-layout_mode = 2
-text = "Select"
-
-[node name="ThreadRow4" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadReserveList"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="ThreadLabel4" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadReserveList/ThreadRow4"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Thread"
-
-[node name="ThreadSelectButton4" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadReserveList/ThreadRow4"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(140, 48)
-layout_mode = 2
-text = "Select"
-
-[node name="ThreadRow5" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadReserveList"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="ThreadLabel5" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadReserveList/ThreadRow5"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Thread"
-
-[node name="ThreadSelectButton5" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadReserveList/ThreadRow5"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(140, 48)
-layout_mode = 2
-text = "Select"
-
-[node name="ThreadRow6" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadReserveList"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="ThreadLabel6" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadReserveList/ThreadRow6"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Thread"
-
-[node name="ThreadSelectButton6" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadReserveList/ThreadRow6"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(140, 48)
-layout_mode = 2
-text = "Select"
-
-[node name="EmptyThreadLabel" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-text = "No Threads are currently in reserve."
-
-[node name="ThreadCardGrid" type="GridContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-columns = 3
-theme_override_constants/h_separation = 8
-theme_override_constants/v_separation = 8
-
-[node name="ThreadCard1" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadCardGrid" unique_id=100000101 instance=ExtResource("2_thread_sigil")]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="ThreadCard2" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadCardGrid" unique_id=100000102 instance=ExtResource("2_thread_sigil")]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="ThreadCard3" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadCardGrid" unique_id=100000103 instance=ExtResource("2_thread_sigil")]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="ThreadCard4" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadCardGrid" unique_id=100000104 instance=ExtResource("2_thread_sigil")]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="ThreadCard5" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadCardGrid" unique_id=100000105 instance=ExtResource("2_thread_sigil")]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="ThreadCard6" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ThreadPanel/ThreadCardGrid" unique_id=100000106 instance=ExtResource("2_thread_sigil")]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-size_flags_horizontal = 3
-
 [node name="EchoPanel" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea"]
 unique_name_in_owner = true
 visible = false
@@ -261,6 +87,120 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
 text = "Choose an Echo"
+
+[node name="EchoPickerSection" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="EchoPickerRow1" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="EchoPickerLabel1" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow1"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Echo"
+
+[node name="EchoPickerButton1" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow1"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 48)
+layout_mode = 2
+text = "Choose"
+
+[node name="EchoPickerRow2" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="EchoPickerLabel2" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow2"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Echo"
+
+[node name="EchoPickerButton2" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow2"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 48)
+layout_mode = 2
+text = "Choose"
+
+[node name="EchoPickerRow3" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="EchoPickerLabel3" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow3"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Echo"
+
+[node name="EchoPickerButton3" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow3"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 48)
+layout_mode = 2
+text = "Choose"
+
+[node name="EchoPickerRow4" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="EchoPickerLabel4" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow4"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Echo"
+
+[node name="EchoPickerButton4" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow4"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 48)
+layout_mode = 2
+text = "Choose"
+
+[node name="EchoPickerRow5" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="EchoPickerLabel5" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow5"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Echo"
+
+[node name="EchoPickerButton5" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow5"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 48)
+layout_mode = 2
+text = "Choose"
+
+[node name="EchoPickerRow6" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="EchoPickerLabel6" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow6"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Echo"
+
+[node name="EchoPickerButton6" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow6"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 48)
+layout_mode = 2
+text = "Choose"
 
 [node name="CandidateList" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel"]
 unique_name_in_owner = true
@@ -400,121 +340,13 @@ text = "Select Echo"
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-text = "No Echoes currently resonate with this Thread."
+text = ""
 
-[node name="EchoPickerSection" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel"]
+[node name="EmptyThreadLabel" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="EchoPickerRow1" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="EchoPickerLabel1" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow1"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Echo"
-
-[node name="EchoPickerButton1" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow1"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 48)
-layout_mode = 2
-text = "Choose"
-
-[node name="EchoPickerRow2" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="EchoPickerLabel2" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow2"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Echo"
-
-[node name="EchoPickerButton2" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow2"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 48)
-layout_mode = 2
-text = "Choose"
-
-[node name="EchoPickerRow3" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="EchoPickerLabel3" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow3"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Echo"
-
-[node name="EchoPickerButton3" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow3"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 48)
-layout_mode = 2
-text = "Choose"
-
-[node name="EchoPickerRow4" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="EchoPickerLabel4" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow4"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Echo"
-
-[node name="EchoPickerButton4" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow4"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 48)
-layout_mode = 2
-text = "Choose"
-
-[node name="EchoPickerRow5" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="EchoPickerLabel5" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow5"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Echo"
-
-[node name="EchoPickerButton5" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow5"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 48)
-layout_mode = 2
-text = "Choose"
-
-[node name="EchoPickerRow6" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="EchoPickerLabel6" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow6"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Echo"
-
-[node name="EchoPickerButton6" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow6"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 48)
-layout_mode = 2
-text = "Choose"
+text = "No Threads are currently in reserve."
 
 [node name="ResolutionPanel" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea"]
 unique_name_in_owner = true
@@ -620,3 +452,18 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(120, 56)
 layout_mode = 2
 text = "Confirm"
+
+[node name="ThreadLane" type="ScrollContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 0
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 3
+
+[node name="ThreadStringHost" type="Control" parent="ThreadLane"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ThreadString" parent="ThreadLane/ThreadStringHost" instance=ExtResource("2_thread_string")]
+unique_name_in_owner = true
+layout_mode = 1
+mode = "weave"

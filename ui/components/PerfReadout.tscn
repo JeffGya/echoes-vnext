@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/components/PerfReadout.gd" id="1_perf"]
+
+[node name="PerfReadout" type="CanvasLayer"]
+layer = 120
+script = ExtResource("1_perf")
+
+[node name="Panel" type="PanelContainer" parent="."]
+mouse_filter = 2
+offset_left = 8.0
+offset_top = 8.0
+
+[node name="ReadoutLabel" type="Label" parent="Panel"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 12
+text = "perf"

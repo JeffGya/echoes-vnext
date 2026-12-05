@@ -1,0 +1,75 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/components/ThreadResultBlock.gd" id="1_block"]
+
+[node name="ThreadResultBlock" type="PanelContainer"]
+theme_type_variation = &"SanctumCard"
+script = ExtResource("1_block")
+
+[node name="Margin" type="MarginContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Row" type="HFlowContainer" parent="Margin"]
+unique_name_in_owner = true
+layout_mode = 2
+alignment = 1
+
+[node name="HeldGroup" type="VBoxContainer" parent="Margin/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="HeldBeads" type="HBoxContainer" parent="Margin/Row/HeldGroup"]
+unique_name_in_owner = true
+layout_mode = 2
+alignment = 1
+
+[node name="HeldCaption" type="Label" parent="Margin/Row/HeldGroup"]
+layout_mode = 2
+theme_type_variation = &"SanctumMuted"
+theme_override_font_sizes/font_size = 12
+text = "Held"
+horizontal_alignment = 1
+
+[node name="LooseGroup" type="VBoxContainer" parent="Margin/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LooseBeads" type="HBoxContainer" parent="Margin/Row/LooseGroup"]
+unique_name_in_owner = true
+layout_mode = 2
+alignment = 1
+
+[node name="LooseCaption" type="Label" parent="Margin/Row/LooseGroup"]
+layout_mode = 2
+theme_type_variation = &"SanctumMuted"
+theme_override_font_sizes/font_size = 12
+text = "Loose"
+horizontal_alignment = 1
+
+[node name="TextBox" type="VBoxContainer" parent="Margin/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Heading" type="Label" parent="Margin/Row/TextBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "No new Threads"
+autowrap_mode = 3
+
+[node name="Hint" type="Label" parent="Margin/Row/TextBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "The reserve is full. Weave a Thread to make space."
+autowrap_mode = 3
+
+[node name="Totals" type="Label" parent="Margin/Row/TextBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"SanctumMuted"
+theme_override_font_sizes/font_size = 14
+text = "0 Threads · 0 / 0 held · 0 loose"
+autowrap_mode = 3

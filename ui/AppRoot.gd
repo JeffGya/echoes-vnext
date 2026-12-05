@@ -30,6 +30,7 @@ const StageStopUITestsScript := preload("res://tests/StageStopUITests.gd")
 @onready var debug_panel: DebugPanel = %DebugPanel
 @onready var debug_scene_menu: DebugSceneMenu = %DebugSceneMenu
 @onready var debug_toggle: Button = %DebugToggle
+@onready var perf_readout: PerfReadout = %PerfReadout  # TEMPORARY (remove at S13 of V2-WEAVE-003)
 @onready var actions_container: Control = %ActionsContainer
 @onready var fallback_root: Control = %FallbackRoot
 @onready var econ_bank_timer: Timer = $EconBankTimer
@@ -300,6 +301,16 @@ func _on_debug_command(command: String) -> void:
 		_run_thread_command(parts)
 		return
 
+	# TEMPORARY (remove at S13 of V2-WEAVE-003): reduced motion switch for the session
+	if head == "reduced":
+		_run_reduced_command(parts)
+		return
+
+	# TEMPORARY (remove at S13 of V2-WEAVE-003): frame-time readout for the phone test (S11)
+	if head == "perf":
+		_run_perf_command(parts)
+		return
+
 	# -------------------------
 	# pickup debug scenes (V2-ITEM-001b C10 / debug only)
 	# -------------------------
@@ -406,7 +417,7 @@ func _on_debug_command(command: String) -> void:
 		return
 
 	_debug_print("Unknown command: " + cmd)
-	_debug_print("Try: tests | ase show | ase add 10 [reason] | ase spend 5 [reason] | ekwan show | ekwan add 1 | ekwan spend 1 | emotion [echo_id] | emotion set <echo_id> <fear|fear_base|morale> <0-100> | stopshort [on|off] | hero_info <echo_id> | combat_objective <combat|purify_shrine|recover|protect|endure|pursue|guide_spirit|show> (guide_spirit also takes [protect|escort] [join|nojoin]) | vow unlock <vow_id> | institution unlock <hearth|training_grounds|all> | spawn_ally | force_claimant_combat | force_charge_pressure [on|off] | force_recruit <success|fail|clear> | guide <hold|advance|protect|withdraw|engage|show|clear> [subject_id] | rankup [echo_id] | realm select <realm.01|realm.02> | realm show | recipe check|pay <type_id> <grade|ungraded> [make|upgrade] | inventory produce [direct|gather|event|arm] | pickup scene check|apply <event_now|arm> [yes] | thread grant <count> [virtue] [clean|compromised|broken] | thread age [steps] [trigger_id] (the thread commands are TEMPORARY: remove when V2-SANCTUM-004 wires the clock)")
+	_debug_print("Try: tests | ase show | ase add 10 [reason] | ase spend 5 [reason] | ekwan show | ekwan add 1 | ekwan spend 1 | emotion [echo_id] | emotion set <echo_id> <fear|fear_base|morale> <0-100> | stopshort [on|off] | hero_info <echo_id> | combat_objective <combat|purify_shrine|recover|protect|endure|pursue|guide_spirit|show> (guide_spirit also takes [protect|escort] [join|nojoin]) | vow unlock <vow_id> | institution unlock <hearth|training_grounds|all> | spawn_ally | force_claimant_combat | force_charge_pressure [on|off] | force_recruit <success|fail|clear> | guide <hold|advance|protect|withdraw|engage|show|clear> [subject_id] | rankup [echo_id] | realm select <realm.01|realm.02> | realm show | recipe check|pay <type_id> <grade|ungraded> [make|upgrade] | inventory produce [direct|gather|event|arm] | pickup scene check|apply <event_now|arm> [yes] | thread grant <count> [virtue] [clean|compromised|broken] | thread age [steps] [trigger_id] (the thread commands are TEMPORARY: remove when V2-SANCTUM-004 wires the clock) | thread moment <promotion|cap|arrival|unravel|forgiveness> (TEMPORARY, S13: plays a made-up moment on the live Sanctum string; on Realm Select, only arrival, on the result block) | reduced on|off (TEMPORARY, S13: reduced motion for this session) | perf on|off|reset (TEMPORARY, S13: frame-time readout)")
 	
 	_flush_logs_to_console()
 	
@@ -648,6 +659,13 @@ func _run_tests(parts: Array) -> void:
 	ReserveUnwiredTests.register(runner)  # V2-WEAVE-003 step 4
 	DebugThreadTests.register(runner)  # V2-WEAVE-003 step 4b
 	ReserveSnapshotTests.register(runner)  # V2-WEAVE-003 step 5
+	ReserveEventsTests.register(runner)  # V2-WEAVE-003 step 7 backend
+	ThreadAssetTests.register(runner)  # V2-WEAVE-003 step 7 S1
+	RopeSimTests.register(runner)  # V2-WEAVE-003 step 7 S6a
+	ThreadStringUITests.register(runner)  # V2-WEAVE-003 step 7 S2 and S3
+	ThreadZoomTests.register(runner)  # V2-WEAVE-003 step 7 S7
+	preload("res://tests/ThreadMomentTests.gd").register(runner)  # V2-WEAVE-003 step 7 S8
+	preload("res://tests/ThreadStringMotionTests.gd").register(runner)  # V2-WEAVE-003 step 7 S6b
 	StageExploreTests.register(runner)    # V2-STAGE-001
 	StageObjectiveTests.register(runner)  # V2-STAGE-002
 	IntelPersistenceTests.register(runner) # V2-INTEL-001
@@ -1483,11 +1501,120 @@ static func thread_console_lines(logs: Array, from: int) -> Array:
 	return lines
 
 
+# TEMPORARY (remove at S13 of V2-WEAVE-003)
+const _MOMENT_USAGE := "Usage: thread moment <promotion|cap|arrival|unravel|forgiveness>"
+
+
+# TEMPORARY (remove at S13 of V2-WEAVE-003)
+## Made-up { before, after } Sanctum snapshots for one Thread moment. Pure. Empty when the name is unknown.
+static func thread_moment_fixture(kind: String) -> Dictionary:
+	var held_before: Array = [1, 2, 3, 4]
+	var loose_before: Array = [5, "6!"]
+	var cap_before := 4
+	var after := { "held": [2, 3, 4, 5], "loose": ["6!"], "cap": 4, "events": [] }
+	match kind:
+		"promotion":
+			pass
+		"cap":
+			held_before = [1, 2]
+			loose_before = []
+			after = { "held": [1, 2], "loose": [], "cap": 5, "events": [] }
+		"arrival":
+			after = { "held": [1, 2, 3, 4], "loose": [5, "6!", 7], "cap": 4, "events": [] }
+		"unravel":
+			after = { "held": [1, 2, 3, 4], "loose": [5], "cap": 4, "events": [_moment_event(6, false)] }
+		"forgiveness":
+			after = { "held": [1, 2, 3, 4], "loose": [5, 6], "cap": 4, "events": [_moment_event(6, true)] }
+		_:
+			return {}
+	return { "before": _moment_snapshot(held_before, loose_before, cap_before, []),
+		"after": _moment_snapshot(after["held"], after["loose"], int(after["cap"]), after["events"]) }
+
+
+static func _moment_event(seq: int, forgiven: bool) -> Dictionary:
+	return { "thread_id": "debug", "arrived_seq": seq, "virtue": "wisdom", "quality_tier": "clean", "forgiven": forgiven, "t": 7 }
+
+
+## A loose key given as the string "6!" is a coming-undone ball.
+static func _moment_snapshot(held: Array, loose: Array, cap: int, events: Array) -> Dictionary:
+	var virtues := ["courage", "wisdom", "humility", "truth"]
+	var h: Array = []
+	for k in held:
+		h.append({ "virtue": virtues[int(k) % 4], "quality_tier": "clean", "arrived_seq": int(k) })
+	var l: Array = []
+	for k in loose:
+		var text := str(k)
+		var seq := int(text.trim_suffix("!"))
+		l.append({ "virtue": virtues[seq % 4], "quality_tier": "clean", "arrived_seq": seq, "step": "last_step" if text.ends_with("!") else "loose" })
+	return { "type": "flow.sanctum", "data": { "thread_held": h, "thread_loose": l, "thread_reserve_cap": cap, "thread_unseen_events": events }, "actions": {} }
+
+
+# TEMPORARY (remove at S13 of V2-WEAVE-003)
+## Plays a made-up moment on the live Sanctum string. No dispatch and no save. The real snapshot comes back at the end.
+func _run_thread_moment_command(parts: PackedStringArray) -> void:
+	var kind := parts[2].to_lower() if parts.size() > 2 else ""
+	var block: Control = _sanctum_shell.realm_result_block() if _sanctum_shell != null else null
+	if block != null:
+		_run_realm_arrival_command(kind, block)
+		return
+	var fixture := thread_moment_fixture(kind)
+	var string: ThreadString = _sanctum_shell.sanctum_string() if _sanctum_shell != null else null
+	if fixture.is_empty():
+		_debug_print(_MOMENT_USAGE)
+	elif string == null or not string.is_visible_in_tree():
+		_debug_print("thread moment: open the Sanctum first. The string must be on screen.")
+	elif not string.can_play_moments() or string.is_moment_busy():
+		_debug_print("thread moment: the string is busy or not ready. Try again in a moment.")
+	elif _sanctum_shell.play_debug_moment(fixture):
+		_debug_print("thread moment %s: playing (made-up data, nothing is saved)." % parts[2].to_lower())
+	else:
+		_debug_print("thread moment: the plan did not play.")
+	_flush_logs_to_console()
+
+
+# TEMPORARY (remove at S13 of V2-WEAVE-003)
+## Realm Select is on screen: only "arrival" plays, on the Thread result block (every bead in it). Nothing is saved or announced.
+func _run_realm_arrival_command(kind: String, block: Control) -> void:
+	if kind != "arrival":
+		_debug_print("thread moment: on Realm Select only 'arrival' plays (on the result block). Open the Sanctum for the others.")
+	elif bool(block.call("is_arrival_busy")):
+		_debug_print("thread moment: the arrival is still playing. Try again in a moment.")
+	elif block.call("play_arrival_all"):
+		_debug_print("thread moment arrival: playing on the Realm Select result block (nothing is saved).")
+	else:
+		_debug_print("thread moment arrival: the result block has no beads. Earn Threads in a realm first.")
+	_flush_logs_to_console()
+
+
+# TEMPORARY (remove at S13 of V2-WEAVE-003)
+func _run_perf_command(parts: PackedStringArray) -> void:
+	var arg := parts[1].to_lower() if parts.size() > 1 else ""
+	if arg == "on" or arg == "off":
+		perf_readout.set_on(arg == "on")
+	elif arg == "reset":
+		perf_readout.reset()
+	_debug_print("perf readout: %s%s" % ["on" if perf_readout.visible else "off", "" if arg in ["on", "off", "reset"] else " | Usage: perf on|off|reset"])
+	_flush_logs_to_console()
+
+
+# TEMPORARY (remove at S13 of V2-WEAVE-003)
+func _run_reduced_command(parts: PackedStringArray) -> void:
+	var arg := parts[1].to_lower() if parts.size() > 1 else ""
+	if arg == "on" or arg == "off":
+		StopMarkMotion.reduced = arg == "on"
+	_debug_print("reduced motion: %s%s" % ["on" if StopMarkMotion.reduced else "off", "" if arg in ["on", "off"] else " | Usage: reduced on|off"])
+	_flush_logs_to_console()
+
+
 # TEMPORARY (remove when V2-SANCTUM-004 wires the clock)
 func _run_thread_command(parts: PackedStringArray) -> void:
 	if not OS.is_debug_build():
 		_debug_print("thread: this command works in debug builds only.")
 		_flush_logs_to_console()
+		return
+	# TEMPORARY (remove at S13 of V2-WEAVE-003): the "moment" console branch
+	if parts.size() > 1 and parts[1].to_lower() == "moment":
+		_run_thread_moment_command(parts)
 		return
 	var parsed := parse_thread_command(parts)
 	if not parsed["ok"]:
@@ -1815,6 +1942,7 @@ func _render_snapshot(snap: Dictionary) -> void:
 			if _sanctum_shell.has_signal("modal_requested"):
 				_sanctum_shell.connect("modal_requested", Callable(self, "_on_shell_modal_requested").bind(_sanctum_shell))
 			_sanctum_shell.set_layout(_current_layout)
+		_sanctum_shell.note_campaign(campaign_id_of(runtime.get_save_data()))
 		_show_screen(_sanctum_shell)
 		_sanctum_shell.set_snapshot(snap)
 		return
@@ -2117,6 +2245,15 @@ func _run_realm_command(parts: Array) -> void:
 		_debug_print("Usage: realm select <realm.01|realm.02> | realm show")
 
 	_flush_logs_to_console()
+
+
+## Names one campaign for the Thread moments. A New Game makes a new seed and a new creation time; the menu and Continue keep both.
+static func campaign_id_of(save: Dictionary) -> String:
+	var camp_v: Variant = save.get("campaign", {})
+	var meta_v: Variant = save.get("meta", {})
+	var camp: Dictionary = camp_v if camp_v is Dictionary else {}
+	var meta: Dictionary = meta_v if meta_v is Dictionary else {}
+	return "%s|%d" % [str(camp.get("seed_root", "")), int(meta.get("created_at_unix", 0))]
 
 
 func _hide_bespoke_screens() -> void:

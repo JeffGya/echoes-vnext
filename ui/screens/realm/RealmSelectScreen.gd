@@ -15,6 +15,7 @@ const RealmCardScene := preload("res://ui/components/RealmCardItem.tscn")
 @onready var root_panel: PanelContainer = %RootPanel
 @onready var realm_list: GridContainer = %RealmList
 @onready var back_btn: Button          = %Back
+@onready var thread_block: Control     = %ThreadResultBlock
 
 var _action_back: Dictionary = {}
 var _bottom_content_exclusion := 108
@@ -50,12 +51,20 @@ func set_snapshot(snap: Dictionary) -> void:
 	_action_back = back_v if back_v is Dictionary else {}
 	back_btn.disabled = _action_back.is_empty()
 
+	thread_block.call("set_snapshot", data)
 	_rebuild_realm_grid(data)
+
+## The Thread result block, for the shell: it plays the arrival (D-55).
+func result_block() -> Control:
+	return thread_block
+
 
 func set_layout(layout: Dictionary) -> void:
 	_profile = layout.get("profile", &"standard")
 	var logical_size_v: Variant = layout.get("logical_size", Vector2(1280, 720))
 	_logical_size = logical_size_v if logical_size_v is Vector2 else Vector2(1280, 720)
+	var block := thread_block if thread_block != null else find_child("ThreadResultBlock", true, false)
+	block.call("set_logical_height", int(_logical_size.y))
 	var safe: Vector4 = layout.get("safe_insets", Vector4.ZERO)
 	var viewport_w := float(_logical_size.x)
 	var cap := 1180.0 if _profile == &"wide" else 980.0
