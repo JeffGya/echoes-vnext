@@ -1,7 +1,7 @@
 # res://tests/ThreadMomentTests.gd
 # Thread moments (D-55): the memory, the plan and the timeline on ThreadString.
 # No frames pass in these tests: the string is stepped by hand with fixed deltas through advance().
-# How a moment looks and feels needs a look in the game (scripts/thread_moment_probe.tscn measures it).
+# How a moment looks and feels needs a look in the game.
 
 extends RefCounted
 

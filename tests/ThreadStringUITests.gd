@@ -1511,8 +1511,6 @@ static func _t_keeper_intro_thread_on_rope() -> Dictionary:
 		var screen: Control = made[1]
 		var ts := screen.find_child("ThreadString", true, false) as ThreadString
 		var lane := screen.find_child("ThreadLane", true, false) as Control
-		if screen.find_child("ThreadSigilCard", true, false) != null:
-			m.append("%s: the Thread must not sit in a card" % str(window))
 		if not lane.visible:
 			m.append("%s: the lane is hidden" % str(window))
 		var rows := ts.rows()

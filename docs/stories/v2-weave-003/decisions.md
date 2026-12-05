@@ -2,7 +2,7 @@
 
 Story-specific decisions for V2-WEAVE-003 (Thread reserve cap, held and loose Threads, expansion,
 dormant loss logic). Project-wide decisions stay in `ANSWERS.md`.
-Each entry: the decision, its source, its date. The plan is in `docs/weave/v2-weave-003-plan.md`.
+Each entry: the decision, its source, its date. The system document is `docs/weave/thread-system.md`.
 
 **Naming note.** The plan text uses the word "fraying" for a Thread beyond the cap. Art and UI work
 since 2026-12-03 uses the working label "Loose". Both words mean the same state. The player-facing
@@ -95,10 +95,8 @@ word is not decided. Copy is the last step before the playtest.
 - Phone test of B2 and ASTC; rope tile length (320 vs 542); qa-verifier check of spike claims.
 - Which art is code-drawn and which is painted (see the art list in the rope prototype).
 
-## Related files (all untracked until Jeff asks for a commit)
+## Related files
 
 - `docs/concept_art/threads/` — ten approved Thread images.
-- `docs/visual-plans/thread-state-matrix.html` — state and tier matrix.
-- `docs/visual-plans/sanctum-thread-string-mockup.html` — string layout mockup.
 - `docs/visual-plans/sanctum-thread-rope-physics-prototype.html` — rope physics prototype.
 - `docs/visual-plans/thread-virtue-palette-study.html` — palette study, round 1 and round 2.

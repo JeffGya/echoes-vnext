@@ -219,7 +219,7 @@ func _render_keeper_intro(fixture_name: String, snapshots: Array, out_dir: Strin
 	await process_frame
 
 
-## V2-WEAVE-003 S12: the approved Thread words on the Realm Select result block. The notice tags show in `scripts/thread_moment_probe.tscn` (real shell timing).
+## V2-WEAVE-003 S12: the approved Thread words on the Realm Select result block.
 func _render_copy_part(fixture_name: String, out_dir: String, profile: String, layout: Dictionary) -> void:
 	var back := ColorRect.new()
 	back.color = Color(0.239, 0.353, 0.278)
