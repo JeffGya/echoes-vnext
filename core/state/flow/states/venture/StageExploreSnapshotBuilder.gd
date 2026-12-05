@@ -154,22 +154,11 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 				"bid_type":            str(resp.get("bid_type",            "")),
 			})
 
-		# Echo bids — build from party echoes
-		var sanctum_bids_v: Variant = flow_ctx.save_data.get("sanctum", {})
-		var sanctum_bids: Dictionary = sanctum_bids_v if sanctum_bids_v is Dictionary else {}
-		var bid_party_ids_v: Variant = sanctum_bids.get("active_party_ids", [])
-		var bid_party_ids: Array = bid_party_ids_v if bid_party_ids_v is Array else []
-		var bid_roster_v: Variant = sanctum_bids.get("roster", [])
-		var bid_roster: Array = bid_roster_v if bid_roster_v is Array else []
-		var bid_party: Array = []
-		for be_v in bid_roster:
-			if be_v is Dictionary and str((be_v as Dictionary).get("id", "")) in bid_party_ids:
-				bid_party.append(be_v)
-		# The same bid function the simulation calls, so the card equals the conversation.
-		var bid_dir_fx: Dictionary = DirectiveService.resolve(flow_ctx.save_data, ConfigService.get_directives_cfg(flow_ctx.config_service)).get("contact_effects", {})
-		var bid_by_id := ConversationService.compute_bids(
-			bid_party, pending_contact, bid_dir_fx, ConfigService.get_contact_bid_cfg(flow_ctx.config_service),
-			ConversationService.party_widths(flow_ctx.save_data, ConfigService.get_balance_data(flow_ctx.config_service)))
+		var bid_party := SanctumService.get_active_party_echoes(flow_ctx.save_data)
+		var choices := ContactConversationService.prepare_choices(
+			flow_ctx.save_data, flow_ctx.config_service, pending_contact, bid_party
+		)
+		var bid_by_id: Dictionary = choices["bids"]
 		for be_v in bid_party:
 			var be: Dictionary = be_v
 			var be_calling := str(be.get("calling", ""))
