@@ -19,7 +19,7 @@ static func register(runner: CoreTestRunner) -> void:
 			"event_cap_three_played", "pending_notice_for_revisit", "model_matches_rows",
 			"promotion_plays_and_ends_static", "arrival_plays_and_ends_static", "cap_growth_plays_and_ends_static",
 			"unravel_ghost_fades_and_is_gone", "unravel_after_restart_gesture_and_tag", "forgiven_tightens_and_ends_static",
-			"tag_stays_until_tap", "tag_tap_emits_dismissed_once", "strip_tap_dismisses_before_action",
+			"tag_stays_until_tap", "tag_tap_emits_dismissed_once", "strip_tap_dismisses_before_action", "dismissed_notice_stays_gone_after_moment",
 			"rope_sleeps_after_moment", "reduced_motion_final_state", "snapshot_during_moment_latest_wins",
 			"tuning_keys_drive_time", "shiver_moves_real_rope_points", "hidden_row_gesture_only", "cannot_play_when_not_allowed",
 			"pose_carried_across_count_change", "crossfade_alpha_is_monotone",
@@ -536,6 +536,32 @@ static func _t_tag_tap_emits_dismissed_once() -> Dictionary:
 		m.append("one dismissal with the kind, got %s" % str(kinds))
 	if ts.notice_shown() or ts._tag.mouse_filter != Control.MOUSE_FILTER_IGNORE:
 		m.append("the tag leaves and stops taking the pointer")
+	(r[0] as Node).queue_free()
+	return _done(m)
+
+
+static func _t_dismissed_notice_stays_gone_after_moment() -> Dictionary:
+	var m: Array = []
+	var final := _snap([1, 2, 3, 4], [5], 4, [_ev(6, false, 9)])
+	var r := _play(_base(), final)
+	if r.is_empty():
+		return { "ok": false, "error": "fixture host missing" }
+	var ts: ThreadString = r[1]
+	# Tap the tag as soon as it shows while the moment still plays (review finding, PR 146).
+	var tapped := false
+	for i in _LIMIT_FRAMES:
+		if not ts.is_moment_busy():
+			break
+		if ts.notice_shown():
+			ts._dismiss_notice()
+			tapped = true
+			break
+		ts.advance(_FRAME)
+	_until_idle(ts)
+	if not tapped:
+		m.append("the notice never showed while the moment played")
+	if ts.notice_shown():
+		m.append("a dismissed notice came back when the moment ended")
 	(r[0] as Node).queue_free()
 	return _done(m)
 

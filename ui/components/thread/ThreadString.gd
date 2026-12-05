@@ -915,6 +915,10 @@ func _dismiss_notice() -> void:
 		return
 	var kind := _notice_key.get_slice(":", 0)
 	set_notice("", "")
+	# A moment that is still playing must not bring the acknowledged notice back when it ends.
+	if _mo_plan.has("notice"):
+		_mo_plan = _mo_plan.duplicate()
+		_mo_plan["notice"] = {}
 	notice_dismissed.emit(kind)
 
 
