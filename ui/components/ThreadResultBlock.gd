@@ -74,11 +74,6 @@ func play_arrival(keys: Array) -> bool:
 	return true
 
 
-## TEMPORARY (remove at S13 of V2-WEAVE-003): every bead of the block arrives again. For the debug console only.
-func play_arrival_all() -> bool:
-	return play_arrival(_held_seqs + _loose_seqs)
-
-
 func is_arrival_busy() -> bool:
 	return not _arrivals.is_empty()
 

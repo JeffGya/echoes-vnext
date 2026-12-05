@@ -26,11 +26,10 @@ static func register(runner: CoreTestRunner) -> void:
 			"wire_first_snapshot_plays_nothing", "wire_order_plan_before_observe", "wire_promotion_plays_once", "wire_zoom_busy_blocks_then_starts",
 			"wire_modal_blocks_then_starts", "wire_modal_open_finishes_moment", "wire_tap_with_tag_dismisses_before_zoom",
 			"wire_rail_button_leaves_tag", "wire_tag_returns_on_new_instance", "wire_bank_same_data_no_restart",
-			"wire_finish_before_zoom_final_static", "wire_weave_snapshot_not_observed", "wire_reset_forgets", "wire_console_fixtures",
+			"wire_finish_before_zoom_final_static", "wire_weave_snapshot_not_observed", "wire_reset_forgets",
 			"wire_reset_clears_notice", "wire_stale_notice_cleared_without_events", "wire_same_campaign_keeps_moments",
 			"wire_different_campaign_resets", "campaign_id_follows_new_game_not_continue", "wire_approot_notes_campaign",
 			"wire_new_screen_settle_is_deferred", "wire_deferred_settle_of_older_snapshot_dropped",
-			"wire_debug_moment_restores_rows_and_tag", "wire_debug_moment_dispatches_nothing", "wire_debug_moment_reduced_restores",
 			"tag_gap_values_by_height", "tag_keeps_gap_below_cards", "tag_gap_under_three_effects_1280", "tag_unchanged_when_room_1536",
 			"result_arrivals_diff_rules", "announce_is_not_a_new_campaign", "result_block_arrival_plays_once_per_seq",
 			"arrival_stagger_caps_at_max", "arrival_reduced_final_at_once", "reenter_realm_select_no_replay",
@@ -1109,26 +1108,6 @@ static func _t_wire_reset_forgets() -> Dictionary:
 	return _done(m)
 
 
-static func _t_wire_console_fixtures() -> Dictionary:
-	var m: Array = []
-	var app: GDScript = load("res://ui/AppRoot.gd")
-	var want := { "promotion": "promoted", "cap": "cap_grew", "arrival": "arrived", "unravel": "events", "forgiveness": "events" }
-	for kind in want:
-		var f: Dictionary = app.thread_moment_fixture(kind)
-		if f.is_empty():
-			m.append("%s has no fixture" % kind)
-			continue
-		var plan := ThreadMomentPlan.plan(_mem(f["before"]), f["after"])
-		if ThreadMomentPlan.is_empty(plan) or not plan[want[kind]]:
-			m.append("%s plan lacks %s" % [kind, want[kind]])
-	var ev: Array = app.thread_moment_fixture("forgiveness")["after"]["data"]["thread_unseen_events"]
-	if ev.is_empty() or not bool(ev[0]["forgiven"]):
-		m.append("forgiveness must carry a forgiven event")
-	if not app.thread_moment_fixture("nope").is_empty():
-		m.append("an unknown name must give no fixture")
-	return _done(m)
-
-
 ## Like _wire(), but the campaign is noted before the first settle, as AppRoot does it.
 static func _wire_campaign(first: Dictionary, id: String) -> Dictionary:
 	var env := _ZT._make(false, Vector2i(1280, 720), first)
@@ -1293,81 +1272,6 @@ static func _t_wire_deferred_settle_of_older_snapshot_dropped() -> Dictionary:
 	shell.set_snapshot(_wsnap([2, 3, 4, 5], ["6!", 7, 8], 4))
 	if shell._moments.has_baseline and ThreadMomentPlan.plan(shell._moments, b)["new_campaign"]:
 		m.append("the next snapshot must not read as a new campaign")
-	_ZT._free(env)
-	return _done(m)
-
-
-static func _debug_fixture(kind: String) -> Dictionary:
-	var app: GDScript = load("res://ui/AppRoot.gd")
-	return app.thread_moment_fixture(kind)
-
-
-static func _t_wire_debug_moment_restores_rows_and_tag() -> Dictionary:
-	var m: Array = []
-	for with_tag in [true, false]:
-		var real := _with_event() if with_tag else _wsnap([1, 2, 3, 4], [5], 4, [])
-		var env := _wire(real)
-		if env.is_empty():
-			return { "ok": false, "error": "fixture host missing" }
-		var shell: SanctumShell = env["shell"]
-		var ts := _wstring(env)
-		_wrun(ts)
-		var real_key := ts.notice_key()
-		if not shell.play_debug_moment(_debug_fixture("forgiveness")):
-			m.append("the made-up moment must play")
-		_until_idle(ts)
-		if ThreadMomentPlan.signature(ts._snap) != ThreadMomentPlan.signature(real):
-			m.append("the real rows must come back (with_tag=%s): %s" % [str(with_tag), ThreadMomentPlan.signature(ts._snap)])
-		if ts.notice_key() != real_key or (not with_tag and ts.notice_shown()):
-			m.append("the real tag must come back (with_tag=%s): '%s' not '%s'" % [str(with_tag), ts.notice_key(), real_key])
-		if shell._moments.played_events.size() > (1 if with_tag else 0) or shell._moments.held_keys != [1, 2, 3, 4]:
-			m.append("the memory must not change")
-		_ZT._free(env)
-	return _done(m)
-
-
-static func _t_wire_debug_moment_dispatches_nothing() -> Dictionary:
-	var m: Array = []
-	var env := _wire(_with_event())
-	if env.is_empty():
-		return { "ok": false, "error": "fixture host missing" }
-	var shell: SanctumShell = env["shell"]
-	var ts := _wstring(env)
-	_wrun(ts)
-	(env["sent"] as Array).clear()
-	shell.play_debug_moment(_debug_fixture("unravel"))
-	for i in _LIMIT_FRAMES:
-		if ts.notice_shown() and ts.notice_key().ends_with(":7") or not ts.is_moment_busy():
-			break
-		ts.advance(_FRAME)
-	if not ts.notice_key().ends_with(":7"):
-		m.append("fixture: the made-up tag must show before the end: %s" % ts.notice_key())
-	_tag_press(ts)
-	_until_idle(ts)
-	if not (env["sent"] as Array).is_empty():
-		m.append("a tap on the made-up tag must send nothing: %s" % str(_ZT._sent_types(env)))
-	_ZT._free(env)
-	return _done(m)
-
-
-static func _t_wire_debug_moment_reduced_restores() -> Dictionary:
-	var m: Array = []
-	var real := _with_event()
-	var env := _wire(real)
-	if env.is_empty():
-		return { "ok": false, "error": "fixture host missing" }
-	var shell: SanctumShell = env["shell"]
-	var ts := _wstring(env)
-	_wrun(ts)
-	var connections := ts.moments_finished.get_connections().size()
-	StopMarkMotion.reduced = true
-	shell.play_debug_moment(_debug_fixture("promotion"))
-	if ThreadMomentPlan.signature(ts._snap) != ThreadMomentPlan.signature(real):
-		m.append("reduced motion ends at once: the real rows must be back, not %s" % ThreadMomentPlan.signature(ts._snap))
-	if ts.notice_key() != "unravel:6:9":
-		m.append("reduced motion: the real tag must be back: '%s'" % ts.notice_key())
-	if ts.moments_finished.get_connections().size() != connections:
-		m.append("no one-shot connection may stay behind: %d, was %d" % [ts.moments_finished.get_connections().size(), connections])
 	_ZT._free(env)
 	return _done(m)
 

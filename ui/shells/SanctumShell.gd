@@ -50,7 +50,6 @@ var _moment_plan: Dictionary = {}  # a plan that waits for the guards (zoom idle
 var _moment_snap: Dictionary = {}  # the last Sanctum snapshot a visible string displayed
 var _campaign_id := ""  # the campaign the memory belongs to (note_campaign)
 var _settle_serial := 0  # counts settles: a deferred settle of an older snapshot must not run after a newer one
-var _debug_moment := false  # TEMPORARY (S13): a made-up moment is on the string
 # Nav actions cached from the last flow.sanctum snapshot.
 # The shell owns the persistent nav bar so all sanctum-family screens share it.
 var _cached_nav: Dictionary = {}
@@ -514,42 +513,8 @@ func _drain_deferred_snapshot() -> void:
 
 
 func _on_thread_notice_dismissed(_kind: String) -> void:
-	if _debug_moment:
-		return
 	_on_overlay_action_requested({ "type": "sanctum.thread.events_seen" })
 
-
-## TEMPORARY debug (remove at S13): plays a made-up { before, after } moment on the Sanctum string. No dispatch, no save, no memory change.
-## The real rows and the real tag come back when it ends. False: nothing played.
-func play_debug_moment(fixture: Dictionary) -> bool:
-	var string := _sanctum_string()
-	if string == null or fixture.is_empty():
-		return false
-	var memory := ThreadMomentMemory.new()
-	memory.observe(fixture["before"])
-	var plan := ThreadMomentPlan.plan(memory, fixture["after"])
-	string.set_notice("", "")
-	string.set_snapshot(fixture["before"])
-	string.set_snapshot(fixture["after"])
-	_debug_moment = true
-	string.moments_finished.connect(show_real_thread_snapshot, CONNECT_ONE_SHOT)  # before play: reduced motion ends it at once
-	if string.play_moments(plan):
-		return true
-	if string.moments_finished.is_connected(show_real_thread_snapshot):
-		string.moments_finished.disconnect(show_real_thread_snapshot)
-	show_real_thread_snapshot()
-	return false
-
-
-## TEMPORARY debug (remove at S13): the real rows and the real tag after a made-up moment.
-func show_real_thread_snapshot() -> void:
-	_debug_moment = false
-	var string := _sanctum_string()
-	if string == null or string.is_moment_busy() or _moment_snap.is_empty():
-		return
-	string.set_snapshot(_moment_snap)
-	var notice := ThreadMomentPlan.pending_notice(_moment_snap)
-	string.set_notice(str(notice.get("key", "")), str(notice.get("text", "")))
 
 func _update_safe_layout_frames() -> void:
 	var safe: Vector4 = _layout.get("safe_insets", Vector4.ZERO)
