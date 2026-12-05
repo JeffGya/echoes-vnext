@@ -207,7 +207,7 @@ Findings for the rules:
 | Clog exit and "let it go" act | WEAVE-005 Expansion proposed | Left out by D-11 |
 | Rescue of a loose Thread by Partially Integrate or Distort | WEAVE-006 proposed | |
 | Back-navigation emotion tick loophole | not named | `FlowRuntime.gd:238` |
-| Echo weaving history | not named | Needs an attempt record and a reader |
+| Echo weaving history | V2-WEAVE-006 (Jeff, 2026-12-05) | Needs an attempt record and a reader. See `docs/weave/stories.md` B4 |
 | Player-facing words for Ready, Loose, Coming undone | Jeff | "Ready" may clash with Echo readiness (WEAVE-004) |
 | Art open items (second cue, edge rim, border colour, phone test) | `decisions.md` Open list | |
 | Duplicate backlog rows (CONTINUITY-002 258 and 350; WEAVE-005 257 and 500) | Jeff | |

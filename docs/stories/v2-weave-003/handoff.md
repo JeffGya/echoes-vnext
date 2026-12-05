@@ -182,3 +182,215 @@ Short form of the design Jeff approved:
 - 2026-12-04: Low fixes L-A/L-B/L-C done (hash id refused; arrived_seq backfill in SaveService repair; rite entries carry arrived_seq). Agent filtered runs green (weave_thread_char 41). Main chat runs the final full sharded suite.
 - 2026-12-04: FINAL backend full sharded suite after low fixes: see w3_full3 (COMBINED line recorded in chat). BACKEND FINAL. Next: UI step 7, needs Jeff on open items.
 - 2026-12-04: Plan rewritten and added to the repo as docs/weave/v2-weave-003-plan.md (marked V2-WEAVE-003 PLAN; loose names, D-33..D-36, step states, step 7 parts, open items). Not committed. decisions.md header now points to it.
+- 2026-12-04: PR 143 MERGED (squash, 409217fc), CI sharded-suite pass. Step 7 started on new branch claude/weave-003-ui from origin/main. Untracked art/prototype/visual-plans files travel with the working tree; they go in the step 7 PR (Jeff did not choose otherwise).
+- 2026-12-04: Step 7 proposal shown to Jeff. Decisions D-37 (events_seen save field + action, option A), D-38 (loose beads visible full colour, selectable, selection explains why not usable; UI-only inspect assumed), D-39 (art in step 7 PR, 2 commits). Next: backend F-1 (rite snapshot thread_loose + cap) and F-2 (thread_events_seen) via mechanics-developer; 3 static mockups via ui-ux-designer (S0 gate).
+- 2026-12-04: Backend F-1/F-2 verified by main chat (import, check-only 0 errors, shard map OK 165, reserve_events 15/15, snapshot_fingerprint 2/2, flow_transaction 9/9). Mockups M1-M3 built (docs/visual-plans/sanctum-thread-string-on-real-sanctum.html, realm-select-thread-result.html, weave-screen-loose-and-forgiveness.html). Jeff answered D-40/D-41. Awaiting Jeff approval of the mockups (S0).
+- 2026-12-04: S0 gate PASSED (D-42 approval record). Build starts: S1 (art, palette, shader; technical-artist), then S2/S3 (ui-ux-designer). Nothing committed yet; commits only when Jeff asks.
+- 2026-12-04: Jeff reminder: real rope physics for ALL motion incl. drag (D-43). S6 RopeSim stays mandatory; M3 motion is reference only. S3 builds the string physics-ready; no hand-animated stand-ins.
+
+## STEP 7 STATE (updated 2026-12-04) — read this first after a compaction
+Branch `claude/weave-003-ui` (from main after PR 143 merged, 409217fc). NOTHING of step 7 is committed (Jeff commits only on request; D-39: art in the step 7 PR as 2 commits: docs+art, then code+runtime art).
+Decisions this phase: D-37 (events_seen option A), D-38 (loose select UI-only), D-39 (art PR), D-40 (relative sizes; CLAUDE.md + AGENTS.md updated), D-41 (shared dark brown border; NO virtue marks; Keeper-intro Accept is not a weave; Keeper intro must use the new bead art/colours; tassel inert on Weave), D-42 (S0 approval record: M1/M2/M3 approved), D-43 (ALL rope motion is real physics).
+Done: backend F-1/F-2 (rite snapshot thread_loose + thread_reserve_cap; sanctum.thread_events_seen, action sanctum.thread.events_seen, Sanctum key thread_unseen_events; dispatch guard 95; suite reserve_events 15/15 verified by main chat; class import done; shard map OK 165 suites). Mockups M1-M3 in docs/visual-plans (approved).
+In flight (background agents): S1 (technical-artist): assets/ui/thread/ art, ThreadPalette .tres, B2 shader, ThreadRopeTuning, tests/ThreadAssetTests.gd (suite thread_assets). S6a (technical-artist): ui/components/thread/RopeSim.gd + tests/RopeSimTests.gd (suite rope_sim), NOT run yet (no Godot allowed for it).
+Main chat TODO after both report: run `godot --headless --import --path .` (restore the tracked csv.import with git checkout), compile check, add registration lines (AppRoot.gd RopeSimTests.register, shard map, AGENTS.md counts) for rope_sim, run thread_assets and rope_sim, then QA both (verification is never self).
+Next build steps: S2 rebuild ThreadSlotItem (bead; replaces VIRTUE_PALETTE disc), S3 static string on real Sanctum (ThreadString; remove ThreadPanel + literal cap 4; move Active Effects panel left by lane+8; hide string in placement mode; rewrite SanctumLayoutTests parts), S4 Weave screen string (loose visible full colour, UI-only inspect with reason, name label, cap 128), S5 Realm Select block (until next payout), S6b wire RopeSim to ThreadString (tap sway, tassel drag, step-out tug, shiver, zoom), S7 Sanctum->Weave zoom (D-28), S8 moments (promotion crossfade 400 ms, cap growth, arrival, unravel, forgiveness option A using thread_unseen_events + seen action), S10 (Jeff 2026-12-05: NO placeholder slot; only check the rite entry still works; weaving history is owned by V2-WEAVE-006, see docs/weave/stories.md B4), Keeper-intro bead/colours, S11 phone/perf check (Jeff device), S12 copy last (Jeff), S13 docs + QA + Jeff playtest.
+Parallel rule: Godot binary, /tmp test dirs, AppRoot.gd, shard map and AGENTS.md edits are exclusive: no two agents touch them at once. Disjoint new files may run in parallel.
+Open for Jeff still: rope tile length (320 or 542), phone test timing, step-out detail (rope moves with bead or only bead; M3 shows both), words (last step), art cream halo exports.
+- 2026-12-04: S6a DONE (not run): ui/components/thread/RopeSim.gd + tests/RopeSimTests.gd (suite rope_sim, 12 tests). Agent notes: reduced motion = no swing at all, even drag; tug = sustained left offset, stepout_px(bead) helper; reducedMotion key must be added by caller to params (ThreadRopeTuning has none). Pending main chat: register rope_sim in AppRoot.gd + shard8 + AGENTS.md count AFTER S1 agent finishes (it edits the same files); import; compile; run rope_sim; QA.
+- 2026-12-04: S1 DONE and S6a DONE, main chat verified: import ok (csv.import restored), check-only 0 errors/warnings printed, rope_sim registered (AppRoot.gd, shard8, AGENTS.md 167 suites), shard map OK 167, rope_sim 12/12, thread_assets 11/11. Assets in assets/ui/thread/ (15 PNG, ThreadPalette, ThreadMaterial, ThreadRopeTuning(.tres), gradient_map shader), tools/build_thread_art.py, tools/ThreadPaletteSheet.gd. Colour check: deuteranopia min dE00 6.76, protanopia 6.87 (19/13 pairs under 10); marks dropped (D-41b). weave_mode: compact when width < 1200 or height < 680 (data in tuning). pin art not painted. Next: QA of S1+S6a (read-only) in parallel with S2+S3 (ui-ux-designer).
+- 2026-12-04: QA of S1+S6a (read-only) done. Claims hold (palette 30/30 equals Round 2; D-40 sizes; shader; import; RopeSim faithful; registration). FIX LIST (queued until the S2/S3 agent returns, because it uses ThreadRopeTuning and the Godot binary): F1 add weave_held pitch (max(.9s,.85s+8)) + M3 geometry constants (slot offsets etc.) to ThreadRopeTuning data; F2 RopeSim per-node mass (prototype TM: ready 1, empty 0.5, loose/undone 0.9, tassel 1.4) via optional array in build(); F3 RopeSim set_segment_length (zoom keeps swing, D-28); F4 test shader instance-uniform names (get_shader_uniform_list); F5 stronger tests (golden vector, sign, non-36 seg, bend, settle, link palette virtues to balance.json virtue_wheel, compact limits at 1200/680); F6 move RopeSim feel constants (TUG_STIFFNESS, SWAY_*, SETTLE_*, SLEEP_*, DRAG_*) into ThreadRopeTuning (ANSWERS #83); F8 REF_PITCH comment, particle_position bounds guard, nudge centre round(n/2); F9 note: shader ignores modulate RGB; beads need texture_filter set for mipmaps (tell S2/S3 in review); F10 comment narrative cleanup; F11 AGENTS.md list names rope_sim. NOT fixed, for Jeff: F7 pale fringe on ball_ready_broken (check on render, final backdrop), F12 export_presets.cfg exclude_filter is empty (D-39: docs/ and prototypes/ not excluded from export; needs Jeff yes to edit), REF_PITCH 36 vs 32 px.
+- 2026-12-04: Jeff approved: export_presets.cfg exclude_filter="docs/*, prototypes/*" (D-39 check; one preset: macOS). Only tests/PickupUnwiredTests.gd reads res://docs/ and tests run from the project, not from an export. Not verified by an actual export run.
+- 2026-12-04: Jeff rule D-44: final art copied to assets/ on implementation; game loads only from assets/ (not docs/ or prototypes/). AGENTS.md UI Rules updated. Check: grep found no res://docs or res://prototypes in core/ui/tools/assets/data (only a test reading a doc). Queued: add a test in thread_assets that no game file (ui/, assets/, core/) references res://docs/ or res://prototypes/. S2/S3 agent was told assets/ui/thread/.
+- 2026-12-04: S2+S3 built by ui-ux-designer (not visually checked): ThreadSlotItem bead, ThreadString (sanctum mode, physics-ready apply_positions), SanctumScreen panel removed, Active Effects moved, string hidden in placement and Echo detail; thread_string_ui 14/14, sanctum.layout 35/35 (agent run). Choices to confirm: shell tilt 0 (art already tall), hole = 0.28 of ready ball width, additive S1 edits (cotton ramp, apply_cotton, sanctum_loose_max). Main chat next: import, typed-class cleanup, foundation_ui + inventory_ui (long), then queued fixes, then QA of S2/S3.
+- 2026-12-04: main chat: import done, typed ThreadString in SanctumScreen.gd, AppRoot registration normalised, compile clean, thread_string_ui 14/14, sanctum.layout 35/35. Running foundation_ui + inventory_ui (background). Fix agent waits.
+- 2026-12-04: main chat ran foundation_ui 21/21 and inventory_ui 51/51 with the S2/S3 string on the Sanctum (csv.import clean). Queued fixes F1-F11 + F13 (D-44 test) dispatched to technical-artist (afac3017...). After it: QA of S2/S3 + fixes (qa-verifier), then S4/S5/S6b.
+- 2026-12-04: Jeff correction: NO long or full suites locally; CI runs them. Only relevant filtered suites. foundation_ui/inventory_ui run earlier today are the last. Memory and ~/.claude/lessons.md updated.
+
+### Queued fixes F1-F11 + F13 done (technical-artist), verified by main chat (2026-12-04)
+- Main chat re-ran filtered suites only: thread_assets 16/16, rope_sim 22/22, thread_string_ui 15/15, sanctum.layout 35/35. Shard-map check OK (168).
+- New tuning keys (node masses, weave_held pitch, M3 layout, rope feel) live in ThreadRopeTuning + thread_rope_tuning.tres. RopeSim: build(node_mass), set_segment_length. Unconfigured RopeSim is neutral; callers must pass rope_params().
+- Not fixed, for Jeff: pale fringe on ball_ready_broken (F7), REF_PITCH 36 vs 32 px, export exclude (already added).
+- Next: qa-verifier on S2/S3 + fixes (filtered, read-only); then S4 and S5 (Jeff: "Proceed with S4 and S5 when fixes are done").
+
+### QA of S2/S3 + fixes done (2026-12-04)
+- qa-verifier: claims 3,4,5,7 hold; findings Q1 (id-reuse test), Q2 (tunables), Q3 (8 px gap), Q6 (weak tests) fixed by technical-artist. Q7 (dead key layout_tassel_width) kept for S4.
+- New tuning group "Thread block" (bubble_width_share, rope_art_width, chip_*, tassel_attach, pin_*, string_gap_*); ThreadString.gap_to_panel(). Suites after fix: thread_string_ui 15, sanctum.layout 36, thread_assets 16, rope_sim 22.
+- Next: S4 (Weave screen), then S5 (Realm Select result). Serial: Godot binary is exclusive.
+
+### S4 Weave screen built (ui-ux-designer), verified by main chat (2026-12-04)
+- WeavingRiteScreen uses ThreadString in weave mode (NameTag label, held press = weave.select_thread, loose = UI-only inspect with [WORKING] reason, Begin disabled, real cap, scrolls in ContentScroll). Old six rows/cards removed. ThreadPanel now after EchoPanel (string on the right).
+- Suites: thread_string_ui 22, sanctum.layout 36, thread_assets 16. No new suite/class_name.
+- Weave sizes: 96@720, 115@864, 128 cap@1080 (11.9%), compact floor 48.
+- For Jeff (look in game): ring style (round gold held, square gold inspected), gutter width, name tag position, one column at 960x540. Open: string scrolls with page not own column; not keyboard-focusable yet; held-line text dropped.
+- QA of S4 + S5 together after S5.
+
+### S5 Realm Select Thread result block built (ui-ux-designer), verified by main chat (2026-12-04)
+- New shared ui/components/ThreadResultBlock.{gd,tscn} (no class_name) instanced in RealmSelectScreen.tscn. Reads last_threads_result + counts; always shown (neutral "No new Threads" when earned 0); hint only when earned>0 and decision weave_one; display only, no action. Bead size = sanctum share (32@720, 38@864, 40@1080). 5 new tuning keys (result_*).
+- Suites: thread_string_ui 28, sanctum.layout 36, thread_assets 16.
+- For Jeff: card look (SanctumCard stand-in), block shown even if never earned, beads at 24 px. Unexplained ERROR line in thread_string_ui (apply_positions expected 7 points, got 1) - physics_ready test sends wrong size on purpose (S4 report) - QA to confirm.
+- Next: qa-verifier on S4 + S5 together.
+
+### QA of S4+S5 done (2026-12-04)
+- qa-verifier: no way to start a rite with a loose Thread; no ids in text; ERROR line "apply_positions expected 7 points, got 1" is intentional (physics_ready test).
+- Fixed: F3 (weave_hit_targets stronger: lane, pitches >= 48, hit rects inside node; mutation proofs), F5 (comments). Suites 28/36/16.
+- Jeff decisions: (D-45) reset `last_realm_threads_earned` on New Game and Load = YES (core change, dispatched to mechanics-developer). (D-46) Realm block heading shows count AT PAYOUT even if a Thread was later woven (beads show what is still in reserve).
+- Kept: F4 (_click calls _gui_input directly; mouse_filter read OK, not run), F6 (layout_tassel_width unread; tassel width not yet used).
+- Not verified (Jeff, in game): visuals, one column at 960x540, phone drag starting on the string may not scroll ContentScroll (ThreadString accept_event on press above the knot).
+
+### D-45 done (mechanics-developer), verified by main chat (2026-12-04)
+- `_handle_new_game` resets `flow_ctx.last_realm_threads_earned = []` (FlowRuntime.gd). Boot already starts with a fresh FlowContext, so no load change. Test `reserve_snapshot/new_game_clears_payout` (suite now 23) with mutation proof. flow_transaction 9/9, no count/fingerprint change.
+- Found, NOT fixed (outside this story, for Jeff): `session_unlocked_vows` is not reset by New Game though its comment says so (Vow screen "Discovered" badge / Resolve "Vow Revealed" may show old vows after New Game). Others (debug_thread_age_seq, vow_entry_check_t, pending_* flags) are likely harmless.
+- Remaining step 7: S6b rope motion, S7 zoom, S8 moments, S10 rite-entry check only (no slot; history = V2-WEAVE-006), Keeper intro (D-41d), S11 phone/perf (Jeff), S12 copy (Jeff), S13 docs+QA+playtest.
+
+### Sanctum bead size 8% (Jeff, after in-game look) (2026-12-04)
+- D-47: sanctum_share 0.08, floor 24, cap 96 in thread_rope_tuning.tres (was 0.044/24/40). D-48: when the string does not fit, show fewer loose balls + "+N" (held always show).
+- Test agent updating thread_assets bead_size tests; worst-case test sanctum.layout/thread_string_full_cap_above_bottom_inset fails on purpose (-195 units at 1280x720) until D-48 is built.
+- Scaling note told to Jeff: logical height is constant (720) for windows 720-900 high; whole UI scales; bead changes in logical units only above 900 px window height (scale cap 1.25).
+
+### D-48 built (ui-ux-designer), verified by main chat (2026-12-04)
+- ThreadString.set_available_height + _loose_to_show + string_height; SanctumScreen passes space (screen bottom inset - Ase card bottom); tuning key sanctum_bottom_margin 16. Held always show; no shrink, no scroll.
+- Full-cap fixture (cap 6, 3 held, 9 loose): 1280x720 shows 0 loose, chip "+9", gap 31; 1536x864 1 loose; 1920x1080 2 loose. Only 15 units of slack beyond the margin at 720.
+- Full-cap test fixture check relaxed (rows between 6 and 6+loose_max); gap assertion unchanged; 1920x1080 added.
+- Suites: thread_string_ui 31, sanctum.layout 36, thread_assets 16. Shard map OK.
+- Risk: string_height repeats layout_positions geometry (guarded by fit_count test).
+
+### S6b rope motion built (ui-ux-designer), verified by main chat (2026-12-04)
+- RopeSim drives ThreadString in both modes (offset method: shown point = rest point + sim offset; rest pose exact; hit rects and name tag use the rest pose). Tap sway + still emits nav.weaving_rite; tassel drag (Sanctum only; tassel tap sways, no route); step-out tug in Weave (set_selected); reduced motion reads StopMarkMotion.reduced (static, no setting exists yet) -> 120 ms nudge, no swing; public sway/shiver/is_rope_asleep/rope_points/advance for S7/S8 (no callers). Sleeps -> processing off; reset at sleep (1 px snap).
+- release() on: mouse release anywhere, touch cancel, focus exit, window/app focus out, exit tree, hide, every set_snapshot, mouse exit (only if button not held).
+- New tuning keys: tap_slop_px 10, tap_sway_scale -1.0, shiver_scale 0.35, reduced_nudge_seconds 0.12, reduced_nudge_share 0.08 (working values).
+- New suite thread_motion (23) in shard8 (169 registered). Suites: thread_motion 23, thread_string_ui 31, rope_sim 22, thread_assets 16, sanctum.layout 36.
+- Open for Jeff: Weave drag starting on the string does not scroll the page (control swallows it); rebuild jumps a swinging rope to rest; tug reaches ~85% of 28%.
+
+### Tassel drag fixes after Jeff's play test (2026-12-04)
+- BUG 1 (board pan ran with tassel drag): SanctumShell._input classified a press on ThreadString as OPEN_BOARD. Fix: `or current is ThreadString` in `_control_or_ancestor_is_interactive` (SanctumShell.gd). Test board_camera.pointer/thread_string_press_starts_nothing (23).
+- BUG 2 (tassel drag under a full-screen overlay): ModalHost now joins group `blocking_modal`; ThreadString gates `_gui_input`/`advance` on it and releases a running drag when a modal opens. Tests modal_blocks_press, modal_opening_releases_drag, modal_routing_blocks_press (thread_motion 26).
+- NOT fixed: notification overlays (blocking_overlay) are pointer-transparent by design (layout test requires IGNORE; rail buttons are also usable under them). Jeff decision pending.
+- Suites: thread_motion 26, thread_string_ui 31, sanctum.layout 36, board_camera.pointer 23.
+- Jeff decided: notifications stay pointer-transparent (D-49). Bug 2 closed.
+
+### Beads rotate with the rope (Jeff request after play test) (2026-12-04)
+- ThreadString._tilt_beads: bead rotation = rope tangent angle (neighbour to neighbour) minus rest tangent, x tilt_share (1.0), clamped to tilt_max_deg (35); pivot at bead centre (ThreadSlotItem._apply_size); reduced motion = 0; pin and tassel not rotated; hit areas stay on rest layout. 7 new tests (thread_motion 33). Direction is guarded only by the golden value.
+- For Jeff: check rotated art quality (edges, glass tint), tilt strength, tassel rotation (about 3 lines if wanted), step-out tilt.
+- Note: a test could not change tilt_max_deg via the resource at runtime (cause unknown, probably cached const read); matters only for tests that tune values.
+
+### Tassel tilts with the rope (Jeff request) (2026-12-04)
+- ThreadString._tilt_tassel: same rule as the beads, from the last rope segment, weaker. New tuning keys `tassel_tilt_share` 0.5 and `tassel_tilt_max_deg` 15 (Jeff, later: raised 10% to 0.55 and 16.5) (ThreadRopeTuning.gd + thread_rope_tuning.tres). Reduced motion = 0. Sprite `offset` (set in _relayout) puts the pivot at the knot; `_tassel.position` is now the last rope point. `_tassel_point()` and hit rects unchanged.
+- 5 new tests in thread_motion (now 38): rest zero, weaker than last bead for the same turn, clamp both ways + zero asleep, reduced zero, pivot at knot. Mutation proof: tassel share replaced by tilt_share -> weaker_than_bead fails; file restored (cmp).
+- For Jeff: look at tassel art when it turns (edges, knot staying on the rope), strength 0.5 / 15 deg.
+
+### Bug: rope top covers the Ekwan text on big windows (2026-12-04)
+- Cause (measured, not guessed): the pin is centred on the string top (rope point 0 is at y = 0), so it hangs pin_radius above the string top and over the Ase card. Pin radius = 0.2 x bead; bead = 8% of logical height. Card label clearance is 12 units (Ekwan label ends 126, card ends 138). Pin top: 126.4 at logical height 720 (touches), 124.2 at 864, 119.6 at 1152. Not a timing bug: the card rect and the string rect agree at every size (probe, 10 window sizes, with and without safe insets).
+- New test sanctum.layout/thread_string_clears_ase_card_children (suite now 37) FAILS ON PURPOSE at 1920x1080 and 2560x1440 until the fix is chosen by Jeff (pin position or gap).
+
+### D-50 applied: pin clears the Ase card (2026-12-04)
+- ThreadString.pin_clearance() = pin radius + max(pin_gap_min 4, 0.1 x bead). SanctumScreen._place_thread_string pins the string at card bottom + pin_clearance and passes the smaller space to set_available_height. New tuning keys pin_gap_share 0.1, pin_gap_min 4. Weave unchanged (Realm Select has no string).
+- Shift: 1280x720 and 1536x864 (logical 720, bead 58): 12 + 6 = 18. 1920x1080 (logical 864, bead 69): 14 + 7 = 21. 2560x1440 (logical 1152, bead 92): 18 + 9 = 27.
+- D-50 side effect: sanctum.layout/thread_string_full_cap_above_bottom_inset FAILS at 1280x720 (full cap 6, 3 held, 9 loose: string ends 13.0 above the bottom inset, needs 16; before D-50 it passed). Not fixed: sanctum_bottom_margin and sizes are Jeff's. Test thread_string_clears_ase_card_children passes. overview_header_drives_body_geometry now expects card bottom + pin_clearance().
+- D-50 option C: layout_knot_gap 0.10 -> 0.05 of bead (5.8 -> 2.9 units at bead 58). Full-cap string ends 15.9 above the inset at 1280x720 (was 13.0). thread_assets expected value and the two thread_motion goldens re-recorded (first bead x 27.437525 -> 27.433561, tilt -0.0300792 -> -0.0300114): the rope is 2.9 units shorter, nothing else changed.
+
+### D-50 gap set to 0 (Jeff: "It needs to attach to the card") (2026-12-04)
+- `pin_gap_share` 0.1 -> 0 and `pin_gap_min` 4 -> 0 in thread_rope_tuning.tres. `pin_clearance()` is now the pin radius only, so the pin top is flush with the Ase card bottom. The shifts listed above (12+6, 14+7, 18+9) are now 12, 14, 18. No other value changed.
+
+### D-50 pin overlaps the card (Jeff, after in-game look: "not attached") (2026-12-04)
+- `pin_radius` 0.2 -> 0.185 (-7.5%). New key `pin_overlap_share` 0.10 (share of pin diameter sunk into the card) replaces `pin_gap_share` and `pin_gap_min` (removed). `pin_clearance()` = radius x 0.8. Pin top is above the card bottom by 10% of its diameter and stays below the Ekwan label bottom.
+- sanctum.layout test: pin sink about 10% of diameter and pin top not above the Ekwan label bottom, at every profile case.
+
+### D-50 pin smaller, deeper, centred (Jeff, after in-game look) (2026-12-04)
+- `pin_radius` 0.185 -> 0.13, `pin_overlap_share` 0.10 -> 0.30. Pin diameter at 1280x720 16 units (rope 9.7); at 1920x1080 17 (rope 11.6); at 2560x1440 24 (rope 15.4).
+- Off-centre cause (measured: pin 0.1 to 0.9 px off the rope, +0.93 px at 1920x1080): a Panel's drawn position is rounded to whole units, the rope line is not. Fix `ThreadString._fit_pin` (diameter parity). After: 0.09, 0.07, 0.29, -0.21 px at the four sizes. Same code path for Sanctum and Weave. Realm Select has no pin and no rope: `ui/components/ThreadResultBlock.gd` uses only ThreadSlotItem (corrected 2026-12-04; an earlier line said Realm Select shares the pin).
+- New test thread_string_ui/pin_centred_on_rope (suite now 32): pin centre = rope point 0, square, left edge on a whole unit, in Sanctum (3 heights) and Weave (3 windows). sanctum.layout pin check reads `pin_overlap_share` from the tuning (tolerance 1.5 units for the rounded diameter).
+- Any Control drawn with a StyleBox on the rope (name tag etc.) has the same rounding; not checked.
+
+### D-50 pin centred on the card bottom edge (Jeff: "overlap the pin halfway the edge of card") (2026-12-04)
+- `pin_overlap_share` 0.30 -> 0.50. `pin_clearance()` is now 0, so the string top (rope point 0, pin centre) is on the card bottom edge line: pin centre minus card bottom = 0.0 at all four sizes.
+- Pin top minus Ekwan label bottom (126): 1280x720 +4.0, 1536x864 +4.0, 1920x1080 +3.5, 2560x1440 0.0 (touches the label box; glyphs clear). Jeff to decide: keep, or share 0.45 (margin 1.2) / 0.40 (2.4) at the wide profile.
+- sanctum.layout pin test: overlap = tuned share x diameter, tolerance 1 unit, pin top not above the label bottom.
+
+### QA fixes after D-48 and D-50 review (ui-ux-designer, 2026-12-04)
+- Fix 1: the "+N" chip overlapped the last held or empty bead by about 3 units (no loose ball shown, normal at 1280x720 with a full reserve). `_chip_dy` now uses `_last_row_half()`: `layout_half_bubble` for a held or empty last row, `layout_loose_half` for a loose last row, as `layout_positions()` does. The chip Label grew to 34 while `_chip_height()` said 32; `_chip_height()` is now at least one text line plus the box, so both read 34 at bead 58.
+- Probe (bead 58, cap 6, 3 held, 9 loose, space 300): chip top minus last row rect bottom -2.97 before, +3.41 after. Chip bottom to `_knot_y` 7.28 before (chip 34 tall, 2.97 too high), 2.90 after (= layout_knot_gap x bead). Node height +2 in the chip case. Real window 1280x720 screenshot checked by eye: chip clear of the last bead and of the tassel.
+- Fix 2: new test thread_string_ui/fit_height_branches (suite 33): `string_height` against the real node height with no chip, with chip and last row held, empty or loose; chip clear of the last row and the knot. Mutation proof: `layout_knot_gap` removed from the no-chip branch -> the new test fails (fit_count did not); file restored (cmp).
+- Fix 3: new test thread_motion/tilt_direction (suite 39): rope sheared right -> every bead and the tassel have the down axis pointing right (rotation negative); mirror checked. No golden. Mutation proof: bead sign flipped -> the new test fails; file restored (cmp).
+- Drag ends on a snapshot refresh: by design.
+- Fix 9 not changed: `tag_stepout_room` 0.28 and `stepout` 28 are separate keys (one is read by ThreadString for the tag layout, one by RopeSim as percent). Deriving one from the other touches `ThreadRopeTuning.gd` and the .tres. Owner decision pending.
+
+### Known, accepted (2026-12-04)
+- Unused until S7 and S8: `ThreadString.shiver`, `sway` callers other than the tap, `rope_points` (kept for those steps).
+- `layout_tassel_width` is not read by any code.
+- QA finding 8: accepted, no change.
+
+### S7 step 1: Sanctum to Weave zoom, two methods built for Jeff to compare (ui-ux-designer, 2026-12-04)
+- D-51 recorded in decisions.md (route at the end of the delay; tap always routes, `tap_enabled()` no longer reads `disabled`; Back eases the scroll during the zoom; defaults; timings; two methods).
+- New `ui/components/thread/ThreadZoom.gd` (node in SanctumShell.tscn, with `ZoomLayer` layer 25 and `ZoomShield`). Tuning group "Sanctum to Weave zoom": `zoom_delay_seconds` 0.4, `zoom_seconds` 0.6, `zoom_swap_timeout_seconds` 1.0, `zoom_method` "crossfade" (removed by D-53); `ThreadRopeTuning.zoom_ease`, `ZOOM_METHODS` (removed by D-53).
+- Methods (both removed by D-53; only `single_rope` remains, as the one zoom): `crossfade` (both overlays fade; both real strings scale and move, pins meet, equal shown bead; pose copied) and `single_rope` (one rope zooms; the Weave string is transparent until the end). `morph` is step 2: `ThreadZoom.method_error` says "not built" (removed by D-53). Debug command `zoom method ...` (removed by D-53).
+- New: `RopeSim.export_pose/import_pose` (shares of rope length, tassel to tassel, carries the settle clock), `ThreadString.take_pose/adopt_pose/pin_local/pin_global/bead_global_positions/interactive`; `SanctumScreen.thread_zoom_requested`, `WeavingRiteScreen.thread_zoom_requested/thread_string()/content_scroll()`; shell holds snapshots during a zoom, drops actions while busy, blocks board pan while busy.
+- TRAP found: the GDScript analyzer folds `CONST.property` reads of a preloaded resource at compile time. A tuning value changed at run time (debug command, tests) is read through a `var` (`ThreadZoom._tuning`), never through the `const`. This is probably the cause of the old "tilt_max_deg cannot be changed in a test" note.
+- TRAP found: an exported Node reference in a .tscn needs `node_paths=PackedStringArray(...)` in the node header, else it stays null.
+- Bead art has z_index 1 to 6, so a string draws above all z 0 content of the other overlay. `single_rope` raises the Sanctum string to z 100.
+- Suites: thread_zoom 21 (new, shard8), rope_sim 25, thread_motion 41, thread_assets 18, thread_string_ui 33, sanctum.layout 37, board_camera.pointer 23. 170 registered suites. Mutation proof: 11 mutations, all caught, files restored (cmp).
+- Open for Jeff: choose the method by playing both; see the report for the measured end-frame mismatch of `single_rope`.
+
+### Bug: "no beads in the Weave screen" diagnosed, not fixed (ui-ux-designer, 2026-12-04)
+- Cause: `WeaveController.handle_enter_rite` clears the chosen Echo, so every entry opens in phase `echo_missing`. `WeavingRiteScreen._apply_phase_visibility` hides `ThreadPanel` (and the string) in that phase (echo-first flow from WEAVE-002R, aeaa9568). The beads show only after "Choose" on an Echo. The zoom is not the cause.
+- Seen in a real window with a copy of Jeff's save (11 Threads: held 4, loose 7, cap 4), 1280x720 and 1920x1080, rail button and string tap, both methods.
+- Side effect: the zoom IN targets a hidden string (stale position), so both methods zoom the rope to a wrong place and then it vanishes.
+- Needs Jeff's choice (string shown in `echo_missing`, or entry keeps or picks an Echo). No code changed.
+
+### D-52 backend: Echo and Thread picked in any order (mechanics-developer, 2026-12-04)
+- Core done (see D-52 in `decisions.md`, "Weaving Rite, order-free picks (D-52)" in `snapshot-contract.md`). `data.phase` is now `select`, `invitation` or `aftermath`. `echo_missing` and `thread_select` no longer exist.
+- `echo_candidates` is filled in every phase except `aftermath`. `weave.pick_echo` keeps a held Thread and refuses an unknown Echo (`echo_not_found`). `weave.enter_rite` is ignored while the rite is open. `weave.begin_rite` clears the Echo id when the Echo left the roster.
+- UI step must change: `WeavingRiteScreen.gd` (every `echo_missing` and `thread_select` read), plus the UI fixtures `tests/ThreadZoomTests.gd:70`, `tests/ThreadStringUITests.gd:518`, `tests/SanctumLayoutTests.gd:861`.
+- The "no beads in the Weave screen" bug entry above stays open: the UI step closes it.
+- Not fixed, same shape as the old `enter_rite` bug: `FlowRuntime.gd` `flow.go_state` to `WEAVING_RITE` (~line 239) clears the context while the rite may already be open.
+
+### D-53: right-edge rope lane and single-rope zoom (ui-ux-designer, 2026-12-05)
+- Built per D-53. Files: `ThreadString.gd` (`pin_to` uses `right_overhang` and `_edge_shift`, `edge_lane_width`, `show_all_loose`, `set_reveal`, no compact), `ThreadZoom.gd` (one path), `WeavingRiteScreen.tscn/.gd` (`ThreadLane` scroll outside the card; `thread_scroll()` replaces `content_scroll()`), `SanctumScreen.gd` (right stack shift and `right_overhang` in `_place_thread_string`), `ThreadRopeTuning.gd` + `.tres`, `AppRoot.gd` (debug command removed), `scripts/screenshot.gd` (fixture `weave_sanctum_threads`).
+- Tests changed: ThreadZoomTests (method loops removed; new `zoom_rope_x_unchanged_during_zoom`, `zoom_single_rope_no_node_pop`), ThreadAssetTests (weave sizes 86/115/138/160, no modes, new pitch rules, no zoom_method), ThreadStringUITests (weave sizes; one column; 6 new lane tests), SanctumLayoutTests (one column, lane outside the card, rope inside the viewport, lane scroll replaces the card scroll).
+- Trap: a ScrollContainer in a no-frame test keeps its old content size until minimum sizes are read and one sort runs (`_force_layout` in ThreadStringUITests).
+- Needs a play check by Jeff.
+
+### D-52 UI: order-free Weave screen (ui-ux-designer, 2026-12-04)
+- `WeavingRiteScreen`: in `select` and `invitation` the Echo list (left) and the Thread string (right) show together in two columns at every size. Echo column expands; the Thread column (`ThreadPanel`, size flag shrink-end) hugs the string. `ThreadPanelTitle` is removed. The picker (`EchoPickerSection`) sits above the invitation card.
+- Chosen Echo: row label starts with `◆`, button reads `[WORKING] Chosen` (shape plus word, not colour). An Echo press sends `weave.pick_echo` in both phases and clears the loose inspect. Begin follows `cta.begin_rite.disabled` (plus the old inspect override).
+- Back zooms only in `select` with the string visible and `nav.back` enabled.
+- Height: the 4th held bead only fits at 1280x720 after three trims (all in `WeavingRiteScreen.tscn`): `RootMargin` top 64 to 48 (header at y 64, as in M3), header padding 12 to 8, `MainVBox` separation 12 to 8. The string host now has `pin_radius()` of room above the pin (new `ThreadString.pin_radius()`), or the scroll clips the pin. Spare at 1280x720: 5 units.
+- Logical size at a window: 1280x720 and 1536x864 windows give logical 1280x720 (scale clamp 1.25); a 1920x1080 window gives logical 1536x864.
+- Screenshots: `scripts/screenshot.gd` fixtures `weave_select_empty`, `weave_select_echo`, `weave_select_thread`, `weave_invitation`.
+- New tests: `thread_string_ui/weave_*` (5), `sanctum.layout/weave_select_two_columns_at_all_sizes`, `weave_fourth_held_bead_visible_without_scroll`, `thread_zoom/target_string_visible_on_first_step`, `back_zooms_only_in_select`. `thread_zoom/handoff_keeps_selection` now expects Begin disabled for a Thread-only pick.
+- Closes the "no beads in the Weave screen" bug entry above. Needs a play check by Jeff.
+
+### D-54: no card ghosting, Ase card slides (ui-ux-designer, 2026-12-05)
+- Built per D-54. `ThreadZoom` fades the Sanctum cards (`SanctumScreen.zoom_fade_cards()`: header, left stack, right stack) over `zoom_sanctum_fade_share` 0.33, fades the Weave overlay over `zoom_weave_fade_share` 0.33 (last third), and slides the Ase card (`zoom_slide_card()`) up by its bottom edge y over the whole zoom. New `ThreadRopeTuning.zoom_sanctum_alpha(w)` and `zoom_weave_alpha(w)`. `_restore_cards()` runs in `_end()`, which every exit path reaches.
+- New tests (thread_zoom 29): `zoom_no_card_ghosting_in/back`, `zoom_ase_card_slides_in_and_back`, `zoom_ase_card_restored_on_finish_now`, `zoom_reduced_motion_no_slide`, `zoom_reveal_fades_extras` (QA F1), `zoom_fade_shares_do_not_overlap`. New `sanctum.layout/weave_lane_last_bead_clears_rail_at_max_scroll` (QA F2).
+- Existing, not changed: the "+N" chip and tassel switch in one frame at the start of IN and the end of Back (D-53 5). The Storehouse rail button shows gold in harness frames. No rail button has focus. The gold buttons are the enabled ones. The rail switches to the Weave snapshot state when the route snapshot arrives, before the zoom plays, so the Weave rail (Storehouse enabled) is already shown during the zoom. No code change.
+
+### S8 stage A: Thread moments engine, no screen wiring (ui-ux-designer, 2026-12-05)
+- Built per D-55. New: `ui/components/thread/ThreadMomentMemory.gd` (what the string last showed; the shell calls `observe(snapshot)` for each displayed Sanctum snapshot), `ThreadMomentPlan.gd` (`plan(memory, snapshot)`, `is_empty`, `pending_notice(snapshot)`, `signature(snapshot)`), `ThreadString` (`play_moments`, `finish_moments`, `is_moment_busy`, `can_play_moments`, `take_deferred_snapshot`, `set_notice`, signals `moments_finished` and `notice_dismissed(kind)`, node `GhostItem`), `ThreadSlotItem` (`BallFrom`, `begin_crossfade`, `set_crossfade`, `end_crossfade`, `set_appear`), 18 tuning keys in group "Moments", `tests/ThreadMomentTests.gd` (suite `thread_moments`, 33 tests), `scripts/thread_moment_probe.gd` and `.tscn`.
+- Shell order for a displayed snapshot: `plan = ThreadMomentPlan.plan(memory, snap)`, then `string.set_snapshot(snap)`, then `string.play_moments(plan)` (the string rebuilds to the final state; the plan puts it back and eases it forward), then `memory.observe(snap)`. For a snapshot that carries unseen events and no new plan, call `string.set_notice(key, text)` from `ThreadMomentPlan.pending_notice(snap)`. On `notice_dismissed` send the seen action, then a zoom if one was asked. After `moments_finished`, call `take_deferred_snapshot()` and run the same order for it.
+- Guards for stage B: `finish_moments()` before a zoom, a layout change or a hide (resize, hide and exit tree already call it); `can_play_moments()` is false while `interactive` is false or the zoom shows all loose balls; a plan is refused while a moment runs.
+- TRAP: `ThreadString._tuning` and `ThreadMomentPlan.tuning` are variables on purpose; a test that changes a key must set them (a `const` preload read is folded by the analyzer).
+- Known limits: one `GhostItem`, so only the first animated unravel of a plan draws a ghost; later ones are a rope gesture and their rows close in the reserve glide. A ball that arrives into a held slot appears with its bubble (the empty bubble of the old layout has no node). A Thread behind the +N chip gets the rope gesture only.
+- The tag test cannot see a SceneTree timer (the tests step the string by hand); the mutation proof used a time counter in `advance`.
+
+### S8 stage B1: moments wired into the real Sanctum (ui-ux-designer, 2026-12-05)
+- Built per D-55 (9). `SanctumShell`: `_moments` (memory), `_moment_plan` (waiting plan), `_moment_snap`; `_plan_moments`, `_settle_moments` (play, then observe), `_run_moments` (waiting plan or tag; guards in `_moments_allowed`), `_drain_deferred_snapshot` (on `moments_finished` and at the zoom end), `reset_moments()`, `sanctum_string()`. A new Sanctum screen starts its moments in a deferred call (layout is not final at instance time). Zoom: `finish_moments()` runs before the request; a modal request and `set_layout` also finish moments. `on_modal_dismissed` and `_on_zoom_finished` retry the waiting plan.
+- `SanctumScreen.set_layout` sends `set_window` only when the logical size changes (before, every snapshot ended a running moment: found by test `wire_bank_same_data_no_restart`).
+- `AppRoot`: suite `thread_moments` registered, `_hide_bespoke_screens` calls `reset_moments()` (menu = New Game and Load path; before this the invariant alone would have played a "woven removal" when a new campaign had fewer Threads).
+- Tests: `thread_moments` 47 (14 new `wire_*`). Mutation proof: observe before plan, no zoom guard, no finish before zoom, screen refit on every layout, no seen action, no modal guard: each fails a named wire_* test (cmp restored).
+- Frame sheets (real shell, window 1280x720 and 1920x1080 = logical 1536x864): scratchpad `moments_real/`. Tag sits under the Active Effects panel: flush (0 to 1 px) at 1280x720, 56 units clear at 1536x864. Open for Jeff.
+- TEMPORARY, remove at S13: console `thread moment <promotion|cap|arrival|unravel|forgiveness>` (`AppRoot.thread_moment_fixture`, `_run_thread_moment_command`, `_moment_snapshot`, `_moment_event`, `_MOMENT_USAGE`, test `thread_moments/wire_console_fixtures`), console `reduced on|off` (`_run_reduced_command`), `SanctumShell.show_real_thread_snapshot` and `SanctumShell.play_debug_moment` (with `_debug_moment` and its guard in `_on_thread_notice_dismissed`), help text entries in `AppRoot` line "Try:". Also TEMPORARY (S8 QA fix, L4): `AppRoot._run_realm_arrival_command`, `ThreadResultBlock.play_arrival_all()` (debug only), the `moment` branch in `AppRoot._run_thread_command`, and the `head == "reduced"` branch in `AppRoot._on_debug_command`. Each carries a TEMPORARY comment.
+
+### S8 stage B2: tag gap and Realm Select arrival (ui-ux-designer, 2026-12-05)
+- Part 1: `ThreadString.tag_avoid` (cards the tag clears), `_clear_of_cards`, `refresh_notice()`; `SanctumScreen` sets the Ase card plus every child of `RightStack` and calls `refresh_notice` on their rect or visibility change and at the end of `_place_thread_string`. Tuning keys `moment_tag_min_gap` (8), `_share` (0.011), `_cap` (16), `ThreadRopeTuning.tag_min_gap(h)`.
+- Part 2: `ThreadResultBlock.play_arrival(keys)`, `play_arrival_all()`, `advance`, `finish_arrival`, `is_arrival_busy`; `RealmSelectScreen.result_block()`; `SanctumShell.realm_result_block()`, `_announce_result_arrivals`, `_run_result_arrival` (deferred for a new screen; retried when a modal closes); `ThreadMomentMemory.announced` and `announce()`; `ThreadMomentPlan.result_arrivals`. String and block share `arrival_progress` and `arrival_total`.
+- Correction to the brief: the high-water mark is not raised at Realm Select (it would read as a new campaign in the Sanctum). See D-55 (10).
+- Tests: `thread_moments` 60 (13 new). Mutation proofs (cmp restored): gap keys 0, no push, no announce, stagger cap ignored, reduced path plays, plan ignores announced: each fails named tests. Probe `scripts/thread_moment_probe.tscn`: PROBE PASS.
+- Frames: scratchpad `moments_b2/`. Console `thread moment arrival` is TEMPORARY (S13).
+- Cannot judge from stills: smoothness, and whether one full-state frame shows before the arrival starts in play.
+
+### S8 QA fixes (ui-ux-designer, 2026-12-05)
+- M1: `reset_moments()` clears the tag; `_run_moments` clears a tag when the snapshot has no unseen events. L2 (Jeff): Continue of the same campaign is not a restart. `AppRoot._hide_bespoke_screens` no longer resets. `AppRoot._render_snapshot` calls `SanctumShell.note_campaign(campaign_id_of(save))` before each Sanctum-family snapshot; id = `campaign.seed_root` + `meta.created_at_unix` (no core change; read through `runtime.get_save_data()` as the other AppRoot debug code does). Only an id change resets. See D-55 (11).
+- M2: `SanctumShell.play_debug_moment(fixture)` (TEMPORARY): connect before play, restore real rows and real tag, no dispatch (a tap on the made-up tag is ignored), no leftover connection. M3/L1: the new-screen settle is `call_deferred("_settle_deferred", snap, plan, _settle_serial)`; it runs only when no settle ran since it was queued.
+- L3: docs and `ThreadMomentMemory` header now say: unseen events play even on the first observation and on a missing key; the invariant misses a new campaign with the same or fewer Threads; the id check covers it. L4: removal list above extended and every item marked TEMPORARY in code.
+- Tests: `thread_moments` 71 (11 new). Mutations (cmp restored): see the QA fix report. Untested: the AppRoot call itself (the runner cannot boot AppRoot); a source-text test checks that the Sanctum branch calls `note_campaign(campaign_id_of(...))` before it shows the snapshot, and `campaign_id_of` is tested against a real `FlowRuntime` (New Game changes it, Continue does not).

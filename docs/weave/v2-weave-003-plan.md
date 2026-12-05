@@ -120,7 +120,7 @@ Backend before frontend. Compile check after every change. Filtered suites after
 2. Sanctum reserve: held beads, loose balls, rope. Fix the label and rows that count ALL Threads as "held" (`SanctumScreen.gd` about 346-348 and 516-535, known item D3).
 3. Realm Select line and Realm result line: all Threads, held and loose counts, what entered held, what is loose, and the `decision` token.
 4. Weaving Rite screen: held Threads only. Open: do loose Threads show dimmed, or stay hidden?
-5. Echo detail panel: the rite entry and a placeholder slot for weaving history.
+5. Echo detail panel: the rite entry only. No placeholder slot for weaving history (Jeff, 2026-12-05): weaving history is owned by V2-WEAVE-006.
 6. Unravel moment and cap expansion moment. Forgiveness announcement and animation (D-35): needs one decision on how it shows only once (a save flag or a UI-side rule).
 7. Shader and assets: B2 material, palette `.tres`, transparent art, hole sprites. Phone test (ASTC).
 8. Light game-feel pass.
@@ -140,6 +140,15 @@ Rules: structure in `.tscn`; no ids or raw numbers on screen; mouse and touch fi
 10. Weave step-out: rope moves with the bead or only the bead; tassel on the Weave screen; edge treatment for broken beads; separate bubble and ball art; where the rope values live (UI config, not hard-coded).
 11. Player-facing words for Ready, Loose and Coming undone ("Ready" may clash with Echo readiness, WEAVE-004).
 12. The art files (`docs/concept_art/threads/`, `docs/visual-plans/*`, `prototypes/thread_shader/`): which PR carries them.
+
+### Step 7 additions (Jeff, 2026-12-04; D-37 to D-41)
+- Backend additions DONE in the step 7 branch: rite snapshot `thread_loose` and `thread_reserve_cap`; save field `sanctum.thread_events_seen`; action `sanctum.thread.events_seen`; Sanctum key `thread_unseen_events`; dispatch guard 95.
+- Loose beads on the Weave screen are visible at full colour. The player can select one (UI-only inspect, no action). The screen says why it cannot be woven now. Begin stays disabled.
+- Bead sizes are a share of logical height (Sanctum 4.4%, floor 24, cap 40; Weave 13.3%; compact Weave 6.7%, floor 48). Relative sizing applies to all new UI (CLAUDE.md and AGENTS.md).
+- Border: one shared dark brown. No virtue marks. Tassel shown and inert on the Weave screen. Cap stays at 6 in config.
+- **Rope motion is real physics (D-43):** `RopeSim` drives tap sway, tassel drag, step-out tug, forgiveness shiver and the zoom sway. The mockup motion is a reference only. Reduced motion is the only non-physics path.
+- **New scope:** the Keeper-intro screen shows its Thread and virtues with the new bead art and palette (replaces the old `ThreadSigilCard` look there).
+- Art files go in the step 7 PR as two commits (D-39).
 
 ## Weave documents
 `docs/weave/` holds three files: `thread-system.md` (the system), `stories.md` (story drafts), and this plan.
@@ -182,5 +191,5 @@ State plainly at hand-over: the real clock is absent. Ageing and loss run only f
 - `weave_memory_marks` have no production consumer (WEAVE-006 gives them meaning).
 - Duplicate CONTINUITY-002 rows (258 and 350); SANCTUM-005 (248) depends on SANCTUM-004 (340); duplicate WEAVE-005 rows.
 - "Let it go" act and Thread rescue (Partially Integrate or Distort) for WEAVE-005 and WEAVE-006.
-- Echo weaving history (Jeff, 2026-11-30): the Echo detail later shows woven Threads and attempts. Owner not decided.
+- Echo weaving history (Jeff, 2026-11-30): the Echo detail later shows woven Threads and attempts. Owner: V2-WEAVE-006 (Jeff, 2026-12-05).
 - Known low items: the loose-loss ledger has no size limit; a cap mark can lag after a config tune-down on an old save; a damaged save with a wrong-typed `arrived_seq` gives 0 to more than one Thread; the cap path has no loud error if the whole `cap_by_band` block is missing; each snapshot build copies the balance data twice.
