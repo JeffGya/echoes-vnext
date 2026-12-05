@@ -147,7 +147,7 @@ Rules: structure in `.tscn`; no ids or raw numbers on screen; mouse and touch fi
 - Bead sizes are a share of logical height (Sanctum 4.4%, floor 24, cap 40; Weave 13.3%; compact Weave 6.7%, floor 48). Relative sizing applies to all new UI (CLAUDE.md and AGENTS.md).
 - Border: one shared dark brown. No virtue marks. Tassel shown and inert on the Weave screen. Cap stays at 6 in config.
 - **Rope motion is real physics (D-43):** `RopeSim` drives tap sway, tassel drag, step-out tug, forgiveness shiver and the zoom sway. The mockup motion is a reference only. Reduced motion is the only non-physics path.
-- **New scope:** the Keeper-intro screen shows its Thread and virtues with the new bead art and palette (replaces the old `ThreadSigilCard` look there).
+- **New scope:** the Keeper-intro screen shows its Thread and virtues with the new bead art and palette (built as a rope lane with the shared name tag; `ThreadSigilCard` is no longer used).
 - Art files go in the step 7 PR as two commits (D-39).
 
 ## Weave documents

@@ -58,12 +58,12 @@ the cross-shell responsive/layering pass.
 
 | Family | Surface | Responsive/layer result |
 |---|---|---|
-| Sanctum | Sanctum overview | Authored `OverviewFlow`: `TopBand` followed by `OverviewBody`; header metadata reflows in two columns; Departure Party and Thread Reserve stay capped around the spatial field; no primary overview scroll pane. |
+| Sanctum | Sanctum overview | Authored `OverviewFlow`: `TopBand` followed by `OverviewBody`; header metadata reflows in two columns; Departure Party stays capped around the spatial field (the Thread Reserve panel was removed; the rope lane replaces it); no primary overview scroll pane. |
 | Sanctum | Echo Party | Responsive list/detail/party composition with safe bottom exclusion; rank/calling blockers use ModalHost. |
 | Sanctum | Summon | Safe capped content; summon confirmation/reveal uses its Living Tree modal through ModalHost. |
 | Sanctum | Realm Select | Compact one-column, wider multi-column cards; width and height use available safe space. |
 | Sanctum | Vows | Compact one-column and wider two-column composition; pledge/break outcome uses ModalHost. |
-| Sanctum | Weaving Rite | Responsive multi-panel grid uses the available width; long rite content remains bounded and reachable. |
+| Sanctum | Weaving Rite | One Echo card (list, invitation, Back/Begin/Confirm) beside a full-height rope lane at the right edge on the background (D-53); the rope scrolls out of the top, the card does not. |
 | Sanctum | Blocking events | Awakening, Companion invitation, Rank Up/Calling, Calling information, Institution detail, Vow moments, and Summon reveal render above rail/world through ModalHost. |
 | Realm | Stage Map | Safe responsive stage/party composition; compact single-column and wider spatial allocation. |
 | Realm | Stage preview | Briefing and map refit to safe width and height; preview content does not leave an explore HUD behind. |
@@ -210,3 +210,6 @@ Debug builds only. Built in V2-ITEM-001b U11a (decisions D-100 and D-101).
 - Status: approved
 - Notes: hub story and the integrated responsive/layering refactor were approved
   after final geometry, modal, cross-shell input, exploration HUD, and rail/EchoBar polish.
+
+### Keeper Intro: First Thread (V2-WEAVE-003, D-41d)
+- Steps `thread_returns` and `first_weaving` show the First Thread on its own rope in the right-edge lane (`ThreadLane`, same lane as the Weave screen), with the shared name tag from `ThreadString.name_text`. No card. Approved Thread lines live in `ThreadUiText`.

@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Echoes · Realm Select Thread result (V2-WEAVE-003 step 7 · M2)</title>
+<style>
+:root{color-scheme:dark;--bg:#1c1713;--panel:#2a231d;--cream:#fff1d8;--muted:#d0bba5;--line:#66513e;--gold:#e4c674;--blue:#badff0;--real:#9be09b;--prov:#e0b050;--ink:#3d2817}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--cream);font:15px/1.5 system-ui,sans-serif}
+main,header,footer{max-width:1560px;margin:auto;padding:0 18px}
+header{padding-top:22px}main{padding-bottom:30px}footer{padding-bottom:70px}
+h1,h2,h3,h4,p,ul,ol{margin:0}
+h1{font:500 clamp(1.6rem,3.6vw,2.2rem)/1.15 Georgia,serif}
+h2{font:500 1.5rem/1.2 Georgia,serif;margin-bottom:6px}
+h3{font-size:1.02rem;color:var(--gold);margin:14px 0 6px}
+.muted,.note{color:var(--muted)}
+section{border-top:1px solid var(--line);margin-top:30px;padding-top:14px}
+ul,ol{padding-left:22px}li{margin:3px 0}
+code{font:12.5px ui-monospace,Menlo,monospace;background:#3a2e24;padding:0 4px;border-radius:3px}
+button{color:inherit;background:#382d23;border:1px solid #8f7253;border-radius:4px;padding:7px 13px;min-height:48px;min-width:48px;font:inherit;cursor:pointer}
+button[aria-pressed=true]{background:var(--gold);color:#251a13;font-weight:700}
+button:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}
+.ctl .lab{font-size:.85rem;color:var(--muted);min-width:116px}
+.nav{position:sticky;top:0;z-index:50;background:#1c1713ee;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px;padding:6px 18px}
+.nav a{color:var(--gold);text-decoration:none;border:1px solid var(--line);border-radius:4px;padding:10px 12px;min-height:48px;display:inline-flex;align-items:center}
+.box{border:1px solid var(--line);background:#261f19;padding:12px 16px;margin:12px 0}
+.box.decide{border:2px solid var(--gold);background:#2d2a1c}
+.banner{border:2px dashed var(--prov);background:#33290f;color:#ffe9b0;padding:6px 12px;margin:8px 0;font-size:.9rem}
+.id{font:600 .75rem ui-monospace,Menlo,monospace;background:#3a2e24;border:1px solid var(--line);border-radius:3px;padding:1px 6px;white-space:nowrap}
+.pill{display:inline-block;font:700 .68rem system-ui;border-radius:9px;padding:1px 7px;white-space:nowrap}
+.pill.prov{background:#4a3a14;color:#ffe9b0;border:1px dashed var(--prov)}
+.pill.work{background:#2b2b3d;color:#d8d8ff;border:1px dotted #9a9ae0}
+table{border-collapse:collapse;width:100%;font-size:.84rem;margin:8px 0}
+th,td{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+th{color:var(--gold)}
+td.ok{color:#9be09b}td.no{color:#ffd27a;font-weight:700}
+#status,.status{font:13px/1.5 ui-monospace,Menlo,monospace;background:#14100d;border:1px solid var(--line);padding:6px 10px;margin:8px 0;min-height:32px}
+.legend span{display:inline-block;margin-right:14px}
+.sw{display:inline-block;width:18px;height:12px;vertical-align:middle;margin-right:4px}
+/* frames */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;align-items:start}
+@media(max-width:1100px){.grid2,.grid3{grid-template-columns:1fr}}
+.cell h4{margin:0 0 4px;font:600 .85rem system-ui;color:var(--gold)}
+.cell .ro{font:12px/1.45 ui-monospace,Menlo,monospace;color:var(--muted);margin-top:4px}
+.fw{border:1px solid var(--line);background:#111;overflow:hidden;position:relative}
+.fw.scroll{overflow:auto}
+.vfr{position:relative;transform-origin:0 0;overflow:hidden;font:16px/1.35 system-ui,sans-serif;color:var(--ink)}
+.bd{position:absolute;inset:0;background:linear-gradient(rgba(25,15,8,.18),rgba(25,15,8,.3)),url(../concept_art/sanctum/dormant_sanctum_concept_v03.png) center/cover #3b2f1f}
+.abs{position:absolute}
+.g-dark{position:absolute;background:rgba(26,39,30,.94);border:2px solid rgba(212,175,55,.7);border-radius:8px;color:#f5f1e7}
+.s-card{position:absolute;background:rgba(243,231,211,.95);border:2px solid rgba(160,125,62,.64);border-radius:18px 5px 14px 8px;padding:10px 14px;color:var(--ink);overflow:hidden}
+.s-kick{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#a07d3e}
+.s-rule{height:2px;background:#a07d3e;margin:4px 0}
+.s-muted{color:#6d6d6d;font-size:13px}
+.btn-st{display:inline-flex;align-items:center;justify-content:center;min-width:48px;min-height:48px;padding:0 12px;border:2px solid rgba(160,125,62,.8);border-radius:6px;background:#f3e7d3;color:var(--ink);font-weight:600}
+.btn-st.cta{min-height:56px;background:#d4af37;border-color:#8a6a1f}
+.btn-st.dis{opacity:.55;border-style:dashed;background:#d9cdb8}
+.rail{position:absolute;display:flex;gap:6px;padding:8px 12px;background:rgba(26,39,30,.96);border:2px solid rgba(212,175,55,.68);border-radius:10px}
+.rail .rb{flex:1;min-width:48px;display:flex;align-items:center;justify-content:center;text-align:center;border:2px solid rgba(212,175,55,.55);border-radius:6px;color:#f5f1e7;background:rgba(243,231,211,.08);font-weight:600;line-height:1.1}
+.rail .rb.hot{background:rgba(212,175,55,.28);border-color:#d4af37}
+.guide{position:absolute;pointer-events:none;border:1px dashed #7fd0ff;color:#7fd0ff;font:11px/1 ui-monospace,Menlo,monospace}
+.guide.line{border-width:1px 0 0 0;left:0;right:0}
+.guide i{position:absolute;left:4px;top:3px;font-style:normal;background:#0b2230cc;padding:1px 3px}
+.chipfx{display:inline-flex;width:72px;height:72px;border:2px solid rgba(160,125,62,.7);border-radius:10px;background:#e9dcc2;align-items:center;justify-content:center;flex:none;font-size:28px}
+/* ---- thread string ---- */
+.sv{position:absolute;left:0;top:0}
+.sv svg.cord{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+.bead{position:absolute;left:0;top:0;transition:transform .6s cubic-bezier(.2,.7,.2,1),opacity .45s linear}
+.bead .bub,.bead .tint,.bead .hole,.bead .stub,.bead .ly{position:absolute;pointer-events:none;opacity:0;transition:opacity .45s linear}
+.bead .bub,.bead .ly{background-size:100% 100%;background-repeat:no-repeat}
+.bead .bub{filter:url(#key)}
+.bead .ly{filter:url(#key)}
+.bead .tint{border-radius:50%;background:rgba(190,215,225,.22)}
+.bead .hole{border-radius:50%;background:#2f4a58;border:1px solid #1d2f38}
+.bead .stub{background:#C0903F;border:1px solid #3D2817;border-width:0 1px}
+.bead[data-st=ready] .bub,.bead[data-st=ready] .tint,.bead[data-st=ready] .hole,.bead[data-st=ready] .stub,.bead[data-st=empty] .bub,.bead[data-st=empty] .hole,.bead[data-st=empty] .stub{opacity:1}
+.bead[data-st=ready] .ly.ready,.bead[data-st=loose] .ly.loose,.bead[data-st=undone] .ly.undone{opacity:1}
+.bead.gone{opacity:0}
+.bead .ring{position:absolute;pointer-events:none;border-radius:50%;opacity:0;transition:opacity .3s}
+.bead.sel .ring{opacity:1;border:3px solid var(--gold);box-shadow:0 0 0 2px #3d2817,0 0 0 4px rgba(0,0,0,.35)}
+.bead.sel.lsel .ring{border-style:dashed}
+body.virt .bead{filter:hue-rotate(var(--h,0deg))}
+.sv .chip{position:absolute;background:#33290f;border:1px dotted var(--prov);color:#ffe9b0;font:700 12px/1 system-ui;text-align:center;border-radius:8px;display:flex;align-items:center;justify-content:center}
+.sv .tassel{position:absolute;pointer-events:none}
+.sv .pin{position:absolute;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f0d58a,#a67c2a 70%);border:1.5px solid #3D2817;pointer-events:none}
+.hitov{position:absolute;pointer-events:none;border:2px dashed #7fd0ff;background:rgba(127,208,255,.12);z-index:30}
+.hitov.t{border-color:#ffd27a;background:rgba(255,210,122,.16)}
+.hitov.b{border-color:#9be09b;background:rgba(155,224,155,.10);border-width:1px}
+.hitov i{position:absolute;right:calc(100% + 4px);top:0;font:700 10px/1.1 ui-monospace,Menlo,monospace;color:#bfe9ff;background:#0b2230;padding:1px 3px;white-space:nowrap;font-style:normal}
+.tag{position:absolute;z-index:40;background:rgba(26,39,30,.97);border:2px solid #d4af37;border-radius:8px;color:#f5f1e7;padding:8px 12px;font:600 14px/1.35 system-ui}
+.tag .w{color:#ffe9b0;font-size:11px;letter-spacing:.04em}
+.tag::after{content:"";position:absolute;top:var(--ay,50%);right:-9px;width:14px;height:14px;background:rgba(26,39,30,.97);border:2px solid #d4af37;border-width:2px 2px 0 0;transform:translateY(-50%) rotate(45deg)}
+.tag.card{background:rgba(243,231,211,.98);color:var(--ink);border-color:rgba(160,125,62,.9);border-radius:18px 5px 14px 8px;font-weight:500}
+.tag.card::after{background:rgba(243,231,211,.98);border-color:rgba(160,125,62,.9)}
+.tag.nopt::after{display:none}
+.tag.hide{display:none}
+body.cvd-d .fw,body.cvd-d .cvdable{filter:url(#cvd-d)}
+body.cvd-p .fw,body.cvd-p .cvdable{filter:url(#cvd-p)}
+body.grey .fw,body.grey .cvdable{filter:grayscale(1)}
+body.rm *,body.rm *::before,body.rm *::after{transition:none!important;animation:none!important}
+@keyframes sway{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+.sv.sway{animation:sway .5s ease-in-out 2}
+@keyframes pulse{0%{opacity:0;transform:scale(.7)}40%{opacity:1}100%{opacity:0;transform:scale(1.5)}}
+.glow{position:absolute;border-radius:50%;border:3px solid var(--gold);pointer-events:none;animation:pulse .9s ease-out 1;opacity:0}
+@keyframes drift{0%{opacity:.95;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(var(--rot))}}
+.strand{position:absolute;height:3px;border-radius:2px;background:#9cc3d6;border:1px solid #3D2817;animation:drift .9s ease-out 1 forwards;pointer-events:none}
+.pb{position:absolute;min-width:14px;height:14px;border-radius:7px;background:var(--prov);color:#251a13;font:800 9px/14px system-ui;text-align:center;padding:0 3px;pointer-events:none;z-index:45}
+body.nomarks .pb{display:none}
+.pbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.pbar input[type=range]{min-width:240px;min-height:36px}
+
+.noanim,.noanim *{transition:none!important}
+.tag.card .w{color:#7a5a14}
+
+
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<filter id="key" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
+ <feComponentTransfer result="d">
+  <feFuncR type="table" tableValues="0.94 0.89 0.84 0.79 0.74 0.69 0.64 0.59 0.54 0.49 0.44 0.39 0.34 0.29 0.24 0.19 0.14 0.09 0.04 0.01 0.06"/>
+  <feFuncG type="table" tableValues="0.89 0.84 0.79 0.74 0.69 0.64 0.59 0.54 0.49 0.44 0.39 0.34 0.29 0.24 0.19 0.14 0.09 0.04 0.01 0.06 0.11"/>
+  <feFuncB type="table" tableValues="0.80 0.75 0.70 0.65 0.60 0.55 0.50 0.45 0.40 0.35 0.30 0.25 0.20 0.15 0.10 0.05 0.00 0.05 0.10 0.15 0.20"/>
+ </feComponentTransfer>
+ <feColorMatrix in="d" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  9 9 9 0 -1.08" result="a"/>
+ <feComposite in="SourceGraphic" in2="a" operator="in"/>
+</filter>
+<filter id="cvd-d" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.367322 0.860646 -0.227968 0 0  0.280085 0.672501 0.047413 0 0  -0.011820 0.042940 0.968881 0 0  0 0 0 1 0"/></filter>
+<filter id="cvd-p" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.152286 1.052583 -0.204868 0 0  0.114503 0.786281 0.099216 0 0  -0.003882 -0.048116 1.051998 0 0  0 0 0 1 0"/></filter>
+</defs></svg>
+
+<script>
+'use strict';
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+function el(tag,cls,par){const e=document.createElement(tag);if(cls)e.className=cls;if(par)par.appendChild(e);return e}
+const f1=n=>(Math.round(n*10)/10).toString();
+/* ---------- art (approved Acceptance images, cream background, by relative path) ---------- */
+const IMGDIR='../concept_art/threads/thread_ball_acceptance_';
+const imgUrl=(st,tier)=>`url(${IMGDIR}${st==='empty'?'empty_slot':st+'_'+tier}_v01.webp)`;
+const GEO={ready:{cx:.505,cy:.478,r:.25},loose:{cx:.50,cy:.48,r:.272},undone:{cx:.49,cy:.53,r:.29}};
+const BUB={cx:.496,cy:.472,rx:.365,ry:.315};
+const IB=1.269; /* image box in units of s: bubble long axis (840 of 1254 px) = .85 s */
+const TIERS=['clean','compromised','broken'];
+const HUES=[0,160,100,-60,220,40];
+let RMT=false;
+const RM=()=>RMT||matchMedia('(prefers-reduced-motion:reduce)').matches;
+function setRM(on){RMT=on;document.body.classList.toggle('rm',RM())}
+/* ---------- profiles (ResponsiveLayoutController.gd:73 and SanctumScreen.gd set_layout) ---------- */
+function profile(w,h){if(w<1200||h<680)return'compact';if(w<1440||h<810)return'standard';return'wide'}
+const DIM={ /* widths from SanctumScreen.gd:236-286; heights ESTIMATED from scene margins and fonts (Godot not run) */
+ compact:{lw:300,rw:280,hw:600,aw:220,hh:128,ah:104,sep:8},
+ standard:{lw:340,rw:320,hw:620,aw:240,hh:150,ah:120,sep:10},
+ wide:{lw:360,rw:340,hw:680,aw:260,hh:156,ah:124,sep:10}};
+const beadSanctum=h=>Math.max(24,Math.min(40,Math.round(.044*h)));
+const beadWeave=(w,h)=>Math.max(48,Math.round(profile(w,h)==='compact'?.067*h:.133*h));
+/* ---------- models ---------- */
+let KSEQ=1;
+const T=(tier,undone)=>({k:'t'+(KSEQ++),tier,undone:!!undone});
+const mk=(tiers,u)=>tiers.map((t,i)=>T(t,u&&u.includes(i)));
+function scenario(id){KSEQ=1;
+ switch(id){
+  case'a':return{cap:4,held:mk(['clean','compromised','clean','broken']),loose:mk(['clean','compromised'])};
+  case'b':return{cap:6,held:mk(['clean','clean','compromised','clean','broken','clean']),loose:mk(['clean','compromised','clean','broken','clean','compromised','clean','broken'])};
+  case'c':return{cap:4,held:[],loose:[]};
+  case'd':return{cap:4,held:mk(['clean','compromised','clean','broken']),loose:mk(['compromised','clean'],[0])};
+ }}
+const SCN={a:'4 held + 2 loose (cap 4)',b:'6 held + 8 loose (cap 6, 6 shown + "+2")',c:'Empty (4 empty slots)',d:'Coming undone (4 held, 2 loose, first loose coming undone)'};
+/* ---------- geometry (pure) ---------- */
+function geom(s,m,o){
+ const weave=o.mode==='weave',pad=Math.max(3,Math.round(.06*s)),Tt=.3*s;
+ const P=weave?Math.max(.9*s,.85*s+8):.9*s;
+ const LP=weave?Math.max(.64*s+8,48):.64*s;
+ const slot=[];for(let i=0;i<m.cap;i++)slot.push(Tt+.53*s+i*P);
+ const slotsEnd=slot[m.cap-1]+.43*s;
+ const n=Math.min(m.loose.length,o.K===undefined?Infinity:o.K),loose=[];
+ for(let j=0;j<n;j++)loose.push(slotsEnd+.05*s+.32*s+j*LP);
+ let end=n?loose[n-1]+.32*s:slotsEnd;
+ const hid=m.loose.length-n;let chip=null;
+ if(hid){const ch=Math.max(18,Math.round(.55*s));chip={y:end+.06*s+ch/2,h:ch,w:Math.max(30,Math.round(.9*s)),hid};end+=.06*s+ch}
+ const knot=end+.1*s;
+ const tas=o.tassel?{top:knot,h:1.1*s,w:.7*s}:null;
+ const ext=(tas?tas.top+tas.h:knot+.1*s);
+ const Wc=Math.round(.8*s+2*pad);
+ return{s,pad,Tt,P,LP,slot,slotsEnd,loose,n,hid,chip,knot,tas,ext,Wc,H:Math.round(ext)};
+}
+/* how many loose balls fit a given length */
+function kFit(s,m,o,avail,kmax){let k=0;for(let i=1;i<=Math.min(kmax,m.loose.length);i++){if(geom(s,m,Object.assign({},o,{K:i})).H<=avail)k=i}return k}
+/* ---------- bead ---------- */
+function layerCss(g,s){const B=IB*s;return`width:${B}px;height:${B}px;left:${s/2-g.cx*B}px;top:${s/2-g.cy*B}px;clip-path:circle(${g.r*100}% at ${g.cx*100}% ${g.cy*100}%)`}
+function mkBead(s,tier){
+ const b=el('div','bead');b.style.width=b.style.height=s+'px';
+ const B=IB*s,bub=el('div','bub',b);
+ bub.style.cssText=`background-image:${imgUrl('empty')};width:${B}px;height:${B}px;left:${s/2-BUB.cx*B}px;top:${s/2-BUB.cy*B}px;transform-origin:${BUB.cx*100}% ${BUB.cy*100}%;transform:rotate(90deg);clip-path:ellipse(${BUB.rx*100}% ${BUB.ry*100}% at ${BUB.cx*100}% ${BUB.cy*100}%)`;
+ if(tier){['ready','loose','undone'].forEach(st=>{const l=el('div','ly '+st,b);l.style.cssText=`background-image:${imgUrl(st,tier)};`+layerCss(GEO[st],s)})}
+ const ti=el('div','tint',b);ti.style.cssText=`width:${.70*s}px;height:${.83*s}px;left:${.15*s}px;top:${.085*s}px`;
+ const cw=Math.max(3,Math.round(.075*s));
+ [.085*s+.04*s,.915*s-.04*s-.09*s].forEach(y=>{const h=el('div','hole',b);h.style.cssText=`width:${.2*s}px;height:${.09*s}px;left:${.4*s}px;top:${y}px`});
+ [.085*s-.02*s,.915*s-.1*s].forEach(y=>{const st=el('div','stub',b);st.style.cssText=`width:${cw}px;height:${.12*s}px;left:${s/2-cw/2}px;top:${y+.03*s}px`});
+ const rg=el('div','ring',b);rg.style.cssText=`left:${.06*s}px;top:${.02*s}px;width:${.88*s}px;height:${.96*s}px`;
+ return b;
+}
+function tasselSvg(w,h){
+ return`<svg width="${w}" height="${h}" viewBox="0 0 70 110" aria-hidden="true"><g stroke="#3D2817" stroke-width="2.4" stroke-linejoin="round"><circle cx="35" cy="14" r="11" fill="#C0903F"/><path d="M22 24 L48 24 L58 100 L12 100 Z" fill="#C0903F"/><path d="M12 100 L58 100" stroke="#7B5424"/></g><g stroke="#7B5424" stroke-width="2"><path d="M22 28 L19 98M30 28 L28 98M40 28 L42 98M48 28 L52 98"/></g></svg>`;
+}
+/* ---------- string view ---------- */
+class SV{
+ constructor(host,s,o){
+  this.s=s;this.o=Object.assign({mode:'sanctum',K:6,tassel:true,hits:false,hue:false,ropeMoves:true,onBead:null},o);
+  this.host=host;this.root=el('div','sv',host);this.sel=null;this.nodes={};
+  this.root.insertAdjacentHTML('beforeend','<svg class="cord" aria-hidden="true"></svg>');this.svg=this.root.lastElementChild;
+  this.bl=el('div','',this.root);this.bl.style.cssText='position:absolute;left:0;top:0';
+  this.chipEl=el('div','chip',this.root);this.chipEl.style.display='none';
+  this.tasEl=el('div','tassel',this.root);this.tasEl.style.display='none';
+  this.pinEl=el('div','pin',this.root);
+  this.hitL=el('div','',this.root);
+  if(this.o.onBead)this.bl.addEventListener('click',e=>{const b=e.target.closest('.bead');if(b&&b.dataset.k)this.o.onBead(b.dataset.k)});
+ }
+ set(m,anim){
+  const s=this.s,o=this.o,g=geom(s,m,o),cx=g.Wc/2,N=this.nodes,want={};
+  this.m=m;this.g=g;
+  const pos=(k,y,st,tier,x0,opacity)=>{want[k]=1;let n=N[k];
+   if(!n){const e=mkBead(s,k.startsWith('slot')?null:tier);e.dataset.k=k;this.bl.appendChild(e);
+    e.classList.add('noanim');e.dataset.st=st;n=N[k]={el:e};this.place(e,cx,y,0,1);void e.offsetWidth;e.classList.remove('noanim');}
+   n.el.dataset.st=st;n.el.style.zIndex=k.startsWith('slot')?1:2;return n};
+  const ropePts=[[cx,0]];
+  for(let i=0;i<m.cap;i++){const hv=m.held[i];const sel=hv&&hv.k===this.sel;const dx=sel?-.28*s:0;
+   const sn=pos('slot'+i,g.slot[i],'empty',null);this.place(sn.el,cx,g.slot[i],0,i>=m.held.length?1:0);
+   if(hv){const n=pos(hv.k,g.slot[i],'ready',hv.tier);this.place(n.el,cx,g.slot[i],dx,1);n.el.classList.toggle('sel',sel);n.el.classList.remove('lsel');this.hue(n.el,hv)}
+   ropePts.push([cx+(o.ropeMoves?dx:0),g.slot[i]])}
+  m.loose.slice(0,g.n).forEach((t,j)=>{const sel=t.k===this.sel;const n=pos(t.k,g.loose[j],t.undone?'undone':'loose',t.tier);this.place(n.el,cx,g.loose[j],0,t.ghost?0:1);n.el.classList.toggle('sel',sel);n.el.classList.toggle('lsel',sel);this.hue(n.el,t);ropePts.push([cx,g.loose[j]])});
+  for(const k of Object.keys(N)){if(want[k])continue;const n=N[k];delete N[k];
+   if(anim&&!RM()){n.el.classList.add('gone');setTimeout(()=>n.el.remove(),700)}else n.el.remove()}
+  ropePts.push([cx,g.knot]);
+  const cw=Math.max(3,Math.round(s*.075)),d=this.cat(ropePts);
+  this.svg.innerHTML=`<path d="${d}" fill="none" stroke="#3D2817" stroke-width="${cw+3}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#C0903F" stroke-width="${cw}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#7B5424" stroke-width="${cw}" stroke-dasharray="${(cw*.4).toFixed(1)} ${(cw*.95).toFixed(1)}" stroke-linejoin="round"/>`;
+  const pr=Math.max(4,.2*s);Object.assign(this.pinEl.style,{width:2*pr+'px',height:2*pr+'px',left:cx-pr+'px',top:-pr+'px',display:o.pin===false?'none':''});
+  if(g.chip){const c=g.chip,cs=this.chipEl.style;cs.display='flex';cs.width=c.w+'px';cs.height=c.h+'px';cs.left=cx-c.w/2+'px';cs.top=c.y-c.h/2+'px';cs.fontSize=Math.max(12,Math.round(.34*s))+'px';this.chipEl.textContent='+'+c.hid}else this.chipEl.style.display='none';
+  if(g.tas){const t=g.tas,ts=this.tasEl.style;ts.display='';ts.left=cx-t.w/2+'px';ts.top=t.top+'px';this.tasEl.innerHTML=tasselSvg(t.w,t.h)}else this.tasEl.style.display='none';
+  this.root.style.width=g.Wc+'px';this.root.style.height=g.H+'px';
+  this.hits(g,cx);
+  return g;
+ }
+ hue(e,t){e.style.setProperty('--h',HUES[(parseInt(t.k.slice(1))||0)%6]+'deg')}
+ place(e,cx,y,dx,op){e.style.transform=`translate(${cx-this.s/2+dx}px,${y-this.s/2}px)`;e.style.opacity=op}
+ cat(p){let d=`M${p[0][0].toFixed(1)} ${p[0][1].toFixed(1)}`;
+  for(let i=0;i<p.length-1;i++){const a=p[i-1]||p[i],b=p[i],c=p[i+1],e=p[i+2]||c;
+   d+=`C${(b[0]+(c[0]-a[0])/6).toFixed(1)} ${(b[1]+(c[1]-a[1])/6).toFixed(1)} ${(c[0]-(e[0]-b[0])/6).toFixed(1)} ${(c[1]-(e[1]-b[1])/6).toFixed(1)} ${c[0].toFixed(1)} ${c[1].toFixed(1)}`}
+  return d}
+ hits(g,cx){
+  const H=this.hitL;H.innerHTML='';if(!this.o.hits)return;
+  const mode=this.o.mode,m=this.m;
+  if(mode==='sanctum'){
+   const w=Math.max(48,g.Wc),tasH=g.tas?Math.max(48,g.tas.h+.2*g.s):0,tTop=g.tas?g.tas.top-.1*g.s:g.H;
+   const a=el('div','hitov',H);a.style.cssText=`left:${cx-w/2}px;top:0;width:${w}px;height:${g.tas?tTop:g.H}px`;a.innerHTML=`<i>strip tap ${Math.round(w)} wide</i>`;
+   if(g.tas){const b=el('div','hitov t',H);const tw=Math.max(48,g.tas.w);b.style.cssText=`left:${cx-tw/2}px;top:${tTop}px;width:${tw}px;height:${g.H-tTop}px`;b.innerHTML=`<i>tassel drag</i>`}
+  }else{
+   const w=Math.max(48,g.Wc);
+   m.held.forEach((t,i)=>{const b=el('div','hitov b',H);b.style.cssText=`left:${cx-w/2}px;top:${g.slot[i]-g.P/2}px;width:${w}px;height:${g.P}px`;if(i===0)b.innerHTML=`<i>${Math.round(w)}×${Math.round(g.P)}</i>`});
+   m.loose.slice(0,g.n).forEach((t,j)=>{const b=el('div','hitov b',H);b.style.cssText=`left:${cx-w/2}px;top:${g.loose[j]-g.LP/2}px;width:${w}px;height:${g.LP}px`;if(j===0)b.innerHTML=`<i>${Math.round(w)}×${Math.round(g.LP)}</i>`});
+  }
+ }
+}
+/* ---------- misc ---------- */
+function mount(host,v,scale){const w=el('div','fw',host);w.style.width=Math.ceil(parseFloat(v.style.width)*scale)+'px';w.style.height=Math.ceil(parseFloat(v.style.height)*scale)+'px';v.style.transform=`scale(${scale})`;w.appendChild(v);return w}
+function rails(v,W,H,hot){
+ const names=['Inventory','Party','Summon','Choose Realm','Vows','Weaving'],rw=Math.min(980,W-48),rl=(W-rw)/2;
+ v.insertAdjacentHTML('beforeend',`<div class="rail" style="left:${rl}px;top:${H-108}px;width:${rw}px;height:88px;padding:16px 26px">${names.map(n=>`<div class="rb${n===hot?' hot':''}" style="font-size:${W<1100?13:15}px">${n}</div>`).join('')}</div>`);
+ return{x:rl,y:H-108,w:rw,h:88}}
+function rectX(a,b){const x=Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)),y=Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));return{w:x,h:y,area:x*y}}
+function bindToggles(){
+ $$('[data-cvd]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.cvd;document.body.classList.remove('cvd-d','cvd-p','grey');if(k==='d')document.body.classList.add('cvd-d');if(k==='p')document.body.classList.add('cvd-p');if(k==='g')document.body.classList.add('grey');$$('[data-cvd]').forEach(x=>x.setAttribute('aria-pressed',x===b))}));
+ const rm=$('#rm');if(rm)rm.addEventListener('click',()=>{setRM(!RMT);rm.setAttribute('aria-pressed',RMT)});
+ const mk_=$('#marks');if(mk_)mk_.addEventListener('click',()=>{const on=document.body.classList.toggle('nomarks');mk_.setAttribute('aria-pressed',!on)});
+}
+
+</script>
+<header>
+ <p class="muted">Echoes vNext · V2-WEAVE-003 · step 7 · S0 gate · mockup 2 of 3 · static page, no game code, no Godot</p>
+ <h1>Realm Select: the Thread result block</h1>
+ <p class="muted">Item IDs <span class="id">THREAD-32</span> to <span class="id">THREAD-34</span>. Data comes from the Realm Select snapshot: <code>last_threads_result</code> (<code>earned_count</code>, <code>entered_held</code>, <code>entered_loose</code>, <code>reserve_full</code>, <code>decision</code> = <code>"weave_one"</code> or <code>"none"</code>) plus <code>thread_count</code> (all), <code>thread_held_count</code>, <code>thread_loose_count</code>, <code>thread_cap</code>. Layout numbers come from <code>RealmSelectScreen.tscn</code> and <code>set_layout</code> (content width cap 980, wide 1180; margins 24, top 64; list 1 column at compact, else 3).</p>
+ <div class="banner"><b>[WORKING] marks:</b> every word in a frame is a working label, not approved copy. Beads are bare (no rope), from Jeff's real art (cream keyed out by a page filter). The glass tint and the realm cards are <span class="pill prov">PROVISIONAL</span> / stand-ins. Realm cards show real size (120 picture + info + status) only.</div>
+ <div class="box decide"><h3 style="margin-top:0">What Jeff checks here</h3>
+  <ol>
+   <li>Is the block in the right place (between the subtitle and the realm list)?</li>
+   <li>Do the five states read without colour? Use the vision buttons.</li>
+   <li>The hint line shows only when <code>decision</code> is <code>"weave_one"</code>. Is a text hint enough, or do you want a button that goes to Weaving? (No action exists in the snapshot today.)</li>
+   <li>The totals line always shows (D-33d: Realm Select shows the full count). Keep it when no new Thread came?</li>
+  </ol></div>
+</header>
+<div class="nav" role="navigation" aria-label="Page sections"><a href="#frames">Frames</a><a href="#map">Snapshot map</a><a href="#items">Item IDs</a><a href="#approve">Approve</a></div>
+<main>
+<section id="frames">
+ <h2>Part 1 · The block in the real layout <span class="id">THREAD-32</span></h2>
+ <div class="ctl"><span class="lab">State</span><span id="bSt"></span></div>
+ <div class="ctl"><span class="lab">Size</span><span id="bFr"></span></div>
+ <div class="ctl"><span class="lab">Overlays</span><button id="bTotals" aria-pressed="true">Totals line</button><button id="bHide0" aria-pressed="false">No new Threads: hide the whole block</button><button id="bVirt" aria-pressed="false">Virtue colours (stand-in hue shifts)</button></div>
+ <div class="ctl"><span class="lab">Vision</span><button data-cvd="n" aria-pressed="true">Normal</button><button data-cvd="d" aria-pressed="false">Deuteranopia</button><button data-cvd="p" aria-pressed="false">Protanopia</button><button data-cvd="g" aria-pressed="false">Greyscale</button><button id="marks" aria-pressed="true">Show PROVISIONAL marks</button></div>
+ <div class="status" id="status"></div>
+ <div id="grid"></div>
+</section>
+<section id="map">
+ <h2>Part 2 · Snapshot values behind each state <span class="id">THREAD-33</span></h2>
+ <div id="mapT"></div>
+ <div class="box"><h3 style="margin-top:0">Choices I made (not decided by Jeff)</h3><ol>
+  <li><b>Bead size:</b> the Sanctum rule (4.4 percent of height: 24, 32, 38). The beads are display only, so no 48 unit target is needed. The block itself is not pressable.</li>
+  <li><b>Held beads</b> show as the Ready bead (bubble). <b>Loose beads</b> show as bare balls. A wider gap separates the two groups. A small text label under each group ("Held", "Loose") carries the meaning in words as well as in shape.</li>
+  <li><b>Compact (one column list):</b> the block is one row high (about 64) so the first realm card stays visible. Wide and standard: same row, more room for text.</li>
+  <li><b>Case "weave_one" with no loose bead in this payout</b> (state 4): the hint is about older loose Threads. The beads shown are only this payout's. The totals line shows the loose count. This is a snapshot fact I read from the contract, not a choice.</li>
+  <li><b>Earned count above 8:</b> the row wraps. No "+N" chip. A Realm pays 1 to 3 Threads today. Decision for Jeff if more can come.</li>
+  <li><b>How long the block stays:</b> the contract has no "seen" flag for this block. The block shows what <code>last_threads_result</code> holds on every visit until the next payout. Decision for Jeff or step 5 owner: show once, or until the next payout.</li>
+  <li><b>No new action.</b> The hint is text only. The player uses the bottom rail to open Weaving.</li>
+ </ol></div>
+</section>
+<section id="items">
+ <h2>Part 3 · Item IDs in this file</h2>
+ <table><thead><tr><th>ID</th><th>Item</th></tr></thead><tbody>
+  <tr><td><span class="id">THREAD-32</span></td><td>Realm Select Thread result block: all held, some loose, all loose, full with older loose, no new Threads</td></tr>
+  <tr><td><span class="id">THREAD-33</span></td><td>Snapshot value map for the five states</td></tr>
+  <tr><td><span class="id">THREAD-34</span></td><td>Decision hint line (<code>decision</code> = <code>weave_one</code>)</td></tr>
+ </tbody></table>
+</section>
+<section id="approve">
+ <h2>Part 4 · What Jeff must approve</h2>
+ <div class="box decide"><ol>
+  <li>Block position, size and the row of bare beads.</li>
+  <li>Hint as text only, or with a button.</li>
+  <li>Totals line always on, or only when something is loose.</li>
+  <li>Whether the block shows on every visit or once.</li>
+  <li>Bead size equal to the Sanctum string.</li>
+ </ol></div>
+</section>
+</main>
+<footer></footer>
+<script>
+const FRS=[{k:'960',w:960,h:540},{k:'1280',w:1280,h:720},{k:'1536',w:1536,h:864}];
+const ST={
+ s1:{n:'1 · All earned entered held',cap:6,held_n:5,loose_n:0,eh:['clean','compromised'],el:[],full:false,dec:'none',earned:2},
+ s2:{n:'2 · Some entered loose',cap:6,held_n:6,loose_n:1,eh:['clean','broken'],el:['compromised'],full:true,dec:'weave_one',earned:3},
+ s3:{n:'3 · All entered loose (reserve was full)',cap:6,held_n:6,loose_n:3,eh:[],el:['clean','compromised'],full:true,dec:'weave_one',earned:2},
+ s4:{n:'4 · Reserve now full, older loose waits',cap:6,held_n:6,loose_n:2,eh:['clean'],el:[],full:true,dec:'weave_one',earned:1},
+ s5:{n:'5 · No new Threads',cap:6,held_n:4,loose_n:0,eh:[],el:[],full:false,dec:'none',earned:0}};
+const S={st:'s2',fr:'all',totals:true,hide0:false};
+const HINT='[WORKING] The reserve is full. Weave one Thread, and a loose one moves in.';
+function blockHtml(s,d,compact){
+ const bw=Math.round(.9*s);
+ const beads=(arr,kind)=>arr.map(t=>`<div class="rbead" data-kind="${kind}" data-tier="${t}" style="width:${bw}px;height:${bw+4}px"></div>`).join('');
+ let h='<div style="display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap">';
+ if(d.eh.length)h+=`<div style="text-align:center"><div style="display:flex;gap:6px;align-items:center">${beads(d.eh,'ready')}</div><div class="s-muted" style="font-size:12px">[WORKING] Held</div></div>`;
+ if(d.el.length)h+=`<div style="text-align:center"><div style="display:flex;gap:6px;align-items:center">${beads(d.el,'loose')}</div><div class="s-muted" style="font-size:12px">[WORKING] Loose</div></div>`;
+ h+='<div style="flex:1;min-width:200px">';
+ if(d.earned>0)h+=`<div style="font-weight:600;font-size:15px">[WORKING] New Threads: ${d.earned}</div>`;
+ else h+=`<div style="font-weight:600;font-size:15px;color:#6d6d6d">[WORKING] No new Threads</div>`;
+ if(d.dec==='weave_one')h+=`<div style="font-size:14px;margin-top:2px">${HINT}</div>`;
+ if(S.totals)h+=`<div class="s-muted" style="margin-top:2px">[WORKING] ${d.held_n+d.loose_n} Threads · ${d.held_n} of ${d.cap} held · ${d.loose_n} loose</div>`;
+ return h+'</div></div>';
+}
+function realmFrame(fr,d){
+ const W=fr.w,H=fr.h,P=profile(W,H),s=beadSanctum(H);
+ const v=el('div','vfr');v.style.width=W+'px';v.style.height=H+'px';el('div','bd',v);
+ const cap=P==='wide'?1180:980,avail=Math.max(320,W-32),cw=Math.min(avail,cap),left=16+Math.max(0,(avail-cw)/2);
+ const panel=el('div','s-card',v);panel.style.cssText=`left:${left}px;top:16px;width:${cw}px;height:${H-108-16}px;padding:0;border-radius:8px`;
+ const inner=el('div','',panel);inner.style.cssText='position:absolute;left:24px;right:24px;top:64px;bottom:24px;overflow:hidden';
+ inner.innerHTML=`<div style="text-align:center;font-size:22px;font-weight:600">Select the realm you want to enter</div><div style="text-align:center;font-size:14px;margin:12px 0" class="s-muted">(this locks in your realm until you complete it)</div>`;
+ let y0=0;
+ if(!(S.hide0&&d.earned===0)){
+  const b=el('div','',inner);b.style.cssText=`border:2px solid rgba(160,125,62,.8);border-radius:18px 5px 14px 8px;background:rgba(255,248,232,.85);padding:${P==='compact'?'8px 12px':'10px 16px'};margin-bottom:12px`;
+  b.innerHTML=blockHtml(s,d,P==='compact');
+  $$('.rbead',b).forEach(e=>{const k=e.dataset.kind,t=e.dataset.tier;e.style.position='relative';const bead=mkBead(s,t);bead.dataset.st=k;bead.style.position='relative';bead.style.transform='none';bead.classList.add('noanim');e.style.width=s+'px';e.style.height=s+'px';e.appendChild(bead);
+   bead.querySelector('.stub')&&$$('.stub,.hole',bead).forEach(x=>{if(k!=='ready')x.remove()})});
+ }
+ const cols=P==='compact'?1:3,cardW=(cw-48-(cols-1)*12)/cols;
+ const grid=el('div','',inner);grid.style.cssText=`display:grid;grid-template-columns:repeat(${cols},${cardW}px);gap:12px`;
+ for(let i=0;i<3;i++)grid.innerHTML+=`<div style="border:2px solid rgba(160,125,62,.5);border-radius:8px;background:rgba(243,231,211,.9);height:200px;overflow:hidden"><div style="height:120px;background:#c9b99a;display:flex;align-items:center;justify-content:center;font-size:24px">✕</div><div style="padding:6px 10px"><b>Realm Name</b><div class="s-muted">virtue</div></div></div>`;
+ const back=el('div','btn-st',v);back.style.cssText='position:absolute;left:16px;top:16px;width:80px;height:48px;z-index:3';back.textContent='←';
+ rails(v,W,H,'Choose Realm');
+ return{v,s,P};
+}
+function render(){
+ const G=$('#grid');G.innerHTML='';
+ const frs=S.fr==='all'?FRS:FRS.filter(f=>f.k===S.fr),d=ST[S.st];
+ const wrap=el('div',S.fr==='all'?'grid2':'',G);
+ frs.forEach(fr=>{const c=el('div','cell',wrap),F=realmFrame(fr,d);c.innerHTML=`<h4>${fr.w}×${fr.h} · ${F.P} · bead ${F.s}</h4>`;mount(c,F.v,Math.min(1,(S.fr==='all'?700:1400)/fr.w));});
+ $('#status').textContent=`${d.n}. Earned ${d.earned}, held now ${d.held_n} of ${d.cap}, loose ${d.loose_n}.`;
+ let h='<table><thead><tr><th>State</th><th>earned_count</th><th>entered_held</th><th>entered_loose</th><th>reserve_full</th><th>decision</th><th>thread_count</th><th>thread_held_count</th><th>thread_loose_count</th><th>thread_cap</th></tr></thead><tbody>';
+ Object.values(ST).forEach(x=>{h+=`<tr><td>${x.n}</td><td>${x.earned}</td><td>${x.eh.length}</td><td>${x.el.length}</td><td>${x.full}</td><td>${x.dec}</td><td>${x.held_n+x.loose_n}</td><td>${x.held_n}</td><td>${x.loose_n}</td><td>${x.cap}</td></tr>`});
+ $('#mapT').innerHTML=h+'</tbody></table><p class="note">Rule from the contract: <code>decision</code> is <code>weave_one</code> only when <code>earned_count &gt; 0</code>, <code>reserve_full</code> and a Thread is loose. State 4 shows that a full reserve with older loose Threads gives the hint even when this payout has no loose bead.</p>';
+}
+function init(){
+ $('#bSt').innerHTML=Object.keys(ST).map(k=>`<button data-st="${k}" aria-pressed="${k===S.st}">${ST[k].n}</button>`).join(' ');
+ $$('[data-st]').forEach(b=>b.addEventListener('click',()=>{S.st=b.dataset.st;$$('[data-st]').forEach(x=>x.setAttribute('aria-pressed',x===b));render()}));
+ $('#bFr').innerHTML=['all','960','1280','1536'].map(k=>`<button data-fr="${k}" aria-pressed="${k===S.fr}">${k==='all'?'All three':k+' wide'}</button>`).join(' ');
+ $$('[data-fr]').forEach(b=>b.addEventListener('click',()=>{S.fr=b.dataset.fr;$$('[data-fr]').forEach(x=>x.setAttribute('aria-pressed',x===b));render()}));
+ $('#bTotals').addEventListener('click',e=>{S.totals=!S.totals;e.currentTarget.setAttribute('aria-pressed',S.totals);render()});
+ $('#bHide0').addEventListener('click',e=>{S.hide0=!S.hide0;e.currentTarget.setAttribute('aria-pressed',S.hide0);render()});
+ $('#bVirt').addEventListener('click',e=>{const on=document.body.classList.toggle('virt');e.currentTarget.setAttribute('aria-pressed',on)});
+ bindToggles();render();
+}
+document.addEventListener('DOMContentLoaded',init);
+</script>
+
+</body>
+</html>

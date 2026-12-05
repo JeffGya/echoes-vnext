@@ -84,7 +84,7 @@ it reads as a pass.** Always confirm a `Tests:` line came back. Suite names are 
 ```bash
 <godot ...> -- tests __nomatch__ 2>&1 | sed -n 's/.*Debug output "  \([a-z0-9_.]*\)"/\1/p'
 ```
-The 164 registered suite names (115 captured 2026-09-20, nine camera and pointer suites, `econ_char`, `skill_reach`, `stop_short`, `stop_short_wiring`, `stop_short_search`, `directive_char`, `contact_cfg`, `stage_stop_ui`, `fingerprint_seek`, `felt_state`, `risk_probe`, `payout_ui`, `summon_price_ui`, `item_packs_char`, `inventory_save`, `inventory_service`, `item_packs`, `inventory_actions`, `inventory_moves`, `inventory_paths`, `inventory_ui`, `recipe_cost` and the V2-ITEM-001b suites listed below, and the V2-WEAVE-003 suites (`weave_thread_char`, `reserve_loose`, `reserve_unwired`, `reserve_snapshot`, `debug_thread`, in shard8) added since; post-`fingerprint`-suite split — see below.
+The 171 registered suite names (115 captured 2026-09-20, nine camera and pointer suites, `econ_char`, `skill_reach`, `stop_short`, `stop_short_wiring`, `stop_short_search`, `directive_char`, `contact_cfg`, `stage_stop_ui`, `fingerprint_seek`, `felt_state`, `risk_probe`, `payout_ui`, `summon_price_ui`, `item_packs_char`, `inventory_save`, `inventory_service`, `item_packs`, `inventory_actions`, `inventory_moves`, `inventory_paths`, `inventory_ui`, `recipe_cost` and the V2-ITEM-001b suites listed below, and the V2-WEAVE-003 suites (`weave_thread_char`, `reserve_loose`, `reserve_unwired`, `reserve_snapshot`, `reserve_events`, `debug_thread`, in shard8) and `thread_assets`, `rope_sim`, `thread_string_ui`, `thread_motion`, `thread_zoom`, `thread_moments` (step 7, shard8) added since; post-`fingerprint`-suite split — see below.
 A `seam`-suite split was also tried, measured to give no speedup, and reverted — `seam` remains
 one suite):
 ```
@@ -270,7 +270,7 @@ take 2527 s, which is 69% of all test time: `reward/pace_guide_spirit_runtime_es
 `fingerprint_guide_spirit` (279 s) and `fingerprint_determinism_pursue` (201 s). Cutting the cost of these
 tests is the next gain. It needs a decision by Jeff and is not part of the runner work.
 
-**Shard map and counts.** The map has 13 shards and one merge suite for the 164 registered suites (163 in the 13 shards, 1 in the merge step). The runner
+**Shard map and counts.** The map has 13 shards and one merge suite for the 171 registered suites (170 in the 13 shards, 1 in the merge step). The runner
 checks the map before it starts a shard (`scripts/check-shard-map.sh`, see above). The comment at the top of
 `scripts/test-shard-map.sh` describes how the map was packed and how to pack it again from new timing data
 (`scripts/rebalance-shards.sh`). Update the counts in this file in the same commit that changes the map.
@@ -290,7 +290,7 @@ starts several Godot processes that write to disk. Do not run it next to anythin
 
 **Always run the FULL suite before committing.** This codebase has cross-cutting guards — a
 one-file change has broken tests in unrelated suites more than once (the dispatch-action count
-guard `flow_transaction/dispatch_action_count_is_94`, which counts the `match` labels in `FlowRuntime.dispatch` and went 83, 90, 92 in V2-ITEM-001b, then 94 in V2-WEAVE-003; and a UI test that wired nodes from another screen). Filter while iterating; never ship on a
+guard `flow_transaction/dispatch_action_count_is_95`, which counts the `match` labels in `FlowRuntime.dispatch` and went 83, 90, 92 in V2-ITEM-001b, then 94 and 95 in V2-WEAVE-003; and a UI test that wired nodes from another screen). Filter while iterating; never ship on a
 filtered run alone. The sharded run is a full run: since 2026-10-18 it also judges `movement_fallback`
 on the ledgers of all shards (see above), with the same verdict as the serial run. Choose one full mode
 (sharded or serial) and run it once.
@@ -621,6 +621,8 @@ production code to make its own test pass.
 - Reusable visual treatments belong in `assets/theme/LivingTreeSystem.tres`; extend the theme instead of restyling the same patterns per scene
 - The responsive base is 1280×720 landscape; desktop starts at 1600×900 and may resize down to a minimum layout of 1280×720 logical, with a check at 1920×1080 (decision D-39: the game never runs at 960×540)
 - Responsive means profile recomposition, capped readable UI, and spatial surplus on wide views — not uniform root scaling or scroll containers everywhere
+- **Final art lives in `assets/` (Jeff, 2026-12-04).** Copy final art to `assets/` when you implement it. Game code, scenes and resources load art only from `assets/`, never from `docs/` or `prototypes/`. Sources and concept art stay in `docs/` as reference. The export excludes `docs/` and `prototypes/`.
+- **Relative sizing for all new UI (Jeff, 2026-12-04).** Size new UI blocks as a share of the logical screen height, with a stated floor and cap, not as fixed units. At every supported size (1280×720 and the 1920×1080 profile at minimum) check and record what the share must be. Responsiveness is part of the design from the start, not a later fix. Keep touch floors (48×48 for pressable things). Keep the share, floor and cap in a theme or config resource (ANSWERS #83), not hard-coded in a script. First use: the V2-WEAVE-003 Thread string (`docs/weave/v2-weave-003-plan.md`).
 - `SanctumShell` owns the inset BottomRail via `_cached_nav` — do NOT inject nav into snapshots
 - `RealmShell` owns the inset, capped EchoBar (88 logical units high) — do NOT render it in individual screens
 - Screens reserve safe edges and persistent bottom chrome; full-bleed spatial presentation may extend beyond the safe frame, actionable content may not

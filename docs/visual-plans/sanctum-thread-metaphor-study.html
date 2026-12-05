@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Echoes · Thread art study (V2-WEAVE-003)</title>
+<style>
+:root{color-scheme:dark;--bg:#1c1713;--panel:#2a231d;--cream:#fff1d8;--muted:#d0bba5;--line:#66513e;--gold:#e4c674;--blue:#badff0;--ink:#2b2118}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--cream);font:15px/1.5 system-ui,sans-serif}
+main,header{max-width:1300px;margin:auto;padding:0 18px}
+header{padding-top:24px}
+main{padding-bottom:70px}
+h1,h2,h3,h4,p,figure,ul,ol{margin:0}
+h1{font:500 clamp(1.7rem,4vw,2.5rem)/1.15 Georgia,serif}
+h2{font:500 1.8rem/1.2 Georgia,serif;margin-bottom:6px}
+h3{font-size:1.05rem;color:var(--gold);margin:16px 0 6px}
+h4{font-size:.95rem;margin:8px 0 4px}
+a{color:var(--gold)}
+.muted,figcaption,.note{color:var(--muted)}
+section{border-top:1px solid var(--line);margin-top:36px;padding-top:18px}
+ul,ol{padding-left:22px}li{margin:3px 0}
+button,select,.nav a{color:inherit;background:#382d23;border:1px solid #8f7253;border-radius:4px;padding:7px 13px;min-height:48px;min-width:48px;font:inherit;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button[aria-pressed=true]{background:var(--gold);color:#251a13;font-weight:700}
+button[aria-disabled=true]{opacity:.5}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.nav,.ctl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center}
+.ctl .lab{font-size:.85rem;color:var(--muted);margin-right:2px}
+.box{border:1px solid var(--line);background:#261f19;padding:12px 16px;margin:12px 0}
+.box.decide{border:2px solid var(--gold);background:#2d2a1c}
+.box.read{border-left:4px solid var(--gold)}
+.clock{display:inline-block;background:#4a2a22;border:1px dashed #e0876f;color:#ffd6c9;padding:2px 8px;border-radius:4px;font-size:.8rem}
+.wl{border-bottom:1px dotted currentColor}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.card{border:1px solid var(--line);background:#261f19;padding:10px 14px}
+/* Part 1 */
+.mat{display:grid;grid-template-columns:90px repeat(5,minmax(0,1fr));gap:6px;margin:8px 0;align-items:center}
+.mat .hd{font-size:.8rem;color:var(--gold);text-align:center;line-height:1.2}
+.mat .rl{font-size:.8rem;color:var(--muted)}
+.cell{display:flex;align-items:center;justify-content:center;background:#3a2e24;border:1px solid #4b3c2e;padding:4px;min-height:52px;overflow:hidden}
+.cell svg,.strip svg{display:block;overflow:visible}
+.strip{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.strip .cell{flex-direction:column;gap:2px;font-size:.7rem;color:var(--muted);padding:6px}
+body.sil .cell,body.sil .vcell{background:#f1e6d0;color:#222}
+body.sil .th,body.sil .cell svg.thr{filter:brightness(0)}
+body.grey section{filter:grayscale(1)}
+table{border-collapse:collapse;width:100%;font-size:.88rem;margin:8px 0}
+th,td{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+th{color:var(--gold)}
+.ok{color:#9be09b}.bad{color:#ff9d8a}
+/* frames */
+.vwrap{position:relative;width:100%;overflow:hidden;border:1px solid var(--line);background:#111;margin:8px 0}
+.vfr{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;font:16px/1.35 system-ui,sans-serif;color:#3d2817}
+.bd{position:absolute;inset:0;background:linear-gradient(rgba(25,15,8,.18),rgba(25,15,8,.3)),url(../concept_art/sanctum/dormant_sanctum_concept_v03.png) center/cover #3b2f1f}
+.bd.dim{background:linear-gradient(rgba(15,9,5,.62),rgba(15,9,5,.7)),url(../concept_art/sanctum/dormant_sanctum_concept_v03.png) center/cover #2b2016}
+.world{position:absolute;left:0;top:0}
+.abs{position:absolute}
+.g-dark{position:absolute;background:rgba(26,39,30,.94);border:2px solid rgba(212,175,55,.7);border-radius:8px;color:#f5f1e7}
+.s-card{position:absolute;background:rgba(243,231,211,.97);border:2px solid rgba(160,125,62,.64);border-radius:8px;padding:12px 16px;color:#3d2817}
+.s-kick{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#d4af37}
+.s-rule{height:2px;background:#a07d3e;margin:4px 0 6px}
+.rail{position:absolute;display:flex;gap:14px;padding:16px 26px;height:88px;background:rgba(26,39,30,.96);border:2px solid rgba(212,175,55,.68);border-radius:10px}
+.rail .rb{flex:1;min-width:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:2px solid rgba(212,175,55,.55);border-radius:6px;color:#f5f1e7;background:rgba(243,231,211,.08);font-weight:600;line-height:1.15}
+.rail .rb small{font-size:12px;font-weight:400;color:#d8cfb8}
+.rail .rb.off{opacity:.55;border-style:dashed}
+.rail .rb.hot{background:rgba(212,175,55,.28);border-color:#d4af37}
+.th .sway,.th .drift{transform-box:view-box}
+@keyframes sway{0%,100%{transform:rotate(-3.5deg)}50%{transform:rotate(3.5deg)}}
+@keyframes drift{0%,100%{transform:translate(0,0)}50%{transform:translate(2.5px,3.5px)}}
+.live .sway{animation:sway 3.8s ease-in-out infinite}
+.live .drift{animation:drift 5.2s ease-in-out infinite}
+body.rm .sway,body.rm .drift{animation:none!important}
+@media (prefers-reduced-motion:reduce){.sway,.drift{animation:none!important}}
+.slab{display:inline-block;font:12px Georgia,serif;color:#3d2817;background:#d9c49a;border:1px solid #6b5230;padding:0 6px;border-radius:3px}
+.ph{border:2px dashed #e0b050;color:#ffe9b0;background:rgba(70,50,10,.6);font-size:13px;padding:2px 8px;border-radius:4px}
+.promo{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+.stage{position:relative;width:520px;max-width:100%;height:210px;background:#3a2e24;border:1px solid var(--line);overflow:hidden}
+.stage .g{position:absolute;transition:transform .9s cubic-bezier(.3,.1,.2,1),opacity .5s}
+body.rm .stage .g{transition:none}
+.demo{width:170px;height:170px;background:#3a2e24;border:1px solid var(--line);display:flex;align-items:center;justify-content:center}
+.demos{display:flex;gap:14px;flex-wrap:wrap}
+.demos figure{text-align:center;font-size:.85rem;color:var(--muted)}
+@media (max-width:700px){.mat{grid-template-columns:60px repeat(5,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <defs>
+  <filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.2"/></filter>
+  <linearGradient id="lgW" x1="0" x2="1"><stop offset="0" stop-color="#9a7448"/><stop offset=".5" stop-color="#7a5634"/><stop offset="1" stop-color="#5a3e24"/></linearGradient>
+  <linearGradient id="lgC" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cf9b70"/><stop offset="1" stop-color="#a5714a"/></linearGradient>
+  <linearGradient id="lgB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9a15a"/><stop offset="1" stop-color="#8f6a35"/></linearGradient>
+  <pattern id="kente" width="36" height="30" patternUnits="userSpaceOnUse"><rect width="36" height="30" fill="#7a2e22"/><rect y="0" width="36" height="6" fill="#d4af37"/><rect y="12" width="36" height="6" fill="#1a4a38"/><rect x="0" y="22" width="12" height="8" fill="#d4af37"/><rect x="24" y="22" width="12" height="8" fill="#1a4a38"/></pattern>
+ </defs>
+</svg>
+<header>
+ <p class="muted">Echoes vNext · V2-WEAVE-003 · art study 2 · static page, no game code</p>
+ <h1>Thread art study: a new metaphor, a world place, an Echo panel</h1>
+ <p class="muted">Study only. Every word on a Thread is a working label (marked with a dotted line). Jeff decides all copy last. The first mockup was rejected: ring too subtle, gradient discs, website-menu feel.</p>
+ <nav class="nav" aria-label="Parts">
+  <a href="#p1">1 · Thread metaphors</a><a href="#p2">2 · In the Sanctum world</a><a href="#p3">3 · Echo detail panel</a><a href="#p4">4 · Motion note</a>
+ </nav>
+ <div class="box read"><h3 style="margin-top:0">How to read</h3>
+  <ul>
+   <li>Working labels: held = <span class="wl">Ready</span>; beyond the cap = <span class="wl">Loose</span>; last step = <span class="wl">Coming undone</span>; a place = <span class="wl">niche</span>. Not approved copy.</li>
+   <li><span class="clock">CLOCK ONLY</span> marks a state that needs the SANCTUM-004 clock. It is drawn so the art is ready. Nothing here is wired.</li>
+   <li>Colours are the ten virtue colours from <code>ThreadSlotItem.gd</code>, unchanged. Quality tier picks the fill. The border colour is the second colour.</li>
+   <li><b>Silhouette</b> turns every Thread solid black on a light ground. <b>Greyscale</b> removes colour. Use them to check that each state reads by shape.</li>
+   <li><b>Reduced motion</b> stops all movement on this page (it starts on if your system asks for it).</li>
+   <li>Backdrop images used by reference (not copied, not new): <code>../concept_art/sanctum/dormant_sanctum_concept_v03.png</code> and <code>../concept_art/character_bases/starter_echo_unsettled_style_reference_v01_approved.png</code>. If they do not load, the scenes show a flat brown ground.</li>
+  </ul>
+  <div class="ctl" role="group" aria-label="Display toggles">
+   <button id="tSil" aria-pressed="false">Silhouette only</button>
+   <button id="tGrey" aria-pressed="false">Greyscale</button>
+   <button id="tRm" aria-pressed="false">Reduced motion</button>
+  </div>
+  <div class="ctl" role="group" aria-label="Thread art for parts 2 to 4"><span class="lab">Thread art in parts 2-4:</span>
+   <button data-met="A" aria-pressed="true">A · Spindle</button><button data-met="B" aria-pressed="false">B · Woven strip</button><button data-met="C" aria-pressed="false">C · Bead on cord</button>
+  </div>
+ </div>
+ <div class="box decide"><h3 style="margin-top:0">What Jeff should decide</h3>
+  <ol>
+   <li>Pick a Thread metaphor: A spindle, B woven strip, or C bead on cord (Part 1). Or ask for a mix or a new round.</li>
+   <li>Pick a world composition for the Thread place: loom, peg rail with slack rope, or niche wall with basket (Part 2).</li>
+   <li>Pick the niche look: closed (carved alcove) or open (bare peg). The switch in Part 2 shows both.</li>
+   <li>Pick where an Echo's woven Threads show later: on a sash by the portrait, in a Threads tab, or on the figure (Part 3). This is a placeholder only.</li>
+  </ol>
+ </div>
+</header>
+<main>
+
+<section id="p1">
+ <h2>Part 1 · Thread metaphor (THREAD-ART-01 to 09)</h2>
+ <p class="note">A Thread is an Echo upgrade, not a coin and not a lamp. It is a story strand, so each metaphor is a made thing from the weaving frame. None is a disc or a ring. The art is hand-built SVG with a rough edge. Each metaphor has the same state grammar: <b>Ready</b> = compact, upright, symmetric, tail tucked. <b>Loose</b> = tilted, one long tail hangs and trails. <b>Coming undone</b> = the body comes apart into separate pieces.</p>
+ <div class="box"><h3 style="margin-top:0">Silhouette rule (measured live below)</h3>
+  <ul>
+   <li><b>Ready to Loose:</b> at least <b>30 percent</b> of the Ready silhouette area must change (pixels added or removed, measured at 96 px).</li>
+   <li><b>Ready to Coming undone:</b> at least <b>45 percent</b> change and at least <b>3 separate pieces</b>.</li>
+   <li><b>Loose to Coming undone:</b> at least <b>25 percent</b> change.</li>
+   <li>Loose keeps the same body size and the same colours as Ready. It is never dimmed or shrunk.</li>
+   <li>Quality tiers share one silhouette. Only Broken adds a notch in the outline plus a crack line, so it also reads in solid black.</li>
+  </ul>
+  <div id="measure" class="note">Measuring...</div>
+ </div>
+ <div id="p1body"></div>
+ <h3>Recommendation (not a decision)</h3>
+ <div id="rank"></div>
+</section>
+
+<section id="p2">
+ <h2>Part 2 · Immersion: the Thread place in the Sanctum world (THREAD-ART-10 to 16)</h2>
+ <h3>Why the first mockup reads as a website menu</h3>
+ <ul>
+  <li><b>It is a card.</b> A flat cream rectangle with a border sits in a stack. A game object has a shape, a place and a shadow in the room.</li>
+  <li><b>Rules and headers.</b> A title, a ruled line and a count line make a form. A game shows the thing, not a heading about the thing.</li>
+  <li><b>Flat fills, no material.</b> Gradient discs on cream have no wood, cloth or clay. The approved combat art has painted clay, cloth rhythm and ink.</li>
+  <li><b>Text carries the meaning.</b> "4 Ready, 1 Loose" does the work. In a game the pose of the Thread does it, and the text is small and secondary.</li>
+  <li><b>It sits apart from the world.</b> A side stack means the Thread place is a panel about the house, not a place in the house. A game puts it by the hearth where the Echoes live.</li>
+ </ul>
+ <p class="note">A game reads in this order (AGENTS.md visual-first): world behaviour, spatial UI, compact UI, then text. Each scene below puts the Thread place in the painted yard. The Thread panel card is gone. Loose Threads hang or sit <b>outside</b> the working place. The header, Household Fire, Ase plate, Departure Party card and bottom rail are the real Sanctum pieces (drawn here from the old mockup, which copied the real tokens). The painted yard comes from the dormant Sanctum concept art. The real Sanctum screen has no such yard today (see report).</p>
+ <div class="ctl" role="group" aria-label="Thread count state"><span class="lab">State:</span>
+  <button data-st="0" aria-pressed="true">4 Ready + 0</button><button data-st="1" aria-pressed="false">4 Ready + 2 Loose</button><button data-st="2" aria-pressed="false">6 Ready + 2 Loose</button><button data-st="3" aria-pressed="false">Empty</button><button data-st="4" aria-pressed="false">4 Ready + 7 Loose</button>
+ </div>
+ <div class="ctl" role="group" aria-label="Niche look"><span class="lab">Niche look:</span>
+  <button data-niche="closed" aria-pressed="true">Closed (carved alcove)</button><button data-niche="open" aria-pressed="false">Open (bare peg)</button>
+  <button id="tSel" aria-pressed="false">One Thread chosen for the rite</button>
+ </div>
+ <div id="scenes"></div>
+</section>
+
+<section id="p3">
+ <h2>Part 3 · Echo detail panel (THREAD-ART-17 to 19)</h2>
+ <p class="note">Only the detail panel is shown (<code>EchoPartyScreen.tscn</code> <code>DetailContainer</code>: name, shout, HP, calling, rank, grade, level, XP, stats, emotion status, tabs Base / Skills / Bonds, and the buttons <code>AssignPartyBtn</code> and <code>AssignJobBtn</code> "Begin Weaving Rite", <code>EchoPartyScreen.gd:386</code>). The party list is not designed here. The name and numbers are sample values. The rite entry is a small station: a peg or stand with the next Ready Thread on it, and a carved plate that starts the rite. It uses the chosen Thread art.</p>
+ <div class="ctl" role="group" aria-label="Rite entry state"><span class="lab">Rite entry:</span>
+  <button data-rite="on" aria-pressed="true">Enabled (Ready Thread held)</button><button data-rite="off" aria-pressed="false">Disabled (no Ready Thread)</button>
+ </div>
+ <div id="detail"></div>
+ <div class="box" id="histBox"><h3 style="margin-top:0">History of weaving: sketch <span class="ph">LATER, not WEAVE-003 scope; owner not yet decided</span></h3>
+  <p class="note">Jeff: the keeper should one day see what worked for this Echo. The placeholder cord above is the slot: a quiet cord on the Echo's own panel. It is empty but present now. This sketch shows how the same cord could hold three kinds of entry. Each kind has its own shape, so it reads in solid black and in greyscale. No history list is added to WEAVE-003. The clue vocabulary is WEAVE-004 and is not designed here.</p>
+  <div id="hist"></div>
+  <table><thead><tr><th>Entry</th><th>Shape on the cord</th><th>Saved today</th><th>Note</th></tr></thead><tbody>
+   <tr><td>Woven (Accept)</td><td>The Thread, tied on with a cord wrap and a knot. It hangs from the cord.</td><td><code>woven_threads</code></td><td>Keeps virtue colour and quality.</td></tr>
+   <tr><td>Deferred (Defer)</td><td>An open cord loop draped over the cord. It is not tied. It hangs with a slack end.</td><td><code>weave_memory_marks</code> (no UI reader)</td><td>Shape only until a reader exists.</td></tr>
+   <tr><td>Rejected (Reject)</td><td>A cut stub on the cord and a short piece that fell away below it.</td><td>A per-Echo reject count only. The Thread is not saved.</td><td>Drawn neutral brown: the colour is unknown. The count can give the number of stubs, not which Thread.</td></tr></tbody></table>
+ </div>
+ <div class="box"><h3 style="margin-top:0">Woven Threads: placeholder only</h3>
+  <ul><li>The dashed, empty weaving cord in the panel marks where an Echo's woven Threads (their upgrades) would show later.</li>
+  <li>No screen shows <code>woven_threads</code> today. The upgrade effect has no owner story yet. Nothing here is a promise. Jeff decides the place (see the decision box).</li></ul></div>
+</section>
+
+<section id="p4">
+ <h2>Part 4 · Motion note (proposal for <code>game-feel-developer</code>)</h2>
+ <div class="ctl"><button id="mGo">Play the move</button><button id="mReset">Reset</button></div>
+ <div class="promo">
+  <div><h4>Loose Thread moves into a freed niche</h4><div class="stage" id="stage" aria-label="Demo stage"></div></div>
+  <div><h4>Looping states (stop with reduced motion)</h4><div class="demos" id="demos"></div></div>
+ </div>
+ <ul style="margin-top:12px">
+  <li><b>Loose:</b> the tail sways about 3.5 degrees each way, 3.8 s per cycle, ease in and out. The body stays still. One loop only, no pulse, no colour change.</li>
+  <li><b>Coming undone</b> <span class="clock">CLOCK ONLY</span>: the loose pieces drift about 3 px, 5.2 s per cycle. No fade, no flash, no shake. It must look calm and slow, never urgent.</li>
+  <li><b>Loose Thread moves into a freed niche:</b> 0.9 s glide on a soft arc. The tail pulls in and winds up halfway (the Loose art swaps to the Ready art at 45 percent). A 120 ms settle at the peg. No sparkle.</li>
+  <li><b>Reduced motion:</b> no sway, no drift, no glide. The final pose appears at once. The Loose pose is a static drooped pose, so it still reads.</li>
+  <li><b>Never:</b> a countdown, a timer, a speed-up, or a loop that tugs at the player. Weaving must never feel rushed.</li>
+ </ul>
+</section>
+</main>
+
+<script>
+'use strict';
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const h=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.innerHTML=x;return e};
+const INK='#2b2118',WOOD='#8a6a46',CLAY='#b4764c',TAN='#d9b565',GOLD='#e4c674';
+/* virtue colours: copied from ui/components/ThreadSlotItem.gd lines 9-20, unchanged */
+const VIRT={
+ courage:{clean:'#E8D5B0',compromised:'#C8A55A',broken:'#A67848',border:'#6B5A4A'},
+ wisdom:{clean:'#E8EDE8',compromised:'#B0B8B0',broken:'#A0B8C0',border:'#8BA888'},
+ leadership:{clean:'#E8D8C8',compromised:'#E86830',broken:'#B83028',border:'#8A7870'},
+ acceptance:{clean:'#78A0B0',compromised:'#C8D8E0',broken:'#3A4A58',border:'#5A7060'},
+ humility:{clean:'#F8F4E8',compromised:'#F0D060',broken:'#D0E0F0',border:'#C8D0D8'},
+ forgiveness:{clean:'#C08890',compromised:'#908090',broken:'#607890',border:'#7860A0'},
+ truth:{clean:'#E0A8A0',compromised:'#F0F4F8',broken:'#4878B8',border:'#D0B858'},
+ generosity:{clean:'#E8E0D8',compromised:'#E06848',broken:'#A87830',border:'#286888'},
+ compassion:{clean:'#E8F0F0',compromised:'#A0C0D0',broken:'#909090',border:'#E88030'},
+ empathy:{clean:'#F8F8FC',compromised:'#D8ECF4',broken:'#90B8C8',border:'#506878'}};
+const VNAMES=Object.keys(VIRT);
+const hx=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
+const mix=(a,b,t)=>{const A=hx(a),B=hx(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+const cord=(d,c,w,x='')=>`<path d="${d}" fill="none" stroke="${INK}" stroke-width="${w+2.4}" stroke-linecap="round" stroke-linejoin="round" ${x}/><path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${x}/>${w>=2.2&&!x?`<path d="${d}" fill="none" stroke="${mix(c,INK,.5)}" stroke-width="${w*.55}" stroke-dasharray="1.3 2.6" stroke-linecap="butt" opacity=".75"/>`:''}`;
+const P=(d,f,sw=2.2,x='')=>`<path d="${d}" fill="${f}" stroke="${INK}" stroke-width="${sw}" stroke-linejoin="round" ${x}/>`;
+const sway=(o,inner,c='sway')=>`<g class="${c}" style="transform-origin:${o}">${inner}</g>`;
+const bracket=()=>`<g fill="none" stroke-linecap="round"><path d="M17 20 C6 40 6 62 17 82" stroke="${INK}" stroke-width="6.5"/><path d="M17 20 C6 40 6 62 17 82" stroke="${GOLD}" stroke-width="3.2"/><path d="M83 20 C94 40 94 62 83 82" stroke="${INK}" stroke-width="6.5"/><path d="M83 20 C94 40 94 62 83 82" stroke="${GOLD}" stroke-width="3.2"/></g>`;
+const lift=i=>`<g transform="translate(6 -4) scale(.88)">${i}</g>${bracket()}`;
+
+/* ---------- metaphor A: wound spindle ---------- */
+function drawA(p,s,q){
+ const m=p.m,dk=mix(m,INK,.4),lt=mix(m,'#ffffff',.5),br=q==='broken';
+ const stick=`<path d="M50 5 L50 95" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M50 5 L50 95" stroke="${WOOD}" stroke-width="3" stroke-linecap="round"/>`;
+ const whorl=`<ellipse cx="50" cy="84" rx="15" ry="5.5" fill="${CLAY}" stroke="${INK}" stroke-width="2"/>`;
+ const bd=br?"M50 18 C72 26 76 38 70 46 L60 49 L72 54 C68 62 60 68 50 74 C26 60 26 28 50 18Z":"M50 18 C76 28 76 60 50 74 C24 60 24 28 50 18Z";
+ const bulb=`<path d="${bd}" fill="${m}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/><g fill="none" stroke="${dk}" stroke-width="1.8" stroke-linecap="round"><path d="M36 33 Q50 40 64 32"/><path d="M29 44 Q50 52 70 43"/><path d="M29 56 Q50 63 71 55"/><path d="M36 66 Q50 71 64 65"/></g><path d="M41 38 Q38 48 41 58" fill="none" stroke="${lt}" stroke-width="1.6" stroke-linecap="round"/>${br?`<path d="M50 24 l-3 9 l5 5 l-4 8 l5 7" fill="none" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/>`:''}`;
+ const core=stick+whorl+bulb;
+ if(s==='ready')return core+cord('M50 72 q5 3 3 9',m,2.6);
+ if(s==='selected')return lift(core+cord('M50 72 q5 3 3 9',m,2.6));
+ if(s==='empty')return `<g opacity=".5" fill="none" stroke="${INK}" stroke-width="2.4" stroke-dasharray="5 4" stroke-linecap="round"><path d="M50 5 L50 95"/><ellipse cx="50" cy="84" rx="15" ry="5.5"/></g>`;
+ if(s==='loose')return `<g transform="rotate(14 50 6)">${core}</g>`+sway('64px 50px',cord('M64 50 C82 52 76 66 82 76 C88 84 80 90 84 96',m,3.6)+cord('M84 96 C80 99 78 96 81 94 M84 96 l1 3.6 M84 96 l4 2.4',m,1.4));
+ /* undone */
+ const mid=br?cord('M36 45 Q42 49 46 49.5',m,5)+cord('M55 49.5 Q60 48 64 44',m,5):cord('M36 45 Q50 52 64 44',m,5);
+ return `<g transform="rotate(24 50 6)">${stick+whorl}${cord('M38 32 Q50 38 62 31',m,5)}${mid}${cord('M39 60 Q50 66 61 59',m,5)}</g>`+
+  sway('58px 34px',cord('M60 30 C82 30 76 48 90 54',m,3),'drift')+
+  sway('70px 62px',cord('M72 64 C82 62 82 72 92 72',m,2.8)+cord('M66 86 C72 84 72 92 80 94',m,2.8),'drift');
+}
+/* ---------- metaphor B: rolled woven strip ---------- */
+function drawB(p,s,q){
+ const m=p.m,b=p.b,dk=mix(m,INK,.4),lt=mix(m,'#ffffff',.5),br=q==='broken',bx=br?63:71;
+ const bd=br?"M28 30 Q28 24 50 24 Q72 24 72 30 L72 41 L66 46 L73 51 L72 66 Q72 74 50 74 Q28 74 28 66Z":"M28 30 Q28 24 50 24 Q72 24 72 30 L72 66 Q72 74 50 74 Q28 74 28 66Z";
+ const body=`<path d="${bd}" fill="${m}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/><ellipse cx="50" cy="29" rx="21" ry="5.5" fill="${lt}" stroke="${INK}" stroke-width="1.8"/><path d="M36 29 a14 3.4 0 0 1 28 0 M42 29 a8 2 0 0 1 16 0" fill="none" stroke="${dk}" stroke-width="1.3"/><rect x="29.5" y="37" width="${bx-29.5}" height="6" fill="${b}" stroke="${INK}" stroke-width="1"/><rect x="29.5" y="50" width="${bx-29.5}" height="6" fill="${b}" stroke="${INK}" stroke-width="1"/><path d="M34 44 h5 v5 h-5z M44 44 h5 v5 h-5z M54 44 h5 v5 h-5z" fill="${dk}"/>${br?`<path d="M62 31 l-3 8 l5 5 l-3 6" fill="none" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/>`:''}`;
+ const tie=cord('M27 61 Q50 67 73 61',TAN,2.8)+`<circle cx="50" cy="64" r="4" fill="${TAN}" stroke="${INK}" stroke-width="1.8"/>`;
+ const fr=[33,40,47,54,61,67].map(x=>cord(`M${x} 74 L${x-1} 82`,m,1.5)).join('');
+ const core=body+tie+cord('M50 66 L45 75',TAN,1.8)+fr;
+ if(s==='ready')return core;
+ if(s==='selected')return lift(core);
+ if(s==='empty')return `<g opacity=".5"><path d="${bd}" fill="none" stroke="${INK}" stroke-width="2.4" stroke-dasharray="5 4"/><path d="M50 6 V20" stroke="${INK}" stroke-width="2.4" stroke-dasharray="3 3"/></g>`;
+ if(s==='loose'){
+  const rib=`<path d="M52 62 C58 76 56 88 60 97 L76 95 C72 86 74 76 68 62Z" fill="${m}" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/><path d="M57 78 L72 77 M59 88 L74 87" stroke="${b}" stroke-width="3.2" fill="none"/>`;
+  return `<g transform="rotate(-10 50 40) translate(-8 -8)">${body}${cord('M27 61 Q50 67 73 61',TAN,2.8)}${cord('M50 66 C46 74 54 80 48 90',TAN,1.8)}</g>`+sway('60px 62px',rib+cord('M62 97 l-1 3 M66 96 l0 3.4 M72 95 l1 3.6',m,1.5));
+ }
+ const strip=(x,y,w,r)=>`<g transform="rotate(${r} ${x+w/2} ${y+4.5})"><rect x="${x}" y="${y}" width="${w}" height="9" rx="3" fill="${m}" stroke="${INK}" stroke-width="2"/><rect x="${x+w*.25}" y="${y+1.6}" width="${w*.14}" height="5.8" fill="${b}"/><rect x="${x+w*.6}" y="${y+1.6}" width="${w*.14}" height="5.8" fill="${b}"/></g>`;
+ return strip(26,24,38,-5)+strip(30,38,36,6)+strip(24,52,38,-7)+
+  sway('48px 64px',cord('M36 66 C34 78 40 88 35 99',m,2.4)+cord('M44 67 C44 80 50 90 46 99',m,2.4)+cord('M52 66 C56 78 60 88 58 98',m,2.4)+cord('M60 62 C66 76 70 84 76 94',m,2.4),'drift')+
+  sway('76px 28px',`<g transform="rotate(18 78 28)"><rect x="70" y="20" width="14" height="10" rx="2" fill="${m}" stroke="${INK}" stroke-width="2"/><rect x="73" y="22" width="3" height="6" fill="${b}"/></g>`+cord('M62 34 C76 38 70 50 84 56',TAN,2),'drift');
+}
+/* ---------- metaphor C: bead on knotted cord ---------- */
+function drawC(p,s,q){
+ const m=p.m,b=p.b,lt=mix(m,'#ffffff',.55),br=q==='broken';
+ const bd=br?"M37 29 H63 C72 36 74 42 68 47 L61 51 L71 56 C73 64 70 70 63 75 H37 C28 68 28 36 37 29Z":"M37 29 H63 C72 38 72 66 63 75 H37 C28 66 28 38 37 29Z";
+ const bead=`<path d="${bd}" fill="${m}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/><path d="M29.5 44 L${br?60:70.5} 40 M28.5 58 L71.5 62" fill="none" stroke="${b}" stroke-width="3.2"/><path d="M39 33 V71 M61 33 V71" fill="none" stroke="${lt}" stroke-width="1.5" stroke-dasharray="2 4" opacity=".8"/><path d="M37 29 H63" stroke="${INK}" stroke-width="3.4" stroke-linecap="round"/>${br?`<path d="M45 33 l4 8 l-4 6 l5 8 l-3 8" fill="none" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/>`:''}`;
+ const knot=`<circle cx="50" cy="26" r="4.6" fill="${b}" stroke="${INK}" stroke-width="1.8"/>`;
+ const kn2=`<rect x="45" y="75" width="10" height="5" rx="1.5" fill="${b}" stroke="${INK}" stroke-width="1.6"/>`;
+ const tas=cord('M46 80 L44 93',b,2.2)+cord('M50 80 L50 95',b,2.2)+cord('M54 80 L56 93',b,2.2);
+ const loop=cord('M50 2 C43 2 43 20 50 25 C57 20 57 2 50 2Z',b,2.8);
+ const core=loop+knot+bead+kn2+tas;
+ if(s==='ready')return core;
+ if(s==='selected')return lift(core);
+ if(s==='empty')return `<g opacity=".5" fill="none" stroke="${INK}" stroke-width="2.4" stroke-dasharray="5 4"><path d="M50 2 C43 2 43 20 50 25 C57 20 57 2 50 2Z"/><path d="${bd}"/></g>`;
+ if(s==='loose')return cord('M58 7 C44 2 36 14 45 24',b,2.8)+cord('M58 7 l5 4 M58 7 l6 -2',b,1.6)+`<g transform="rotate(20 50 26)">${knot}${bead}${kn2}</g>`+
+  sway('31px 77px',cord('M31 77 C30 92 52 84 62 90 C74 97 84 90 93 96',b,2.6)+cord('M31 77 C26 90 36 96 40 99',b,2.2)+cord('M31 77 C36 88 46 94 50 99',b,2.2));
+ return loop+knot+cord('M50 30 L43 45',b,2.2)+cord('M50 30 L51 47',b,2.2)+cord('M50 30 L58 44',b,2.2)+
+  sway('50px 60px',`<g transform="translate(10 22) rotate(26 50 52)">${bead.replace('<circle','<circle')}</g>`,'drift')+
+  sway('20px 60px',cord('M12 48 C18 54 12 62 18 68',b,2.2)+cord('M8 76 C12 82 8 88 12 94',b,2.2)+cord('M86 10 C90 16 86 22 90 28',b,2.2),'drift');
+}
+const DRAW={A:drawA,B:drawB,C:drawC};
+const MET={A:'Spindle',B:'Woven strip',C:'Bead on cord'};
+function art(met,state,q,v){const p={m:VIRT[v][q],b:VIRT[v].border};return DRAW[met](p,state,q)}
+function th(met,state,q,v,px,live){return `<svg class="thr${live?' th':''}" viewBox="0 0 100 100" width="${px}" height="${px}" role="img" aria-label="${v} thread, ${state}, ${q}"><g filter="url(#rough)">${art(met,state,q,v)}</g></svg>`}
+
+/* ---------- Part 1 ---------- */
+const STATES=[['ready','Ready'],['loose','Loose'],['undone','Coming undone'],['empty','Empty niche'],['selected','Chosen for rite']];
+const TIERS=['clean','compromised','broken'];
+const WHY={
+ A:['Anansi spins before he weaves. Winding cord on a spindle is the first act of weaving, so a Thread starts as wound cord.','A wound bulb is "held". Cord that unwinds is "loose". The story spindle is already in the equipment bible, so the object is in the world.','Simple parts: a stick, a clay whorl, wound turns. No Adinkra symbol is used.'],
+ B:['Kente is made of narrow woven strips sewn into one cloth. A Thread is one strip of a stolen story, rolled and tied until it is woven into an Echo.','Rolled and tied is "held". The strip falling out of its roll is "loose". Frayed warp ends are "coming undone".','Stripes here are plain geometry, not a named kente pattern. Pattern names need a cultural check. Caution: <code>continuity-visual-design.md</code> ruled out a kente strip for the Household Fire as too decorative. That is another job, but Jeff should know.'],
+ C:['Glass and bead strings are worn in Ghana as keepsakes and rank. A bead on a knotted cord is a held memory: the knot keeps it.','A knot in a closed loop is "held". An open loop and a bead sliding down a long cord is "loose". A split cord with a free bead is "coming undone".','The bead is a barrel with painted bands. It is not a disc. The bands are plain stripes, not a bead-pattern name.']
+};
+function buildP1(){
+ const root=$('#p1body');root.innerHTML='';
+ Object.keys(MET).forEach(k=>{
+  const d=h('div');d.innerHTML=`<h3 style="font-size:1.25rem">${k} · ${MET[k]}</h3><div class="cols"><div class="card"><b>Why it fits the Anansi weaving frame</b><ul>${WHY[k].map(x=>`<li>${x}</li>`).join('')}</ul></div><div class="card"><b>Silhouette cues</b><ul><li><b>Ready</b>: ${{A:'one tall spindle shape, tail tucked.',B:'one stout block with a short fringe.',C:'one small loop, a bead and a short tassel in a line.'}[k]}</li><li><b>Loose</b>: ${{A:'spindle leans and a long cord trails out to the right.',B:'the roll leans and a ribbon falls out of the bottom.',C:'open loop, bead tilts, three cords trail far to the right.'}[k]}</li><li><b>Coming undone</b> <span class="clock">CLOCK ONLY</span>: ${{A:'turns separate, strands float apart.',B:'the roll splits into loose strips, warp ends part, a piece floats.',C:'the cord frays, the bead floats free, the tassel parts.'}[k]}</li></ul></div></div>`;
+  [160,96,48].forEach(px=>{
+   const g=h('div','mat');g.setAttribute('role','group');g.setAttribute('aria-label',`${MET[k]} at ${px} px`);
+   g.innerHTML=`<div class="rl">${px} px</div>`+STATES.map(s=>`<div class="hd">${s[1]}${s[0]==='undone'?'<br><span class="clock">CLOCK ONLY</span>':''}</div>`).join('');
+   TIERS.forEach((q,ti)=>{
+    g.append(h('div','rl',q+(q==='broken'?' (marker)':'')));
+    STATES.forEach(s=>g.append(h('div','cell',th(k,s[0],q,s[0]==='empty'?'courage':['courage','truth','generosity'][ti],px))));
+   });
+   d.append(g);
+  });
+  d.append(h('h4',null,'All ten virtue colours, clean tier, 64 px'));
+  ['ready','loose'].forEach(s=>{
+   const st=h('div','strip');st.setAttribute('aria-label',s+' row');
+   VNAMES.forEach(v=>st.append(h('div','cell',th(k,s,'clean',v,64)+`<span>${v}</span>`)));
+   d.append(h('div','muted',s==='ready'?'Ready':'Loose'),st);
+  });
+  d.append(h('h4',null,'Mixed row at 48 px: which one is not held? (Ready, Loose, Ready, Loose, Coming undone, Ready)'));
+  const mr=h('div','strip');['ready','loose','ready','loose','undone','ready'].forEach((s,i)=>mr.append(h('div','cell',th(k,s,TIERS[i%3],VNAMES[(i*3)%10],48))));
+  d.append(mr);root.append(d);
+ });
+}
+function toSvgStr(met,state,q,v){const p={m:VIRT[v][q],b:VIRT[v].border};return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="96" height="96">${DRAW[met](p,state,q).replace(/class="[^"]*"/g,'')}</svg>`}
+function mask(svg){return new Promise(res=>{const i=new Image();i.onload=()=>{const c=document.createElement('canvas');c.width=c.height=96;const x=c.getContext('2d');x.drawImage(i,0,0,96,96);const d=x.getImageData(0,0,96,96).data,m=new Uint8Array(9216);for(let k=0;k<9216;k++)m[k]=d[k*4+3]>40?1:0;res(m)};i.onerror=()=>res(null);i.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
+function area(m){let n=0;for(const v of m)n+=v;return n}
+function xor(a,b){let n=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i])n++;return n}
+function pieces(m){const seen=new Uint8Array(9216);let c=0;for(let s=0;s<9216;s++){if(!m[s]||seen[s])continue;let n=0;const st=[s];seen[s]=1;while(st.length){const p=st.pop();n++;const x=p%96,y=(p/96)|0;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const X=x+dx,Y=y+dy;if(X<0||Y<0||X>95||Y>95)continue;const q=Y*96+X;if(m[q]&&!seen[q]){seen[q]=1;st.push(q)}}}if(n>=14)c++}return c}
+let MEAS=null;
+async function measure(){
+ let html='<table><thead><tr><th>Metaphor</th><th>Loose vs Ready</th><th>Undone vs Ready</th><th>Undone pieces</th><th>Undone vs Loose</th><th>Rule</th></tr></thead><tbody>';
+ MEAS={};
+ for(const k of Object.keys(MET)){
+  const r=[];for(const q of TIERS){const v='courage';
+   const R=await mask(toSvgStr(k,'ready',q,v)),L=await mask(toSvgStr(k,'loose',q,v)),U=await mask(toSvgStr(k,'undone',q,v));
+   if(!R||!L||!U){$('#measure').textContent='Measuring is not available in this browser. Judge the Silhouette toggle by eye.';return}
+   const a=area(R);r.push({l:xor(R,L)/a*100,u:xor(R,U)/a*100,p:pieces(U),ul:xor(L,U)/a*100,a});}
+  const mn=f=>Math.min(...r.map(f));
+  const l=mn(x=>x.l),u=mn(x=>x.u),p=mn(x=>x.p),ul=mn(x=>x.ul);MEAS[k]={l,u,p,ul};
+  const ok=l>=30&&u>=45&&p>=3&&ul>=25;
+  html+=`<tr><td>${k} · ${MET[k]}</td><td>${l.toFixed(0)}%</td><td>${u.toFixed(0)}%</td><td>${p}</td><td>${ul.toFixed(0)}%</td><td class="${ok?'ok':'bad'}">${ok?'passes':'fails'}</td></tr>`;
+ }
+ html+='</tbody></table><p>Each number is the lowest of the three quality tiers. Share = changed pixels divided by the Ready silhouette pixels, at 96 px, alpha above 15 percent. It can pass 100 percent when the Ready shape is thin (the spindle).</p>';
+ $('#measure').innerHTML=html;
+}
+function buildRank(){
+ $('#rank').innerHTML=`<table><thead><tr><th>Criterion</th><th>Best</th><th>Middle</th><th>Weakest</th><th>Why</th></tr></thead><tbody>
+ <tr><td>Reads at 48 px (silhouette)</td><td>C Bead on cord</td><td>B Woven strip</td><td>A Spindle</td><td>C has the most mass. Its Loose tail and tilt are bold. B is a solid block, so its Loose ribbon is the cue. A is a thin line, so it needs its wide bulb to carry the shape. All three pass the rule above.</td></tr>
+ <tr><td>Fit to the Anansi frame</td><td>A Spindle</td><td>B Woven strip</td><td>C Bead on cord</td><td>Spinning comes before weaving; the story spindle is in the equipment bible. Strips are cloth. A bead is a keepsake, a weaker link to weaving.</td></tr>
+ <tr><td>Fit to the approved storybook art</td><td>A Spindle and C Bead on cord (tie)</td><td>B Woven strip</td><td></td><td>A and C use the two-tone twisted cord and loose bent ends of the approved braided-rope icon. B matches the stitched cloth of the Echo art, but kente was ruled out for Continuity as "too decorative" (see report).</td></tr>
+ <tr><td>Cost as a Godot <code>_draw()</code> control</td><td>A Spindle (cheapest)</td><td>C Bead on cord</td><td>B Woven strip (dearest)</td><td>A is lines, one ellipse and one curve. C adds a barrel and two bands. B needs bands, fringe, a coil cap and a ribbon; it wants a small texture set.</td></tr></tbody></table>
+ <p class="note">Ranks come from the live numbers above, the 48 px rows and my reading of the approved art. They are a recommendation. Jeff chooses.</p>`;
+}
+
+/* ---------- Part 2: scenes ---------- */
+const THREADS=[['courage','clean'],['truth','compromised'],['wisdom','clean'],['generosity','broken'],['acceptance','clean'],['forgiveness','compromised'],['leadership','clean'],['humility','clean'],['empathy','clean'],['compassion','compromised'],['truth','clean'],['wisdom','compromised'],['courage','broken']];
+const ST=[{cap:4,ready:4,loose:0},{cap:4,ready:4,loose:2},{cap:6,ready:6,loose:2},{cap:4,ready:0,loose:0},{cap:4,ready:4,loose:7}];
+const S={met:'A',st:0,niche:'closed',sel:false,rite:'on'};
+const FLAME=`<svg width="30" height="38" viewBox="0 0 34 40" aria-hidden="true"><path d="M17 3 C22 12 30 16 28 27 C27 35 21 38 17 38 C11 38 6 34 6 27 C6 20 12 17 13 10 C15 13 15 15 17 3Z" fill="#e8a23a" stroke="${INK}" stroke-width="2"/><path d="M17 16 C20 21 23 24 22 29 C21 33 19 34 17 34 C14 34 12 32 12 29 C12 25 16 22 17 16Z" fill="#f6d27a"/></svg>`;
+function railHtml(W,H,off,hot){const w=980,l=(W-w)/2;return `<div class="rail" style="left:${l}px;top:${H-108}px;width:${w}px">`+['Inventory','Party','Summon','Choose Realm','Vows','Weaving'].map(n=>{const w=n==='Weaving';return `<div class="rb${w&&off?' off':''}${(w&&hot)||(n==='Party'&&hot==='party')?' hot':''}">${n}${w&&off?'<small class="wl">No Ready Thread</small>':''}</div>`}).join('')+'</div>'}
+function plates(W,H,st){
+ const wide=W>1500,lw=wide?360:340,hw=wide?680:620;
+ return `<div class="g-dark" style="left:24px;top:20px;width:${hw}px;padding:12px 16px 10px"><div class="s-kick">The Sanctum</div><div style="display:flex;gap:6px;margin:3px 0"><i style="display:block;height:2px;width:40px;background:#d4af37"></i><i style="display:block;height:2px;flex:1;background:rgba(212,175,55,.3)"></i></div><div style="display:flex;align-items:center;gap:8px"><span style="font:600 32px Georgia,serif;flex:1">Sanctum</span>${FLAME}<span style="min-width:48px;min-height:48px;display:inline-flex;align-items:center;padding:0 14px;border:2px solid rgba(212,175,55,.6);border-radius:6px">Institutions</span></div></div>`+
+ `<div class="g-dark" style="left:${34+hw}px;top:20px;width:260px;padding:10px 16px"><div class="s-kick">Ase</div><div style="font-size:32px;font-weight:700;line-height:1.1">0</div></div>`+
+ `<div class="s-card" style="left:24px;top:182px;width:${lw}px"><div style="font-size:20px;font-weight:600">Departure Party</div><div class="s-rule"></div><div style="padding:6px 0"><b>Echo name</b><br><span style="color:#6d6d6d;font-size:14px">Standing 1 &nbsp;Step 1</span></div></div>`+
+ railHtml(W,H,st.ready===0);
+}
+const WOODRECT=(x,y,w,hh,r=6)=>`<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="${r}" fill="url(#lgW)" stroke="${INK}" stroke-width="3"/><path d="M${x+6} ${y+hh*.3} H${x+w-6} M${x+6} ${y+hh*.7} H${x+w-6}" stroke="rgba(40,25,12,.35)" stroke-width="1.5" fill="none"/>`;
+const SHADOW=(cx,cy,rx)=>`<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${rx*.1}" fill="rgba(20,12,6,.38)"/>`;
+function worldSvg(comp,st,met,o){
+ const N=st.cap,R=Math.min(st.ready,N),K=st.loose,SZ=116;
+ const T=(i,cx,cy,sz,state,rot)=>{const [v,q]=THREADS[i%THREADS.length];const sx=o.sel&&i===0&&state==='ready'?'selected':state;return `<g class="th" transform="translate(${cx-sz/2} ${cy-sz/2}) scale(${sz/100})${rot?` rotate(${rot} 50 50)`:''}"><title>${v} · ${q}</title><g filter="url(#rough)">${art(met,sx,q,v)}</g></g>`};
+ const tag=(x,y,t)=>`<g transform="translate(${x} ${y})"><rect width="${t.length*8+14}" height="22" rx="4" fill="#d9c49a" stroke="${INK}" stroke-width="1.5"/><text x="7" y="16" font-family="Georgia,serif" font-size="14" fill="#3d2817">${t}</text></g>`;
+ const hang=(y0,sz)=>y0+sz*.45;
+ let s='';
+ const closed=o.niche==='closed';
+ const place=(cx,yTop,i,kind)=>{ // peg + niche look + thread (Ready) or empty
+  let r='';
+  if(kind==='loom'){
+   if(closed)r+=`<path d="M${cx-24} ${yTop+6} V${yTop-14} a24 24 0 0 1 48 0 V${yTop+6}Z" fill="#2a1b10" stroke="${INK}" stroke-width="2.5"/>`;
+   r+=`<rect x="${cx-5}" y="${yTop-6}" width="10" height="26" rx="4" fill="#c9a066" stroke="${INK}" stroke-width="2"/>`;
+  }else if(kind==='rail'){
+   if(closed)r+=`<path d="M${cx-22} ${yTop+24} V${yTop-4} a22 22 0 0 1 44 0 V${yTop+24}Z" fill="url(#lgW)" stroke="${INK}" stroke-width="2.5"/>`;
+   r+=`<circle cx="${cx}" cy="${yTop+10}" r="7" fill="#d2a96a" stroke="${INK}" stroke-width="2"/><path d="M${cx} ${yTop+14} v10" stroke="${INK}" stroke-width="5" stroke-linecap="round"/><path d="M${cx} ${yTop+14} v10" stroke="#d2a96a" stroke-width="2.5" stroke-linecap="round"/>`;
+  }
+  return r;
+ };
+ const fill=(cx,yTop,i,dy=0)=>i<R?T(i,cx,hang(yTop+20,SZ)+dy,SZ,'ready'):'';
+ const heap=n=>{let r='';for(let j=0;j<Math.min(n,3);j++)r+=T(K-1-j+6,1090+j*70,905-j*6,SZ,'loose',68+j*14);return r};
+ const looseRowPts=(k,x0,sp,perRow)=>{const a=[];for(let i=0;i<k;i++){const row=Math.floor(i/perRow),c=i%perRow;a.push([x0+c*sp+(row%2?sp/2:0),row])}return a};
+ if(comp==='loom'){
+  const xl=1370,xr=1876;
+  s+=SHADOW((xl+xr)/2,920,300);
+  // loose rack at left
+  const rows=Math.min(2,Math.ceil(Math.min(K,6)/3)),pts=looseRowPts(Math.min(K,6),1024,112,3);
+  for(let r=0;r<rows;r++){const y=540+r*150;s+=`<g transform="rotate(-3 1180 ${y})"><path d="M958 ${y-6} v70 M1316 ${y-6} v70" stroke="${INK}" stroke-width="9" stroke-linecap="round"/><path d="M958 ${y-6} v70 M1316 ${y-6} v70" stroke="#7a5634" stroke-width="5" stroke-linecap="round"/><rect x="944" y="${y-10}" width="386" height="12" rx="6" fill="url(#lgW)" stroke="${INK}" stroke-width="2.5"/></g>`;}
+  pts.forEach((p,i)=>{s+=T(R+i,p[0],hang(540+p[1]*150+4,SZ),SZ,'loose')});
+  if(K>6||K>0)s+=heap(K>6?K-6:0);
+  if(K>0)s+=tag(950,500,'Loose');
+  // loom frame
+  s+=WOODRECT(xl-18,380,34,548)+WOODRECT(xr-18,380,34,548)+[xl,xr].map(x=>[470,500,820].map(y=>`<path d="M${x-19} ${y} q19 8 38 0" fill="none" stroke="${INK}" stroke-width="9"/><path d="M${x-19} ${y} q19 8 38 0" fill="none" stroke="#d9b565" stroke-width="5"/><path d="M${x+8} ${y+6} v22" stroke="#4878b8" stroke-width="3.5" stroke-linecap="round"/>`).join('')).join('');
+  s+=`<g stroke="rgba(250,235,200,.25)" stroke-width="1.6">`+Array.from({length:26},(_,i)=>`<path d="M${xl+30+i*16} 458 V880"/>`).join('')+`</g>`;
+  s+=`<rect x="${xl+22}" y="760" width="${xr-xl-44}" height="120" fill="url(#kente)" stroke="${INK}" stroke-width="2.5"/>`;
+  s+=WOODRECT(xl-34,404,xr-xl+68,50,8)+WOODRECT(xl-34,880,xr-xl+68,38,8);
+  const two=N>4,cx0=(xl+xr)/2;
+  if(two)s+=WOODRECT(xl+6,600,xr-xl-12,28,8);
+  for(let i=0;i<N;i++){
+   const row=two&&i>=3?1:0,cols=two?3:N,c=two?i%3:i,sp=two?150:118,cx=cx0+(c-(cols-1)/2)*sp,yT=row?604:430;
+   if(two&&row&&i>=N)continue;
+   s+=place(cx,yT,i,'loom')+fill(cx,yT,i);
+  }
+  s+=tag(xl-30,372,'Ready');
+ }
+ if(comp==='rail'){
+  const xl=1370,xr=1884;
+  s+=SHADOW((xl+xr)/2,908,290);
+  s+=`<path d="M${xl} 910 V380 Q${xl} 350 ${xl+30} 350 H${xr-30} Q${xr} 350 ${xr} 380 V910Z" fill="url(#lgC)" stroke="${INK}" stroke-width="3.5"/>`;
+  s+=`<g fill="none" stroke="#a8553a" stroke-width="6" opacity=".75"><path d="M${xl+16} 720 l20 -16 l20 16 l20 -16 l20 16 l20 -16 l20 16 l20 -16 l20 16 l20 -16 l20 16 l20 -16 l20 16 l20 -16 l20 16 l20 -16 l20 16 l20 -16 l20 16 l20 -16 l20 16 l20 -16 l20 16"/></g><path d="M${xr-120} 905 C${xr-140} 840 ${xr-120} 800 ${xr-80} 800 C${xr-40} 800 ${xr-20} 840 ${xr-40} 905Z" fill="#9a5a3a" stroke="${INK}" stroke-width="3"/><g stroke="rgba(90,50,25,.22)" stroke-width="2" fill="none"><path d="M${xl+30} 520 q120 14 240 0 t200 6"/><path d="M${xl+20} 700 q140 -12 260 4 t190 -4"/><path d="M${xl+40} 840 q130 10 250 0"/></g>`;
+  s+=`<rect x="${xl+14}" y="364" width="${xr-xl-28}" height="22" fill="url(#kente)" stroke="${INK}" stroke-width="2"/>`;
+  const two=N>4,cx0=(xl+xr)/2;
+  s+=WOODRECT(xl-24,396,xr-xl+48,30,6);if(two)s+=WOODRECT(xl-24,600,xr-xl+48,30,6);
+  for(let i=0;i<N;i++){const row=two&&i>=3?1:0,cols=two?3:N,c=two?i%3:i,sp=two?150:118,cx=cx0+(c-(cols-1)/2)*sp,yT=row?596:392;s+=place(cx,yT,i,'rail')+fill(cx,yT+10,i,4)}
+  s+=tag(xl-24,368-34,'Ready').replace('<g ','<g ');
+  // slack rope with Loose
+  s+=`<path d="M930 560 V840" stroke="${INK}" stroke-width="12" stroke-linecap="round"/><path d="M930 560 V840" stroke="#7a5634" stroke-width="7" stroke-linecap="round"/>`;
+  const ropes=Math.min(2,Math.ceil(Math.min(K,6)/3));
+  for(let r=0;r<ropes;r++){const y0=560+r*170,x1=950,x2=1340,sag=56;
+   s+=`<path d="M${x1} ${y0} Q${(x1+x2)/2} ${y0+2*sag} ${x2} ${y0}" fill="none" stroke="${INK}" stroke-width="7" stroke-linecap="round"/><path d="M${x1} ${y0} Q${(x1+x2)/2} ${y0+2*sag} ${x2} ${y0}" fill="none" stroke="#c9a066" stroke-width="3.5" stroke-linecap="round"/><circle cx="${x2}" cy="${y0}" r="7" fill="#d2a96a" stroke="${INK}" stroke-width="2"/>`;
+   const cnt=Math.min(3,Math.min(K,6)-r*3);
+   for(let j=0;j<cnt;j++){const t=(j+.6)/3.2,x=x1+(x2-x1)*t,y=y0+4*sag*t*(1-t);s+=T(R+r*3+j,x,hang(y,SZ),SZ,'loose')}}
+  if(K>6)s+=heap(K-6);
+  if(K>0)s+=tag(950,520,'Loose');
+ }
+ if(comp==='shelf'){
+  const x0=1340,w=545;
+  s+=SHADOW(x0+w/2,892,300);
+  s+=`<path d="M${x0} 890 V420 Q${x0} 360 ${x0+60} 350 Q${x0+w/2} 330 ${x0+w-60} 350 Q${x0+w} 360 ${x0+w} 420 V890Z" fill="url(#lgC)" stroke="${INK}" stroke-width="3.5"/>`;
+  s+=`<rect x="${x0+16}" y="366" width="${w-32}" height="18" fill="url(#kente)" stroke="${INK}" stroke-width="2"/>`;
+  s+=`<rect x="${x0-14}" y="880" width="${w+28}" height="26" rx="6" fill="url(#lgC)" stroke="${INK}" stroke-width="3"/>`;
+  const cxs=[x0+95,x0+272,x0+450],cys=[520,720];
+  for(let i=0;i<6;i++){
+   const cx=cxs[i%3],cy=cys[Math.floor(i/3)],open=i<N;
+   if(open){
+    if(closed)s+=`<path d="M${cx-62} ${cy+84} V${cy-24} a62 62 0 0 1 124 0 V${cy+84}Z" fill="#3a2414" stroke="${INK}" stroke-width="3"/><path d="M${cx-52} ${cy+84} V${cy-22} a52 52 0 0 1 104 0 V${cy+84}Z" fill="#54361e" opacity=".7"/>`;
+    else s+=`<rect x="${cx-62}" y="${cy+78}" width="124" height="12" rx="4" fill="url(#lgW)" stroke="${INK}" stroke-width="2.5"/>`;
+    s+=`<rect x="${cx-5}" y="${cy-62}" width="10" height="24" rx="4" fill="#c9a066" stroke="${INK}" stroke-width="2"/>`;
+    if(i<R)s+=T(i,cx,hang(cy-46,SZ),SZ,'ready');
+   }else s+=`<path d="M${cx-62} ${cy+84} V${cy-24} a62 62 0 0 1 124 0 V${cy+84}Z" fill="#bd8a62" stroke="rgba(43,33,24,.5)" stroke-width="2" stroke-dasharray="3 6"/><path d="M${cx-8} ${cy-10} l8 18 l-6 14" fill="none" stroke="rgba(43,33,24,.4)" stroke-width="2"/>`;
+  }
+  s+=tag(x0+10,330,'Ready');
+  // basket
+  const bx=1150,by=852;
+  s+=SHADOW(bx,948,190);
+  s+=`<path d="M${bx-160} ${by} C${bx-150} ${by+80} ${bx-90} ${by+96} ${bx} ${by+96} C${bx+90} ${by+96} ${bx+150} ${by+80} ${bx+160} ${by}Z" fill="url(#lgB)" stroke="${INK}" stroke-width="3.5"/><ellipse cx="${bx}" cy="${by}" rx="160" ry="22" fill="#4a3320" stroke="${INK}" stroke-width="3.5"/>`;
+  const lp=Math.min(K,6),back=lp>3?lp-3:0;
+  for(let j=0;j<back;j++)s+=T(R+3+j,bx-100+j*100,by-60,SZ,'loose',j%2?8:-9);
+  s+=`<path d="M${bx-160} ${by} C${bx-150} ${by+80} ${bx-90} ${by+96} ${bx} ${by+96} C${bx+90} ${by+96} ${bx+150} ${by+80} ${bx+160} ${by}" fill="none" stroke="rgba(43,33,24,.0)"/>`;
+  for(let j=0;j<Math.min(3,lp);j++)s+=T(R+j,bx-104+j*104,by-34,SZ,'loose',j===1?-6:8-j*3);
+  if(K>6)for(let j=0;j<Math.min(3,K-6);j++)s+=T(R+6+j,bx-120+j*120,by-8,SZ,'loose',j===1?12:-20+j*5);
+  s+=`<g fill="none" stroke="rgba(43,33,24,.45)" stroke-width="2"><path d="M${bx-152} ${by+30} Q${bx} ${by+62} ${bx+152} ${by+30}"/><path d="M${bx-130} ${by+58} Q${bx} ${by+88} ${bx+130} ${by+58}"/></g>`;
+  if(K>0)s+=tag(bx-160,by+100,'Loose');
+ }
+ return s;
+}
+const COMPS=[
+ ['loom','Composition 1 · Loom with a spare rack','A standing loom by the yard. Ready Threads hang from carved places on the heddle bar, inside the working frame. Loose Threads hang from a separate leaning rack outside the frame.',
+  ['World: the Thread place is the loom, the one place a weaving is made. Hung inside the frame = held. Hung outside on a leaning rod = waiting.','Spatial: places are on the beam; cap 5 and 6 add a second bar.','Compact: no panel, no count line. Two tiny tags.'],
+  ['Reuse: <code>ThreadSlotItem</code> keeps the virtue palette and state; its <code>_draw()</code> is swapped for the chosen metaphor. The shared Thread strip block (LESSONS #47) keeps one job: it lays out the places. Here it lays them out on loom markers. In Realm Select and the rite screen the same block runs in a flat row mode.','New Godot: a loom art set (frame, beams, cloth, rack) as painted textures; <code>Marker2D</code> places for 4 to 6 pegs; a second beam toggled by cap. <b>Dearest.</b> Needs a painted asset. I did not generate it.']],
+ ['rail','Composition 2 · Peg wall with a slack rope','Ready Threads hang from carved pegs on a taut timber rail on a clay wall. Loose Threads hang from a slack, sagging rope on a stake outside the wall.',
+  ['World: taut rail versus slack rope tells held versus loose without a word. This is the cheapest idea to read at a glance.','Spatial: pegs add with the cap. Rope rows add with the Loose count.','Compact: no panel. Two tiny tags.'],
+  ['Reuse: same shared strip block and <code>ThreadSlotItem</code> as above, with peg markers and a rope curve.','New Godot: a wall plate and a rail (one texture or two <code>StyleBox</code> panels), pegs as <code>Marker2D</code>, a rope drawn in <code>_draw()</code> (a quadratic curve) with a sag that grows with the count. <b>Cheapest.</b>']],
+ ['shelf','Composition 3 · Niche wall with a basket','A clay wall with six carved niches. Cap 4 opens four; two stay plastered. Cap growth carves one open. Ready Threads hang in niches. Loose Threads sit heaped in a coiled basket at the foot.',
+  ['World: the wall is a shrine-like keeping place. A plastered niche is a promise, and growth is a visible carving. This is the strongest answer to the cap rule.','Spatial: always six places drawn; the unopened ones are the future.','Compact: no panel. Two tiny tags.'],
+  ['Reuse: same shared strip block and <code>ThreadSlotItem</code>. The strip needs a mode with a fixed six-place grid.','New Godot: one wall texture with six arch masks, a basket sprite with a front and a back layer, and a short animation that opens a niche. <b>Middle cost.</b> Needs painted assets.']]
+];
+function fit(){$$('.vwrap').forEach(w=>{const f=w.firstElementChild;if(!f)return;const W=+f.dataset.w,H=+f.dataset.h,s=Math.min(1,w.clientWidth/W);f.style.transform=`scale(${s})`;w.style.height=(H*s)+'px'})}
+function mkFrame(W,H,inner,dim){const w=h('div','vwrap'),f=h('div','vfr live');f.dataset.w=W;f.dataset.h=H;f.style.width=W+'px';f.style.height=H+'px';f.innerHTML=`<div class="bd${dim?' dim':''}"></div>${inner}`;w.append(f);return w}
+function buildScenes(){
+ const root=$('#scenes');root.innerHTML='';const st=ST[S.st];
+ COMPS.forEach((c,ci)=>{
+  const sec=h('div');sec.innerHTML=`<h3 style="font-size:1.2rem">${c[1]} · 1920×1080</h3><p>${c[2]}</p>`;
+  const mk=(W,H)=>mkFrame(W,H,`<svg class="world" viewBox="0 0 1920 1080" width="${W}" height="${H}" role="img" aria-label="${c[1]}">${worldSvg(c[0],st,S.met,S)}</svg>${plates(W,H,st)}`);
+  sec.append(mk(1920,1080));
+  if(ci===0){sec.append(h('p','muted','The same composition at 1280×720 (shown at its true size). The Threads keep a readable size.'));sec.append(mk(1280,720))}
+  const g=h('div','cols');g.innerHTML=`<div class="card"><b>Judged in order</b><ul>${c[3].map(x=>`<li>${x}</li>`).join('')}</ul></div><div class="card"><b>Existing parts and new Godot work</b><ul>${c[4].map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
+  sec.append(g);root.append(sec);
+ });
+ fit();
+}
+
+/* ---------- Part 3: Echo detail ---------- */
+function holder(met,on){
+ if(met==='A')return `<rect x="108" y="116" width="64" height="26" rx="6" fill="url(#lgW)" stroke="${INK}" stroke-width="3"/>`;
+ return `<rect x="104" y="42" width="72" height="14" rx="5" fill="url(#lgW)" stroke="${INK}" stroke-width="3"/><circle cx="140" cy="62" r="7" fill="#d2a96a" stroke="${INK}" stroke-width="2"/>`;
+}
+function station(met,on){
+ const thr=on?`<g class="th" transform="translate(${met==='A'?90:92} ${met==='A'?4:44}) scale(${met==='A'?1.0:1.0})"><g filter="url(#rough)">${art(met,'ready','clean','courage')}</g></g>`:`<g class="th" transform="translate(${met==='A'?90:92} ${met==='A'?4:44})"><g filter="url(#rough)">${art(met,'empty','clean','courage')}</g></g>`;
+ const plate=`<g transform="translate(200 28)"><rect width="300" height="104" rx="12" fill="${on?'url(#lgW)':'#6b5a48'}" stroke="${INK}" stroke-width="4" ${on?'':'stroke-dasharray="8 6"'}/><rect x="9" y="9" width="282" height="86" rx="8" fill="none" stroke="${on?GOLD:'#a89880'}" stroke-width="2.5" ${on?'':'stroke-dasharray="4 5"'}/><text x="150" y="${on?58:50}" text-anchor="middle" font-family="Georgia,serif" font-size="24" font-weight="700" fill="${on?'#fff1d8':'#d9cdb8'}">Begin Weaving Rite</text>${on?'':'<text x="150" y="80" text-anchor="middle" font-family="system-ui" font-size="17" fill="#e8dcc6">No Ready Thread</text>'}</g>`;
+ const cordTie=on?`<path d="M180 80 C190 80 192 78 200 80" stroke="${INK}" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M180 80 C190 80 192 78 200 80" stroke="${GOLD}" stroke-width="3.4" fill="none" stroke-linecap="round"/>`:`<path d="M180 80 H200" stroke="#8a7a62" stroke-width="3" stroke-dasharray="4 5" fill="none"/>`;
+ return `<svg viewBox="0 0 520 170" width="520" height="170" aria-hidden="true">${SHADOW(140,150,100)}${holder(met,on)}${thr}${cordTie}${plate}</svg>`;
+}
+function buildDetail(){
+ const on=S.rite==='on',met=S.met;
+ const inner=`<div class="bd dim"></div>
+ <div class="abs" style="left:230px;top:50px;width:1460px;height:900px;border-radius:14px;background:linear-gradient(#e8d7b3,#dcc79b);border:14px solid #5a3d22;box-shadow:0 0 0 3px ${INK},0 0 0 6px #a9863a,0 18px 40px rgba(0,0,0,.6),inset 0 0 60px rgba(120,80,30,.35)">
+  <div class="abs" style="left:0;right:0;top:0;height:26px;background:url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2236%22 height=%2226%22><rect width=%2236%22 height=%2226%22 fill=%22%237a2e22%22/><rect width=%2236%22 height=%225%22 fill=%22%23d4af37%22/><rect y=%2211%22 width=%2236%22 height=%225%22 fill=%22%231a4a38%22/><rect y=%2220%22 width=%2212%22 height=%226%22 fill=%22%23d4af37%22/><rect x=%2224%22 y=%2220%22 width=%2212%22 height=%226%22 fill=%22%231a4a38%22/></svg>') repeat-x"></div>
+  <div class="abs" style="left:40px;top:60px;width:380px;height:690px"><div style="position:absolute;inset:0;background:url(../concept_art/character_bases/starter_echo_unsettled_style_reference_v01_approved.png) center top/contain no-repeat;mix-blend-mode:multiply"></div></div>
+  <div class="abs" style="left:30px;top:750px;width:400px"><svg viewBox="0 0 400 100" width="400" height="100" role="img" aria-label="Placeholder: the Echo's own weaving cord, empty"><rect x="4" y="22" width="14" height="30" rx="5" fill="url(#lgW)" stroke="${INK}" stroke-width="3"/><rect x="382" y="22" width="14" height="30" rx="5" fill="url(#lgW)" stroke="${INK}" stroke-width="3"/><path d="M18 34 Q200 50 382 34" fill="none" stroke="${INK}" stroke-width="8" stroke-linecap="round"/><path d="M18 34 Q200 50 382 34" fill="none" stroke="#c9a066" stroke-width="4" stroke-linecap="round"/>${[0,1,2,3,4,5].map(i=>`<path d="M${64+i*54} ${41+Math.sin((i+.5)/6*Math.PI)*8} v16 q0 8 7 8" fill="none" stroke="${INK}" stroke-width="2.5" stroke-dasharray="3 4" stroke-linecap="round"/>`).join('')}</svg><div style="position:absolute;left:60px;top:-14px" class="ph">PLACEHOLDER · weaving cord · empty</div></div>
+  <div class="abs" style="left:470px;top:50px;width:900px">
+   <div style="font:700 56px Georgia,serif;color:#3d2817;line-height:1">Ama</div>
+   <div style="display:flex;gap:14px;margin-top:10px;align-items:center;color:#3d2817;font-size:20px"><span>Calling</span><b>—</b><span>Rank</span><b>1</b><span>Level</span><b>3</b>
+    <span style="display:inline-flex;align-items:center;gap:6px;padding:4px 14px;border:3px solid #3d2817;border-radius:20px;background:rgba(61,40,23,.12)"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 L18 10 L10 18 L2 10Z" fill="none" stroke="#3d2817" stroke-width="2.5"/></svg>Mood chip (existing)</span></div>
+   <div style="display:grid;grid-template-columns:90px 1fr;gap:10px 14px;margin-top:20px;max-width:700px;color:#3d2817;font-size:20px;align-items:center">
+    <span>HP</span><div style="height:22px;border:3px solid #3d2817;border-radius:11px;background:repeating-linear-gradient(90deg,#9a3a2c 0 12px,#7c2c20 12px 14px);width:100%"></div>
+    <span>XP</span><div style="height:22px;border:3px solid #3d2817;border-radius:11px;background:linear-gradient(90deg,#c9a041 0 38%,rgba(61,40,23,.12) 38%)"></div></div>
+   <div style="display:flex;gap:10px;margin-top:26px">${['Base','Skills','Bonds'].map((t,i)=>`<div style="padding:12px 28px 16px;font:600 20px Georgia,serif;color:${i===0?'#fff1d8':'#3d2817'};background:${i===0?'#5a3d22':'rgba(90,61,34,.2)'};border:3px solid ${INK};border-radius:6px 6px 22px 22px;${i===1?'opacity:.55;border-style:dashed':''}">${t}</div>`).join('')}</div>
+   <div style="margin-top:14px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px 30px;max-width:760px;color:#3d2817;font-size:20px">${[['Attack',12],['Defense',9],['Intelligence',8],['Agility',11],['Charisma',7],['Speed',10]].map(x=>`<div style="display:flex;justify-content:space-between;border-bottom:2px dotted rgba(61,40,23,.5);padding-bottom:4px"><span>${x[0]}</span><b>${x[1]}</b></div>`).join('')}</div>
+   <div style="position:absolute;left:0;top:520px;width:300px;height:70px;border:3px solid #3d2817;border-radius:10px;background:rgba(61,40,23,.15);display:flex;align-items:center;justify-content:center;font:600 22px Georgia,serif;color:#3d2817">Assign to party</div>
+   <div style="position:absolute;left:340px;top:440px;width:560px;height:190px">${station(met,on)}</div>
+  </div></div>`+railHtml(1920,1080,false,'party');
+ const root=$('#detail');root.innerHTML='';root.append(mkFrame(1920,1080,inner,true));
+ const note=h('p','note');note.style.marginTop='6px';note.innerHTML=on?'Enabled: a Ready Thread hangs on its holder, a gold cord reaches the lit plate. The plate is raised wood.':'Disabled: the holder is empty (dashed outline), the cord is a dashed line, the plate is flat, dull and stitched. The reason line is a working label. The Weaving rail button is the same in the real shell.';
+ root.append(note);fit();
+}
+
+
+function histGlyph(met,kind,v,q){
+ const p={m:VIRT[v][q],b:VIRT[v].border},m=kind==='rejected'?'#8a7a62':p.m;
+ if(kind==='woven')return `<g transform="translate(10 12) scale(.8)">${art(met,'ready',q,v)}</g>`+cord('M30 11 H70',TAN,5)+`<circle cx="50" cy="12" r="5" fill="${TAN}" stroke="${INK}" stroke-width="2"/>`;
+ if(kind==='deferred')return cord('M36 10 C30 44 40 72 50 72 C60 72 70 44 64 10',m,3.6)+cord('M50 72 C56 80 46 86 52 94',m,2.6)+cord('M30 8 L70 8',m,1.2,'stroke-dasharray="0.1 99"');
+ return cord('M50 8 V32',m,4)+`<path d="M43 36 L57 29" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>`+cord('M50 36 l-3 5 M50 36 l3 5',m,1.4)+`<g transform="rotate(-24 50 74)">${cord('M38 74 H64',m,4)}</g>`+cord('M30 94 l6 -3',m,1.4);
+}
+function buildHist(){
+ const root=$('#hist');root.innerHTML='';
+ const seq=[['woven','courage','clean'],['deferred','truth','compromised'],['woven','wisdom','clean'],['rejected','courage','clean'],['woven','generosity','broken'],['deferred','acceptance','clean'],['rejected','courage','clean']];
+ const W=900,H=230;
+ let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;display:block;background:#3a2e24;border:1px solid #66513e" role="img" aria-label="Sketch of the weaving cord with woven, deferred and rejected entries"><rect x="14" y="26" width="16" height="40" rx="6" fill="url(#lgW)" stroke="${INK}" stroke-width="3"/><rect x="${W-30}" y="26" width="16" height="40" rx="6" fill="url(#lgW)" stroke="${INK}" stroke-width="3"/><path d="M30 44 H${W-30}" stroke="${INK}" stroke-width="9" stroke-linecap="round"/><path d="M30 44 H${W-30}" stroke="#c9a066" stroke-width="4.5" stroke-linecap="round"/>`;
+ seq.forEach((e,i)=>{const x=60+i*112;s+=`<g class="th" transform="translate(${x-10} 40) scale(1.35)"><g filter="url(#rough)">${histGlyph(S.met,e[0],e[1],e[2])}</g></g>`});
+ s+=`<g fill="none" stroke="${INK}" stroke-width="2.5" stroke-dasharray="3 4" stroke-linecap="round" opacity=".6">`+[0,1,2].map(i=>`<path d="M${60+(7+i)*112+60} 52 v16 q0 8 7 8"/>`).join('')+`</g></svg>`;
+ root.innerHTML=s+'<div class="strip" style="gap:14px;font-size:.85rem;color:#d0bba5;margin-top:6px"><span>1 woven</span><span>2 deferred</span><span>3 woven</span><span>4 rejected</span><span>5 woven</span><span>6 deferred</span><span>7 rejected</span><span>then empty places</span></div>';
+}
+/* ---------- Part 4 ---------- */
+function buildMotion(){
+ const d=$('#demos');d.innerHTML='';
+ [['loose','Loose (sways)',''],['undone','Coming undone (drifts)','CLOCK ONLY']].forEach(x=>{
+  const f=h('figure');f.innerHTML=`<div class="demo live">${th(S.met,x[0],'clean','generosity',140,true)}</div><figcaption>${x[1]}${x[2]?` <span class="clock">${x[2]}</span>`:''}</figcaption>`;d.append(f)});
+ const st=$('#stage');st.className='stage live';
+ st.innerHTML='';
+ [0,1,2,3].forEach(i=>{const e=h('div','g',th(S.met,i<3?'ready':'empty','clean',VNAMES[i*2],72));e.style.left=(150+i*86)+'px';e.style.top='60px';st.append(e)});
+ const r=h('div','g',th(S.met,'ready','clean','truth',72));r.id='mvReady';r.style.cssText='left:150px;top:60px;opacity:0';
+ st.append(r);
+ const l=h('div','g',th(S.met,'loose','compromised','truth',72));l.id='mvLoose';l.style.cssText='left:16px;top:84px';
+ st.append(l);
+ const t=h('div','muted','Loose Thread waits outside. The 4th niche is free.');t.style.cssText='position:absolute;left:8px;bottom:4px;font-size:12px';st.append(t);
+ // the freed niche is the 4th (index 3); slot swap
+ const s4=st.children[3];s4.id='mvNiche';
+}
+function motionGo(){
+ const l=$('#mvLoose'),r=$('#mvReady'),n=$('#mvNiche');if(!l)return;
+ r.style.left='150px';
+ const tx=150+3*86-16,ty=60-84;
+ r.style.left=(150+3*86)+'px';r.style.top='60px';
+ if(document.body.classList.contains('rm')){l.style.opacity=0;r.style.opacity=1;n.style.opacity=0;return}
+ l.style.transform=`translate(${tx}px,${ty-14}px)`;
+ setTimeout(()=>{l.style.opacity=0;r.style.opacity=1;n.style.opacity=0},400);
+}
+function motionReset(){const l=$('#mvLoose'),r=$('#mvReady'),n=$('#mvNiche');if(!l)return;l.style.transition='none';l.style.transform='';l.style.opacity=1;r.style.opacity=0;n.style.opacity=1;void l.offsetWidth;l.style.transition=''}
+
+/* ---------- wiring ---------- */
+function pressGroup(sel,attr,cb){$$(sel).forEach(b=>b.addEventListener('click',()=>{$$(sel).forEach(x=>x.setAttribute('aria-pressed',x===b));cb(b.dataset[attr])}))}
+function toggle(id,fn){const b=$(id);b.addEventListener('click',()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);fn(on)})}
+toggle('#tSil',on=>document.body.classList.toggle('sil',on));
+toggle('#tGrey',on=>document.body.classList.toggle('grey',on));
+toggle('#tRm',on=>document.body.classList.toggle('rm',on));
+toggle('#tSel',on=>{S.sel=on;buildScenes()});
+if(matchMedia('(prefers-reduced-motion: reduce)').matches){document.body.classList.add('rm');$('#tRm').setAttribute('aria-pressed','true')}
+pressGroup('[data-met]','met',m=>{S.met=m;buildScenes();buildDetail();buildHist();buildMotion()});
+pressGroup('[data-st]','st',v=>{S.st=+v;buildScenes()});
+pressGroup('[data-niche]','niche',v=>{S.niche=v;buildScenes()});
+pressGroup('[data-rite]','rite',v=>{S.rite=v;buildDetail()});
+$('#mGo').addEventListener('click',()=>{motionReset();requestAnimationFrame(()=>requestAnimationFrame(motionGo))});
+$('#mReset').addEventListener('click',motionReset);
+window.addEventListener('resize',fit);
+buildP1();buildRank();buildScenes();buildDetail();buildHist();buildMotion();
+measure().catch(()=>{$('#measure').textContent='Measuring failed. Judge the Silhouette toggle by eye.'});
+</script>
+</body>
+</html>

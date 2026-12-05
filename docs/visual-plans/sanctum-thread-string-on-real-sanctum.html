@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Echoes · Thread string on the real Sanctum (V2-WEAVE-003 step 7 · M1)</title>
+<style>
+:root{color-scheme:dark;--bg:#1c1713;--panel:#2a231d;--cream:#fff1d8;--muted:#d0bba5;--line:#66513e;--gold:#e4c674;--blue:#badff0;--real:#9be09b;--prov:#e0b050;--ink:#3d2817}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--cream);font:15px/1.5 system-ui,sans-serif}
+main,header,footer{max-width:1560px;margin:auto;padding:0 18px}
+header{padding-top:22px}main{padding-bottom:30px}footer{padding-bottom:70px}
+h1,h2,h3,h4,p,ul,ol{margin:0}
+h1{font:500 clamp(1.6rem,3.6vw,2.2rem)/1.15 Georgia,serif}
+h2{font:500 1.5rem/1.2 Georgia,serif;margin-bottom:6px}
+h3{font-size:1.02rem;color:var(--gold);margin:14px 0 6px}
+.muted,.note{color:var(--muted)}
+section{border-top:1px solid var(--line);margin-top:30px;padding-top:14px}
+ul,ol{padding-left:22px}li{margin:3px 0}
+code{font:12.5px ui-monospace,Menlo,monospace;background:#3a2e24;padding:0 4px;border-radius:3px}
+button{color:inherit;background:#382d23;border:1px solid #8f7253;border-radius:4px;padding:7px 13px;min-height:48px;min-width:48px;font:inherit;cursor:pointer}
+button[aria-pressed=true]{background:var(--gold);color:#251a13;font-weight:700}
+button:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}
+.ctl .lab{font-size:.85rem;color:var(--muted);min-width:116px}
+.nav{position:sticky;top:0;z-index:50;background:#1c1713ee;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px;padding:6px 18px}
+.nav a{color:var(--gold);text-decoration:none;border:1px solid var(--line);border-radius:4px;padding:10px 12px;min-height:48px;display:inline-flex;align-items:center}
+.box{border:1px solid var(--line);background:#261f19;padding:12px 16px;margin:12px 0}
+.box.decide{border:2px solid var(--gold);background:#2d2a1c}
+.banner{border:2px dashed var(--prov);background:#33290f;color:#ffe9b0;padding:6px 12px;margin:8px 0;font-size:.9rem}
+.id{font:600 .75rem ui-monospace,Menlo,monospace;background:#3a2e24;border:1px solid var(--line);border-radius:3px;padding:1px 6px;white-space:nowrap}
+.pill{display:inline-block;font:700 .68rem system-ui;border-radius:9px;padding:1px 7px;white-space:nowrap}
+.pill.prov{background:#4a3a14;color:#ffe9b0;border:1px dashed var(--prov)}
+.pill.work{background:#2b2b3d;color:#d8d8ff;border:1px dotted #9a9ae0}
+table{border-collapse:collapse;width:100%;font-size:.84rem;margin:8px 0}
+th,td{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+th{color:var(--gold)}
+td.ok{color:#9be09b}td.no{color:#ffd27a;font-weight:700}
+#status,.status{font:13px/1.5 ui-monospace,Menlo,monospace;background:#14100d;border:1px solid var(--line);padding:6px 10px;margin:8px 0;min-height:32px}
+.legend span{display:inline-block;margin-right:14px}
+.sw{display:inline-block;width:18px;height:12px;vertical-align:middle;margin-right:4px}
+/* frames */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;align-items:start}
+@media(max-width:1100px){.grid2,.grid3{grid-template-columns:1fr}}
+.cell h4{margin:0 0 4px;font:600 .85rem system-ui;color:var(--gold)}
+.cell .ro{font:12px/1.45 ui-monospace,Menlo,monospace;color:var(--muted);margin-top:4px}
+.fw{border:1px solid var(--line);background:#111;overflow:hidden;position:relative}
+.fw.scroll{overflow:auto}
+.vfr{position:relative;transform-origin:0 0;overflow:hidden;font:16px/1.35 system-ui,sans-serif;color:var(--ink)}
+.bd{position:absolute;inset:0;background:linear-gradient(rgba(25,15,8,.18),rgba(25,15,8,.3)),url(../concept_art/sanctum/dormant_sanctum_concept_v03.png) center/cover #3b2f1f}
+.abs{position:absolute}
+.g-dark{position:absolute;background:rgba(26,39,30,.94);border:2px solid rgba(212,175,55,.7);border-radius:8px;color:#f5f1e7}
+.s-card{position:absolute;background:rgba(243,231,211,.95);border:2px solid rgba(160,125,62,.64);border-radius:18px 5px 14px 8px;padding:10px 14px;color:var(--ink);overflow:hidden}
+.s-kick{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#a07d3e}
+.s-rule{height:2px;background:#a07d3e;margin:4px 0}
+.s-muted{color:#6d6d6d;font-size:13px}
+.btn-st{display:inline-flex;align-items:center;justify-content:center;min-width:48px;min-height:48px;padding:0 12px;border:2px solid rgba(160,125,62,.8);border-radius:6px;background:#f3e7d3;color:var(--ink);font-weight:600}
+.btn-st.cta{min-height:56px;background:#d4af37;border-color:#8a6a1f}
+.btn-st.dis{opacity:.55;border-style:dashed;background:#d9cdb8}
+.rail{position:absolute;display:flex;gap:6px;padding:8px 12px;background:rgba(26,39,30,.96);border:2px solid rgba(212,175,55,.68);border-radius:10px}
+.rail .rb{flex:1;min-width:48px;display:flex;align-items:center;justify-content:center;text-align:center;border:2px solid rgba(212,175,55,.55);border-radius:6px;color:#f5f1e7;background:rgba(243,231,211,.08);font-weight:600;line-height:1.1}
+.rail .rb.hot{background:rgba(212,175,55,.28);border-color:#d4af37}
+.guide{position:absolute;pointer-events:none;border:1px dashed #7fd0ff;color:#7fd0ff;font:11px/1 ui-monospace,Menlo,monospace}
+.guide.line{border-width:1px 0 0 0;left:0;right:0}
+.guide i{position:absolute;left:4px;top:3px;font-style:normal;background:#0b2230cc;padding:1px 3px}
+.chipfx{display:inline-flex;width:72px;height:72px;border:2px solid rgba(160,125,62,.7);border-radius:10px;background:#e9dcc2;align-items:center;justify-content:center;flex:none;font-size:28px}
+/* ---- thread string ---- */
+.sv{position:absolute;left:0;top:0}
+.sv svg.cord{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+.bead{position:absolute;left:0;top:0;transition:transform .6s cubic-bezier(.2,.7,.2,1),opacity .45s linear}
+.bead .bub,.bead .tint,.bead .hole,.bead .stub,.bead .ly{position:absolute;pointer-events:none;opacity:0;transition:opacity .45s linear}
+.bead .bub,.bead .ly{background-size:100% 100%;background-repeat:no-repeat}
+.bead .bub{filter:url(#key)}
+.bead .ly{filter:url(#key)}
+.bead .tint{border-radius:50%;background:rgba(190,215,225,.22)}
+.bead .hole{border-radius:50%;background:#2f4a58;border:1px solid #1d2f38}
+.bead .stub{background:#C0903F;border:1px solid #3D2817;border-width:0 1px}
+.bead[data-st=ready] .bub,.bead[data-st=ready] .tint,.bead[data-st=ready] .hole,.bead[data-st=ready] .stub,.bead[data-st=empty] .bub,.bead[data-st=empty] .hole,.bead[data-st=empty] .stub{opacity:1}
+.bead[data-st=ready] .ly.ready,.bead[data-st=loose] .ly.loose,.bead[data-st=undone] .ly.undone{opacity:1}
+.bead.gone{opacity:0}
+.bead .ring{position:absolute;pointer-events:none;border-radius:50%;opacity:0;transition:opacity .3s}
+.bead.sel .ring{opacity:1;border:3px solid var(--gold);box-shadow:0 0 0 2px #3d2817,0 0 0 4px rgba(0,0,0,.35)}
+.bead.sel.lsel .ring{border-style:dashed}
+body.virt .bead{filter:hue-rotate(var(--h,0deg))}
+.sv .chip{position:absolute;background:#33290f;border:1px dotted var(--prov);color:#ffe9b0;font:700 12px/1 system-ui;text-align:center;border-radius:8px;display:flex;align-items:center;justify-content:center}
+.sv .tassel{position:absolute;pointer-events:none}
+.sv .pin{position:absolute;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f0d58a,#a67c2a 70%);border:1.5px solid #3D2817;pointer-events:none}
+.hitov{position:absolute;pointer-events:none;border:2px dashed #7fd0ff;background:rgba(127,208,255,.12);z-index:30}
+.hitov.t{border-color:#ffd27a;background:rgba(255,210,122,.16)}
+.hitov.b{border-color:#9be09b;background:rgba(155,224,155,.10);border-width:1px}
+.hitov i{position:absolute;right:calc(100% + 4px);top:0;font:700 10px/1.1 ui-monospace,Menlo,monospace;color:#bfe9ff;background:#0b2230;padding:1px 3px;white-space:nowrap;font-style:normal}
+.tag{position:absolute;z-index:40;background:rgba(26,39,30,.97);border:2px solid #d4af37;border-radius:8px;color:#f5f1e7;padding:8px 12px;font:600 14px/1.35 system-ui}
+.tag .w{color:#ffe9b0;font-size:11px;letter-spacing:.04em}
+.tag::after{content:"";position:absolute;top:var(--ay,50%);right:-9px;width:14px;height:14px;background:rgba(26,39,30,.97);border:2px solid #d4af37;border-width:2px 2px 0 0;transform:translateY(-50%) rotate(45deg)}
+.tag.card{background:rgba(243,231,211,.98);color:var(--ink);border-color:rgba(160,125,62,.9);border-radius:18px 5px 14px 8px;font-weight:500}
+.tag.card::after{background:rgba(243,231,211,.98);border-color:rgba(160,125,62,.9)}
+.tag.nopt::after{display:none}
+.tag.hide{display:none}
+body.cvd-d .fw,body.cvd-d .cvdable{filter:url(#cvd-d)}
+body.cvd-p .fw,body.cvd-p .cvdable{filter:url(#cvd-p)}
+body.grey .fw,body.grey .cvdable{filter:grayscale(1)}
+body.rm *,body.rm *::before,body.rm *::after{transition:none!important;animation:none!important}
+@keyframes sway{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+.sv.sway{animation:sway .5s ease-in-out 2}
+@keyframes pulse{0%{opacity:0;transform:scale(.7)}40%{opacity:1}100%{opacity:0;transform:scale(1.5)}}
+.glow{position:absolute;border-radius:50%;border:3px solid var(--gold);pointer-events:none;animation:pulse .9s ease-out 1;opacity:0}
+@keyframes drift{0%{opacity:.95;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(var(--rot))}}
+.strand{position:absolute;height:3px;border-radius:2px;background:#9cc3d6;border:1px solid #3D2817;animation:drift .9s ease-out 1 forwards;pointer-events:none}
+.pb{position:absolute;min-width:14px;height:14px;border-radius:7px;background:var(--prov);color:#251a13;font:800 9px/14px system-ui;text-align:center;padding:0 3px;pointer-events:none;z-index:45}
+body.nomarks .pb{display:none}
+.pbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.pbar input[type=range]{min-width:240px;min-height:36px}
+
+.noanim,.noanim *{transition:none!important}
+.tag.card .w{color:#7a5a14}
+
+
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<filter id="key" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
+ <feComponentTransfer result="d">
+  <feFuncR type="table" tableValues="0.94 0.89 0.84 0.79 0.74 0.69 0.64 0.59 0.54 0.49 0.44 0.39 0.34 0.29 0.24 0.19 0.14 0.09 0.04 0.01 0.06"/>
+  <feFuncG type="table" tableValues="0.89 0.84 0.79 0.74 0.69 0.64 0.59 0.54 0.49 0.44 0.39 0.34 0.29 0.24 0.19 0.14 0.09 0.04 0.01 0.06 0.11"/>
+  <feFuncB type="table" tableValues="0.80 0.75 0.70 0.65 0.60 0.55 0.50 0.45 0.40 0.35 0.30 0.25 0.20 0.15 0.10 0.05 0.00 0.05 0.10 0.15 0.20"/>
+ </feComponentTransfer>
+ <feColorMatrix in="d" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  9 9 9 0 -1.08" result="a"/>
+ <feComposite in="SourceGraphic" in2="a" operator="in"/>
+</filter>
+<filter id="cvd-d" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.367322 0.860646 -0.227968 0 0  0.280085 0.672501 0.047413 0 0  -0.011820 0.042940 0.968881 0 0  0 0 0 1 0"/></filter>
+<filter id="cvd-p" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.152286 1.052583 -0.204868 0 0  0.114503 0.786281 0.099216 0 0  -0.003882 -0.048116 1.051998 0 0  0 0 0 1 0"/></filter>
+</defs></svg>
+
+<script>
+'use strict';
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+function el(tag,cls,par){const e=document.createElement(tag);if(cls)e.className=cls;if(par)par.appendChild(e);return e}
+const f1=n=>(Math.round(n*10)/10).toString();
+/* ---------- art (approved Acceptance images, cream background, by relative path) ---------- */
+const IMGDIR='../concept_art/threads/thread_ball_acceptance_';
+const imgUrl=(st,tier)=>`url(${IMGDIR}${st==='empty'?'empty_slot':st+'_'+tier}_v01.webp)`;
+const GEO={ready:{cx:.505,cy:.478,r:.25},loose:{cx:.50,cy:.48,r:.272},undone:{cx:.49,cy:.53,r:.29}};
+const BUB={cx:.496,cy:.472,rx:.365,ry:.315};
+const IB=1.269; /* image box in units of s: bubble long axis (840 of 1254 px) = .85 s */
+const TIERS=['clean','compromised','broken'];
+const HUES=[0,160,100,-60,220,40];
+let RMT=false;
+const RM=()=>RMT||matchMedia('(prefers-reduced-motion:reduce)').matches;
+function setRM(on){RMT=on;document.body.classList.toggle('rm',RM())}
+/* ---------- profiles (ResponsiveLayoutController.gd:73 and SanctumScreen.gd set_layout) ---------- */
+function profile(w,h){if(w<1200||h<680)return'compact';if(w<1440||h<810)return'standard';return'wide'}
+const DIM={ /* widths from SanctumScreen.gd:236-286; heights ESTIMATED from scene margins and fonts (Godot not run) */
+ compact:{lw:300,rw:280,hw:600,aw:220,hh:128,ah:104,sep:8},
+ standard:{lw:340,rw:320,hw:620,aw:240,hh:150,ah:120,sep:10},
+ wide:{lw:360,rw:340,hw:680,aw:260,hh:156,ah:124,sep:10}};
+const beadSanctum=h=>Math.max(24,Math.min(40,Math.round(.044*h)));
+const beadWeave=(w,h)=>Math.max(48,Math.round(profile(w,h)==='compact'?.067*h:.133*h));
+/* ---------- models ---------- */
+let KSEQ=1;
+const T=(tier,undone)=>({k:'t'+(KSEQ++),tier,undone:!!undone});
+const mk=(tiers,u)=>tiers.map((t,i)=>T(t,u&&u.includes(i)));
+function scenario(id){KSEQ=1;
+ switch(id){
+  case'a':return{cap:4,held:mk(['clean','compromised','clean','broken']),loose:mk(['clean','compromised'])};
+  case'b':return{cap:6,held:mk(['clean','clean','compromised','clean','broken','clean']),loose:mk(['clean','compromised','clean','broken','clean','compromised','clean','broken'])};
+  case'c':return{cap:4,held:[],loose:[]};
+  case'd':return{cap:4,held:mk(['clean','compromised','clean','broken']),loose:mk(['compromised','clean'],[0])};
+ }}
+const SCN={a:'4 held + 2 loose (cap 4)',b:'6 held + 8 loose (cap 6, 6 shown + "+2")',c:'Empty (4 empty slots)',d:'Coming undone (4 held, 2 loose, first loose coming undone)'};
+/* ---------- geometry (pure) ---------- */
+function geom(s,m,o){
+ const weave=o.mode==='weave',pad=Math.max(3,Math.round(.06*s)),Tt=.3*s;
+ const P=weave?Math.max(.9*s,.85*s+8):.9*s;
+ const LP=weave?Math.max(.64*s+8,48):.64*s;
+ const slot=[];for(let i=0;i<m.cap;i++)slot.push(Tt+.53*s+i*P);
+ const slotsEnd=slot[m.cap-1]+.43*s;
+ const n=Math.min(m.loose.length,o.K===undefined?Infinity:o.K),loose=[];
+ for(let j=0;j<n;j++)loose.push(slotsEnd+.05*s+.32*s+j*LP);
+ let end=n?loose[n-1]+.32*s:slotsEnd;
+ const hid=m.loose.length-n;let chip=null;
+ if(hid){const ch=Math.max(18,Math.round(.55*s));chip={y:end+.06*s+ch/2,h:ch,w:Math.max(30,Math.round(.9*s)),hid};end+=.06*s+ch}
+ const knot=end+.1*s;
+ const tas=o.tassel?{top:knot,h:1.1*s,w:.7*s}:null;
+ const ext=(tas?tas.top+tas.h:knot+.1*s);
+ const Wc=Math.round(.8*s+2*pad);
+ return{s,pad,Tt,P,LP,slot,slotsEnd,loose,n,hid,chip,knot,tas,ext,Wc,H:Math.round(ext)};
+}
+/* how many loose balls fit a given length */
+function kFit(s,m,o,avail,kmax){let k=0;for(let i=1;i<=Math.min(kmax,m.loose.length);i++){if(geom(s,m,Object.assign({},o,{K:i})).H<=avail)k=i}return k}
+/* ---------- bead ---------- */
+function layerCss(g,s){const B=IB*s;return`width:${B}px;height:${B}px;left:${s/2-g.cx*B}px;top:${s/2-g.cy*B}px;clip-path:circle(${g.r*100}% at ${g.cx*100}% ${g.cy*100}%)`}
+function mkBead(s,tier){
+ const b=el('div','bead');b.style.width=b.style.height=s+'px';
+ const B=IB*s,bub=el('div','bub',b);
+ bub.style.cssText=`background-image:${imgUrl('empty')};width:${B}px;height:${B}px;left:${s/2-BUB.cx*B}px;top:${s/2-BUB.cy*B}px;transform-origin:${BUB.cx*100}% ${BUB.cy*100}%;transform:rotate(90deg);clip-path:ellipse(${BUB.rx*100}% ${BUB.ry*100}% at ${BUB.cx*100}% ${BUB.cy*100}%)`;
+ if(tier){['ready','loose','undone'].forEach(st=>{const l=el('div','ly '+st,b);l.style.cssText=`background-image:${imgUrl(st,tier)};`+layerCss(GEO[st],s)})}
+ const ti=el('div','tint',b);ti.style.cssText=`width:${.70*s}px;height:${.83*s}px;left:${.15*s}px;top:${.085*s}px`;
+ const cw=Math.max(3,Math.round(.075*s));
+ [.085*s+.04*s,.915*s-.04*s-.09*s].forEach(y=>{const h=el('div','hole',b);h.style.cssText=`width:${.2*s}px;height:${.09*s}px;left:${.4*s}px;top:${y}px`});
+ [.085*s-.02*s,.915*s-.1*s].forEach(y=>{const st=el('div','stub',b);st.style.cssText=`width:${cw}px;height:${.12*s}px;left:${s/2-cw/2}px;top:${y+.03*s}px`});
+ const rg=el('div','ring',b);rg.style.cssText=`left:${.06*s}px;top:${.02*s}px;width:${.88*s}px;height:${.96*s}px`;
+ return b;
+}
+function tasselSvg(w,h){
+ return`<svg width="${w}" height="${h}" viewBox="0 0 70 110" aria-hidden="true"><g stroke="#3D2817" stroke-width="2.4" stroke-linejoin="round"><circle cx="35" cy="14" r="11" fill="#C0903F"/><path d="M22 24 L48 24 L58 100 L12 100 Z" fill="#C0903F"/><path d="M12 100 L58 100" stroke="#7B5424"/></g><g stroke="#7B5424" stroke-width="2"><path d="M22 28 L19 98M30 28 L28 98M40 28 L42 98M48 28 L52 98"/></g></svg>`;
+}
+/* ---------- string view ---------- */
+class SV{
+ constructor(host,s,o){
+  this.s=s;this.o=Object.assign({mode:'sanctum',K:6,tassel:true,hits:false,hue:false,ropeMoves:true,onBead:null},o);
+  this.host=host;this.root=el('div','sv',host);this.sel=null;this.nodes={};
+  this.root.insertAdjacentHTML('beforeend','<svg class="cord" aria-hidden="true"></svg>');this.svg=this.root.lastElementChild;
+  this.bl=el('div','',this.root);this.bl.style.cssText='position:absolute;left:0;top:0';
+  this.chipEl=el('div','chip',this.root);this.chipEl.style.display='none';
+  this.tasEl=el('div','tassel',this.root);this.tasEl.style.display='none';
+  this.pinEl=el('div','pin',this.root);
+  this.hitL=el('div','',this.root);
+  if(this.o.onBead)this.bl.addEventListener('click',e=>{const b=e.target.closest('.bead');if(b&&b.dataset.k)this.o.onBead(b.dataset.k)});
+ }
+ set(m,anim){
+  const s=this.s,o=this.o,g=geom(s,m,o),cx=g.Wc/2,N=this.nodes,want={};
+  this.m=m;this.g=g;
+  const pos=(k,y,st,tier,x0,opacity)=>{want[k]=1;let n=N[k];
+   if(!n){const e=mkBead(s,k.startsWith('slot')?null:tier);e.dataset.k=k;this.bl.appendChild(e);
+    e.classList.add('noanim');e.dataset.st=st;n=N[k]={el:e};this.place(e,cx,y,0,1);void e.offsetWidth;e.classList.remove('noanim');}
+   n.el.dataset.st=st;n.el.style.zIndex=k.startsWith('slot')?1:2;return n};
+  const ropePts=[[cx,0]];
+  for(let i=0;i<m.cap;i++){const hv=m.held[i];const sel=hv&&hv.k===this.sel;const dx=sel?-.28*s:0;
+   const sn=pos('slot'+i,g.slot[i],'empty',null);this.place(sn.el,cx,g.slot[i],0,i>=m.held.length?1:0);
+   if(hv){const n=pos(hv.k,g.slot[i],'ready',hv.tier);this.place(n.el,cx,g.slot[i],dx,1);n.el.classList.toggle('sel',sel);n.el.classList.remove('lsel');this.hue(n.el,hv)}
+   ropePts.push([cx+(o.ropeMoves?dx:0),g.slot[i]])}
+  m.loose.slice(0,g.n).forEach((t,j)=>{const sel=t.k===this.sel;const n=pos(t.k,g.loose[j],t.undone?'undone':'loose',t.tier);this.place(n.el,cx,g.loose[j],0,t.ghost?0:1);n.el.classList.toggle('sel',sel);n.el.classList.toggle('lsel',sel);this.hue(n.el,t);ropePts.push([cx,g.loose[j]])});
+  for(const k of Object.keys(N)){if(want[k])continue;const n=N[k];delete N[k];
+   if(anim&&!RM()){n.el.classList.add('gone');setTimeout(()=>n.el.remove(),700)}else n.el.remove()}
+  ropePts.push([cx,g.knot]);
+  const cw=Math.max(3,Math.round(s*.075)),d=this.cat(ropePts);
+  this.svg.innerHTML=`<path d="${d}" fill="none" stroke="#3D2817" stroke-width="${cw+3}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#C0903F" stroke-width="${cw}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#7B5424" stroke-width="${cw}" stroke-dasharray="${(cw*.4).toFixed(1)} ${(cw*.95).toFixed(1)}" stroke-linejoin="round"/>`;
+  const pr=Math.max(4,.2*s);Object.assign(this.pinEl.style,{width:2*pr+'px',height:2*pr+'px',left:cx-pr+'px',top:-pr+'px',display:o.pin===false?'none':''});
+  if(g.chip){const c=g.chip,cs=this.chipEl.style;cs.display='flex';cs.width=c.w+'px';cs.height=c.h+'px';cs.left=cx-c.w/2+'px';cs.top=c.y-c.h/2+'px';cs.fontSize=Math.max(12,Math.round(.34*s))+'px';this.chipEl.textContent='+'+c.hid}else this.chipEl.style.display='none';
+  if(g.tas){const t=g.tas,ts=this.tasEl.style;ts.display='';ts.left=cx-t.w/2+'px';ts.top=t.top+'px';this.tasEl.innerHTML=tasselSvg(t.w,t.h)}else this.tasEl.style.display='none';
+  this.root.style.width=g.Wc+'px';this.root.style.height=g.H+'px';
+  this.hits(g,cx);
+  return g;
+ }
+ hue(e,t){e.style.setProperty('--h',HUES[(parseInt(t.k.slice(1))||0)%6]+'deg')}
+ place(e,cx,y,dx,op){e.style.transform=`translate(${cx-this.s/2+dx}px,${y-this.s/2}px)`;e.style.opacity=op}
+ cat(p){let d=`M${p[0][0].toFixed(1)} ${p[0][1].toFixed(1)}`;
+  for(let i=0;i<p.length-1;i++){const a=p[i-1]||p[i],b=p[i],c=p[i+1],e=p[i+2]||c;
+   d+=`C${(b[0]+(c[0]-a[0])/6).toFixed(1)} ${(b[1]+(c[1]-a[1])/6).toFixed(1)} ${(c[0]-(e[0]-b[0])/6).toFixed(1)} ${(c[1]-(e[1]-b[1])/6).toFixed(1)} ${c[0].toFixed(1)} ${c[1].toFixed(1)}`}
+  return d}
+ hits(g,cx){
+  const H=this.hitL;H.innerHTML='';if(!this.o.hits)return;
+  const mode=this.o.mode,m=this.m;
+  if(mode==='sanctum'){
+   const w=Math.max(48,g.Wc),tasH=g.tas?Math.max(48,g.tas.h+.2*g.s):0,tTop=g.tas?g.tas.top-.1*g.s:g.H;
+   const a=el('div','hitov',H);a.style.cssText=`left:${cx-w/2}px;top:0;width:${w}px;height:${g.tas?tTop:g.H}px`;a.innerHTML=`<i>strip tap ${Math.round(w)} wide</i>`;
+   if(g.tas){const b=el('div','hitov t',H);const tw=Math.max(48,g.tas.w);b.style.cssText=`left:${cx-tw/2}px;top:${tTop}px;width:${tw}px;height:${g.H-tTop}px`;b.innerHTML=`<i>tassel drag</i>`}
+  }else{
+   const w=Math.max(48,g.Wc);
+   m.held.forEach((t,i)=>{const b=el('div','hitov b',H);b.style.cssText=`left:${cx-w/2}px;top:${g.slot[i]-g.P/2}px;width:${w}px;height:${g.P}px`;if(i===0)b.innerHTML=`<i>${Math.round(w)}×${Math.round(g.P)}</i>`});
+   m.loose.slice(0,g.n).forEach((t,j)=>{const b=el('div','hitov b',H);b.style.cssText=`left:${cx-w/2}px;top:${g.loose[j]-g.LP/2}px;width:${w}px;height:${g.LP}px`;if(j===0)b.innerHTML=`<i>${Math.round(w)}×${Math.round(g.LP)}</i>`});
+  }
+ }
+}
+/* ---------- misc ---------- */
+function mount(host,v,scale){const w=el('div','fw',host);w.style.width=Math.ceil(parseFloat(v.style.width)*scale)+'px';w.style.height=Math.ceil(parseFloat(v.style.height)*scale)+'px';v.style.transform=`scale(${scale})`;w.appendChild(v);return w}
+function rails(v,W,H,hot){
+ const names=['Inventory','Party','Summon','Choose Realm','Vows','Weaving'],rw=Math.min(980,W-48),rl=(W-rw)/2;
+ v.insertAdjacentHTML('beforeend',`<div class="rail" style="left:${rl}px;top:${H-108}px;width:${rw}px;height:88px;padding:16px 26px">${names.map(n=>`<div class="rb${n===hot?' hot':''}" style="font-size:${W<1100?13:15}px">${n}</div>`).join('')}</div>`);
+ return{x:rl,y:H-108,w:rw,h:88}}
+function rectX(a,b){const x=Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)),y=Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));return{w:x,h:y,area:x*y}}
+function bindToggles(){
+ $$('[data-cvd]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.cvd;document.body.classList.remove('cvd-d','cvd-p','grey');if(k==='d')document.body.classList.add('cvd-d');if(k==='p')document.body.classList.add('cvd-p');if(k==='g')document.body.classList.add('grey');$$('[data-cvd]').forEach(x=>x.setAttribute('aria-pressed',x===b))}));
+ const rm=$('#rm');if(rm)rm.addEventListener('click',()=>{setRM(!RMT);rm.setAttribute('aria-pressed',RMT)});
+ const mk_=$('#marks');if(mk_)mk_.addEventListener('click',()=>{const on=document.body.classList.toggle('nomarks');mk_.setAttribute('aria-pressed',!on)});
+}
+
+</script>
+<header>
+ <p class="muted">Echoes vNext · V2-WEAVE-003 · step 7 · S0 gate · mockup 1 of 3 · static page, no game code, no Godot</p>
+ <h1>The Thread string on the real Sanctum layout</h1>
+ <p class="muted">Item IDs <span class="id">THREAD-27</span> to <span class="id">THREAD-31</span> (list at the end). The frames use the real node numbers of <code>SanctumScreen.tscn</code>, <code>SanctumScreen.gd set_layout</code> and <code>SanctumShell.tscn</code>. Heights of the header card and the Ase card are ESTIMATES from margins and fonts, because Godot was not run. Jeff must compare them in the game.</p>
+ <div class="banner"><b>[WORKING] marks:</b> every word inside a frame is a working label, not approved copy. The Thread pictures are Jeff's real art (the cream background is keyed out here by a page filter; the final art must be a true transparent export, D-27 and D-29). The rope, the tassel, the pin, the "+N" chip and the glass tint are <span class="pill prov">PROVISIONAL</span> stand-ins. Other panels (party, header, Ase, rail, effects, institutions) are layout stand-ins that show real positions only.</div>
+ <div class="box decide"><h3 style="margin-top:0">What Jeff checks here (nothing is decided for him)</h3>
+  <ol>
+   <li><b>Layout.</b> Does one string at the right edge, pinned under the Ase card, look right at all four sizes? The string replaces the whole old Thread Reserve card (header, count line, slots, note). Is that what you want?</li>
+   <li><b>Bead size.</b> 4.4 percent of the logical height, floor 24, cap 40: 24 at 540, 32 at 720, 38 at 864, 40 at 1080. See Part 4.</li>
+   <li><b>Conflict check.</b> The Active Effects panel sat on the same right column as the string. I moved it left by the strip width plus 8. Do you accept this? Is the tall state acceptable at 960×540?</li>
+   <li><b>Tap areas.</b> Whole strip at least 48 wide. The tassel is the only drag zone. Turn on "Tap areas".</li>
+   <li><b>Colour blindness.</b> Use the buttons "Deuteranopia", "Protanopia", "Greyscale". The states differ by shape, not by colour (Part 5).</li>
+  </ol>
+ </div>
+</header>
+<div class="nav" role="navigation" aria-label="Page sections"><a href="#frames">Frames</a><a href="#crops">1:1 crops</a><a href="#conflicts">Conflict check</a><a href="#sizes">Sizes</a><a href="#cvd">Colour vision</a><a href="#items">Item IDs</a><a href="#approve">Approve</a></div>
+<main>
+<section id="frames">
+ <h2>Part 1 · The four sizes <span class="id">THREAD-27</span></h2>
+ <p class="note">Logical sizes. A desktop window is scaled by 1 to 1.25 only (<code>DESKTOP_MAX_SCALE</code>). A 1920×1080 window gives 1536×864 logical units, not 1920×1080. A literal 1920×1080 logical frame needs a window of 2400×1350. Both are shown. 1280×720 logical is a 1280×720 window or a 1600×900 window.</p>
+ <div class="ctl"><span class="lab">State</span><span id="bScn"></span></div>
+ <div class="ctl"><span class="lab">Panels</span><button id="bFx" aria-pressed="false">Active Effects panel (moved)</button><button id="bIn" aria-pressed="false">Institutions overlay</button><button id="bFxOld" aria-pressed="false">Effects panel NOT moved (shows the conflict)</button></div>
+ <div class="ctl"><span class="lab">Overlays</span><button id="bTap" aria-pressed="false">Tap areas</button><button id="bTas" aria-pressed="true">Tassel</button><button id="bGd" aria-pressed="false">Layout guides</button><button id="bVirt" aria-pressed="false">Virtue colours (stand-in hue shifts)</button><button id="bK" aria-pressed="false">Loose shown: fit to space (not always 6)</button></div>
+ <div class="ctl"><span class="lab">Vision</span><button data-cvd="n" aria-pressed="true">Normal</button><button data-cvd="d" aria-pressed="false">Deuteranopia</button><button data-cvd="p" aria-pressed="false">Protanopia</button><button data-cvd="g" aria-pressed="false">Greyscale</button><button id="marks" aria-pressed="true">Show PROVISIONAL marks</button></div>
+ <div class="status" id="status">Loading...</div>
+ <div class="grid2" id="grid"></div>
+</section>
+<section id="crops">
+ <h2>Part 2 · The string at 1:1 (100 percent) <span class="id">THREAD-28</span></h2>
+ <p class="note">Each crop is the right edge of the frame at 100 percent scale: the Ase card, the pin, the string and the tassel. Turn on "Tap areas": blue dashed = whole-strip tap area, gold dashed = tassel drag zone.</p>
+ <div class="ctl" id="cropsRow" style="align-items:flex-start;flex-wrap:wrap;gap:16px"></div>
+</section>
+<section id="conflicts">
+ <h2>Part 3 · Conflict check against the real panels <span class="id">THREAD-29</span></h2>
+ <p class="note">Computed in this page from the numbers in the scene and in <code>set_layout</code>. "Overlap" is in logical units. The table follows the state buttons above.</p>
+ <div id="conf"></div>
+ <div class="box"><h3 style="margin-top:0">What I moved, and what must be decided</h3>
+  <ol>
+   <li><b>Moved: Active Effects panel.</b> <code>RightStack</code> is anchored to the right edge with width 280, 320 or 340. The string lane (48 to 54 wide) sits on the same column. I moved the panel left by lane + 8 and kept its width, so its chips do not shrink. This is a layout proposal. The real change is in <code>SanctumScreen.gd set_layout</code> and needs your yes.</li>
+   <li><b>Removed: the whole <code>ThreadPanel</code> card</b> (title "Thread Reserve", rule, count line, empty line, slots row, note "Weaving begins from an Echo's rite path."). D-18 says no plate and no count label. <b>Decision for Jeff:</b> the note line is the only text that says where weaving starts. Move it somewhere else, or drop it?</li>
+   <li><b>Institutions overlay</b> (left 40 percent minus 73 units), <b>InstitutionDetailPanel</b> and <b>EchoAssignPicker</b> (left 45 percent) do not touch the right column. No change. The compact strip "▶" is on the left edge. No conflict.</li>
+   <li><b>EffectDetailPanel</b> opens left of the chip and is clamped to the viewport. No conflict. It opens further left because the panel moved.</li>
+   <li><b>Bottom rail.</b> The screen already ends 108 units above the bottom (<code>_bottom_content_exclusion</code>). The string must end above <code>H − 132</code> (24 root margin). Part 4 shows the margin. <b>The tall state is tightest at 960×540.</b> Proposal: at compact, show only as many loose balls as fit (button "fit to space"). Decision for Jeff: is 6 loose balls (D-19) a hard rule at compact too?</li>
+   <li><b>PlacementConfirmBar</b> (institution placement mode) is a 64-unit bar at the bottom of the screen. It overlaps the tail of a tall string. It shows in placement mode only. Proposal: hide the string while placement mode is on. Decision for Jeff.</li>
+   <li><b>EchoDetailPanel</b> (full overlay) and <b>CompanionInvite</b> (modal, z 20) cover the whole screen. The string is under them if it is a child of the overview flow. Proposal: it is.</li>
+   <li><b>Backdrop.</b> The string has no plate and sits on the world picture. Re-check contrast when the backdrop colour is final (D-31).</li>
+  </ol>
+ </div>
+</section>
+<section id="sizes">
+ <h2>Part 4 · Sizes and fit <span class="id">THREAD-30</span></h2>
+ <p class="note">Bead size = <code>clamp(round(0.044 × logical height), 24, 40)</code>. "Needed" is the string height with the tassel. "Available" is from the bottom of the Ase card to <code>H − 132</code>. The tallest state is 6 held + 8 loose, 6 shown and a "+2" chip.</p>
+ <div id="sizeTable"></div>
+</section>
+<section id="cvd">
+ <h2>Part 5 · Colour vision check <span class="id">THREAD-31</span></h2>
+ <div id="cvdText"></div>
+</section>
+<section id="items">
+ <h2>Part 6 · Item IDs in this file</h2>
+ <table><thead><tr><th>ID</th><th>Item</th></tr></thead><tbody>
+  <tr><td><span class="id">THREAD-27</span></td><td>String on the real Sanctum at 960×540, 1280×720, 1536×864 and 1920×1080 (logical)</td></tr>
+  <tr><td><span class="id">THREAD-28</span></td><td>String at 1:1, with tap area and tassel overlays</td></tr>
+  <tr><td><span class="id">THREAD-29</span></td><td>Conflict check: Active Effects panel, Institutions overlay, bottom rail, placement bar</td></tr>
+  <tr><td><span class="id">THREAD-30</span></td><td>Bead size proposal and fit table</td></tr>
+  <tr><td><span class="id">THREAD-31</span></td><td>Colour vision check (deuteranopia, protanopia, greyscale)</td></tr>
+ </tbody></table>
+</section>
+<section id="approve">
+ <h2>Part 7 · What Jeff must approve</h2>
+ <div class="box decide"><ol>
+  <li>The string replaces the Thread Reserve card. The card note line is moved or dropped (you choose).</li>
+  <li>Bead size rule: 4.4 percent of height, floor 24, cap 40. Or a different rule.</li>
+  <li>The Active Effects panel moves left by the strip lane. Or another solution.</li>
+  <li>Compact (960×540): tall-state rule (six loose balls always, or as many as fit).</li>
+  <li>Hide the string in institution placement mode.</li>
+  <li>Strip tap area width: 48 (floor), as drawn.</li>
+  <li>Tassel size and look (stand-in). Final tassel art is still open.</li>
+  <li>The pin on the Ase card (stand-in): shape and size.</li>
+ </ol></div>
+</section>
+</main>
+<footer></footer>
+<script>
+const FRS=[{k:'960',w:960,h:540},{k:'1280',w:1280,h:720},{k:'1536',w:1536,h:864},{k:'1920',w:1920,h:1080}];
+const S={scn:'a',fx:false,inst:false,fxOld:false,tap:false,tas:true,gd:false,virt:false,kfit:false};
+function layoutOf(fr,m){
+ const P=profile(fr.w,fr.h),d=DIM[P],s=beadSanctum(fr.h),pinY=24+d.ah,bottom=fr.h-132,avail=bottom-pinY;
+ let K=6;const o={mode:'sanctum',tassel:S.tas};
+ if(S.kfit)K=kFit(s,m,o,avail,6);
+ return{P,d,s,pinY,bottom,avail,K,o:Object.assign(o,{K})};
+}
+function sanctumFrame(fr,m){
+ const L=layoutOf(fr,m),d=L.d,W=fr.w,H=fr.h,s=L.s;
+ const v=el('div','vfr');v.style.width=W+'px';v.style.height=H+'px';el('div','bd',v);
+ const R={};
+ const card=(k,x,y,w,h,html)=>{const c=el('div','s-card',v);c.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px;padding:${d.ah<110?'8px 10px':'10px 16px'}`;c.innerHTML=html;R[k]={x,y,w,h};return c};
+ card('header',24,24,d.hw,d.hh,`<div class="s-kick">The Sanctum</div><div class="s-rule"></div><div style="display:flex;align-items:center;gap:8px"><b style="font-size:${L.P==='compact'?24:32}px">Sanctum</b><span class="btn-st" style="margin-left:auto">Institutions</span></div><div class="s-muted" style="margin-top:4px">[WORKING] stand-in for vow lines and guidance</div>`);
+ card('ase',W-24-d.aw,24,d.aw,d.ah,`<div class="s-kick">Ase</div><b style="font-size:${L.P==='compact'?28:32}px">0</b><div class="s-muted">~ 0.0 per hour</div><div class="s-muted">0 ekw</div>`);
+ const bt=24+d.hh+d.sep;R.bodyTop=bt;
+ card('party',24,bt,d.lw,Math.min(260,L.bottom-bt),`<div style="font-size:${L.P==='compact'?16:20}px;font-weight:600">Party</div><div class="s-rule"></div>`+[1,2,3].map(()=>`<div style="padding:6px 0;border-top:1px solid rgba(160,125,62,.35)"><b>Echo name</b> <span class="s-muted">· stand-in</span></div>`).join(''));
+ const lane=Math.max(48,geom(s,m,L.o).Wc),shift=lane+8;
+ const fxW=d.rw,fxH=88,fxX=W-24-fxW-((S.fxOld)?0:shift);
+ R.fx={x:W-24-fxW-shift,y:bt,w:fxW,h:fxH};R.fxOld={x:W-24-fxW,y:bt,w:fxW,h:fxH};
+ if(S.fx||S.fxOld){const c=el('div','s-card',v);c.style.cssText=`left:${fxX}px;top:${bt}px;width:${fxW}px;height:${fxH}px;padding:8px;display:flex;gap:6px;z-index:3`;c.innerHTML='<span class="chipfx">✦</span><span class="chipfx">☼</span><span class="chipfx">❖</span>'}
+ const il=24,iw=Math.round(.4*(W-48)-72.8);R.inst={x:il,y:24,w:iw,h:H-132-24};
+ if(S.inst){const c=el('div','g-dark',v);c.style.cssText=`left:${il}px;top:24px;width:${iw}px;height:${H-156}px;padding:10px;z-index:4`;c.innerHTML='<span class="btn-st" style="background:#f3e7d3;color:#3d2817">Back to Sanctum</span><div style="margin-top:10px;color:#f5f1e7">[WORKING] Institutions stand-in</div>'}
+ R.rail=rails(v,W,H,'');
+ const sv=new SV(v,s,L.o);
+ sv.o.hits=S.tap;const g=sv.set(m,false);
+ const cxAbs=W-48,left=cxAbs-g.Wc/2;sv.root.style.left=left+'px';sv.root.style.top=L.pinY+'px';sv.root.style.zIndex=5;
+ R.str={x:cxAbs-lane/2,y:L.pinY,w:lane,h:g.H};
+ R.placebar={x:0,y:H-108-64,w:W,h:64};
+ R.lane=lane;
+ if(S.gd){
+  const gl=(x,y,w,h,t,ln)=>{const e=el('div','guide'+(ln?' line':''),v);e.style.cssText=`left:${x}px;top:${y}px;`+(ln?'':`width:${w}px;height:${h}px`);e.innerHTML=`<i>${t}</i>`;e.style.zIndex=60};
+  gl(24,24,W-48,H-156,'LayoutRoot (24 margin, ends H-132)');
+  gl(0,L.bottom,0,0,'string must end here (H-132)',true);
+  gl(0,L.pinY,0,0,'pin: bottom of Ase card',true);
+  gl(0,H-108,0,0,'rail band starts (108 reserved)',true);
+ }
+ const pb=el('div','pb',v);pb.textContent='P';pb.style.cssText=`left:${cxAbs+g.Wc/2+2}px;top:${L.pinY}px`;
+ return{v,R,L,g,lane};
+}
+function renderAll(){
+ const G=$('#grid');G.innerHTML='';const info=[];
+ FRS.forEach(fr=>{
+  const m=scenario(S.scn),cell=el('div','cell',G);
+  const L0=layoutOf(fr,m);
+  cell.innerHTML=`<h4>${fr.w}×${fr.h} logical · ${L0.P} profile · bead ${L0.s}</h4>`;
+  const F=sanctumFrame(fr,m);const sc=Math.min(1,700/fr.w);
+  mount(cell,F.v,sc);
+  el('div','ro',cell).textContent=`string ${F.g.Wc}×${F.g.H} · tap strip ${F.lane} wide · loose shown ${F.g.n} of ${m.loose.length} · room left ${f1(F.L.avail-F.g.H)} · page scale ${f1(sc)}`;
+  info.push([fr,F]);
+ });
+ $('#status').textContent=`State: ${SCN[S.scn]}. Panels: effects ${S.fx||S.fxOld?'on':'off'}, institutions ${S.inst?'on':'off'}. Frames show at reduced page scale; Part 2 shows 100 percent.`;
+ const C=$('#cropsRow');C.innerHTML='';
+ FRS.forEach(fr=>{const m=scenario(S.scn),F=sanctumFrame(fr,m),box=el('div','cell',C);
+  box.innerHTML=`<h4>${fr.w}×${fr.h} · bead ${F.L.s}</h4>`;
+  const w=el('div','fw',box),cw=380,ch=Math.min(fr.h,Math.max(F.g.H+F.L.pinY+60,360));
+  w.style.cssText=`width:${cw}px;height:${ch}px`;F.v.style.transform=`translate(${-(fr.w-cw)}px,0)`;w.appendChild(F.v);});
+ conflicts(info);sizeTable();
+}
+function conflicts(info){
+ let h='<table><thead><tr><th>Frame</th><th>String lane</th><th>vs Ase card</th><th>vs Effects panel (moved)</th><th>vs Effects panel (NOT moved)</th><th>vs Institutions overlay</th><th>vs Bottom rail band</th><th>vs Placement bar</th></tr></thead><tbody>';
+ info.forEach(([fr,F])=>{
+  const R=F.R,st=R.str,asc=R.ase;
+  const oa=rectX(st,asc),ofx=rectX(st,R.fx),ofo=rectX(st,R.fxOld),oi=rectX(st,R.inst),or=rectX(st,{x:0,y:fr.h-108,w:fr.w,h:108}),op=rectX(st,R.placebar);
+  const c=(o,t)=>o.area>0?`<td class="no">${f1(o.w)}×${f1(o.h)} overlap${t||''}</td>`:'<td class="ok">none</td>';
+  h+=`<tr><td>${fr.w}×${fr.h}</td><td>x ${f1(st.x)} to ${f1(st.x+st.w)}, y ${f1(st.y)} to ${f1(st.y+st.h)}</td>${oa.area===0?'<td class="ok">touches (pinned)</td>':c(oa)}${c(ofx)}${c(ofo,' (this is why it moves)')}${c(oi)}${c(or)}${c(op,' (placement mode only)')}</tr>`});
+ $('#conf').innerHTML=h+'</tbody></table>';
+}
+function sizeTable(){
+ const o={mode:'sanctum',tassel:true};
+ let h='<table><thead><tr><th>Frame (logical)</th><th>Window that gives it</th><th>Profile</th><th>Bead (4.4%)</th><th>Strip W (art)</th><th>Tap strip W</th><th>Available</th><th>Needed: 4 held + 2 loose</th><th>Needed: tallest (6 + 8)</th><th>Margin (tallest)</th><th>Loose that fit (max 6)</th></tr></thead><tbody>';
+ const WIN={960:'960×540',1280:'1280×720 or 1600×900',1536:'1920×1080',1920:'2400×1350'};
+ FRS.forEach(fr=>{
+  const P=profile(fr.w,fr.h),d=DIM[P],s=beadSanctum(fr.h),avail=fr.h-132-(24+d.ah);
+  const a=geom(s,scenario('a'),Object.assign({K:6},o)),b=geom(s,scenario('b'),Object.assign({K:6},o)),mg=avail-b.H;
+  h+=`<tr><td>${fr.w}×${fr.h}</td><td>${WIN[fr.k]}</td><td>${P}</td><td>${s} (raw ${f1(.044*fr.h)})</td><td>${a.Wc}</td><td>${Math.max(48,a.Wc)}</td><td>${f1(avail)}</td><td>${a.H}</td><td>${b.H}</td><td class="${mg>=20?'ok':'no'}">${f1(mg)}${mg<0?' (does not fit)':(mg<20?' (very tight)':'')}</td><td>${kFit(s,scenario('b'),o,avail,6)}</td></tr>`});
+ $('#sizeTable').innerHTML=h+'</tbody></table><p class="note">Heights of the Ase card (104, 120, 124) are estimates. A margin under about 20 units means the real game can overflow. If it does, the "fit to space" rule decides.</p>';
+}
+function tg(id,key,after){$('#'+id).addEventListener('click',e=>{S[key]=!S[key];e.currentTarget.setAttribute('aria-pressed',S[key]);if(after)after();renderAll()})}
+const CVD_TEXT=`<p>Jeff has red-green colour blindness (type not told yet). I tested this page with the Deuteranopia and Protanopia buttons (Machado 2009, severity 1.0, as an SVG filter on every frame) and with Greyscale, on all four states.</p>
+<table><thead><tr><th>What must be read</th><th>Carried by</th><th>Colour only?</th></tr></thead><tbody>
+<tr><td>Held versus loose</td><td>Held has a glass bubble with two string holes. Loose is a bare ball.</td><td class="ok">No: shape</td></tr>
+<tr><td>Coming undone</td><td>Sagging ball with frayed tips (shape)</td><td class="ok">No: shape</td></tr>
+<tr><td>Empty slot</td><td>Empty bubble, no ball</td><td class="ok">No: shape</td></tr>
+<tr><td>Quality: clean / compromised / broken</td><td>Clean has no mark. Compromised has a knot. Broken has a cut gap (a see-through slit). The light and dark band is a second cue.</td><td class="ok">No: knot and cut are shapes</td></tr>
+<tr><td>Which virtue</td><td>Ball colour only. The approved art is one blue. "Virtue colours" uses stand-in hue shifts to test this.</td><td class="no">Yes. Still open (D-24, D-25). Not solved here.</td></tr>
+<tr><td>Tap areas, tassel</td><td>Dashed outline plus a text label. Blue and gold differ in lightness and in position.</td><td class="ok">No</td></tr>
+</tbody></table>
+<p class="note">At 24 units (960×540) the knot and the cut gap are hard to see in every vision mode, also in normal vision. That is a size limit, not a colour limit. Jeff must check the 24 unit crop himself, because his type decides the rest.</p>`;
+function init(){
+ $('#bScn').innerHTML=Object.keys(SCN).map(k=>`<button data-scn="${k}" aria-pressed="${k===S.scn}">${SCN[k]}</button>`).join(' ');
+ $$('[data-scn]').forEach(b=>b.addEventListener('click',()=>{S.scn=b.dataset.scn;$$('[data-scn]').forEach(x=>x.setAttribute('aria-pressed',x===b));renderAll()}));
+ tg('bFx','fx');tg('bIn','inst');tg('bFxOld','fxOld');tg('bTap','tap');tg('bTas','tas');tg('bGd','gd');tg('bK','kfit');tg('bVirt','virt',()=>document.body.classList.toggle('virt',S.virt));
+ bindToggles();
+ $('#cvdText').innerHTML=CVD_TEXT;
+ renderAll();
+}
+document.addEventListener('DOMContentLoaded',init);
+</script>
+
+</body>
+</html>

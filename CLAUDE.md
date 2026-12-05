@@ -192,6 +192,12 @@ Never answer a relayed question on his behalf. Never drop one for looking minor.
 - Extraction keeps the built screen's look, names, text and tests. Re-run the suites of both users.
 - Details: `docs/LESSONS.md` #47.
 
+## Relative sizing in UI (Jeff, 2026-12-04)
+
+- Every UI brief asks for sizes as a share of the logical screen height, with a floor and a cap. Fixed units are the exception and need a reason.
+- Every UI brief asks the agent to check each supported size and to state what the share must be at that size. Responsiveness is part of the design from the start.
+- Details: root `AGENTS.md`, section "UI Rules".
+
 ## Scope control
 
 Findings are not authorisation. If out-of-scope work looks necessary, useful or blocking, report it

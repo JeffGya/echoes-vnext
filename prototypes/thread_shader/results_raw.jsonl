@@ -1,0 +1,211 @@
+{"adapter":"Apple M2","draw_calls_max":311.0,"draw_calls_p50":311.0,"filter":"mip","frames":240,"label":"mx32_hs0","layered":"0","layered_prop":"false","method":"gl_compatibility","mode":"b1","ms_mean":6.313,"ms_p50":4.921,"ms_p95":11.646,"objects":371.0,"prims":5702.0,"scene":"matrix","size":"32","tex_mem_mb":12.0,"video_mem_mb":18.21,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":271.0,"draw_calls_p50":271.0,"filter":"mip","frames":240,"label":"mx32_hs1","layered":"0","layered_prop":"false","method":"gl_compatibility","mode":"b1","ms_mean":2.332,"ms_p50":1.993,"ms_p95":3.533,"objects":371.0,"prims":742.0,"scene":"matrix","size":"32","tex_mem_mb":12.0,"video_mem_mb":18.11,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":136.0,"draw_calls_p50":136.0,"filter":"mip","frames":240,"label":"mx32_hs0","layered":"1","layered_prop":"true","method":"gl_compatibility","mode":"b1","ms_mean":1.813,"ms_p50":1.508,"ms_p95":3.102,"objects":371.0,"prims":5702.0,"scene":"matrix","size":"32","tex_mem_mb":12.0,"video_mem_mb":18.21,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":57.0,"draw_calls_p50":57.0,"filter":"mip","frames":240,"label":"mx32_hs1","layered":"1","layered_prop":"true","method":"gl_compatibility","mode":"b1","ms_mean":1.376,"ms_p50":1.074,"ms_p95":2.274,"objects":371.0,"prims":742.0,"scene":"matrix","size":"32","tex_mem_mb":12.0,"video_mem_mb":18.11,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":311.0,"draw_calls_p50":311.0,"filter":"mip","frames":240,"label":"mx32_hs0","layered":"0","layered_prop":"false","method":"gl_compatibility","mode":"b2","ms_mean":2.539,"ms_p50":2.203,"ms_p95":3.833,"objects":371.0,"prims":5702.0,"scene":"matrix","size":"32","tex_mem_mb":12.0,"video_mem_mb":18.21,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":271.0,"draw_calls_p50":271.0,"filter":"mip","frames":240,"label":"mx32_hs1","layered":"0","layered_prop":"false","method":"gl_compatibility","mode":"b2","ms_mean":2.324,"ms_p50":1.956,"ms_p95":3.893,"objects":371.0,"prims":742.0,"scene":"matrix","size":"32","tex_mem_mb":12.0,"video_mem_mb":18.11,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":91.0,"draw_calls_p50":91.0,"filter":"mip","frames":240,"label":"mx32_hs0","layered":"1","layered_prop":"true","method":"gl_compatibility","mode":"b2","ms_mean":2.136,"ms_p50":1.342,"ms_p95":6.142,"objects":371.0,"prims":5702.0,"scene":"matrix","size":"32","tex_mem_mb":12.0,"video_mem_mb":18.21,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":12.0,"draw_calls_p50":12.0,"filter":"mip","frames":240,"label":"mx32_hs1","layered":"1","layered_prop":"true","method":"gl_compatibility","mode":"b2","ms_mean":1.034,"ms_p50":0.86,"ms_p95":1.861,"objects":371.0,"prims":742.0,"scene":"matrix","size":"32","tex_mem_mb":12.0,"video_mem_mb":18.11,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":311.0,"draw_calls_p50":311.0,"filter":"mip","frames":240,"label":"mx32_hs0","layered":"0","layered_prop":"false","method":"gl_compatibility","mode":"b3","ms_mean":2.791,"ms_p50":2.376,"ms_p95":4.345,"objects":371.0,"prims":5702.0,"scene":"matrix","size":"32","tex_mem_mb":12.0,"video_mem_mb":18.21,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":271.0,"draw_calls_p50":271.0,"filter":"mip","frames":240,"label":"mx32_hs1","layered":"0","layered_prop":"false","method":"gl_compatibility","mode":"b3","ms_mean":2.378,"ms_p50":2.012,"ms_p95":4.148,"objects":371.0,"prims":742.0,"scene":"matrix","size":"32","tex_mem_mb":12.0,"video_mem_mb":18.11,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":136.0,"draw_calls_p50":136.0,"filter":"mip","frames":240,"label":"mx32_hs0","layered":"1","layered_prop":"true","method":"gl_compatibility","mode":"b3","ms_mean":1.661,"ms_p50":1.515,"ms_p95":2.609,"objects":371.0,"prims":5702.0,"scene":"matrix","size":"32","tex_mem_mb":12.0,"video_mem_mb":18.21,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":57.0,"draw_calls_p50":57.0,"filter":"mip","frames":240,"label":"mx32_hs1","layered":"1","layered_prop":"true","method":"gl_compatibility","mode":"b3","ms_mean":1.378,"ms_p50":1.078,"ms_p95":2.372,"objects":371.0,"prims":742.0,"scene":"matrix","size":"32","tex_mem_mb":12.0,"video_mem_mb":18.11,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":134.0,"draw_calls_p50":134.0,"filter":"mip","frames":240,"label":"col30_lay0_hs0","layered":"0","layered_prop":"false","method":"gl_compatibility","mode":"b1","ms_mean":1.516,"ms_p50":1.414,"ms_p95":2.406,"objects":152.0,"prims":2660.0,"scene":"column","size":"32","tex_mem_mb":12.0,"video_mem_mb":18.18,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":25.0,"draw_calls_p50":25.0,"filter":"mip","frames":240,"label":"col30_lay1_hs1","layered":"1","layered_prop":"true","method":"gl_compatibility","mode":"b1","ms_mean":1.146,"ms_p50":0.848,"ms_p95":2.178,"objects":151.0,"prims":302.0,"scene":"column","size":"32","tex_mem_mb":12.0,"video_mem_mb":18.11,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":134.0,"draw_calls_p50":134.0,"filter":"mip","frames":240,"label":"col30_lay0_hs0","layered":"0","layered_prop":"false","method":"gl_compatibility","mode":"b2","ms_mean":1.62,"ms_p50":1.34,"ms_p95":2.567,"objects":152.0,"prims":2660.0,"scene":"column","size":"32","tex_mem_mb":12.0,"video_mem_mb":18.18,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":8.0,"draw_calls_p50":8.0,"filter":"mip","frames":240,"label":"col30_lay1_hs1","layered":"1","layered_prop":"true","method":"gl_compatibility","mode":"b2","ms_mean":1.052,"ms_p50":0.773,"ms_p95":1.958,"objects":151.0,"prims":302.0,"scene":"column","size":"32","tex_mem_mb":12.0,"video_mem_mb":18.11,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":134.0,"draw_calls_p50":134.0,"filter":"mip","frames":240,"label":"col30_lay0_hs0","layered":"0","layered_prop":"false","method":"gl_compatibility","mode":"b3","ms_mean":1.723,"ms_p50":1.374,"ms_p95":3.088,"objects":152.0,"prims":2660.0,"scene":"column","size":"32","tex_mem_mb":12.0,"video_mem_mb":18.18,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":25.0,"draw_calls_p50":25.0,"filter":"mip","frames":240,"label":"col30_lay1_hs1","layered":"1","layered_prop":"true","method":"gl_compatibility","mode":"b3","ms_mean":1.137,"ms_p50":0.85,"ms_p95":2.013,"objects":151.0,"prims":302.0,"scene":"column","size":"32","tex_mem_mb":12.0,"video_mem_mb":18.11,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":37.0,"draw_calls_p50":37.0,"filter":"mip","frames":150,"label":"mx96_lay1_hs1","layered":"1","layered_prop":"true","method":"gl_compatibility","mode":"b1","ms_mean":1.424,"ms_p50":1.094,"ms_p95":2.334,"objects":231.0,"prims":462.0,"scene":"matrix","size":"96","tex_mem_mb":12.0,"video_mem_mb":18.11,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":12.0,"draw_calls_p50":12.0,"filter":"mip","frames":150,"label":"mx96_lay1_hs1","layered":"1","layered_prop":"true","method":"gl_compatibility","mode":"b2","ms_mean":1.356,"ms_p50":1.007,"ms_p95":2.184,"objects":231.0,"prims":462.0,"scene":"matrix","size":"96","tex_mem_mb":12.0,"video_mem_mb":18.11,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":37.0,"draw_calls_p50":37.0,"filter":"mip","frames":150,"label":"mx96_lay1_hs1","layered":"1","layered_prop":"true","method":"gl_compatibility","mode":"b3","ms_mean":1.255,"ms_p50":1.142,"ms_p95":2.246,"objects":231.0,"prims":462.0,"scene":"matrix","size":"96","tex_mem_mb":12.0,"video_mem_mb":18.11,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":57.0,"draw_calls_p50":57.0,"filter":"mip","frames":150,"label":"mx96_lay1_hs1_x60","layered":"1","layered_prop":"true","method":"gl_compatibility","mode":"b1","ms_mean":1.835,"ms_p50":1.398,"ms_p95":3.173,"objects":371.0,"prims":742.0,"scene":"matrix","size":"96","tex_mem_mb":12.0,"video_mem_mb":18.11,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":12.0,"draw_calls_p50":12.0,"filter":"mip","frames":150,"label":"mx96_lay1_hs1_x60","layered":"1","layered_prop":"true","method":"gl_compatibility","mode":"b2","ms_mean":1.615,"ms_p50":1.225,"ms_p95":2.262,"objects":371.0,"prims":742.0,"scene":"matrix","size":"96","tex_mem_mb":12.0,"video_mem_mb":18.11,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":57.0,"draw_calls_p50":57.0,"filter":"mip","frames":150,"label":"mx96_lay1_hs1_x60","layered":"1","layered_prop":"true","method":"gl_compatibility","mode":"b3","ms_mean":1.76,"ms_p50":1.388,"ms_p95":2.778,"objects":371.0,"prims":742.0,"scene":"matrix","size":"96","tex_mem_mb":12.0,"video_mem_mb":18.11,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":12.0,"draw_calls_p50":12.0,"filter":"mip","frames":60,"label":"mx32","layered":"1","layered_prop":"true","method":"gl_compatibility","mode":"b2","ms_mean":1.092,"ms_p50":0.886,"ms_p95":3.637,"objects":371.0,"prims":742.0,"scene":"matrix","size":"32","tex_mem_mb":12.0,"video_mem_mb":18.11,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+{"adapter":"Apple M2","draw_calls_max":8.0,"draw_calls_p50":8.0,"filter":"mip","frames":200,"label":"xfade_single1","layered":"0","layered_prop":"<null>","method":"gl_compatibility","mode":"b1","ms_mean":0.841,"ms_p50":0.736,"ms_p95":1.831,"objects":9.0,"prims":142.0,"scene":"crossfade","size":"96","tex_mem_mb":8.34,"video_mem_mb":14.45,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+{"adapter":"Apple M2","draw_calls_max":10.0,"draw_calls_p50":10.0,"filter":"mip","frames":200,"label":"xfade_single0","layered":"0","layered_prop":"<null>","method":"gl_compatibility","mode":"b1","ms_mean":1.055,"ms_p50":0.738,"ms_p95":2.638,"objects":12.0,"prims":148.0,"scene":"crossfade","size":"96","tex_mem_mb":8.34,"video_mem_mb":14.45,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+{"adapter":"Apple M2","draw_calls_max":8.0,"draw_calls_p50":8.0,"filter":"mip","frames":200,"label":"xfade_single1","layered":"0","layered_prop":"<null>","method":"gl_compatibility","mode":"b2","ms_mean":1.055,"ms_p50":0.725,"ms_p95":2.26,"objects":9.0,"prims":142.0,"scene":"crossfade","size":"96","tex_mem_mb":8.34,"video_mem_mb":14.45,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+{"adapter":"Apple M2","draw_calls_max":10.0,"draw_calls_p50":10.0,"filter":"mip","frames":200,"label":"xfade_single0","layered":"0","layered_prop":"<null>","method":"gl_compatibility","mode":"b2","ms_mean":1.057,"ms_p50":0.733,"ms_p95":2.465,"objects":12.0,"prims":148.0,"scene":"crossfade","size":"96","tex_mem_mb":8.34,"video_mem_mb":14.45,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+{"adapter":"Apple M2","draw_calls_max":8.0,"draw_calls_p50":8.0,"filter":"mip","frames":200,"label":"xfade_single1","layered":"0","layered_prop":"<null>","method":"gl_compatibility","mode":"b3","ms_mean":0.796,"ms_p50":0.71,"ms_p95":1.742,"objects":9.0,"prims":142.0,"scene":"crossfade","size":"96","tex_mem_mb":8.34,"video_mem_mb":14.45,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+{"adapter":"Apple M2","draw_calls_max":10.0,"draw_calls_p50":10.0,"filter":"mip","frames":200,"label":"xfade_single0","layered":"0","layered_prop":"<null>","method":"gl_compatibility","mode":"b3","ms_mean":1.108,"ms_p50":0.74,"ms_p95":2.495,"objects":12.0,"prims":148.0,"scene":"crossfade","size":"96","tex_mem_mb":8.34,"video_mem_mb":14.45,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+{"adapter":"Apple M2","draw_calls_max":8.0,"draw_calls_p50":8.0,"filter":"mip","frames":200,"label":"xfade_single1","layered":"0","layered_prop":"<null>","method":"gl_compatibility","mode":"b1","ms_mean":1.056,"ms_p50":0.712,"ms_p95":2.235,"objects":9.0,"prims":142.0,"scene":"crossfade","size":"32","tex_mem_mb":8.34,"video_mem_mb":14.45,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+{"adapter":"Apple M2","draw_calls_max":10.0,"draw_calls_p50":10.0,"filter":"mip","frames":200,"label":"xfade_single0","layered":"0","layered_prop":"<null>","method":"gl_compatibility","mode":"b1","ms_mean":1.025,"ms_p50":0.718,"ms_p95":2.289,"objects":12.0,"prims":148.0,"scene":"crossfade","size":"32","tex_mem_mb":8.34,"video_mem_mb":14.45,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+{"adapter":"Apple M2","draw_calls_max":8.0,"draw_calls_p50":8.0,"filter":"mip","frames":200,"label":"xfade_single1","layered":"0","layered_prop":"<null>","method":"gl_compatibility","mode":"b2","ms_mean":1.041,"ms_p50":0.725,"ms_p95":2.156,"objects":9.0,"prims":142.0,"scene":"crossfade","size":"32","tex_mem_mb":8.34,"video_mem_mb":14.45,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+{"adapter":"Apple M2","draw_calls_max":10.0,"draw_calls_p50":10.0,"filter":"mip","frames":200,"label":"xfade_single0","layered":"0","layered_prop":"<null>","method":"gl_compatibility","mode":"b2","ms_mean":1.048,"ms_p50":0.739,"ms_p95":2.401,"objects":12.0,"prims":148.0,"scene":"crossfade","size":"32","tex_mem_mb":8.34,"video_mem_mb":14.45,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+{"adapter":"Apple M2","draw_calls_max":8.0,"draw_calls_p50":8.0,"filter":"mip","frames":200,"label":"xfade_single1","layered":"0","layered_prop":"<null>","method":"gl_compatibility","mode":"b3","ms_mean":1.039,"ms_p50":0.723,"ms_p95":2.248,"objects":9.0,"prims":142.0,"scene":"crossfade","size":"32","tex_mem_mb":8.34,"video_mem_mb":14.45,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+WARNING: Image format BPTC_RGBA not supported by hardware, converting to RGBA8.
+{"adapter":"Apple M2","draw_calls_max":10.0,"draw_calls_p50":10.0,"filter":"mip","frames":200,"label":"xfade_single0","layered":"0","layered_prop":"<null>","method":"gl_compatibility","mode":"b3","ms_mean":0.825,"ms_p50":0.724,"ms_p95":1.738,"objects":12.0,"prims":148.0,"scene":"crossfade","size":"32","tex_mem_mb":8.34,"video_mem_mb":14.45,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":50.0,"draw_calls_p50":50.0,"filter":"mip","frames":150,"label":"str_lay0_hs0","layered":"0","layered_prop":"false","method":"gl_compatibility","mode":"b1","ms_mean":1.305,"ms_p50":0.914,"ms_p95":2.291,"objects":59.0,"prims":862.0,"scene":"thread_string","size":"32","tex_mem_mb":12.43,"video_mem_mb":18.55,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":17.0,"draw_calls_p50":17.0,"filter":"mip","frames":150,"label":"str_lay1_hs1","layered":"1","layered_prop":"true","method":"gl_compatibility","mode":"b1","ms_mean":0.875,"ms_p50":0.776,"ms_p95":1.966,"objects":59.0,"prims":118.0,"scene":"thread_string","size":"32","tex_mem_mb":12.43,"video_mem_mb":18.54,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":50.0,"draw_calls_p50":50.0,"filter":"mip","frames":150,"label":"str_lay0_hs0","layered":"0","layered_prop":"false","method":"gl_compatibility","mode":"b2","ms_mean":0.953,"ms_p50":0.843,"ms_p95":1.918,"objects":59.0,"prims":862.0,"scene":"thread_string","size":"32","tex_mem_mb":12.43,"video_mem_mb":18.55,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":17.0,"draw_calls_p50":17.0,"filter":"mip","frames":150,"label":"str_lay1_hs1","layered":"1","layered_prop":"true","method":"gl_compatibility","mode":"b2","ms_mean":0.858,"ms_p50":0.765,"ms_p95":1.982,"objects":59.0,"prims":118.0,"scene":"thread_string","size":"32","tex_mem_mb":12.43,"video_mem_mb":18.54,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":50.0,"draw_calls_p50":50.0,"filter":"mip","frames":150,"label":"str_lay0_hs0","layered":"0","layered_prop":"false","method":"gl_compatibility","mode":"b3","ms_mean":1.312,"ms_p50":0.93,"ms_p95":2.086,"objects":59.0,"prims":862.0,"scene":"thread_string","size":"32","tex_mem_mb":12.43,"video_mem_mb":18.55,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
+{"adapter":"Apple M2","draw_calls_max":17.0,"draw_calls_p50":17.0,"filter":"mip","frames":150,"label":"str_lay1_hs1","layered":"1","layered_prop":"true","method":"gl_compatibility","mode":"b3","ms_mean":0.841,"ms_p50":0.769,"ms_p95":1.922,"objects":59.0,"prims":118.0,"scene":"thread_string","size":"32","tex_mem_mb":12.43,"video_mem_mb":18.54,"vp":"(1280.0, 720.0)","win":"(1280, 720)"}
