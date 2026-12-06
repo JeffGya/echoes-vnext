@@ -8,11 +8,17 @@ signal action_requested(action: Dictionary)
 @onready var _title_label: Label = %TitleLabel
 @onready var _body_label: Label = %BodyLabel
 @onready var _safe_frame: Control = %SafeFrame
-@onready var _thread_card: PanelContainer = %ThreadSigilCard
+@onready var _thread_lane: ScrollContainer = %ThreadLane
+@onready var _thread_host: Control = %ThreadStringHost
+@onready var _thread_string: ThreadString = %ThreadString
 @onready var _flame_core: ColorRect = %FlameCore
 @onready var _cta_button: Button = %CtaButton
 @onready var _choice_buttons: Array[Button] = [%ChoiceButton1, %ChoiceButton2, %ChoiceButton3]
 
+# The First Thread hangs on its own rope in the lane at the right edge, as on the Weave screen (D-41d, D-53).
+const _TUNING := preload("res://assets/ui/thread/thread_rope_tuning.tres")
+
+var _window := Vector2i(1280, 720)
 var _cta_action: Dictionary = {}
 var _choice_actions: Array[Dictionary] = []
 var _lines: Array[String] = []
@@ -29,6 +35,12 @@ func _ready() -> void:
 		_choice_buttons[i].pressed.connect(_on_choice_pressed.bind(i))
 
 func set_layout(layout: Dictionary) -> void:
+	var logical_v: Variant = layout.get("logical_size", Vector2(1280, 720))
+	if logical_v is Vector2:
+		_window = Vector2i(logical_v)
+	if is_node_ready():
+		_thread_string.set_window(_window)
+		_sync_thread_host()
 	if is_node_ready() and _safe_frame.has_method("set_layout"):
 		_safe_frame.call("set_layout", layout)
 
@@ -51,15 +63,9 @@ func set_snapshot(snap: Dictionary) -> void:
 	_line_index = 0
 	var step := str(data.get("step", ""))
 
-	_thread_card.visible = step == "thread_returns" or step == "first_weaving"
-	if _thread_card.visible:
-		_thread_card.call("bind_thread", {
-			"id": str(data.get("first_thread_id", "")),
-			"display_name": "First Thread",
-			"virtue": str(data.get("selected_virtue", "")),
-			"quality_tier": "clean",
-		}, true, "Woven")
-		_thread_card.call("set_selectable", false)
+	_thread_lane.visible = step == "thread_returns" or step == "first_weaving"
+	if _thread_lane.visible:
+		_show_first_thread(str(data.get("first_thread_id", "")), str(data.get("selected_virtue", "")))
 	var flame_v: Variant = data.get("ase_flame", {})
 	var flame: Dictionary = flame_v if flame_v is Dictionary else {}
 	_flame_core.visible = step == "awakening_rite" or bool(flame.get("awakened", false))
@@ -79,6 +85,28 @@ func set_snapshot(snap: Dictionary) -> void:
 		_choice_buttons[i].text = str(action.get("label", ""))
 		_choice_buttons[i].disabled = bool(action.get("disabled", false))
 	_show_current_line()
+
+
+## One held Thread, marked selected, with the same name tag as the Weave screen. An unknown virtue has no colour, so no bead is drawn.
+func _show_first_thread(thread_id: String, virtue: String) -> void:
+	var entry := { "id": thread_id, "virtue": virtue.to_lower(), "quality_tier": "clean", "arrived_seq": 0 }
+	var known: bool = virtue.to_lower() in ThreadMaterial.palette().virtues
+	_thread_string.set_snapshot({ "data": { "thread_reserve": [entry] if known else [], "thread_reserve_cap": 1 if known else 0 } })
+	_thread_string.set_selected(0 if known else null, ThreadSlotItem.MARK_SELECTED, ThreadString.name_text(entry))
+	_sync_thread_host()
+
+
+## Same lane as the Weave screen: full height at the right edge, the pin a share of the height below the top.
+## This screen fills the viewport, so the lane is counted from the viewport edge.
+func _sync_thread_host() -> void:
+	var pin_top := ceilf(_thread_string.pin_radius()) + float(_TUNING.weave_pin_top(_window.y))
+	var size := _thread_string.content_size()
+	_thread_host.custom_minimum_size = Vector2(size.x, pin_top + size.y)
+	_thread_string.pin_to(pin_top)
+	_thread_lane.offset_left = float(_window.x) - size.x
+	_thread_lane.offset_right = float(_window.x)
+	_thread_lane.offset_top = 0.0
+	_thread_lane.offset_bottom = float(_window.y)
 
 
 func _show_current_line() -> void:

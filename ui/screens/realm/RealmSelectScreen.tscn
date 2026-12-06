@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3 uid="uid://realm_select_screen"]
+[gd_scene load_steps=4 format=3 uid="uid://realm_select_screen"]
 
 [ext_resource type="Script" path="res://ui/screens/realm/RealmSelectScreen.gd" id="1_realmsel"]
 [ext_resource type="PackedScene" path="res://ui/components/RealmCardItem.tscn" id="2_realmcard"]
+[ext_resource type="PackedScene" path="res://ui/components/ThreadResultBlock.tscn" id="3_threadblock"]
 
 [node name="RealmSelectScreen" type="Control"]
 anchors_preset = 15
@@ -46,6 +47,10 @@ text = "(this locks in your realm until you complete it)"
 theme_override_font_sizes/font_size = 14
 horizontal_alignment = 1
 autowrap_mode = 3
+
+[node name="ThreadResultBlock" parent="RootPanel/MarginContainer/VBoxContainer" instance=ExtResource("3_threadblock")]
+unique_name_in_owner = true
+layout_mode = 2
 
 [node name="RealmScroll" type="ScrollContainer" parent="RootPanel/MarginContainer/VBoxContainer"]
 layout_mode = 2

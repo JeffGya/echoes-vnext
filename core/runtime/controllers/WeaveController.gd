@@ -107,8 +107,11 @@ func handle_select_thread(action: Dictionary, t: int) -> FlowActionOutcome:
 
 	var picked_id := str(action.get("thread_id", ""))
 	if not ThreadService.is_held(_reserve_threads(), _reserve_cap(), picked_id):
-		logger.debug(t, "weave.select_thread.denied", "Thread is not held", { "thread_id": picked_id })
-		return FlowActionOutcome.handled_outcome()
+		var reason := "thread_loose" if _reserve_threads().has(picked_id) else "thread_not_held"
+		logger.debug(t, "weave.select_thread.denied", "Thread is not held", { "thread_id": picked_id, "reason": reason })
+		var denied := FlowActionOutcome.handled_outcome()
+		denied.error_code = reason
+		return denied
 
 	flow_ctx.selected_weave_thread_id = picked_id
 	flow_ctx.weave_resolution = {}
@@ -160,6 +163,7 @@ func handle_begin_rite(t: int) -> FlowActionOutcome:
 		logger.debug(t, "weave.begin_rite.denied", "Selected echo not found in roster", {
 			"echo_id": echo_id,
 		})
+		flow_ctx.selected_weave_echo_id = ""
 		return FlowActionOutcome.snapshot_outcome(FlowWeavingRiteStateScript.build_snapshot(flow_ctx, t))
 
 	var rite_cfg := _get_weaving_rite_cfg()
@@ -224,7 +228,12 @@ func handle_confirm(t: int) -> FlowActionOutcome:
 
 
 ## weave.enter_rite — enters the Weaving Rite screen with a clean slate (no echo/thread chosen).
+## Ignored when the rite is already open: a transition to the active state is a no-op, so the
+## clear below would leave the context out of step with the visible snapshot.
 func handle_enter_rite(t: int) -> FlowActionOutcome:
+	if str(flow_ctx.last_snapshot.get("type", "")) == FlowStateIds.WEAVING_RITE:
+		logger.debug(t, "weave.enter_rite.ignored", "weave.enter_rite ignored: rite already open", {})
+		return FlowActionOutcome.handled_outcome()
 	flow_ctx.selected_weave_echo_id = ""
 	flow_ctx.selected_weave_thread_id = ""
 	flow_ctx.weave_resolution = {}
@@ -233,13 +242,19 @@ func handle_enter_rite(t: int) -> FlowActionOutcome:
 
 
 ## weave.pick_echo — picks the echo to weave with from the rite's echo_candidates list.
+## Any time before the aftermath; a held Thread picked earlier stays selected (D-52).
 func handle_pick_echo(action: Dictionary, t: int) -> FlowActionOutcome:
 	var echo_id := str(action.get("echo_id", "")).strip_edges()
 	if str(flow_ctx.last_snapshot.get("type", "")) != FlowStateIds.WEAVING_RITE or echo_id.is_empty():
 		return FlowActionOutcome.handled_outcome()
 
+	if SanctumService.find_roster_echo(flow_ctx.save_data, echo_id).is_empty():
+		logger.debug(t, "weave.pick_echo.denied", "Echo not found in roster", { "echo_id": echo_id })
+		var denied := FlowActionOutcome.handled_outcome()
+		denied.error_code = "echo_not_found"
+		return denied
+
 	flow_ctx.selected_weave_echo_id = echo_id
-	flow_ctx.selected_weave_thread_id = ""
 	flow_ctx.weave_resolution = {}
 	flow_ctx.weave_commit_locked = false
 	return FlowActionOutcome.snapshot_outcome(FlowWeavingRiteStateScript.build_snapshot(flow_ctx, t))

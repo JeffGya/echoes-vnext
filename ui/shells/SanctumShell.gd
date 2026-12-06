@@ -31,6 +31,7 @@ class_name SanctumShell
 @onready var _realm_button: Button = %RealmButton
 @onready var _vows_button: Button = %VowsButton
 @onready var _weaving_button: Button = %WeavingButton
+@onready var _zoom: ThreadZoom = %ThreadZoom
 
 signal action_requested(action: Dictionary)
 signal modal_requested(modal_id: StringName, payload: Dictionary)
@@ -42,6 +43,13 @@ var _layout: Dictionary = {}
 var _active_modal_id: StringName = &""
 var _active_modal_payload: Dictionary = {}
 var _blocking_modal_active_check: Callable = Callable()
+## D-55: what the Sanctum string last showed. Only _settle_moments() calls observe().
+var _moments := ThreadMomentMemory.new()
+var _realm_snap: Dictionary = {}  # the Realm Select snapshot on screen; its arrivals wait here under a modal
+var _moment_plan: Dictionary = {}  # a plan that waits for the guards (zoom idle, no modal, string visible)
+var _moment_snap: Dictionary = {}  # the last Sanctum snapshot a visible string displayed
+var _campaign_id := ""  # the campaign the memory belongs to (note_campaign)
+var _settle_serial := 0  # counts settles: a deferred settle of an older snapshot must not run after a newer one
 # Nav actions cached from the last flow.sanctum snapshot.
 # The shell owns the persistent nav bar so all sanctum-family screens share it.
 var _cached_nav: Dictionary = {}
@@ -131,6 +139,8 @@ var _modal_scene_by_id: Dictionary = {
 }
 
 func _ready() -> void:
+	_zoom.route_requested.connect(action_requested.emit)
+	_zoom.finished.connect(_on_zoom_finished)
 	_pointer.tap.connect(_on_pointer_tap)
 	_pointer.drag_pan.connect(_on_pointer_drag_pan)
 	_scene_by_flow_type = {
@@ -177,6 +187,8 @@ func _sync_ui_layer_visibility() -> void:
 	camera.enabled = effective_visible
 	if not effective_visible:
 		_pointer.reset()
+		if _zoom != null:
+			_zoom.finish_now()
 
 
 # A release lost to a focus change would leave a finger counted or a drag owned.
@@ -229,6 +241,9 @@ func set_snapshot(snap: Dictionary) -> void:
 	_maybe_show_return_notice(snap)
 
 func set_layout(layout: Dictionary) -> void:
+	if _zoom != null:
+		_zoom.finish_now()
+	_finish_string_moments()
 	_layout = layout.duplicate(true)
 	_update_safe_layout_frames()
 	_refresh_active_modal_layout()
@@ -243,10 +258,17 @@ func set_blocking_modal_active_check(check: Callable) -> void:
 func on_modal_dismissed(modal_id: StringName) -> void:
 	if modal_id == &"inventory.discard":
 		_inventory_panels.note_discard_modal_closed()
+	_run_moments(_sanctum_string())
+	_run_result_arrival()
 	if _active_modal_id != modal_id:
 		return
 	_active_modal_id = &""
 	_active_modal_payload = {}
+
+## The gap between the rail top and the content above it.
+func rail_gap() -> int:
+	return _RAIL_GAP
+
 
 func bottom_content_exclusion() -> int:
 	return _bottom_chrome_inset() + _RAIL_HEIGHT + _RAIL_GAP
@@ -260,11 +282,30 @@ func _show_overlay_for_type(snap_type: String, snap: Dictionary) -> void:
 	if packed == null:
 		return
 	
+	# A zoom is running: the screen waits for its end, the latest snapshot wins.
+	if _zoom.is_zooming():
+		_zoom.hold_snapshot(snap_type, snap)
+		return
+	# The route of a zoom came back: the zoom takes the new overlay if it is the expected one, else it ends.
+	if _zoom.is_awaiting_swap():
+		var expected := "flow.weaving_rite" if _zoom.direction() == ThreadZoom.Dir.IN else "flow.sanctum"
+		if snap_type == expected and _active_overlay != null and _active_overlay.scene_file_path != packed.resource_path:
+			var back_plan := _plan_moments(snap)
+			_active_overlay = _instance_overlay(packed, snap)
+			_zoom.arm(_active_overlay)
+			_update_safe_layout_frames()
+			_settle_moments(snap, back_plan)
+			return
+		_zoom.finish_now()
+	
+	var plan := _plan_moments(snap)
 	# If the same overlay scene is already active, refresh it in place.
 	if _active_overlay != null and _active_overlay.scene_file_path == packed.resource_path:
 		if _active_overlay.has_method("set_snapshot"):
 			_active_overlay.call("set_snapshot", snap)
 		_update_safe_layout_frames()
+		_settle_moments(snap, plan)
+		_announce_result_arrivals(snap)
 		return
 	
 	# Otherwise replace overlay
@@ -274,30 +315,206 @@ func _show_overlay_for_type(snap_type: String, snap: Dictionary) -> void:
 		_active_overlay.queue_free()
 		_active_overlay = null
 		
-	var overlay := packed.instantiate()
+	_active_overlay = _instance_overlay(packed, snap)
+	_update_safe_layout_frames()
+	# A new screen has no final layout yet: the moments start after it.
+	call_deferred("_settle_deferred", snap, plan, _settle_serial)
+	_announce_result_arrivals(snap)
+
+
+func _instance_overlay(packed: PackedScene, snap: Dictionary) -> Control:
+	var overlay := packed.instantiate() as Control
 	overlay_root.add_child(overlay)
-	_active_overlay = overlay as Control
-	
 	# Bubble action_requested up to AppRoot
-	if _active_overlay != null and _active_overlay.has_signal("action_requested"):
-		var ok := _active_overlay.connect("action_requested", Callable(self, "_on_overlay_action_requested"))
+	if overlay.has_signal("action_requested"):
+		var ok := overlay.connect("action_requested", Callable(self, "_on_overlay_action_requested"))
 		if ok != OK:
 			push_warning("SanctumShell: failed to connect overlay action_requested (err=%d)" % ok)
-	if _active_overlay != null and _active_overlay.has_signal("modal_requested"):
-		var modal_ok := _active_overlay.connect("modal_requested", Callable(self, "_on_overlay_modal_requested"))
+	if overlay.has_signal("thread_zoom_requested"):
+		overlay.connect("thread_zoom_requested", Callable(self, "_on_thread_zoom_requested"))
+	if overlay.has_method("thread_string"):
+		var string := overlay.call("thread_string") as ThreadString
+		string.notice_dismissed.connect(_on_thread_notice_dismissed)
+		string.moments_finished.connect(_on_thread_moments_finished)
+	if overlay.has_signal("modal_requested"):
+		var modal_ok := overlay.connect("modal_requested", Callable(self, "_on_overlay_modal_requested"))
 		if modal_ok != OK:
 			push_warning("SanctumShell: failed to connect overlay modal_requested (err=%d)" % modal_ok)
-	if _active_overlay != null and _active_overlay.has_signal("echo_detail_closed"):
-		var close_ok := _active_overlay.connect("echo_detail_closed", Callable(self, "_on_overlay_echo_detail_closed"))
+	if overlay.has_signal("echo_detail_closed"):
+		var close_ok := overlay.connect("echo_detail_closed", Callable(self, "_on_overlay_echo_detail_closed"))
 		if close_ok != OK:
 			push_warning("SanctumShell: failed to connect echo_detail_closed (err=%d)" % close_ok)
-		
 	# Give snapshot to overlay
-	if _active_overlay != null and _active_overlay.has_method("set_snapshot"):
-		_active_overlay.call("set_snapshot", snap)
-	if _active_overlay != null and _active_overlay.has_method("set_layout"):
-		_active_overlay.call("set_layout", _layout)
-	_update_safe_layout_frames()
+	if overlay.has_method("set_snapshot"):
+		overlay.call("set_snapshot", snap)
+	if overlay.has_method("set_layout"):
+		overlay.call("set_layout", _layout)
+	return overlay
+
+
+func _on_thread_zoom_requested(action: Dictionary) -> void:
+	if _active_overlay == null:
+		return
+	var dir := ThreadZoom.Dir.IN if _current_snap_type == "flow.sanctum" else ThreadZoom.Dir.BACK
+	_finish_string_moments()
+	_zoom.request(action, dir, _active_overlay)
+
+
+func _on_zoom_finished() -> void:
+	var held := _zoom.take_held()
+	if not held.is_empty():
+		_show_overlay_for_type(str(held["type"]), held["snap"])
+		_update_safe_layout_frames()
+	_drain_deferred_snapshot()
+	_run_moments(_sanctum_string())
+
+
+# ---- Thread moments (D-55) ----
+# Order for each displayed Sanctum snapshot: plan, the string shows the snapshot, play, observe. Only _settle_moments() calls observe().
+
+## Clears the memory and the tag: a new campaign must not diff against the old one.
+func reset_moments() -> void:
+	_moments = ThreadMomentMemory.new()
+	_realm_snap = {}
+	_moment_plan = {}
+	_moment_snap = {}
+	if _active_overlay != null and _active_overlay.has_method("thread_string"):
+		(_active_overlay.call("thread_string") as ThreadString).set_notice("", "")
+
+
+## id: the campaign of the next Sanctum-family snapshot. A different id resets the moments. The same id (the menu, then Continue)
+## keeps them, so Continue does not replay what the player saw.
+func note_campaign(id: String) -> void:
+	if id == _campaign_id:
+		return
+	_campaign_id = id
+	reset_moments()
+
+
+## The Sanctum screen's string while a flow.sanctum snapshot is the current one. Null in every other case.
+func sanctum_string() -> ThreadString:
+	return _sanctum_string()
+
+
+func _sanctum_string() -> ThreadString:
+	if _active_overlay == null or _current_snap_type != "flow.sanctum" or not _active_overlay.has_method("thread_string"):
+		return null
+	return _active_overlay.call("thread_string") as ThreadString
+
+
+## The Realm Select Thread result block while a flow.realm_select snapshot is current. Null in every other case.
+func realm_result_block() -> Control:
+	if _active_overlay == null or _current_snap_type != "flow.realm_select" or not _active_overlay.has_method("result_block"):
+		return null
+	return _active_overlay.call("result_block") as Control
+
+
+## Realm Select: the beads the player has not seen arrive play once. The memory then skips them in the Sanctum plan.
+## Nothing plays under a blocking modal; the beads stay unannounced and play when the modal closes.
+func _announce_result_arrivals(snap: Dictionary) -> void:
+	if str(snap.get("type", "")) != "flow.realm_select":
+		return
+	_realm_snap = snap
+	call_deferred("_run_result_arrival")  # a new screen has no final layout yet
+
+
+func _run_result_arrival() -> void:
+	var block := realm_result_block()
+	if block == null or _realm_snap.is_empty() or _blocking_modal_open() or not block.is_visible_in_tree():
+		return
+	var keys := ThreadMomentPlan.result_arrivals(_moments, _realm_snap)
+	if keys.is_empty():
+		return
+	block.call("play_arrival", keys)
+	_moments.announce(keys)
+
+
+func _blocking_modal_open() -> bool:
+	return _blocking_modal_active_check.is_valid() and bool(_blocking_modal_active_check.call())
+
+
+func _finish_string_moments() -> void:
+	var string := _sanctum_string()
+	if string != null:
+		string.finish_moments()
+
+
+func _moments_allowed(string: ThreadString) -> bool:
+	return not _zoom.is_busy() and not _blocking_modal_open() and string.is_visible_in_tree() and string.can_play_moments()
+
+
+## Empty result: this snapshot is no Sanctum snapshot, or the string is mid-moment and holds it (it hands it back at the end).
+func _plan_moments(snap: Dictionary) -> Dictionary:
+	if str(snap.get("type", "")) != "flow.sanctum":
+		return {}
+	var string := _sanctum_string()
+	if string != null and string.is_moment_busy():
+		return {}
+	return ThreadMomentPlan.plan(_moments, snap)
+
+
+## The queued settle of a new screen. serial is the settle count at queue time: any settle since then showed a newer snapshot.
+func _settle_deferred(snap: Dictionary, plan: Dictionary, serial: int) -> void:
+	if serial == _settle_serial:
+		_settle_moments(snap, plan)
+
+
+## The string already shows snap. Plays what the guards allow, then observes. A snapshot a hidden string showed is not observed.
+func _settle_moments(snap: Dictionary, plan: Dictionary) -> void:
+	_settle_serial += 1
+	var string := _sanctum_string()
+	if plan.is_empty() or string == null or not string.is_visible_in_tree():
+		return
+	_moment_snap = snap
+	if not ThreadMomentPlan.is_empty(plan):
+		_moment_plan = plan
+	elif not _moment_plan.is_empty() and str(_moment_plan["final_sig"]) != str(plan["final_sig"]):
+		_moment_plan = {}
+	_run_moments(string)
+	_moments.observe(snap)
+
+
+## Starts the waiting plan, or brings the tag back for events the player has not dismissed. Safe to call at any time.
+func _run_moments(string: ThreadString) -> void:
+	if string == null or _moment_snap.is_empty() or string.is_moment_busy() or not _moments_allowed(string):
+		return
+	if not _moment_plan.is_empty():
+		if str(_moment_plan["final_sig"]) != ThreadMomentPlan.signature(_moment_snap):
+			_moment_plan = {}
+		else:
+			var waiting := _moment_plan
+			_moment_plan = {}
+			if not string.play_moments(waiting):
+				_moment_plan = waiting
+			return
+	var notice := ThreadMomentPlan.pending_notice(_moment_snap)
+	if notice.is_empty():
+		if string.notice_key() != "":
+			string.set_notice("", "")  # a tag of an older snapshot or campaign
+	elif string.notice_key() != str(notice["key"]):
+		string.set_notice(str(notice["key"]), str(notice["text"]))
+
+
+func _on_thread_moments_finished() -> void:
+	call_deferred("_drain_deferred_snapshot")
+
+
+## A snapshot that came during a moment: show it and run the same order for it.
+func _drain_deferred_snapshot() -> void:
+	var string := _sanctum_string()
+	if string == null or string.is_moment_busy() or _zoom.is_busy():
+		return
+	var snap := string.take_deferred_snapshot()
+	if snap.is_empty():
+		return
+	var plan := ThreadMomentPlan.plan(_moments, snap)
+	string.set_snapshot(snap)
+	_settle_moments(snap, plan)
+
+
+func _on_thread_notice_dismissed(_kind: String) -> void:
+	_on_overlay_action_requested({ "type": "sanctum.thread.events_seen" })
+
 
 func _update_safe_layout_frames() -> void:
 	var safe: Vector4 = _layout.get("safe_insets", Vector4.ZERO)
@@ -433,9 +650,9 @@ func _on_pointer_drag_pan(screen_delta: Vector2) -> void:
 		camera.drag_pan(screen_delta)
 
 func _can_accept_spatial_pointer_input() -> bool:
-	if _blocking_modal_active_check.is_valid() and bool(_blocking_modal_active_check.call()):
+	if _blocking_modal_open():
 		return false
-	return _current_snap_type == "flow.sanctum"
+	return _current_snap_type == "flow.sanctum" and not _zoom.is_busy()
 
 func _bottom_chrome_inset() -> int:
 	var safe: Vector4 = _layout.get("safe_insets", Vector4.ZERO)
@@ -445,7 +662,7 @@ func _control_or_ancestor_is_interactive(control: Control) -> bool:
 	var current := control
 	while current != null:
 		if current is BaseButton or current is LineEdit or current is TextEdit \
-				or current is Range or current is ItemList or current is Tree:
+				or current is Range or current is ItemList or current is Tree or current is ThreadString:
 			return true
 		current = current.get_parent() as Control
 	return false
@@ -453,6 +670,8 @@ func _control_or_ancestor_is_interactive(control: Control) -> bool:
 
 # ---- HELPERS ----
 func _on_overlay_action_requested(action: Dictionary) -> void:
+	if _zoom.is_busy():
+		return
 	var action_type := str(action.get("type", ""))
 	# Intercept placement mode lifecycle — do NOT forward to FlowRuntime.
 	if action_type == "ui.enter_placement_mode":
@@ -483,6 +702,7 @@ func _on_overlay_modal_requested(modal_id: StringName, payload: Dictionary) -> v
 		_active_modal_id = &""
 		_active_modal_payload = {}
 		return
+	_finish_string_moments()
 	modal_requested.emit(modal_id, _payload_with_layout(payload))
 
 func on_modal_accepted(modal_id: StringName, payload: Dictionary) -> void:

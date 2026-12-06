@@ -57,6 +57,17 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("weave_thread_char/repair_backfills_arrived_seq", Callable(WeaveThreadCharacterizationTests, "_t_repair_backfills_missing_arrived_seq"))
 	runner.register_test("weave_thread_char/repair_per_thread_counters", Callable(WeaveThreadCharacterizationTests, "_t_repair_per_thread_counters"))
 	runner.register_test("weave_thread_char/rite_list_held_only_arrival_order", Callable(WeaveThreadCharacterizationTests, "_t_rite_list_is_held_only_in_arrival_order"))
+	runner.register_test("weave_thread_char/rite_enter_opens_select_with_candidates", Callable(WeaveThreadCharacterizationTests, "_t_rite_enter_opens_select_with_candidates"))
+	runner.register_test("weave_thread_char/rite_thread_first_then_echo_reaches_invitation", Callable(WeaveThreadCharacterizationTests, "_t_rite_thread_first_then_echo_reaches_invitation"))
+	runner.register_test("weave_thread_char/rite_echo_first_then_thread_reaches_invitation", Callable(WeaveThreadCharacterizationTests, "_t_rite_echo_first_then_thread_reaches_invitation"))
+	runner.register_test("weave_thread_char/rite_change_echo_keeps_held_thread", Callable(WeaveThreadCharacterizationTests, "_t_rite_change_echo_keeps_held_thread"))
+	runner.register_test("weave_thread_char/rite_pick_unknown_echo_refused", Callable(WeaveThreadCharacterizationTests, "_t_rite_pick_unknown_echo_refused"))
+	runner.register_test("weave_thread_char/rite_begin_with_one_pick_is_refused", Callable(WeaveThreadCharacterizationTests, "_t_rite_begin_with_one_pick_is_refused"))
+	runner.register_test("weave_thread_char/rite_selected_thread_lost_keeps_echo", Callable(WeaveThreadCharacterizationTests, "_t_rite_selected_thread_lost_keeps_echo"))
+	runner.register_test("weave_thread_char/rite_enter_while_open_is_ignored", Callable(WeaveThreadCharacterizationTests, "_t_rite_enter_while_open_is_ignored"))
+	runner.register_test("weave_thread_char/rite_enter_with_no_held_threads_opens_select", Callable(WeaveThreadCharacterizationTests, "_t_rite_enter_with_no_held_threads_opens_select"))
+	runner.register_test("weave_thread_char/rite_start_for_echo_opens_select_with_echo", Callable(WeaveThreadCharacterizationTests, "_t_rite_start_for_echo_opens_select_with_echo"))
+	runner.register_test("weave_thread_char/rite_aftermath_has_no_candidates", Callable(WeaveThreadCharacterizationTests, "_t_rite_aftermath_has_no_candidates"))
 
 
 # ---------------------------------------------------------------------------
@@ -343,7 +354,7 @@ static func _t_rite_start_empty_then_full() -> Dictionary:
 	rt.dispatch({ "type": RITE_START, "echo_id": echo_id })
 	_eq(m, "7 Threads: start allowed", str(rt.flow_ctx.last_snapshot["type"]), FlowStateIds.WEAVING_RITE)
 	var data: Dictionary = rt.flow_ctx.last_snapshot["data"]
-	_eq(m, "phase", str(data["phase"]), "thread_select")
+	_eq(m, "phase", str(data["phase"]), "select")
 	# MOVED by step 2 (held-only rite list): 4 rows, was 7.
 	_eq(m, "rite lists held Threads only", (data["thread_reserve"] as Array).size(), 4)
 	return _done(m)
@@ -367,7 +378,7 @@ static func _t_rite_select_any_thread() -> Dictionary:
 
 	rt.dispatch({ "type": "weave.select_thread", "thread_id": loose_id })
 	_eq(m, "loose Thread refused: nothing stored", ctx.selected_weave_thread_id, "")
-	_eq(m, "loose Thread refused: phase", str((ctx.last_snapshot["data"] as Dictionary)["phase"]), "thread_select")
+	_eq(m, "loose Thread refused: phase", str((ctx.last_snapshot["data"] as Dictionary)["phase"]), "select")
 
 	rt.dispatch({ "type": "weave.select_thread", "thread_id": held_id })
 	var data: Dictionary = ctx.last_snapshot["data"]
@@ -876,7 +887,7 @@ static func _t_new_save_cap_is_consistent() -> Dictionary:
 
 
 ## Config guard (no code clamp): every cap_by_band value is >= base_reserve_cap and fits the rite screen.
-## core/ has no row-count constant; the six Thread rows are ThreadRow1..6 at ui/screens/sanctum/WeavingRiteScreen.gd:42-49.
+## core/ has no row-count constant; the Weave screen draws the Thread string at the real cap (ThreadString), and this guard holds every cap to 6 or fewer.
 const RITE_SCREEN_THREAD_ROWS := 6
 
 static func _t_cap_by_band_config_guard() -> Dictionary:
@@ -1209,4 +1220,235 @@ static func _t_repair_backfills_missing_arrived_seq() -> Dictionary:
 	_eq(m, "second repair is no repair", SaveService._apply_additive_defaults_and_repairs(save), false)
 	_eq(m, "order stable", ThreadService.ordered_ids(threads), order1)
 	_eq(m, "held stable", ThreadService.held_ids(threads, 2), held1)
+	return _done(m)
+
+
+# ---------------------------------------------------------------------------
+# D-52: the Echo and the Thread are picked in any order
+# ---------------------------------------------------------------------------
+
+static func _rite_data(rt: FlowRuntime) -> Dictionary:
+	return rt.flow_ctx.last_snapshot["data"]
+
+
+static func _begin_disabled(rt: FlowRuntime) -> bool:
+	return bool(((rt.flow_ctx.last_snapshot["actions"] as Dictionary)["cta.begin_rite"] as Dictionary)["disabled"])
+
+
+## Opens the rite with 7 Threads (4 held) through weave.enter_rite. Returns the first held id.
+static func _open_rite(rt: FlowRuntime) -> String:
+	_fill_seven(rt)
+	rt.dispatch({ "type": "weave.enter_rite" })
+	return str(ThreadService.ordered_ids(_threads(rt))[0])
+
+
+static func _t_rite_enter_opens_select_with_candidates() -> Dictionary:
+	var env := _env("d52_enter")
+	if not bool(env.get("ok", false)):
+		return env
+	var rt: FlowRuntime = env["runtime"]
+	var m: Array = []
+	_open_rite(rt)
+	var data := _rite_data(rt)
+	_eq(m, "type", str(rt.flow_ctx.last_snapshot["type"]), FlowStateIds.WEAVING_RITE)
+	_eq(m, "phase", str(data["phase"]), "select")
+	_eq(m, "candidates = roster", (data["echo_candidates"] as Array).size(), ((rt.flow_ctx.save_data["sanctum"] as Dictionary)["roster"] as Array).size())
+	_eq(m, "held Threads listed", (data["thread_reserve"] as Array).size(), 4)
+	_eq(m, "begin disabled", _begin_disabled(rt), true)
+	return _done(m)
+
+
+static func _t_rite_thread_first_then_echo_reaches_invitation() -> Dictionary:
+	var env := _env("d52_thread_first")
+	if not bool(env.get("ok", false)):
+		return env
+	var rt: FlowRuntime = env["runtime"]
+	var m: Array = []
+	var held_id := _open_rite(rt)
+	rt.dispatch({ "type": "weave.select_thread", "thread_id": held_id })
+	_eq(m, "thread only: phase", str(_rite_data(rt)["phase"]), "select")
+	_eq(m, "thread only: thread kept in snapshot", str(_rite_data(rt)["selected_thread_id"]), held_id)
+	_eq(m, "thread only: begin disabled", _begin_disabled(rt), true)
+	_eq(m, "thread only: candidates still listed", (_rite_data(rt)["echo_candidates"] as Array).is_empty(), false)
+	rt.dispatch({ "type": "weave.pick_echo", "echo_id": str(_starter_echo(rt)["id"]) })
+	_eq(m, "both: phase", str(_rite_data(rt)["phase"]), "invitation")
+	_eq(m, "both: invitation lines", (_rite_data(rt)["invitation_lines"] as Array).is_empty(), false)
+	_eq(m, "both: begin enabled", _begin_disabled(rt), false)
+	return _done(m)
+
+
+static func _t_rite_echo_first_then_thread_reaches_invitation() -> Dictionary:
+	var env := _env("d52_echo_first")
+	if not bool(env.get("ok", false)):
+		return env
+	var rt: FlowRuntime = env["runtime"]
+	var m: Array = []
+	var held_id := _open_rite(rt)
+	var echo_id: String = str(_starter_echo(rt)["id"])
+	rt.dispatch({ "type": "weave.pick_echo", "echo_id": echo_id })
+	_eq(m, "echo only: phase", str(_rite_data(rt)["phase"]), "select")
+	_eq(m, "echo only: echo shown", str((_rite_data(rt)["selected_echo"] as Dictionary)["id"]), echo_id)
+	_eq(m, "echo only: begin disabled", _begin_disabled(rt), true)
+	rt.dispatch({ "type": "weave.select_thread", "thread_id": held_id })
+	_eq(m, "both: phase", str(_rite_data(rt)["phase"]), "invitation")
+	_eq(m, "both: begin enabled", _begin_disabled(rt), false)
+	return _done(m)
+
+
+static func _t_rite_change_echo_keeps_held_thread() -> Dictionary:
+	var env := _env("d52_change_echo")
+	if not bool(env.get("ok", false)):
+		return env
+	var rt: FlowRuntime = env["runtime"]
+	var ctx: FlowContext = rt.flow_ctx
+	var m: Array = []
+	var held_id := _open_rite(rt)
+	var roster: Array = (ctx.save_data["sanctum"] as Dictionary)["roster"]
+	var other: Dictionary = (roster[0] as Dictionary).duplicate(true)
+	other["id"] = "echo.d52.other"
+	roster.append(other)
+	rt.dispatch({ "type": "weave.select_thread", "thread_id": held_id })
+	rt.dispatch({ "type": "weave.pick_echo", "echo_id": str(roster[0]["id"]) })
+	rt.dispatch({ "type": "weave.pick_echo", "echo_id": "echo.d52.other" })
+	_eq(m, "second Echo stored", ctx.selected_weave_echo_id, "echo.d52.other")
+	_eq(m, "Thread kept in ctx", ctx.selected_weave_thread_id, held_id)
+	_eq(m, "phase", str(_rite_data(rt)["phase"]), "invitation")
+	rt.dispatch({ "type": "weave.pick_echo", "echo_id": "echo.d52.other" })
+	_eq(m, "repeat pick: Thread kept", ctx.selected_weave_thread_id, held_id)
+	_eq(m, "repeat pick: phase", str(_rite_data(rt)["phase"]), "invitation")
+	return _done(m)
+
+
+static func _t_rite_pick_unknown_echo_refused() -> Dictionary:
+	var env := _env("d52_unknown")
+	if not bool(env.get("ok", false)):
+		return env
+	var rt: FlowRuntime = env["runtime"]
+	var ctx: FlowContext = rt.flow_ctx
+	var m: Array = []
+	var held_id := _open_rite(rt)
+	var echo_id: String = str(_starter_echo(rt)["id"])
+	rt.dispatch({ "type": "weave.select_thread", "thread_id": held_id })
+	rt.dispatch({ "type": "weave.pick_echo", "echo_id": echo_id })
+	var before: Dictionary = (ctx.last_snapshot as Dictionary).duplicate(true)
+	rt.dispatch({ "type": "weave.pick_echo", "echo_id": "echo.does.not.exist" })
+	_eq(m, "Echo unchanged", ctx.selected_weave_echo_id, echo_id)
+	_eq(m, "Thread unchanged", ctx.selected_weave_thread_id, held_id)
+	_eq(m, "snapshot unchanged", ctx.last_snapshot, before)
+	var outcome: FlowActionOutcome = WeaveController.new(ctx, rt.config_service, ctx.logger).handle_pick_echo({ "echo_id": "echo.does.not.exist" }, 0)
+	_eq(m, "error code", outcome.error_code, "echo_not_found")
+	_eq(m, "no save asked", outcome.save_reasons.is_empty(), true)
+	return _done(m)
+
+
+static func _t_rite_begin_with_one_pick_is_refused() -> Dictionary:
+	var env := _env("d52_one_pick")
+	if not bool(env.get("ok", false)):
+		return env
+	var rt: FlowRuntime = env["runtime"]
+	var ctx: FlowContext = rt.flow_ctx
+	var m: Array = []
+	var held_id := _open_rite(rt)
+	var before: Dictionary = (_threads(rt) as Dictionary).duplicate(true)
+	rt.dispatch({ "type": "weave.select_thread", "thread_id": held_id })
+	rt.dispatch({ "type": "weave.begin_rite" })
+	_eq(m, "thread only: no resolution", ctx.weave_resolution.is_empty(), true)
+	_eq(m, "thread only: no lock", ctx.weave_commit_locked, false)
+	rt.dispatch({ "type": "weave.enter_rite" })
+	ctx.selected_weave_thread_id = ""
+	rt.dispatch({ "type": "weave.pick_echo", "echo_id": str(_starter_echo(rt)["id"]) })
+	rt.dispatch({ "type": "weave.begin_rite" })
+	_eq(m, "echo only: no resolution", ctx.weave_resolution.is_empty(), true)
+	_eq(m, "echo only: no lock", ctx.weave_commit_locked, false)
+	_eq(m, "store unchanged", _threads(rt), before)
+	return _done(m)
+
+
+static func _t_rite_selected_thread_lost_keeps_echo() -> Dictionary:
+	var env := _env("d52_thread_lost")
+	if not bool(env.get("ok", false)):
+		return env
+	var rt: FlowRuntime = env["runtime"]
+	var ctx: FlowContext = rt.flow_ctx
+	var m: Array = []
+	var held_id := _open_rite(rt)
+	var echo_id: String = str(_starter_echo(rt)["id"])
+	rt.dispatch({ "type": "weave.pick_echo", "echo_id": echo_id })
+	rt.dispatch({ "type": "weave.select_thread", "thread_id": held_id })
+	(_threads(rt)[held_id] as Dictionary)["arrived_seq"] = 99
+	var pure: Dictionary = FlowWeavingRiteState.build_snapshot(ctx, 0)["data"]
+	_eq(m, "pure build: Thread blanked", str(pure["selected_thread_id"]), "")
+	_eq(m, "pure build: Echo kept", str((pure["selected_echo"] as Dictionary)["id"]), echo_id)
+	_eq(m, "pure build: phase", str(pure["phase"]), "select")
+	rt.dispatch({ "type": "weave.begin_rite" })
+	_eq(m, "begin refused: Thread cleared", ctx.selected_weave_thread_id, "")
+	_eq(m, "begin refused: Echo kept", ctx.selected_weave_echo_id, echo_id)
+	_eq(m, "begin refused: phase", str(_rite_data(rt)["phase"]), "select")
+	return _done(m)
+
+
+static func _t_rite_enter_while_open_is_ignored() -> Dictionary:
+	var env := _env("d52_enter_open")
+	if not bool(env.get("ok", false)):
+		return env
+	var rt: FlowRuntime = env["runtime"]
+	var ctx: FlowContext = rt.flow_ctx
+	var m: Array = []
+	var held_id := _open_rite(rt)
+	var echo_id: String = str(_starter_echo(rt)["id"])
+	rt.dispatch({ "type": "weave.pick_echo", "echo_id": echo_id })
+	rt.dispatch({ "type": "weave.select_thread", "thread_id": held_id })
+	var before: Dictionary = (ctx.last_snapshot as Dictionary).duplicate(true)
+	rt.dispatch({ "type": "weave.enter_rite" })
+	_eq(m, "Echo kept", ctx.selected_weave_echo_id, echo_id)
+	_eq(m, "Thread kept", ctx.selected_weave_thread_id, held_id)
+	_eq(m, "snapshot unchanged", ctx.last_snapshot, before)
+	return _done(m)
+
+
+static func _t_rite_enter_with_no_held_threads_opens_select() -> Dictionary:
+	var env := _env("d52_no_threads")
+	if not bool(env.get("ok", false)):
+		return env
+	var rt: FlowRuntime = env["runtime"]
+	var m: Array = []
+	rt.dispatch({ "type": "weave.enter_rite" })
+	_eq(m, "type", str(rt.flow_ctx.last_snapshot["type"]), FlowStateIds.WEAVING_RITE)
+	_eq(m, "phase", str(_rite_data(rt)["phase"]), "select")
+	_eq(m, "no Threads listed", (_rite_data(rt)["thread_reserve"] as Array).is_empty(), true)
+	_eq(m, "candidates listed", (_rite_data(rt)["echo_candidates"] as Array).is_empty(), false)
+	_eq(m, "begin disabled", _begin_disabled(rt), true)
+	return _done(m)
+
+
+static func _t_rite_start_for_echo_opens_select_with_echo() -> Dictionary:
+	var env := _env("d52_start_echo")
+	if not bool(env.get("ok", false)):
+		return env
+	var rt: FlowRuntime = env["runtime"]
+	var m: Array = []
+	_fill_seven(rt)
+	var echo_id: String = str(_starter_echo(rt)["id"])
+	rt.dispatch({ "type": RITE_START, "echo_id": echo_id })
+	var data := _rite_data(rt)
+	_eq(m, "phase", str(data["phase"]), "select")
+	_eq(m, "Echo seeded", str((data["selected_echo"] as Dictionary)["id"]), echo_id)
+	_eq(m, "Thread empty", str(data["selected_thread_id"]), "")
+	_eq(m, "candidates listed", (data["echo_candidates"] as Array).is_empty(), false)
+	return _done(m)
+
+
+static func _t_rite_aftermath_has_no_candidates() -> Dictionary:
+	var env := _env("d52_aftermath")
+	if not bool(env.get("ok", false)):
+		return env
+	var rt: FlowRuntime = env["runtime"]
+	var m: Array = []
+	var held_id := _open_rite(rt)
+	rt.dispatch({ "type": "weave.pick_echo", "echo_id": str(_starter_echo(rt)["id"]) })
+	rt.dispatch({ "type": "weave.select_thread", "thread_id": held_id })
+	rt.dispatch({ "type": "weave.begin_rite" })
+	var data := _rite_data(rt)
+	_eq(m, "phase", str(data["phase"]), "aftermath")
+	_eq(m, "no candidates", (data["echo_candidates"] as Array).is_empty(), true)
 	return _done(m)

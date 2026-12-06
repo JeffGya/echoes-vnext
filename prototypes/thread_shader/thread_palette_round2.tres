@@ -1,0 +1,41 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://prototypes/thread_shader/thread_palette.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+virtues = PackedStringArray("courage", "wisdom", "leadership", "acceptance", "humility", "forgiveness", "truth", "generosity", "compassion", "empathy")
+tiers = PackedStringArray("clean", "compromised", "broken")
+cotton = PackedColorArray(0.419608, 0.290196, 0.164706, 1, 0.788235, 0.658824, 0.470588, 1, 0.952941, 0.901961, 0.784314, 1)
+ramps = {
+"courage/clean": PackedColorArray(0.560784, 0.403922, 0.207843, 1, 0.792157, 0.611765, 0.403922, 1, 0.964706, 0.823529, 0.666667, 1),
+"courage/compromised": PackedColorArray(0.627451, 0.517647, 0.388235, 1, 1.0, 0.87451, 0.729412, 1, 1.0, 0.952941, 0.901961, 1),
+"courage/broken": PackedColorArray(0.270588, 0.176471, 0.058824, 1, 0.47451, 0.368627, 0.243137, 1, 0.643137, 0.556863, 0.458824, 1),
+"wisdom/clean": PackedColorArray(0.007843, 0.309804, 0.184314, 1, 0.211765, 0.521569, 0.360784, 1, 0.482353, 0.698039, 0.568627, 1),
+"wisdom/compromised": PackedColorArray(0.298039, 0.537255, 0.403922, 1, 0.501961, 0.760784, 0.611765, 1, 0.756863, 0.952941, 0.831373, 1),
+"wisdom/broken": PackedColorArray(0.011765, 0.196078, 0.113725, 1, 0.078431, 0.266667, 0.172549, 1, 0.301961, 0.431373, 0.352941, 1),
+"leadership/clean": PackedColorArray(0.552941, 0.262745, 0.301961, 1, 0.796078, 0.462745, 0.498039, 1, 0.952941, 0.686275, 0.709804, 1),
+"leadership/compromised": PackedColorArray(0.678431, 0.47451, 0.494118, 1, 1.0, 0.768627, 0.788235, 1, 1.0, 0.945098, 0.94902, 1),
+"leadership/broken": PackedColorArray(0.270588, 0.101961, 0.12549, 1, 0.482353, 0.282353, 0.301961, 1, 0.643137, 0.482353, 0.494118, 1),
+"acceptance/clean": PackedColorArray(0.0, 0.47451, 0.407843, 1, 0.023529, 0.713725, 0.615686, 1, 0.52549, 0.894118, 0.815686, 1),
+"acceptance/compromised": PackedColorArray(0.160784, 0.619608, 0.537255, 1, 0.545098, 0.992157, 0.898039, 1, 0.85098, 1.0, 0.960784, 1),
+"acceptance/broken": PackedColorArray(0.0, 0.235294, 0.2, 1, 0.105882, 0.45098, 0.388235, 1, 0.403922, 0.623529, 0.572549, 1),
+"humility/clean": PackedColorArray(0.309804, 0.243137, 0.007843, 1, 0.545098, 0.431373, 0.0, 1, 0.713725, 0.627451, 0.388235, 1),
+"humility/compromised": PackedColorArray(0.580392, 0.466667, 0.043137, 1, 0.823529, 0.678431, 0.211765, 1, 1.0, 0.886275, 0.576471, 1),
+"humility/broken": PackedColorArray(0.2, 0.152941, 0.0, 1, 0.27451, 0.211765, 0.0, 1, 0.431373, 0.384314, 0.25098, 1),
+"forgiveness/clean": PackedColorArray(0.376471, 0.337255, 0.705882, 1, 0.576471, 0.54902, 0.960784, 1, 0.788235, 0.784314, 0.996078, 1),
+"forgiveness/compromised": PackedColorArray(0.52549, 0.52549, 0.627451, 1, 0.882353, 0.882353, 1.0, 1, 0.956863, 0.956863, 1.0, 1),
+"forgiveness/broken": PackedColorArray(0.184314, 0.160784, 0.376471, 1, 0.368627, 0.352941, 0.6, 1, 0.552941, 0.54902, 0.745098, 1),
+"truth/clean": PackedColorArray(0.0, 0.247059, 0.533333, 1, 0.2, 0.454902, 0.796078, 1, 0.462745, 0.654902, 0.921569, 1),
+"truth/compromised": PackedColorArray(0.290196, 0.482353, 0.74902, 1, 0.490196, 0.701961, 1.0, 1, 0.835294, 0.901961, 1.0, 1),
+"truth/broken": PackedColorArray(0.011765, 0.152941, 0.337255, 1, 0.078431, 0.227451, 0.431373, 1, 0.294118, 0.407843, 0.568627, 1),
+"generosity/clean": PackedColorArray(0.454902, 0.019608, 0.286275, 1, 0.698039, 0.258824, 0.486275, 1, 0.854902, 0.509804, 0.666667, 1),
+"generosity/compromised": PackedColorArray(0.701961, 0.337255, 0.513725, 1, 0.94902, 0.545098, 0.733333, 1, 1.0, 0.847059, 0.909804, 1),
+"generosity/broken": PackedColorArray(0.290196, 0.047059, 0.180392, 1, 0.364706, 0.105882, 0.243137, 1, 0.521569, 0.313725, 0.407843, 1),
+"compassion/clean": PackedColorArray(0.486275, 0.32549, 0.003922, 1, 0.756863, 0.509804, 0.0, 1, 0.917647, 0.72549, 0.454902, 1),
+"compassion/compromised": PackedColorArray(0.686275, 0.498039, 0.203922, 1, 1.0, 0.784314, 0.478431, 1, 1.0, 0.952941, 0.894118, 1),
+"compassion/broken": PackedColorArray(0.223529, 0.141176, 0.003922, 1, 0.462745, 0.305882, 0.0, 1, 0.623529, 0.498039, 0.32549, 1),
+"empathy/clean": PackedColorArray(0.011765, 0.341176, 0.384314, 1, 0.039216, 0.564706, 0.631373, 1, 0.454902, 0.745098, 0.796078, 1),
+"empathy/compromised": PackedColorArray(0.203922, 0.54902, 0.6, 1, 0.419608, 0.772549, 0.831373, 1, 0.729412, 0.960784, 1.0, 1),
+"empathy/broken": PackedColorArray(0.0, 0.184314, 0.211765, 1, 0.011765, 0.313725, 0.352941, 1, 0.309804, 0.482353, 0.513725, 1)
+}

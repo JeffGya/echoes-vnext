@@ -1,5 +1,5 @@
 # res://core/state/flow/states/sanctum/FlowWeavingRiteState.gd
-# V2-WEAVE-002R: Echo-first foundation Weaving Rite flow state.
+# Weaving Rite flow state. Phases: select, invitation, aftermath (D-52).
 
 class_name FlowWeavingRiteState
 extends State
@@ -38,23 +38,21 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 	var echo := _find_echo(roster, selected_echo_id)
 	if echo.is_empty():
 		selected_echo_id = ""
-		selected_thread_id = ""
 
-	var held: Array = ThreadService.held_ids(threads, ThreadService.cap_for(flow_ctx.save_data, flow_ctx.config_service))
+	var reserve_cap := ThreadService.cap_for(flow_ctx.save_data, flow_ctx.config_service)
+	var held: Array = ThreadService.held_ids(threads, reserve_cap)
 	var thread_reserve := _collect_thread_reserve(threads, held)
+	var reserve_view := ThreadService.reserve_view(threads, reserve_cap, ConfigService.get_thread_cap_cfgs(flow_ctx.config_service)["threads"])
 	var selected_thread := _find_thread(threads, selected_thread_id) if held.has(selected_thread_id) else {}
 	if selected_thread.is_empty():
 		selected_thread_id = ""
 
-	var phase := "echo_missing"
+	# D-52: the Echo and the Thread are picked in any order; both are needed for the invitation.
+	var phase := "invitation"
 	if not resolution.is_empty():
 		phase = "aftermath"
-	elif selected_echo_id.is_empty():
-		phase = "echo_missing"
-	elif selected_thread_id.is_empty():
-		phase = "thread_select"
-	else:
-		phase = "invitation"
+	elif selected_echo_id.is_empty() or selected_thread_id.is_empty():
+		phase = "select"
 
 	var invitation_lines: Array = []
 	if phase == "invitation":
@@ -90,7 +88,7 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 		})
 
 	var echo_candidates: Array = []
-	if phase == "echo_missing":
+	if phase != "aftermath":
 		for e_v in roster:
 			if not (e_v is Dictionary):
 				continue
@@ -140,6 +138,8 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 			"phase": phase,
 			"selected_echo": _project_echo_view(echo),
 			"thread_reserve": thread_reserve,
+			"thread_loose": reserve_view["loose"],
+			"thread_reserve_cap": reserve_cap,
 			"selected_thread_id": selected_thread_id,
 			"invitation_lines": invitation_lines,
 			"outcome": outcome,

@@ -11,7 +11,7 @@ static func register(runner: CoreTestRunner) -> void:
 		"a_thread_is_loose_flag", "realm_select_counts", "realm_result_entries", "realm_result_no_decision_when_not_full",
 		"last_step_flag", "last_step_matches_advance", "nav_follows_held", "old_keys_unchanged",
 		"deterministic_and_pure", "forgiven_fact", "nav_follows_held_at_zero_cap", "held_entry_key_shape",
-		"no_aliasing_of_save", "cap_matches_balance_bands", "promoted_after_payout", "stale_earned_id", "decision_needs_payout"]
+		"no_aliasing_of_save", "cap_matches_balance_bands", "promoted_after_payout", "stale_earned_id", "decision_needs_payout", "new_game_clears_payout"]
 	for n in names:
 		runner.register_test("reserve_snapshot/" + n, Callable(ReserveSnapshotTests, "_t_" + n))
 
@@ -457,4 +457,17 @@ static func _t_decision_needs_payout() -> Dictionary:
 	_eq(m, "no payout: none", (idle["last_threads_result"] as Dictionary)["decision"], "none")
 	_earn(rt, [_tid(0)])
 	_eq(m, "payout, same reserve: weave_one", ((_realm(rt))["last_threads_result"] as Dictionary)["decision"], "weave_one")
+	return _done(m)
+
+
+static func _t_new_game_clears_payout() -> Dictionary:
+	var m: Array = []
+	var env: Dictionary = _env("ng", 2)
+	if not bool(env.get("ok", false)):
+		return env
+	var rt: FlowRuntime = env["runtime"]
+	_earn(rt, [_tid(0), _tid(1)])
+	_eq(m, "payout shown before", ((_realm(rt))["last_threads_result"] as Dictionary)["earned_count"], 2)
+	rt.dispatch({ "type": "flow.new_game" })
+	_eq(m, "payout cleared by new game", ((_realm(rt))["last_threads_result"] as Dictionary)["earned_count"], 0)
 	return _done(m)

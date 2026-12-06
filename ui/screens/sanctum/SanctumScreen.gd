@@ -3,10 +3,11 @@ extends Control
 class_name SanctumScreen
 
 signal action_requested(action: Dictionary)
+## A tap on the Thread string. The shell plays the zoom, then sends the action (D-28).
+signal thread_zoom_requested(action: Dictionary)
 signal echo_detail_closed
 signal modal_requested(modal_id: StringName, payload: Dictionary)
 
-const ThreadSlotItemScene: PackedScene = preload("res://ui/components/ThreadSlotItem.tscn")
 const EmotionChipScene: PackedScene = preload("res://ui/components/EmotionChip.tscn")
 const EmotionPresentation := preload("res://ui/components/EmotionPresentation.gd")
 
@@ -46,11 +47,11 @@ const EmotionPresentation := preload("res://ui/components/EmotionPresentation.gd
 @onready var party_scroll: ScrollContainer = %PartyScroll
 @onready var party_list: VBoxContainer = %PartyList
 @onready var party_entry_template: HBoxContainer = %PartyEntryTemplate
-@onready var thread_count_label: Label = %ThreadCountLabel
-@onready var thread_empty_label: Label = %ThreadEmptyLabel
-@onready var thread_note_label: Label = %ThreadNoteLabel
-@onready var thread_slots: HBoxContainer = %ThreadSlots
-@onready var _thread_panel: PanelContainer = find_child("ThreadPanel", true, false) as PanelContainer
+@onready var _thread_string: ThreadString = %ThreadString
+@onready var _ase_card: PanelContainer = %AseCard
+@onready var _layout_root: Control = %LayoutRoot
+var _right_width := 320.0
+var _thread_window := Vector2i.ZERO
 @onready var left_stack: VBoxContainer = %LeftStack
 @onready var right_stack: VBoxContainer = %RightStack
 
@@ -218,6 +219,42 @@ func _ready() -> void:
 		_inst_compact_strip.pressed.connect(_on_inst_compact_strip_pressed)
 	# V2-PROG-009: constellation wiring
 	_expand_btn.pressed.connect(_on_constellation_expand_pressed)
+	_thread_string.action_requested.connect(thread_zoom_requested.emit)
+	_ase_card.resized.connect(_place_thread_string)
+	resized.connect(_place_thread_string)
+	var tag_cards: Array[Control] = [_ase_card]
+	for card in right_stack.get_children():
+		if card is Control:
+			tag_cards.append(card)
+	for card in tag_cards:
+		card.item_rect_changed.connect(_thread_string.refresh_notice)
+		card.visibility_changed.connect(_thread_string.refresh_notice)
+	_thread_string.tag_avoid = tag_cards
+
+
+func thread_string() -> ThreadString:
+	return _thread_string
+
+
+## What the Sanctum to Weave zoom fades (D-54): the three cards, plus every panel or overlay that is open now. Built at call time from
+## the direct children of the screen and of LayoutRoot, so a panel added to the scene is faded without a list edit.
+## The rope, the Ase card and their containers are left out.
+func zoom_fade_cards() -> Array[Control]:
+	var skip: Array[Node] = [_layout_root.get_parent(), _layout_root, _layout_root.get_node("OverviewFlow"), _thread_string]
+	var out: Array[Control] = []
+	for card: Control in [_header_card, left_stack, right_stack]:
+		out.append(card)
+	for host: Node in [self, _layout_root]:
+		for child in host.get_children():
+			var panel := child as Control
+			if panel != null and panel.visible and not skip.has(panel) and not out.has(panel):
+				out.append(panel)
+	return out
+
+
+## The Ase card slides out of the top during the zoom (D-54).
+func zoom_slide_card() -> Control:
+	return _ase_card
 
 
 func set_snapshot(snap: Dictionary) -> void:
@@ -238,9 +275,16 @@ func set_layout(layout: Dictionary) -> void:
 	var left_panel := left_stack if left_stack != null else find_child("LeftStack", true, false) as Control
 	if left_panel != null:
 		left_panel.offset_right = left_width
+	var logical_v: Variant = layout.get("logical_size", Vector2(1280, 720))
+	var logical_size: Vector2 = logical_v if logical_v is Vector2 else Vector2(1280, 720)
+	var thread_string: ThreadString = _thread_string if _thread_string != null else find_child("ThreadString", true, false) as ThreadString
+	# The shell sends the layout with every snapshot. The same size must not refit the string: a refit ends a running Thread moment.
+	if Vector2i(logical_size) != _thread_window:
+		_thread_window = Vector2i(logical_size)
+		thread_string.set_window(_thread_window)
+	_right_width = right_width
 	var right_panel := right_stack if right_stack != null else find_child("RightStack", true, false) as Control
 	if right_panel != null:
-		right_panel.offset_left = -right_width
 		right_panel.grow_vertical = Control.GROW_DIRECTION_END if compact else Control.GROW_DIRECTION_BOTH
 	var header_panel := _header_card if _header_card != null else find_child("HeaderCard", true, false) as Control
 	var header_width := 600.0 if compact else (620.0 if standard else 680.0)
@@ -271,16 +315,6 @@ func set_layout(layout: Dictionary) -> void:
 		if party_copy_label != null:
 			party_copy_label.custom_minimum_size.x = party_copy_width
 			party_copy_label.add_theme_font_size_override("font_size", 14 if compact else 16)
-	var thread_copy_width := right_width - (24.0 if compact else 36.0)
-	for thread_copy_label in [thread_count_label, thread_empty_label, thread_note_label]:
-		if thread_copy_label != null:
-			thread_copy_label.custom_minimum_size.x = thread_copy_width
-			thread_copy_label.add_theme_font_size_override("font_size", 14 if compact else 15)
-	var thread_header := find_child("ThreadHeader", true, false) as Label
-	if thread_header != null:
-		thread_header.custom_minimum_size.x = 0.0
-	if _thread_panel != null:
-		_thread_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var ase_card := find_child("AseCard", true, false) as Control
 	if ase_card != null:
 		ase_card.custom_minimum_size.x = 220.0 if compact else (240.0 if standard else 260.0)
@@ -310,25 +344,21 @@ func _apply_overview_spacing_profile(compact: bool) -> void:
 	var header_margin := find_child("HeaderMargin", true, false) as MarginContainer
 	var ase_margin := find_child("AseMargin", true, false) as MarginContainer
 	var party_margin := find_child("PartyMargin", true, false) as MarginContainer
-	var thread_margin := find_child("ThreadMargin", true, false) as MarginContainer
-	for margin in [header_margin, ase_margin, party_margin, thread_margin]:
+	for margin in [header_margin, ase_margin, party_margin]:
 		if margin == null:
 			continue
 		margin.add_theme_constant_override("margin_left", 10 if compact else 16)
 		margin.add_theme_constant_override("margin_right", 10 if compact else 16)
-		margin.add_theme_constant_override("margin_top", (0 if margin == thread_margin else 8) if compact else (10 if margin == ase_margin else 12))
-		margin.add_theme_constant_override("margin_bottom", (0 if margin == thread_margin else 8) if compact else 10)
-	for stack_name in [&"HeaderStack", &"PartyStack", &"ThreadStack"]:
+		margin.add_theme_constant_override("margin_top", 8 if compact else (10 if margin == ase_margin else 12))
+		margin.add_theme_constant_override("margin_bottom", 8 if compact else 10)
+	for stack_name in [&"HeaderStack", &"PartyStack"]:
 		var stack := find_child(stack_name, true, false) as VBoxContainer
 		if stack != null:
-			stack.add_theme_constant_override("separation", (0 if stack_name == &"ThreadStack" else 2) if compact else (2 if stack_name == &"HeaderStack" else 5))
-	for header_name in [&"PartyHeader", &"ThreadHeader"]:
+			stack.add_theme_constant_override("separation", 2 if compact else (2 if stack_name == &"HeaderStack" else 5))
+	for header_name in [&"PartyHeader"]:
 		var header := find_child(header_name, true, false) as Label
 		if header != null:
 			header.add_theme_font_size_override("font_size", 16 if compact else 20)
-	var slots := thread_slots if thread_slots != null else find_child("ThreadSlots", true, false) as HBoxContainer
-	if slots != null:
-		slots.add_theme_constant_override("separation", 4 if compact else 8)
 
 func set_bottom_content_exclusion(value: int) -> void:
 	_bottom_content_exclusion = maxi(0, value)
@@ -343,9 +373,6 @@ func _render() -> void:
 	var per_hour := float(data.get("ase_rate_per_hour", 0.0))
 	var party_slots_v: Variant = data.get("party_slots", [])
 	var party_slots: Array = party_slots_v if party_slots_v is Array else []
-	var thread_reserve_v: Variant = data.get("thread_reserve", [])
-	var thread_reserve: Array = thread_reserve_v if thread_reserve_v is Array else []
-	var reserve_cap := int(data.get("thread_reserve_cap", 4))
 	var active_vow_v: Variant = data.get("active_vow", {})
 	var active_vow: Dictionary = active_vow_v if active_vow_v is Dictionary else {}
 	var has_active_realm := not str(data.get("realm_id", "")).is_empty()
@@ -398,7 +425,7 @@ func _render() -> void:
 
 	party_summary_label.text = "Chosen echoes for the next departure." if not party_slots.is_empty() else "No departure party is set."
 	_rebuild_party_list(party_slots)
-	_rebuild_thread_reserve(thread_reserve, reserve_cap)
+	_thread_string.set_snapshot(_snapshot)
 	_render_echo_detail(detail_roster, str(data.get("featured_echo_id", "")))
 	# V2-VOW-002: rebuild active effects chips
 	_render_active_effects(data)
@@ -432,11 +459,7 @@ func _refresh_overview_wrap_metrics() -> void:
 		guidance_label,
 		party_summary_label,
 		party_empty_label,
-		thread_count_label,
-		thread_empty_label,
-		thread_note_label,
 		_header_copy,
-		_thread_panel,
 		top_band,
 	]:
 		if control != null:
@@ -445,6 +468,7 @@ func _refresh_overview_wrap_metrics() -> void:
 	if overview_flow != null:
 		overview_flow.get_combined_minimum_size()
 		overview_flow.set_offsets_preset(Control.PRESET_FULL_RECT)
+	_place_thread_string()
 
 
 func open_echo_detail(start_echo_id: String) -> void:
@@ -513,29 +537,25 @@ func _sync_party_scroll_height() -> void:
 	party_scroll.custom_minimum_size.y = minf(content_height, max_visible_height)
 
 
-func _rebuild_thread_reserve(thread_reserve: Array, reserve_cap: int) -> void:
-	for child in thread_slots.get_children():
-		child.queue_free()
-
-	thread_count_label.text = "%d thread%s held in reserve." % [thread_reserve.size(), "" if thread_reserve.size() == 1 else "s"]
-	thread_empty_label.visible = thread_reserve.is_empty()
-	thread_note_label.text = "Weaving begins from an Echo's rite path."
-
-	for i in range(reserve_cap):
-		var slot: ThreadSlotItem = ThreadSlotItemScene.instantiate()
-		thread_slots.add_child(slot)
-		if i < thread_reserve.size():
-			var thread_v: Variant = thread_reserve[i]
-			var thread: Dictionary = thread_v if thread_v is Dictionary else {}
-			slot.setup_filled(str(thread.get("virtue", "")), str(thread.get("quality_tier", "broken")))
-		else:
-			slot.setup_empty()
+## The string hangs from the bottom edge of the Ase card.
+func _place_thread_string() -> void:
+	var overhang := float(_thread_string.get_window_width()) - _layout_root.get_global_rect().end.x
+	_thread_string.right_overhang = overhang
+	var shift := float(_thread_string.edge_lane_width() + _thread_string.gap_to_panel()) - overhang
+	if right_stack != null:
+		right_stack.offset_left = -_right_width - shift
+		right_stack.offset_right = -shift
+	var top := _ase_card.get_global_rect().end.y + float(_thread_string.pin_clearance())
+	_thread_string.pin_to(top - _layout_root.get_global_rect().position.y)
+	_thread_string.set_available_height(get_global_rect().end.y - top)
+	_thread_string.refresh_notice()
 
 
 func _render_echo_detail(detail_roster: Array, featured_echo_id: String) -> void:
 	top_band.visible = not _echo_detail_open
 	left_stack.visible = not _echo_detail_open
 	right_stack.visible = not _echo_detail_open
+	_thread_string.visible = not _echo_detail_open
 	echo_detail_panel.visible = _echo_detail_open
 
 	if not _echo_detail_open:
@@ -1171,6 +1191,7 @@ func show_placement_bar(inst_id: String) -> void:
 		left_stack.visible = false
 	if right_stack != null:
 		right_stack.visible = false
+	_thread_string.visible = false
 	# Minimise institutions panel to compact strip — keeps context visible.
 	_minimise_institutions_panel()
 
@@ -1198,6 +1219,7 @@ func hide_placement_bar() -> void:
 		left_stack.visible = true
 	if right_stack != null:
 		right_stack.visible = true
+	_thread_string.visible = not _echo_detail_open
 	# Re-expand institutions panel so player lands back where they were.
 	_expand_institutions_panel()
 

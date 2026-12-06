@@ -421,6 +421,22 @@ func handle_party_toggle(action: Dictionary, t: int) -> FlowActionOutcome:
 		return FlowActionOutcome.snapshot_outcome(FlowEchoPartyState.build_snapshot(flow_ctx, t)).with_save_reason("sanctum.party.autosave")
 
 
+## sanctum.thread.events_seen: marks every ledger entry as seen. No payload. Runs no loss logic and
+## touches no Thread. A save is requested only when the count changed.
+func handle_thread_events_seen(_t: int) -> FlowActionOutcome:
+	var sanctum_v: Variant = flow_ctx.save_data.get("sanctum", {})
+	if not (sanctum_v is Dictionary):
+		return FlowActionOutcome.handled_outcome()
+	var sanctum: Dictionary = sanctum_v
+	var ledger_v: Variant = sanctum.get("unravel_ledger", [])
+	var ledger_len: int = (ledger_v as Array).size() if ledger_v is Array else 0
+	if int(sanctum.get("thread_events_seen", 0)) == ledger_len:
+		return FlowActionOutcome.handled_outcome()
+	sanctum["thread_events_seen"] = ledger_len
+	var outcome := FlowActionOutcome.reenter_outcome() if str(flow_ctx.last_snapshot.get("type", "")) == FlowStateIds.SANCTUM else FlowActionOutcome.handled_outcome()
+	return outcome.with_save_reason("sanctum.thread.events_seen")
+
+
 ## PR #61 review: the longhand body moved to ConfigService.get_party_max_size, which
 ## FlowEchoPartyState now shares. Only caller is handle_party_toggle above.
 func _get_party_max_size() -> int:

@@ -71,9 +71,15 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 	if not profile.is_empty():
 		layout["profile"] = StringName(profile)
 	ResponsiveLayoutController.apply_content_scale_size(root, layout)
+	if fixture_name.begins_with("copy_"):
+		await _render_copy_part(fixture_name, out_dir, profile, layout)
+		return
+	if fixture_name.begins_with("keeper_thread_"):
+		await _render_keeper_intro(fixture_name, snapshots, out_dir, profile, layout)
+		return
 
 	# A fixture of flow.summon snapshots needs the Sanctum shell, which owns that screen.
-	var sanctum_fixture: bool = fixture_name.begins_with("summon_") or fixture_name.begins_with("invs_")
+	var sanctum_fixture: bool = fixture_name.begins_with("summon_") or fixture_name.begins_with("invs_") or fixture_name.begins_with("weave_")
 	var harness := (SanctumHarnessScene if sanctum_fixture else HarnessScene).instantiate()
 	root.add_child(harness)
 	var shell := harness.get_node("ContentLayer/SanctumShell" if sanctum_fixture else "ContentLayer/RealmShell") as Control
@@ -190,12 +196,75 @@ func _render_debug_menu(fixture_name: String, steps: Array, out_dir: String) -> 
 
 # ── Fixtures ────────────────────────────────────────────────────────────────
 
+## V2-WEAVE-003 D-41d: the Keeper intro screen with its First Thread bead. The screen is not hosted by a shell in this harness,
+## so the fixture instances the real KeeperIntroScreen scene directly and gives it the hand-built snapshot.
+func _render_keeper_intro(fixture_name: String, snapshots: Array, out_dir: String, profile: String, layout: Dictionary) -> void:
+	var screen := (load("res://ui/screens/onboarding/KeeperIntroScreen.tscn") as PackedScene).instantiate() as Control
+	root.add_child(screen)
+	screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	await process_frame
+	screen.call("set_layout", layout)
+	screen.call("set_snapshot", snapshots[0])
+	# The narrator text types out in real time (0.02 s a letter), so wait for the clock, not for frames.
+	await create_timer(4.0).timeout
+	# In this harness the narrator body label collapses to 1 px wide (same on HEAD, so not caused by the bead). Give it the width so the shot is readable.
+	(screen.get_node("%BodyLabel") as Label).custom_minimum_size.x = 800
+	await process_frame
+	await process_frame
+	var file_name := fixture_name if profile.is_empty() else "%s_%s" % [fixture_name, profile]
+	var path := out_dir.path_join(file_name + ".png")
+	var err := root.get_texture().get_image().save_png(path)
+	print("SHOT %s -> %s (err=%d)" % [fixture_name, ProjectSettings.globalize_path(path), err])
+	screen.queue_free()
+	await process_frame
+
+
+## V2-WEAVE-003 S12: the approved Thread words on the Realm Select result block.
+func _render_copy_part(fixture_name: String, out_dir: String, profile: String, layout: Dictionary) -> void:
+	var back := ColorRect.new()
+	back.color = Color(0.239, 0.353, 0.278)
+	back.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(back)
+	var logical: Vector2 = layout.get("logical_size", Vector2(1280, 720))
+	if fixture_name == "copy_result_block":
+		var block := (load("res://ui/components/ThreadResultBlock.tscn") as PackedScene).instantiate() as Control
+		back.add_child(block)
+		block.position = Vector2(40, 40)
+		block.custom_minimum_size.x = minf(900.0, logical.x - 80.0)
+		block.call("set_logical_height", int(logical.y))
+		var held: Array = []
+		for i in 4:
+			held.append({ "id": "t.%d" % i, "virtue": ["courage", "truth", "wisdom", "empathy"][i], "quality_tier": "clean", "arrived_seq": i })
+		var loose: Array = [{ "id": "t.4", "virtue": "humility", "quality_tier": "compromised", "arrived_seq": 4, "step": "loose" }]
+		block.call("set_snapshot", { "last_threads_result": { "earned_count": 5, "entered_held": held, "entered_loose": loose, "decision": "weave_one" },
+			"thread_count": 5, "thread_held_count": 4, "thread_cap": 4, "thread_loose_count": 1 })
+	for _i in range(SETTLE_FRAMES):
+		await process_frame
+	var file_name := fixture_name if profile.is_empty() else "%s_%s" % [fixture_name, profile]
+	var path := out_dir.path_join(file_name + ".png")
+	var err := root.get_texture().get_image().save_png(path)
+	print("SHOT %s -> %s (err=%d)" % [fixture_name, ProjectSettings.globalize_path(path), err])
+	back.queue_free()
+	await process_frame
+
+
+func _keeper_thread_snapshot(virtue: String, step: String) -> Dictionary:
+	return { "type": "flow.keeper_thread_return", "meta": { "t": 1 }, "actions": {
+			"cta.continue": { "type": "flow.keeper.continue", "slot": "cta.continue", "label": "Continue" } },
+		"data": { "step": step, "title": "[WORKING] First Thread", "lines": ["[WORKING] A First Thread returns carrying %s, ember-warm and unfinished." % virtue.capitalize()],
+			"selected_virtue": virtue, "first_thread_id": "thread_first", "sanctum_layout": {}, "sanctum_occupants": [], "ase_flame": {} } }
+
+
 func _fixtures() -> Dictionary:
 	var recover := { "type": "recover", "hold_progress": 1, "hold_required": 3 }
 	var endure := { "type": "endure", "round": 4, "rounds_required": 8, "waves_remaining": 2 }
 	var escort := { "type": "guide_spirit", "guide_mode": "escort", "spirit_name": "Nana", "destination_reached": false }
 	var fx := InventoryUIFixtures
-	return {
+	var keeper := {}
+	for v in ["courage", "wisdom", "leadership", "acceptance", "humility", "forgiveness", "truth", "generosity", "compassion", "empathy"]:
+		keeper["keeper_thread_" + v] = [_keeper_thread_snapshot(v, "thread_returns")]
+	keeper["keeper_thread_weaving_courage"] = [_keeper_thread_snapshot("courage", "first_weaving")]
+	var table := {
 		"invs_sanctum": [fx.sanctum_snap(fx.standard()), "inv:toggle_sanct", "inv:select:sanctum:0"],
 		"invs_sanctum_empty_details": [fx.sanctum_snap(fx.standard()), "inv:toggle_sanct"],
 		"invs_both_panels": [fx.sanctum_snap(fx.standard()), "inv:toggle_sanct", "inv:toggle_pack", "inv:select:pack:0"],
@@ -443,8 +512,17 @@ func _fixtures() -> Dictionary:
 			"batch_totals": [430, 860, 1290, 1720, 2150, 2580, 3010, 3440, 3870, 4300],
 			"ase_balance": 500,
 			"summon_grade_options": _summon_grades(430, 430) })],
+		"weave_select_empty":    [_weave_sanctum(), _weave("select", false, false)],
+		"weave_select_echo":     [_weave_sanctum(), _weave("select", true, false)],
+		"weave_select_thread":   [_weave_sanctum(), _weave("select", false, true)],
+		"weave_invitation":      [_weave_sanctum(), _weave("invitation", true, true)],
+		"weave_sanctum_threads": [_weave_sanctum_threads()],
 		"summon_price_short":    [_summon({ "ase_balance": 100, "batch_affordable_max": 0, "summon_disabled": true, "ase_short_by": 45 })],
 	}
+	for n in ["copy_result_block"]:
+		keeper[n] = [{}]
+	table.merge(keeper)
+	return table
 
 
 func _summon_grades(uncalled: int, after: int) -> Array:
@@ -453,6 +531,39 @@ func _summon_grades(uncalled: int, after: int) -> Array:
 		{ "key": "called", "label": "Called", "enabled": false, "ase_cost": uncalled + 90, "ase_cost_after": after + 90 },
 		{ "key": "chosen", "label": "Chosen", "enabled": false, "ase_cost": uncalled + 340, "ase_cost_after": after + 340 },
 	]
+
+
+func _weave_sanctum() -> Dictionary:
+	return { "type": "flow.sanctum", "meta": { "t": 1 }, "data": {}, "actions": {} }
+
+
+## The Sanctum with the string: 4 held, 3 loose, cap 6 (the same Threads as _weave). The Thread tap action is what the string needs.
+func _weave_sanctum_threads() -> Dictionary:
+	var w := _weave("select", false, false)["data"] as Dictionary
+	return { "type": "flow.sanctum", "meta": { "t": 1 }, "data": { "thread_held": w["thread_reserve"], "thread_loose": w["thread_loose"], "thread_reserve_cap": 6 },
+		"actions": { "nav.weaving_rite": { "type": "weave.enter_rite", "label": "Weaving", "slot": "nav.weaving_rite", "disabled": false } } }
+
+
+## flow.weaving_rite as FlowWeavingRiteState builds it (D-52): 4 held, 3 loose, cap 6, 4 roster Echoes.
+func _weave(phase: String, echo: bool, thread: bool) -> Dictionary:
+	var held: Array = []
+	for i in 4:
+		held.append({ "id": "t.%d" % i, "virtue": ["courage", "truth", "wisdom", "empathy"][i], "quality_tier": ["clean", "compromised", "broken", "clean"][i], "arrived_seq": i })
+	var loose: Array = []
+	for j in 3:
+		loose.append({ "id": "t.l%d" % j, "virtue": "truth", "quality_tier": "broken", "arrived_seq": 10 + j, "step": "loose" })
+	var cands: Array = []
+	for k in 4:
+		cands.append({ "id": "e.%d" % k, "name": ["Akua", "Kweku", "Yaw", "Ama"][k], "standing": 1 + k, "calling": ["okofor", "aduro", "okomfo", "kra-soro"][k], "calling_origin": "uncalled" })
+	return { "type": "flow.weaving_rite", "meta": { "t": 2 },
+		"data": { "phase": phase, "thread_reserve": held, "thread_loose": loose, "thread_reserve_cap": 6,
+			"selected_thread_id": "t.1" if thread else "", "echo_candidates": cands,
+			"selected_echo": { "id": "e.1", "name": "Kweku", "standing": 2, "calling_origin": "uncalled" } if echo else {},
+			"invitation_lines": ["[WORKING] line one", "[WORKING] line two"] if phase == "invitation" else [],
+			"outcome": "", "aftermath_lines": [], "non_chosen": [] },
+		"actions": { "nav.back": { "type": "flow.go_state", "to": "flow.sanctum", "label": "Back", "slot": "nav.back", "disabled": false },
+			"cta.begin_rite": { "type": "weave.begin_rite", "label": "Begin Rite", "slot": "cta.begin_rite", "disabled": phase != "invitation" },
+			"cta.confirm": { "type": "weave.confirm", "label": "Confirm", "slot": "cta.confirm", "disabled": true } } }
 
 
 # FlowSummonState.build_snapshot data keys, V2-ECONOMY-004 Phase 5.5. Defaults: 7 living, 700 Ase.

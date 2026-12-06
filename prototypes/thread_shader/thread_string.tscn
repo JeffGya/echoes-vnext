@@ -1,0 +1,71 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://prototypes/thread_shader/thread_string.gd" id="1"]
+[ext_resource type="PackedScene" path="res://prototypes/thread_shader/bead.tscn" id="2"]
+[ext_resource type="Texture2D" path="res://prototypes/thread_shader/art/rope.png" id="3"]
+[ext_resource type="Texture2D" path="res://prototypes/thread_shader/art/tassel.png" id="4"]
+
+[node name="ThreadString" type="Node2D"]
+texture_repeat = 2
+script = ExtResource("1")
+
+[node name="Panel" type="ColorRect" parent="."]
+offset_right = 40.0
+offset_bottom = 40.0
+color = Color(0.42, 0.353, 0.278, 1)
+
+[node name="Rope" type="Sprite2D" parent="."]
+centered = false
+texture = ExtResource("3")
+region_enabled = true
+region_rect = Rect2(0, 0, 67, 542)
+
+[node name="Beads" type="Node2D" parent="."]
+
+[node name="Bead1" parent="Beads" instance=ExtResource("2")]
+state = "ready"
+virtue = "courage"
+tier = "clean"
+
+[node name="Bead2" parent="Beads" instance=ExtResource("2")]
+state = "ready"
+virtue = "acceptance"
+tier = "compromised"
+
+[node name="Bead3" parent="Beads" instance=ExtResource("2")]
+state = "ready"
+virtue = "truth"
+tier = "broken"
+
+[node name="Bead4" parent="Beads" instance=ExtResource("2")]
+state = "ready"
+virtue = "empathy"
+tier = "clean"
+
+[node name="Bead5" parent="Beads" instance=ExtResource("2")]
+state = "empty"
+virtue = "leadership"
+tier = "compromised"
+
+[node name="Bead6" parent="Beads" instance=ExtResource("2")]
+state = "empty"
+virtue = "forgiveness"
+tier = "broken"
+
+[node name="Bead7" parent="Beads" instance=ExtResource("2")]
+state = "loose"
+virtue = "compassion"
+tier = "clean"
+
+[node name="Bead8" parent="Beads" instance=ExtResource("2")]
+state = "loose"
+virtue = "wisdom"
+tier = "compromised"
+
+[node name="Bead9" parent="Beads" instance=ExtResource("2")]
+state = "loose"
+virtue = "humility"
+tier = "broken"
+
+[node name="Tassel" type="Sprite2D" parent="."]
+texture = ExtResource("4")

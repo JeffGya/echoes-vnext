@@ -1193,7 +1193,7 @@ static func _apply_additive_defaults_and_repairs(save: Dictionary, logger: Struc
 			repaired = true
 			repaired_notes.append("sanctum.unravel_ledger set to [] (wrong type)")
 		# V2-WEAVE-003: Thread counters. A wrong type becomes 0 (a missing key is not a repair).
-		for counter_key in ["thread_seq_next", "cap_high_water", "defer_skip_run"]:
+		for counter_key in ["thread_seq_next", "cap_high_water", "defer_skip_run", "thread_events_seen"]:
 			if sanctum.has(counter_key):
 				var counter_type := typeof(sanctum[counter_key])
 				if counter_type != TYPE_INT and counter_type != TYPE_FLOAT:
@@ -1202,6 +1202,14 @@ static func _apply_additive_defaults_and_repairs(save: Dictionary, logger: Struc
 					repaired_notes.append("sanctum.%s set to 0 (wrong type)" % counter_key)
 				else:
 					sanctum[counter_key] = int(sanctum[counter_key])
+		# D-37: the seen count cannot exceed the ledger it counts (and is never negative).
+		if sanctum.has("thread_events_seen"):
+			var ledger_len: int = (sanctum["unravel_ledger"] as Array).size() if sanctum.get("unravel_ledger") is Array else 0
+			var seen_now: int = int(sanctum["thread_events_seen"])
+			if seen_now < 0 or seen_now > ledger_len:
+				sanctum["thread_events_seen"] = clampi(seen_now, 0, ledger_len)
+				repaired = true
+				repaired_notes.append("sanctum.thread_events_seen clamped to the ledger length")
 		# V2-WEAVE-003: a Thread with no arrived_seq gets the next free values, by id, above every existing one.
 		var seq_ceiling := int(sanctum.get("thread_seq_next", 0)) - 1
 		var seq_missing: Array = []

@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" uid="uid://bond_tier_bar" path="res://ui/components/BondTierBar.tscn" id="4_bondtier"]
 [ext_resource type="Script" path="res://ui/screens/sanctum/ContinuityFlameControl.gd" id="5_contflame"]
 [ext_resource type="Script" path="res://ui/screens/sanctum/ConstellationLines.gd" id="6_constlines"]
+[ext_resource type="PackedScene" path="res://ui/components/thread/ThreadString.tscn" id="9_threadstring"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ase_tip"]
 content_margin_left = 6.0
@@ -99,6 +100,7 @@ theme_override_constants/margin_right = 24
 theme_override_constants/margin_bottom = 24
 
 [node name="LayoutRoot" type="Control" parent="RootMargin" unique_id=500445284]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -229,6 +231,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 
 [node name="AseCard" type="PanelContainer" parent="RootMargin/LayoutRoot/OverviewFlow/TopBand" unique_id=1636904382]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(260, 0)
 layout_mode = 2
 size_flags_vertical = 0
@@ -422,57 +425,8 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="ThreadPanel" type="PanelContainer" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/RightStack" unique_id=141392106]
-layout_mode = 2
-size_flags_vertical = 0
-theme_type_variation = &"SanctumCard"
-
-[node name="ThreadMargin" type="MarginContainer" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/RightStack/ThreadPanel" unique_id=1902285329]
-layout_mode = 2
-theme_override_constants/margin_left = 16
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_right = 16
-theme_override_constants/margin_bottom = 10
-
-[node name="ThreadStack" type="VBoxContainer" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/RightStack/ThreadPanel/ThreadMargin" unique_id=1559044045]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 5
-
-[node name="ThreadHeader" type="Label" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/RightStack/ThreadPanel/ThreadMargin/ThreadStack" unique_id=1019757634]
-layout_mode = 2
-theme_type_variation = &"ContentBasePanel"
-text = "Thread Reserve"
-
-[node name="ThreadRule" type="PanelContainer" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/RightStack/ThreadPanel/ThreadMargin/ThreadStack" unique_id=1492732926]
-custom_minimum_size = Vector2(0, 2)
-layout_mode = 2
-theme_type_variation = &"SanctumRuleGold"
-
-[node name="ThreadCountLabel" type="Label" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/RightStack/ThreadPanel/ThreadMargin/ThreadStack" unique_id=604285264]
+[node name="ThreadString" parent="RootMargin/LayoutRoot" instance=ExtResource("9_threadstring")]
 unique_name_in_owner = true
-layout_mode = 2
-text = "0 threads held in reserve."
-autowrap_mode = 3
-
-[node name="ThreadEmptyLabel" type="Label" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/RightStack/ThreadPanel/ThreadMargin/ThreadStack" unique_id=1596995408]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"SanctumMuted"
-text = "No threads are resting in the reserve."
-autowrap_mode = 3
-
-[node name="ThreadSlots" type="HBoxContainer" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/RightStack/ThreadPanel/ThreadMargin/ThreadStack" unique_id=1111494862]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="ThreadNoteLabel" type="Label" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/RightStack/ThreadPanel/ThreadMargin/ThreadStack" unique_id=453092976]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"SanctumMuted"
-text = "Weaving begins from an Echo's rite path."
-autowrap_mode = 3
 
 [node name="EchoDetailPanel" type="PanelContainer" parent="RootMargin/LayoutRoot" unique_id=725212570]
 unique_name_in_owner = true

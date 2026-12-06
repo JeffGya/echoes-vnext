@@ -1,0 +1,214 @@
+{
+ "S": 0.43243243243243246,
+ "pieces": {
+  "bubble": {
+   "bbox": [
+    257,
+    206,
+    740,
+    797
+   ],
+   "px": [
+    320,
+    345
+   ],
+   "lean_magenta_px": 0
+  },
+  "glass": {
+   "bbox": [
+    284,
+    234,
+    683,
+    736
+   ],
+   "px": [
+    295,
+    318
+   ],
+   "lean_magenta_px": 0
+  },
+  "tassel": {
+   "bbox": [
+    412,
+    114,
+    430,
+    1048
+   ],
+   "px": [
+    186,
+    453
+   ],
+   "lean_magenta_px": 0
+  },
+  "tie": {
+   "bbox": [
+    476,
+    603,
+    303,
+    45
+   ],
+   "px": [
+    131,
+    19
+   ],
+   "lean_magenta_px": 0
+  },
+  "rope": {
+   "bbox": [
+    549,
+    0,
+    156,
+    1254
+   ],
+   "px": [
+    67,
+    542
+   ],
+   "lean_magenta_px": 0
+  },
+  "ball_loose_clean": {
+   "bbox": [
+    314,
+    297,
+    623,
+    610
+   ],
+   "px": [
+    269,
+    264
+   ],
+   "lean_magenta_px": 0
+  },
+  "ball_loose_compromised": {
+   "bbox": [
+    316,
+    296,
+    620,
+    609
+   ],
+   "px": [
+    268,
+    263
+   ],
+   "lean_magenta_px": 0
+  },
+  "ball_loose_broken": {
+   "bbox": [
+    323,
+    292,
+    572,
+    565
+   ],
+   "px": [
+    247,
+    244
+   ],
+   "lean_magenta_px": 0
+  },
+  "ball_ready_clean": {
+   "bbox": [
+    341,
+    316,
+    585,
+    569
+   ],
+   "px": [
+    253,
+    246
+   ],
+   "lean_magenta_px": 0
+  },
+  "ball_ready_compromised": {
+   "bbox": [
+    340,
+    316,
+    586,
+    569
+   ],
+   "px": [
+    253,
+    246
+   ],
+   "lean_magenta_px": 0
+  },
+  "ball_ready_broken": {
+   "bbox": [
+    341,
+    316,
+    584,
+    569
+   ],
+   "px": [
+    253,
+    246
+   ],
+   "lean_magenta_px": 0
+  },
+  "ball_undone_clean": {
+   "bbox": [
+    294,
+    353,
+    621,
+    655
+   ],
+   "px": [
+    269,
+    283
+   ],
+   "lean_magenta_px": 0
+  },
+  "ball_undone_compromised": {
+   "bbox": [
+    294,
+    354,
+    621,
+    649
+   ],
+   "px": [
+    269,
+    281
+   ],
+   "lean_magenta_px": 0
+  },
+  "ball_undone_broken": {
+   "bbox": [
+    294,
+    352,
+    621,
+    654
+   ],
+   "px": [
+    269,
+    283
+   ],
+   "lean_magenta_px": 0
+  },
+  "interior": {
+   "bbox": [
+    257,
+    206,
+    740,
+    797
+   ],
+   "px": [
+    320,
+    345
+   ],
+   "area_native": 485447,
+   "ink_native": 115653
+  }
+ },
+ "bubble": {
+  "cx": 626.5,
+  "cy": 604.0,
+  "icx": 625.5,
+  "icy": 600.0,
+  "holeX": 626,
+  "holeTop": 225.5,
+  "holeBot": 977.0,
+  "interior_bbox_centre_measured": [
+   626.5,
+   604.0
+  ]
+ }
+}

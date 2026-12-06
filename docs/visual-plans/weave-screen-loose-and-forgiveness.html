@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Echoes · Weave screen, loose Threads, forgiveness (V2-WEAVE-003 step 7 · M3)</title>
+<style>
+:root{color-scheme:dark;--bg:#1c1713;--panel:#2a231d;--cream:#fff1d8;--muted:#d0bba5;--line:#66513e;--gold:#e4c674;--blue:#badff0;--real:#9be09b;--prov:#e0b050;--ink:#3d2817}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--cream);font:15px/1.5 system-ui,sans-serif}
+main,header,footer{max-width:1560px;margin:auto;padding:0 18px}
+header{padding-top:22px}main{padding-bottom:30px}footer{padding-bottom:70px}
+h1,h2,h3,h4,p,ul,ol{margin:0}
+h1{font:500 clamp(1.6rem,3.6vw,2.2rem)/1.15 Georgia,serif}
+h2{font:500 1.5rem/1.2 Georgia,serif;margin-bottom:6px}
+h3{font-size:1.02rem;color:var(--gold);margin:14px 0 6px}
+.muted,.note{color:var(--muted)}
+section{border-top:1px solid var(--line);margin-top:30px;padding-top:14px}
+ul,ol{padding-left:22px}li{margin:3px 0}
+code{font:12.5px ui-monospace,Menlo,monospace;background:#3a2e24;padding:0 4px;border-radius:3px}
+button{color:inherit;background:#382d23;border:1px solid #8f7253;border-radius:4px;padding:7px 13px;min-height:48px;min-width:48px;font:inherit;cursor:pointer}
+button[aria-pressed=true]{background:var(--gold);color:#251a13;font-weight:700}
+button:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}
+.ctl .lab{font-size:.85rem;color:var(--muted);min-width:116px}
+.nav{position:sticky;top:0;z-index:50;background:#1c1713ee;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px;padding:6px 18px}
+.nav a{color:var(--gold);text-decoration:none;border:1px solid var(--line);border-radius:4px;padding:10px 12px;min-height:48px;display:inline-flex;align-items:center}
+.box{border:1px solid var(--line);background:#261f19;padding:12px 16px;margin:12px 0}
+.box.decide{border:2px solid var(--gold);background:#2d2a1c}
+.banner{border:2px dashed var(--prov);background:#33290f;color:#ffe9b0;padding:6px 12px;margin:8px 0;font-size:.9rem}
+.id{font:600 .75rem ui-monospace,Menlo,monospace;background:#3a2e24;border:1px solid var(--line);border-radius:3px;padding:1px 6px;white-space:nowrap}
+.pill{display:inline-block;font:700 .68rem system-ui;border-radius:9px;padding:1px 7px;white-space:nowrap}
+.pill.prov{background:#4a3a14;color:#ffe9b0;border:1px dashed var(--prov)}
+.pill.work{background:#2b2b3d;color:#d8d8ff;border:1px dotted #9a9ae0}
+table{border-collapse:collapse;width:100%;font-size:.84rem;margin:8px 0}
+th,td{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+th{color:var(--gold)}
+td.ok{color:#9be09b}td.no{color:#ffd27a;font-weight:700}
+#status,.status{font:13px/1.5 ui-monospace,Menlo,monospace;background:#14100d;border:1px solid var(--line);padding:6px 10px;margin:8px 0;min-height:32px}
+.legend span{display:inline-block;margin-right:14px}
+.sw{display:inline-block;width:18px;height:12px;vertical-align:middle;margin-right:4px}
+/* frames */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;align-items:start}
+@media(max-width:1100px){.grid2,.grid3{grid-template-columns:1fr}}
+.cell h4{margin:0 0 4px;font:600 .85rem system-ui;color:var(--gold)}
+.cell .ro{font:12px/1.45 ui-monospace,Menlo,monospace;color:var(--muted);margin-top:4px}
+.fw{border:1px solid var(--line);background:#111;overflow:hidden;position:relative}
+.fw.scroll{overflow:auto}
+.vfr{position:relative;transform-origin:0 0;overflow:hidden;font:16px/1.35 system-ui,sans-serif;color:var(--ink)}
+.bd{position:absolute;inset:0;background:linear-gradient(rgba(25,15,8,.18),rgba(25,15,8,.3)),url(../concept_art/sanctum/dormant_sanctum_concept_v03.png) center/cover #3b2f1f}
+.abs{position:absolute}
+.g-dark{position:absolute;background:rgba(26,39,30,.94);border:2px solid rgba(212,175,55,.7);border-radius:8px;color:#f5f1e7}
+.s-card{position:absolute;background:rgba(243,231,211,.95);border:2px solid rgba(160,125,62,.64);border-radius:18px 5px 14px 8px;padding:10px 14px;color:var(--ink);overflow:hidden}
+.s-kick{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#a07d3e}
+.s-rule{height:2px;background:#a07d3e;margin:4px 0}
+.s-muted{color:#6d6d6d;font-size:13px}
+.btn-st{display:inline-flex;align-items:center;justify-content:center;min-width:48px;min-height:48px;padding:0 12px;border:2px solid rgba(160,125,62,.8);border-radius:6px;background:#f3e7d3;color:var(--ink);font-weight:600}
+.btn-st.cta{min-height:56px;background:#d4af37;border-color:#8a6a1f}
+.btn-st.dis{opacity:.55;border-style:dashed;background:#d9cdb8}
+.rail{position:absolute;display:flex;gap:6px;padding:8px 12px;background:rgba(26,39,30,.96);border:2px solid rgba(212,175,55,.68);border-radius:10px}
+.rail .rb{flex:1;min-width:48px;display:flex;align-items:center;justify-content:center;text-align:center;border:2px solid rgba(212,175,55,.55);border-radius:6px;color:#f5f1e7;background:rgba(243,231,211,.08);font-weight:600;line-height:1.1}
+.rail .rb.hot{background:rgba(212,175,55,.28);border-color:#d4af37}
+.guide{position:absolute;pointer-events:none;border:1px dashed #7fd0ff;color:#7fd0ff;font:11px/1 ui-monospace,Menlo,monospace}
+.guide.line{border-width:1px 0 0 0;left:0;right:0}
+.guide i{position:absolute;left:4px;top:3px;font-style:normal;background:#0b2230cc;padding:1px 3px}
+.chipfx{display:inline-flex;width:72px;height:72px;border:2px solid rgba(160,125,62,.7);border-radius:10px;background:#e9dcc2;align-items:center;justify-content:center;flex:none;font-size:28px}
+/* ---- thread string ---- */
+.sv{position:absolute;left:0;top:0}
+.sv svg.cord{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+.bead{position:absolute;left:0;top:0;transition:transform .6s cubic-bezier(.2,.7,.2,1),opacity .45s linear}
+.bead .bub,.bead .tint,.bead .hole,.bead .stub,.bead .ly{position:absolute;pointer-events:none;opacity:0;transition:opacity .45s linear}
+.bead .bub,.bead .ly{background-size:100% 100%;background-repeat:no-repeat}
+.bead .bub{filter:url(#key)}
+.bead .ly{filter:url(#key)}
+.bead .tint{border-radius:50%;background:rgba(190,215,225,.22)}
+.bead .hole{border-radius:50%;background:#2f4a58;border:1px solid #1d2f38}
+.bead .stub{background:#C0903F;border:1px solid #3D2817;border-width:0 1px}
+.bead[data-st=ready] .bub,.bead[data-st=ready] .tint,.bead[data-st=ready] .hole,.bead[data-st=ready] .stub,.bead[data-st=empty] .bub,.bead[data-st=empty] .hole,.bead[data-st=empty] .stub{opacity:1}
+.bead[data-st=ready] .ly.ready,.bead[data-st=loose] .ly.loose,.bead[data-st=undone] .ly.undone{opacity:1}
+.bead.gone{opacity:0}
+.bead .ring{position:absolute;pointer-events:none;border-radius:50%;opacity:0;transition:opacity .3s}
+.bead.sel .ring{opacity:1;border:3px solid var(--gold);box-shadow:0 0 0 2px #3d2817,0 0 0 4px rgba(0,0,0,.35)}
+.bead.sel.lsel .ring{border-style:dashed}
+body.virt .bead{filter:hue-rotate(var(--h,0deg))}
+.sv .chip{position:absolute;background:#33290f;border:1px dotted var(--prov);color:#ffe9b0;font:700 12px/1 system-ui;text-align:center;border-radius:8px;display:flex;align-items:center;justify-content:center}
+.sv .tassel{position:absolute;pointer-events:none}
+.sv .pin{position:absolute;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f0d58a,#a67c2a 70%);border:1.5px solid #3D2817;pointer-events:none}
+.hitov{position:absolute;pointer-events:none;border:2px dashed #7fd0ff;background:rgba(127,208,255,.12);z-index:30}
+.hitov.t{border-color:#ffd27a;background:rgba(255,210,122,.16)}
+.hitov.b{border-color:#9be09b;background:rgba(155,224,155,.10);border-width:1px}
+.hitov i{position:absolute;right:calc(100% + 4px);top:0;font:700 10px/1.1 ui-monospace,Menlo,monospace;color:#bfe9ff;background:#0b2230;padding:1px 3px;white-space:nowrap;font-style:normal}
+.tag{position:absolute;z-index:40;background:rgba(26,39,30,.97);border:2px solid #d4af37;border-radius:8px;color:#f5f1e7;padding:8px 12px;font:600 14px/1.35 system-ui}
+.tag .w{color:#ffe9b0;font-size:11px;letter-spacing:.04em}
+.tag::after{content:"";position:absolute;top:var(--ay,50%);right:-9px;width:14px;height:14px;background:rgba(26,39,30,.97);border:2px solid #d4af37;border-width:2px 2px 0 0;transform:translateY(-50%) rotate(45deg)}
+.tag.card{background:rgba(243,231,211,.98);color:var(--ink);border-color:rgba(160,125,62,.9);border-radius:18px 5px 14px 8px;font-weight:500}
+.tag.card::after{background:rgba(243,231,211,.98);border-color:rgba(160,125,62,.9)}
+.tag.nopt::after{display:none}
+.tag.hide{display:none}
+body.cvd-d .fw,body.cvd-d .cvdable{filter:url(#cvd-d)}
+body.cvd-p .fw,body.cvd-p .cvdable{filter:url(#cvd-p)}
+body.grey .fw,body.grey .cvdable{filter:grayscale(1)}
+body.rm *,body.rm *::before,body.rm *::after{transition:none!important;animation:none!important}
+@keyframes sway{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+.sv.sway{animation:sway .5s ease-in-out 2}
+@keyframes pulse{0%{opacity:0;transform:scale(.7)}40%{opacity:1}100%{opacity:0;transform:scale(1.5)}}
+.glow{position:absolute;border-radius:50%;border:3px solid var(--gold);pointer-events:none;animation:pulse .9s ease-out 1;opacity:0}
+@keyframes drift{0%{opacity:.95;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(var(--rot))}}
+.strand{position:absolute;height:3px;border-radius:2px;background:#9cc3d6;border:1px solid #3D2817;animation:drift .9s ease-out 1 forwards;pointer-events:none}
+.pb{position:absolute;min-width:14px;height:14px;border-radius:7px;background:var(--prov);color:#251a13;font:800 9px/14px system-ui;text-align:center;padding:0 3px;pointer-events:none;z-index:45}
+body.nomarks .pb{display:none}
+.pbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.pbar input[type=range]{min-width:240px;min-height:36px}
+
+.noanim,.noanim *{transition:none!important}
+.tag.card .w{color:#7a5a14}
+
+
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<filter id="key" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
+ <feComponentTransfer result="d">
+  <feFuncR type="table" tableValues="0.94 0.89 0.84 0.79 0.74 0.69 0.64 0.59 0.54 0.49 0.44 0.39 0.34 0.29 0.24 0.19 0.14 0.09 0.04 0.01 0.06"/>
+  <feFuncG type="table" tableValues="0.89 0.84 0.79 0.74 0.69 0.64 0.59 0.54 0.49 0.44 0.39 0.34 0.29 0.24 0.19 0.14 0.09 0.04 0.01 0.06 0.11"/>
+  <feFuncB type="table" tableValues="0.80 0.75 0.70 0.65 0.60 0.55 0.50 0.45 0.40 0.35 0.30 0.25 0.20 0.15 0.10 0.05 0.00 0.05 0.10 0.15 0.20"/>
+ </feComponentTransfer>
+ <feColorMatrix in="d" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  9 9 9 0 -1.08" result="a"/>
+ <feComposite in="SourceGraphic" in2="a" operator="in"/>
+</filter>
+<filter id="cvd-d" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.367322 0.860646 -0.227968 0 0  0.280085 0.672501 0.047413 0 0  -0.011820 0.042940 0.968881 0 0  0 0 0 1 0"/></filter>
+<filter id="cvd-p" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.152286 1.052583 -0.204868 0 0  0.114503 0.786281 0.099216 0 0  -0.003882 -0.048116 1.051998 0 0  0 0 0 1 0"/></filter>
+</defs></svg>
+
+<script>
+'use strict';
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+function el(tag,cls,par){const e=document.createElement(tag);if(cls)e.className=cls;if(par)par.appendChild(e);return e}
+const f1=n=>(Math.round(n*10)/10).toString();
+/* ---------- art (approved Acceptance images, cream background, by relative path) ---------- */
+const IMGDIR='../concept_art/threads/thread_ball_acceptance_';
+const imgUrl=(st,tier)=>`url(${IMGDIR}${st==='empty'?'empty_slot':st+'_'+tier}_v01.webp)`;
+const GEO={ready:{cx:.505,cy:.478,r:.25},loose:{cx:.50,cy:.48,r:.272},undone:{cx:.49,cy:.53,r:.29}};
+const BUB={cx:.496,cy:.472,rx:.365,ry:.315};
+const IB=1.269; /* image box in units of s: bubble long axis (840 of 1254 px) = .85 s */
+const TIERS=['clean','compromised','broken'];
+const HUES=[0,160,100,-60,220,40];
+let RMT=false;
+const RM=()=>RMT||matchMedia('(prefers-reduced-motion:reduce)').matches;
+function setRM(on){RMT=on;document.body.classList.toggle('rm',RM())}
+/* ---------- profiles (ResponsiveLayoutController.gd:73 and SanctumScreen.gd set_layout) ---------- */
+function profile(w,h){if(w<1200||h<680)return'compact';if(w<1440||h<810)return'standard';return'wide'}
+const DIM={ /* widths from SanctumScreen.gd:236-286; heights ESTIMATED from scene margins and fonts (Godot not run) */
+ compact:{lw:300,rw:280,hw:600,aw:220,hh:128,ah:104,sep:8},
+ standard:{lw:340,rw:320,hw:620,aw:240,hh:150,ah:120,sep:10},
+ wide:{lw:360,rw:340,hw:680,aw:260,hh:156,ah:124,sep:10}};
+const beadSanctum=h=>Math.max(24,Math.min(40,Math.round(.044*h)));
+const beadWeave=(w,h)=>Math.max(48,Math.round(profile(w,h)==='compact'?.067*h:.133*h));
+/* ---------- models ---------- */
+let KSEQ=1;
+const T=(tier,undone)=>({k:'t'+(KSEQ++),tier,undone:!!undone});
+const mk=(tiers,u)=>tiers.map((t,i)=>T(t,u&&u.includes(i)));
+function scenario(id){KSEQ=1;
+ switch(id){
+  case'a':return{cap:4,held:mk(['clean','compromised','clean','broken']),loose:mk(['clean','compromised'])};
+  case'b':return{cap:6,held:mk(['clean','clean','compromised','clean','broken','clean']),loose:mk(['clean','compromised','clean','broken','clean','compromised','clean','broken'])};
+  case'c':return{cap:4,held:[],loose:[]};
+  case'd':return{cap:4,held:mk(['clean','compromised','clean','broken']),loose:mk(['compromised','clean'],[0])};
+ }}
+const SCN={a:'4 held + 2 loose (cap 4)',b:'6 held + 8 loose (cap 6, 6 shown + "+2")',c:'Empty (4 empty slots)',d:'Coming undone (4 held, 2 loose, first loose coming undone)'};
+/* ---------- geometry (pure) ---------- */
+function geom(s,m,o){
+ const weave=o.mode==='weave',pad=Math.max(3,Math.round(.06*s)),Tt=.3*s;
+ const P=weave?Math.max(.9*s,.85*s+8):.9*s;
+ const LP=weave?Math.max(.64*s+8,48):.64*s;
+ const slot=[];for(let i=0;i<m.cap;i++)slot.push(Tt+.53*s+i*P);
+ const slotsEnd=slot[m.cap-1]+.43*s;
+ const n=Math.min(m.loose.length,o.K===undefined?Infinity:o.K),loose=[];
+ for(let j=0;j<n;j++)loose.push(slotsEnd+.05*s+.32*s+j*LP);
+ let end=n?loose[n-1]+.32*s:slotsEnd;
+ const hid=m.loose.length-n;let chip=null;
+ if(hid){const ch=Math.max(18,Math.round(.55*s));chip={y:end+.06*s+ch/2,h:ch,w:Math.max(30,Math.round(.9*s)),hid};end+=.06*s+ch}
+ const knot=end+.1*s;
+ const tas=o.tassel?{top:knot,h:1.1*s,w:.7*s}:null;
+ const ext=(tas?tas.top+tas.h:knot+.1*s);
+ const Wc=Math.round(.8*s+2*pad);
+ return{s,pad,Tt,P,LP,slot,slotsEnd,loose,n,hid,chip,knot,tas,ext,Wc,H:Math.round(ext)};
+}
+/* how many loose balls fit a given length */
+function kFit(s,m,o,avail,kmax){let k=0;for(let i=1;i<=Math.min(kmax,m.loose.length);i++){if(geom(s,m,Object.assign({},o,{K:i})).H<=avail)k=i}return k}
+/* ---------- bead ---------- */
+function layerCss(g,s){const B=IB*s;return`width:${B}px;height:${B}px;left:${s/2-g.cx*B}px;top:${s/2-g.cy*B}px;clip-path:circle(${g.r*100}% at ${g.cx*100}% ${g.cy*100}%)`}
+function mkBead(s,tier){
+ const b=el('div','bead');b.style.width=b.style.height=s+'px';
+ const B=IB*s,bub=el('div','bub',b);
+ bub.style.cssText=`background-image:${imgUrl('empty')};width:${B}px;height:${B}px;left:${s/2-BUB.cx*B}px;top:${s/2-BUB.cy*B}px;transform-origin:${BUB.cx*100}% ${BUB.cy*100}%;transform:rotate(90deg);clip-path:ellipse(${BUB.rx*100}% ${BUB.ry*100}% at ${BUB.cx*100}% ${BUB.cy*100}%)`;
+ if(tier){['ready','loose','undone'].forEach(st=>{const l=el('div','ly '+st,b);l.style.cssText=`background-image:${imgUrl(st,tier)};`+layerCss(GEO[st],s)})}
+ const ti=el('div','tint',b);ti.style.cssText=`width:${.70*s}px;height:${.83*s}px;left:${.15*s}px;top:${.085*s}px`;
+ const cw=Math.max(3,Math.round(.075*s));
+ [.085*s+.04*s,.915*s-.04*s-.09*s].forEach(y=>{const h=el('div','hole',b);h.style.cssText=`width:${.2*s}px;height:${.09*s}px;left:${.4*s}px;top:${y}px`});
+ [.085*s-.02*s,.915*s-.1*s].forEach(y=>{const st=el('div','stub',b);st.style.cssText=`width:${cw}px;height:${.12*s}px;left:${s/2-cw/2}px;top:${y+.03*s}px`});
+ const rg=el('div','ring',b);rg.style.cssText=`left:${.06*s}px;top:${.02*s}px;width:${.88*s}px;height:${.96*s}px`;
+ return b;
+}
+function tasselSvg(w,h){
+ return`<svg width="${w}" height="${h}" viewBox="0 0 70 110" aria-hidden="true"><g stroke="#3D2817" stroke-width="2.4" stroke-linejoin="round"><circle cx="35" cy="14" r="11" fill="#C0903F"/><path d="M22 24 L48 24 L58 100 L12 100 Z" fill="#C0903F"/><path d="M12 100 L58 100" stroke="#7B5424"/></g><g stroke="#7B5424" stroke-width="2"><path d="M22 28 L19 98M30 28 L28 98M40 28 L42 98M48 28 L52 98"/></g></svg>`;
+}
+/* ---------- string view ---------- */
+class SV{
+ constructor(host,s,o){
+  this.s=s;this.o=Object.assign({mode:'sanctum',K:6,tassel:true,hits:false,hue:false,ropeMoves:true,onBead:null},o);
+  this.host=host;this.root=el('div','sv',host);this.sel=null;this.nodes={};
+  this.root.insertAdjacentHTML('beforeend','<svg class="cord" aria-hidden="true"></svg>');this.svg=this.root.lastElementChild;
+  this.bl=el('div','',this.root);this.bl.style.cssText='position:absolute;left:0;top:0';
+  this.chipEl=el('div','chip',this.root);this.chipEl.style.display='none';
+  this.tasEl=el('div','tassel',this.root);this.tasEl.style.display='none';
+  this.pinEl=el('div','pin',this.root);
+  this.hitL=el('div','',this.root);
+  if(this.o.onBead)this.bl.addEventListener('click',e=>{const b=e.target.closest('.bead');if(b&&b.dataset.k)this.o.onBead(b.dataset.k)});
+ }
+ set(m,anim){
+  const s=this.s,o=this.o,g=geom(s,m,o),cx=g.Wc/2,N=this.nodes,want={};
+  this.m=m;this.g=g;
+  const pos=(k,y,st,tier,x0,opacity)=>{want[k]=1;let n=N[k];
+   if(!n){const e=mkBead(s,k.startsWith('slot')?null:tier);e.dataset.k=k;this.bl.appendChild(e);
+    e.classList.add('noanim');e.dataset.st=st;n=N[k]={el:e};this.place(e,cx,y,0,1);void e.offsetWidth;e.classList.remove('noanim');}
+   n.el.dataset.st=st;n.el.style.zIndex=k.startsWith('slot')?1:2;return n};
+  const ropePts=[[cx,0]];
+  for(let i=0;i<m.cap;i++){const hv=m.held[i];const sel=hv&&hv.k===this.sel;const dx=sel?-.28*s:0;
+   const sn=pos('slot'+i,g.slot[i],'empty',null);this.place(sn.el,cx,g.slot[i],0,i>=m.held.length?1:0);
+   if(hv){const n=pos(hv.k,g.slot[i],'ready',hv.tier);this.place(n.el,cx,g.slot[i],dx,1);n.el.classList.toggle('sel',sel);n.el.classList.remove('lsel');this.hue(n.el,hv)}
+   ropePts.push([cx+(o.ropeMoves?dx:0),g.slot[i]])}
+  m.loose.slice(0,g.n).forEach((t,j)=>{const sel=t.k===this.sel;const n=pos(t.k,g.loose[j],t.undone?'undone':'loose',t.tier);this.place(n.el,cx,g.loose[j],0,t.ghost?0:1);n.el.classList.toggle('sel',sel);n.el.classList.toggle('lsel',sel);this.hue(n.el,t);ropePts.push([cx,g.loose[j]])});
+  for(const k of Object.keys(N)){if(want[k])continue;const n=N[k];delete N[k];
+   if(anim&&!RM()){n.el.classList.add('gone');setTimeout(()=>n.el.remove(),700)}else n.el.remove()}
+  ropePts.push([cx,g.knot]);
+  const cw=Math.max(3,Math.round(s*.075)),d=this.cat(ropePts);
+  this.svg.innerHTML=`<path d="${d}" fill="none" stroke="#3D2817" stroke-width="${cw+3}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#C0903F" stroke-width="${cw}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#7B5424" stroke-width="${cw}" stroke-dasharray="${(cw*.4).toFixed(1)} ${(cw*.95).toFixed(1)}" stroke-linejoin="round"/>`;
+  const pr=Math.max(4,.2*s);Object.assign(this.pinEl.style,{width:2*pr+'px',height:2*pr+'px',left:cx-pr+'px',top:-pr+'px',display:o.pin===false?'none':''});
+  if(g.chip){const c=g.chip,cs=this.chipEl.style;cs.display='flex';cs.width=c.w+'px';cs.height=c.h+'px';cs.left=cx-c.w/2+'px';cs.top=c.y-c.h/2+'px';cs.fontSize=Math.max(12,Math.round(.34*s))+'px';this.chipEl.textContent='+'+c.hid}else this.chipEl.style.display='none';
+  if(g.tas){const t=g.tas,ts=this.tasEl.style;ts.display='';ts.left=cx-t.w/2+'px';ts.top=t.top+'px';this.tasEl.innerHTML=tasselSvg(t.w,t.h)}else this.tasEl.style.display='none';
+  this.root.style.width=g.Wc+'px';this.root.style.height=g.H+'px';
+  this.hits(g,cx);
+  return g;
+ }
+ hue(e,t){e.style.setProperty('--h',HUES[(parseInt(t.k.slice(1))||0)%6]+'deg')}
+ place(e,cx,y,dx,op){e.style.transform=`translate(${cx-this.s/2+dx}px,${y-this.s/2}px)`;e.style.opacity=op}
+ cat(p){let d=`M${p[0][0].toFixed(1)} ${p[0][1].toFixed(1)}`;
+  for(let i=0;i<p.length-1;i++){const a=p[i-1]||p[i],b=p[i],c=p[i+1],e=p[i+2]||c;
+   d+=`C${(b[0]+(c[0]-a[0])/6).toFixed(1)} ${(b[1]+(c[1]-a[1])/6).toFixed(1)} ${(c[0]-(e[0]-b[0])/6).toFixed(1)} ${(c[1]-(e[1]-b[1])/6).toFixed(1)} ${c[0].toFixed(1)} ${c[1].toFixed(1)}`}
+  return d}
+ hits(g,cx){
+  const H=this.hitL;H.innerHTML='';if(!this.o.hits)return;
+  const mode=this.o.mode,m=this.m;
+  if(mode==='sanctum'){
+   const w=Math.max(48,g.Wc),tasH=g.tas?Math.max(48,g.tas.h+.2*g.s):0,tTop=g.tas?g.tas.top-.1*g.s:g.H;
+   const a=el('div','hitov',H);a.style.cssText=`left:${cx-w/2}px;top:0;width:${w}px;height:${g.tas?tTop:g.H}px`;a.innerHTML=`<i>strip tap ${Math.round(w)} wide</i>`;
+   if(g.tas){const b=el('div','hitov t',H);const tw=Math.max(48,g.tas.w);b.style.cssText=`left:${cx-tw/2}px;top:${tTop}px;width:${tw}px;height:${g.H-tTop}px`;b.innerHTML=`<i>tassel drag</i>`}
+  }else{
+   const w=Math.max(48,g.Wc);
+   m.held.forEach((t,i)=>{const b=el('div','hitov b',H);b.style.cssText=`left:${cx-w/2}px;top:${g.slot[i]-g.P/2}px;width:${w}px;height:${g.P}px`;if(i===0)b.innerHTML=`<i>${Math.round(w)}×${Math.round(g.P)}</i>`});
+   m.loose.slice(0,g.n).forEach((t,j)=>{const b=el('div','hitov b',H);b.style.cssText=`left:${cx-w/2}px;top:${g.loose[j]-g.LP/2}px;width:${w}px;height:${g.LP}px`;if(j===0)b.innerHTML=`<i>${Math.round(w)}×${Math.round(g.LP)}</i>`});
+  }
+ }
+}
+/* ---------- misc ---------- */
+function mount(host,v,scale){const w=el('div','fw',host);w.style.width=Math.ceil(parseFloat(v.style.width)*scale)+'px';w.style.height=Math.ceil(parseFloat(v.style.height)*scale)+'px';v.style.transform=`scale(${scale})`;w.appendChild(v);return w}
+function rails(v,W,H,hot){
+ const names=['Inventory','Party','Summon','Choose Realm','Vows','Weaving'],rw=Math.min(980,W-48),rl=(W-rw)/2;
+ v.insertAdjacentHTML('beforeend',`<div class="rail" style="left:${rl}px;top:${H-108}px;width:${rw}px;height:88px;padding:16px 26px">${names.map(n=>`<div class="rb${n===hot?' hot':''}" style="font-size:${W<1100?13:15}px">${n}</div>`).join('')}</div>`);
+ return{x:rl,y:H-108,w:rw,h:88}}
+function rectX(a,b){const x=Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)),y=Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));return{w:x,h:y,area:x*y}}
+function bindToggles(){
+ $$('[data-cvd]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.cvd;document.body.classList.remove('cvd-d','cvd-p','grey');if(k==='d')document.body.classList.add('cvd-d');if(k==='p')document.body.classList.add('cvd-p');if(k==='g')document.body.classList.add('grey');$$('[data-cvd]').forEach(x=>x.setAttribute('aria-pressed',x===b))}));
+ const rm=$('#rm');if(rm)rm.addEventListener('click',()=>{setRM(!RMT);rm.setAttribute('aria-pressed',RMT)});
+ const mk_=$('#marks');if(mk_)mk_.addEventListener('click',()=>{const on=document.body.classList.toggle('nomarks');mk_.setAttribute('aria-pressed',!on)});
+}
+
+</script>
+<header>
+ <p class="muted">Echoes vNext · V2-WEAVE-003 · step 7 · S0 gate · mockup 3 of 3 · static page, no game code, no Godot</p>
+ <h1>Weave screen, loose Threads, forgiveness, unravel and promotion</h1>
+ <p class="muted">Item IDs <span class="id">THREAD-35</span> to <span class="id">THREAD-40</span>. Frame numbers come from <code>WeavingRiteScreen.tscn</code> (margins 16, top 64, action bar at the bottom) and <code>SanctumShell</code> (108 reserved for the rail).</p>
+ <div class="banner"><b>[WORKING] marks:</b> every word in a frame is a working label, prefixed [WORKING], not approved copy. Virtue names on the labels (Courage, Truth, ...) are stand-ins. The Thread pictures are Jeff's real art (cream keyed out by a page filter). The rope, tassel, pin, glass tint, strands, glow ring and the Echo cards are <span class="pill prov">PROVISIONAL</span> stand-ins. The strand and glow animation is a sketch for timing only.</div>
+ <div class="box decide"><h3 style="margin-top:0">What Jeff checks here</h3>
+  <ol>
+   <li><b>Part 1.</b> Click a held bead and a loose ball. Is the label good? Is "loose can be selected but nothing moves" what you meant (D-38)? Which label place: attached or fixed?</li>
+   <li><b>Part 2.</b> The touch targets: pitch and sizes. Loose balls need more room here than on the Sanctum.</li>
+   <li><b>Part 3.</b> Forgiveness announcement: option A (line on the rope) or option B (small card). I recommend A.</li>
+   <li><b>Part 4.</b> The unravel moment and the promotion crossfade. Play them. Turn on reduced motion and play again.</li>
+   <li>Use the vision buttons for deuteranopia and protanopia.</li>
+  </ol></div>
+</header>
+<div class="nav" role="navigation" aria-label="Page sections"><a href="#weave">Weave screen</a><a href="#touch">Sizes and targets</a><a href="#forgive">Forgiveness</a><a href="#moments">Unravel and promotion</a><a href="#contra">Contradictions</a><a href="#items">Item IDs</a><a href="#approve">Approve</a></div>
+<main>
+<section id="weave">
+ <h2>Part 1 · The Weave screen with the shared string <span class="id">THREAD-35</span></h2>
+ <p class="note">Weave mode: bead 13.3 percent of the height (6.7 percent at compact, floor 48). The string scrolls. The rope top scrolls with it. Loose balls hang on the same rope at full colour and are pressable. Click beads in the frame.</p>
+ <div class="ctl"><span class="lab">Size</span><span id="bFr"></span></div>
+ <div class="ctl"><span class="lab">Selection</span><button data-sel="none" aria-pressed="true">Nothing selected</button><button data-sel="held" aria-pressed="false">A held bead</button><button data-sel="loose" aria-pressed="false">A loose ball</button></div>
+ <div class="ctl"><span class="lab">Scroll</span><button data-sc="top" aria-pressed="true">Top</button><button data-sc="sel" aria-pressed="false">To selection</button><button data-sc="end" aria-pressed="false">End</button></div>
+ <div class="ctl"><span class="lab">Options</span><button id="bLab" aria-pressed="false">Label: fixed above the action bar (not attached)</button><button id="bSo" aria-pressed="false">Step-out: bead only (rope stays)</button><button id="bTas" aria-pressed="true">Tassel (inert)</button><button id="bTap" aria-pressed="false">Tap areas</button><button id="bVirt" aria-pressed="false">Virtue colours (stand-in hue shifts)</button></div>
+ <div class="ctl"><span class="lab">Vision</span><button data-cvd="n" aria-pressed="true">Normal</button><button data-cvd="d" aria-pressed="false">Deuteranopia</button><button data-cvd="p" aria-pressed="false">Protanopia</button><button data-cvd="g" aria-pressed="false">Greyscale</button><button id="rm" aria-pressed="false">Reduced motion</button><button id="marks" aria-pressed="true">Show PROVISIONAL marks</button></div>
+ <div class="status" id="status"></div>
+ <div id="wgrid"></div>
+ <div class="box"><h3 style="margin-top:0">Choices I made here (Jeff has not decided)</h3><ol>
+  <li><b>Loose selection is UI-only.</b> It sends no <code>weave.select_thread</code> (D-38 reading, D-04 stays). It shows a dashed ring, no step-out and no rope tug, so it does not look like it joins the rite. The Begin button stays disabled.</li>
+  <li><b>Held selection is cleared on screen</b> while a loose ball is inspected, because the Begin button must read disabled. The server may still hold the old selection. See contradiction C3.</li>
+  <li><b>Label place:</b> attached to the bead, in a reserved gutter (200 at compact, 260 otherwise) left of the rope. Alternative: a fixed line above the action bar (button above). I recommend attached: it needs no eye travel. It costs width.</li>
+  <li><b>Label content:</b> virtue and quality as words (colour is never the only cue), and for a loose ball one reason line. No IDs.</li>
+  <li><b>Loose pitch is wider than on the Sanctum</b> so each loose ball is a 48 unit target (Part 2).</li>
+  <li><b>Tassel:</b> shown and inert on the Weave screen, so the zoom from the Sanctum keeps one rope. Open item in decisions.md: shown or hidden. Use the "Tassel" button.</li>
+  <li><b>Step-out:</b> 28 percent of bead size to the left (rope tuning value D-26 scaled by size). Default: the rope moves with the bead. Button above shows "bead only". Open item in decisions.md.</li>
+  <li><b>Selection ring:</b> gold double ring plus the step-out and the label. D-18 says no hover or pressed style on the Sanctum. This ring is only on the Weave screen and is a new visual choice.</li>
+  <li><b>Scroll marks:</b> an arrow chip at the top and at the bottom edge when more beads are out of view. A bead cut by the edge also shows there is more. The selected bead scrolls into view on selection (not drawn here).</li>
+ </ol></div>
+</section>
+<section id="touch">
+ <h2>Part 2 · Sizes and touch targets <span class="id">THREAD-36</span></h2>
+ <div id="touchT"></div>
+</section>
+<section id="forgive">
+ <h2>Part 3 · Forgiveness announcement (D-35, D-37) <span class="id">THREAD-37</span></h2>
+ <p class="note">Moment: the first unravel event is forgiven. A Thread was about to come undone and got one more chance. The player sees it once (also after a restart). Backend: <code>thread_unseen_events</code> in the Sanctum snapshot and one new action that marks it seen. Two placements follow. Play each.</p>
+ <div class="grid2">
+  <div class="cell"><h4>Option A · a line on the rope plus a rope gesture</h4><div id="mA"></div></div>
+  <div class="cell"><h4>Option B · a small card near the rope</h4><div id="mB"></div></div>
+ </div>
+ <div class="box decide"><h3 style="margin-top:0">My recommendation: option A</h3><ol>
+  <li>The picture carries the meaning: the sagging ball tightens, the rope shivers once. The line only says why. This follows "visual behaviour carries the meaning so text can stay brief".</li>
+  <li>It is not a modal. It needs no button and blocks nothing. The player can keep playing.</li>
+  <li>The line does <b>not</b> fade by itself. It stays until the player taps it or the strip. This avoids a timed text that some players cannot read in time. The "seen" action is sent when it is dismissed.</li>
+  <li>Reduced motion: no sway, no glow, no crossfade. The ball shows in its new state and the line appears.</li>
+  <li>Option B is clearer for a player who looks away, and it has an explicit button (48 high). It costs more space (about 260 × 130) at the right edge, where the Active Effects panel is, and it feels like a pop-up on a screen that has none. Use B if you want a guaranteed read.</li>
+  <li>Decision for Jeff: which option. Also: does the line stay until dismissed (my choice), or fade after about 6 seconds?</li>
+ </ol></div>
+</section>
+<section id="moments">
+ <h2>Part 4 · The unravel moment and the promotion crossfade <span class="id">THREAD-38</span> <span class="id">THREAD-39</span></h2>
+ <div class="ctl"><span class="lab">Moment</span><button data-mo="un" aria-pressed="true">Unravel (a real loss) · THREAD-38</button><button data-mo="pr" aria-pressed="false">Promotion crossfade (D-16) · THREAD-39</button></div>
+ <div class="ctl"><span class="lab">Panels</span><button id="mFx" aria-pressed="false">Show the Active Effects panel (moved)</button></div>
+ <div id="pm"></div>
+ <div class="box"><h3 style="margin-top:0">Playback steps, times and the reduced-motion version</h3>
+  <table><thead><tr><th>Moment</th><th>Step</th><th>What moves</th><th>Time</th><th>Reduced motion</th></tr></thead><tbody>
+  <tr><td>Unravel</td><td>1 Before</td><td>Coming-undone ball (sagging, frayed tips)</td><td>none</td><td>same</td></tr>
+  <tr><td>Unravel</td><td>2 The ball comes undone</td><td>Four strands drift out and fade. The ball fades out. The rope keeps its gap. (Strand art is a stand-in.)</td><td>0.9 s</td><td>Ball is gone at once. No strands.</td></tr>
+  <tr><td>Unravel</td><td>3 The rope closes</td><td>Next loose ball slides up into the gap</td><td>0.6 s</td><td>Instant</td></tr>
+  <tr><td>Unravel</td><td>4 One line says what happened</td><td>Tag stays until tapped</td><td>fade 0.3 s</td><td>Appears at once</td></tr>
+  <tr><td>Promotion</td><td>1 Before</td><td>4 held, 2 loose</td><td>none</td><td>same</td></tr>
+  <tr><td>Promotion</td><td>2 A held Thread is woven</td><td>Its bead fades out. The other held beads slide up. A free slot shows.</td><td>0.45 s and 0.6 s</td><td>Instant</td></tr>
+  <tr><td>Promotion</td><td>3 The oldest loose Thread moves in</td><td>The ball glides to the free slot (0.6 s). At the same time the Loose picture crossfades to the Ready picture of the same quality (D-16, 0.45 s). The bubble fades in around the ball. The other loose ball closes the gap.</td><td>0.6 s</td><td>Instant: final state only (D-16)</td></tr>
+  </tbody></table>
+  <p class="note">Timing values are my proposal. Only the crossfade and its instant reduced-motion version are decided (D-16). No random numbers. The "Reduced motion" button sets the same switch as the system setting.</p></div>
+</section>
+<section id="contra">
+ <h2>Part 5 · Contradictions between decisions <span class="id">THREAD-40</span></h2>
+ <table><thead><tr><th>#</th><th>Decisions</th><th>Problem</th><th>My proposal</th></tr></thead><tbody>
+ <tr><td>C1</td><td>D-20 vs D-38</td><td>D-20 says loose beads are not selectable. D-38 says they can be selected.</td><td>D-38 is newer. Update the D-20 text.</td></tr>
+ <tr><td>C2</td><td>D-19/D-20 vs 48 unit rule</td><td>The Sanctum loose pitch (0.64 × bead) makes loose balls smaller than 48 apart. Weave loose balls are now pressable (D-38).</td><td>Weave loose pitch = max(0.64 × bead + 8, 48). Sanctum loose balls are not pressable, so no change there.</td></tr>
+ <tr><td>C3</td><td>D-38 vs D-04</td><td>Inspecting a loose bead is UI-only. The server may still hold a held selection, so "Begin" could be enabled by the server while the screen shows a loose bead.</td><td>The screen disables Begin while a loose bead is inspected. Tapping a held bead sends the selection again. Confirm.</td></tr>
+ <tr><td>C4</td><td>D-19 vs open sizing proposal</td><td>D-19 fixes 32 on the Sanctum and 96 or 48 on Weave. The proposal gives 24 / 32 / 38 / 40 and 48 / 96 / 115 / 144. At 1080 logical the Weave rule gives 144. D-19 has no cap.</td><td>Jeff decides the rule. I suggest a Weave cap of 128 if 144 is too big.</td></tr>
+ <tr><td>C5</td><td>D-18 vs D-33d</td><td>D-18: no count label on the string. D-33d: Realm Select shows the full count. Not a conflict if the count lives only on Realm Select, but a player sees a number there and none on the Sanctum.</td><td>Keep both. Mockup 2 shows the count line, with an off switch.</td></tr>
+ <tr><td>C6</td><td>D-18 ("no hover or pressed style") vs D-38 (selection explains why)</td><td>Selection on the Weave screen needs a visible style (ring plus label). D-18 forbids hover and pressed styles.</td><td>Read D-18 as Sanctum only. The ring is a selection style, not a pressed style. Confirm.</td></tr>
+ <tr><td>C7</td><td>D-20 vs open item "tassel on Weave"</td><td>D-20 says the same rope zooms. A hidden tassel would pop in and out during the zoom.</td><td>Show the tassel, inert, on Weave.</td></tr>
+ <tr><td>C8</td><td>Inventory THREAD-01 to THREAD-26 vs D-18</td><td>Old entries describe a horizontal niche strip, a count line, a divider and "+4" chips. D-18 replaced them.</td><td>Mark them superseded. Done in the inventory file (see the new section).</td></tr>
+ <tr><td>C9</td><td>D-27 vs old string mockup</td><td>The old mockup drew rope over loose balls. D-27 says the rope must not cover bare balls.</td><td>These mockups draw the rope behind every ball. The ties are a rope-entry art item (open).</td></tr>
+ </tbody></table>
+</section>
+<section id="cvd">
+ <h2>Colour vision check</h2>
+ <p>Jeff has red-green colour blindness (type not told yet). I tested every state in this page with the Deuteranopia and Protanopia buttons (Machado 2009, severity 1.0, as an SVG filter) and with Greyscale. States carry shape cues: bubble or no bubble, sagging, empty bubble, ring plus step-out, dashed ring. Messages are text. The gold ring has a dark outer ring, so it separates by lightness. Virtue colour is still the only cue for the virtue (open, D-24 and D-25). The label names the virtue in words, which helps here.</p>
+</section>
+<section id="items">
+ <h2>Part 6 · Item IDs in this file</h2>
+ <table><thead><tr><th>ID</th><th>Item</th></tr></thead><tbody>
+  <tr><td><span class="id">THREAD-35</span></td><td>Weave screen with shared string, loose balls at full colour, held select, loose select, label</td></tr>
+  <tr><td><span class="id">THREAD-36</span></td><td>Weave sizes and touch target table</td></tr>
+  <tr><td><span class="id">THREAD-37</span></td><td>Forgiveness announcement, options A and B</td></tr>
+  <tr><td><span class="id">THREAD-38</span></td><td>Unravel moment (playback)</td></tr>
+  <tr><td><span class="id">THREAD-39</span></td><td>Promotion crossfade (playback)</td></tr>
+  <tr><td><span class="id">THREAD-40</span></td><td>Contradiction list</td></tr>
+ </tbody></table>
+</section>
+<section id="approve">
+ <h2>Part 7 · What Jeff must approve</h2>
+ <div class="box decide"><ol>
+  <li>Loose ball selection: UI-only, dashed ring, no step-out, Begin disabled (C3).</li>
+  <li>Label: attached (my choice) or fixed. Label words (all working).</li>
+  <li>Weave loose pitch widened to keep 48 unit targets (C2).</li>
+  <li>Weave bead size rule, and a cap at large sizes (C4).</li>
+  <li>Tassel shown and inert on Weave. Step-out: rope moves or bead only.</li>
+  <li>Forgiveness option A or B. Stay until tapped, or fade.</li>
+  <li>Unravel and promotion steps and times.</li>
+ </ol></div>
+</section>
+</main>
+<footer></footer>
+<script>
+const FRS=[{k:'960',w:960,h:540},{k:'1280',w:1280,h:720},{k:'1536',w:1536,h:864}];
+const VN=['Courage','Truth','Humility','Empathy','Wisdom','Justice'];
+const nameOf=t=>VN[(parseInt(t.k.slice(1))-1)%6]+' Thread, '+t.tier;
+const S={fr:'1280',sel:null,selKind:'none',sc:'top',lab:false,so:false,tas:true,tap:false};
+const M=scenario('b');
+function mkWeave(fr){
+ const W=fr.w,H=fr.h,s=beadWeave(W,H),P=profile(W,H);
+ const v=el('div','vfr');v.style.width=W+'px';v.style.height=H+'px';el('div','bd',v);
+ const hd=el('div','s-card',v);hd.style.cssText=`left:16px;top:64px;width:${W-32}px;height:48px;padding:6px 16px;display:flex;align-items:center;gap:12px;border-radius:8px`;hd.innerHTML='<b style="font-size:20px">Weaving Rite</b><span style="margin-left:auto" class="s-muted">[WORKING] Choose a Thread and an Echo</span>';
+ const y0=124,y1=H-192,ch=y1-y0,gut=P==='compact'?200:260;
+ const o={mode:'weave',K:Infinity,tassel:S.tas,hits:S.tap,ropeMoves:!S.so};
+ const g0=geom(s,M,o),colW=Math.round(gut+g0.Wc+.28*s+8);
+ const leftW=W-32-colW-16;
+ const left=el('div','s-card',v);left.style.cssText=`left:16px;top:${y0}px;width:${leftW}px;height:${ch}px`;
+ left.innerHTML='<div style="font-weight:600">[WORKING] Echoes (stand-in)</div><div class="s-rule"></div>'+[1,2,3].map(()=>`<div style="padding:8px 0;border-top:1px solid rgba(160,125,62,.35)"><b>Echo name</b> <span class="s-muted">· fit, readiness (stand-in)</span></div>`).join('');
+ const sc=el('div','',v);sc.style.cssText=`position:absolute;left:${W-16-colW}px;top:${y0}px;width:${colW}px;height:${ch}px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none`;
+ sc.tabIndex=0;sc.setAttribute('role','region');sc.setAttribute('aria-label','Thread string, scrollable (working text)');
+ const ct=el('div','',sc);ct.style.cssText=`position:relative;width:${colW}px;height:${g0.H+16}px`;
+ const sv=new SV(ct,s,Object.assign(o,{onBead:k=>pick(k)}));
+ const svL=gut+.28*s;sv.root.style.left=svL+'px';sv.root.style.top='8px';
+ const sel=S.sel;sv.sel=S.selKind==='held'?sel:(S.selKind==='loose'?sel:null);
+ const m=M;sv.set(m);
+ const g=sv.g,cx=svL+g.Wc/2;
+ let heldSel=S.selKind==='held'?m.held.find(t=>t.k===sel):null,looseSel=S.selKind==='loose'?m.loose.find(t=>t.k===sel):null;
+ let selY=null,t=null;
+ if(heldSel){selY=g.slot[m.held.indexOf(heldSel)]+8;t=heldSel}
+ if(looseSel){selY=g.loose[m.loose.indexOf(looseSel)]+8;t=looseSel}
+ if(t){
+  const body=heldSel?`<div class="w">[WORKING]</div><b>${nameOf(t)}</b><div>Held. Ready for a rite.</div>`:`<div class="w">[WORKING]</div><b>${nameOf(t)}</b><div>Loose. It cannot be woven yet. Weave a held Thread first, and this one moves in.</div>`;
+  const tg=el('div','tag',S.lab?v:ct);
+  if(!S.lab){const right=cx-(heldSel?.28*s+.5*s*.85:.5*s*.63)-12;tg.style.cssText=`left:${right-(gut-20)}px;top:${selY-(heldSel?24:40)}px;width:${gut-20}px;--ay:${heldSel?24:40}px`;}
+  else{tg.classList.add('nopt');tg.style.cssText=`left:16px;top:${y1-80}px;width:${Math.min(520,leftW)}px`}
+  tg.innerHTML=body;
+ }
+ const up=el('div','',v),dn=el('div','',v);
+ [up,dn].forEach((e,i)=>{e.style.cssText=`position:absolute;left:${W-16-colW+gut}px;width:${colW-gut}px;height:26px;z-index:35;display:none;align-items:${i?'flex-end':'center'};justify-content:center;font:700 14px system-ui;color:#e4c674;text-shadow:0 0 2px #000,0 0 2px #000;pointer-events:none;background:linear-gradient(${i?'0deg':'180deg'},rgba(25,15,8,.75),rgba(25,15,8,0));top:${i?y1-26:y0}px`;e.textContent=i?'▼':'▲'});
+ const ind=()=>{const mx=sc.scrollHeight-sc.clientHeight;up.style.display=sc.scrollTop>2?'flex':'none';dn.style.display=(mx>2&&sc.scrollTop<mx-2)?'flex':'none'};
+ sc.addEventListener('scroll',ind);
+ const bk=el('div','btn-st',v);bk.style.cssText=`left:16px;top:${H-108-16-56+4}px;position:absolute;width:96px;height:48px`;bk.textContent='◀ Back';
+ const ok=!!heldSel,bg=el('div','btn-st cta'+(ok?'':' dis'),v);bg.style.cssText=`left:128px;top:${H-108-16-56}px;position:absolute;width:200px`;bg.textContent='Begin Rite';
+ if(!ok){const r=el('div','s-muted',v);r.style.cssText=`position:absolute;left:340px;top:${H-108-16-40}px;color:#f5f1e7;font-size:13px;text-shadow:0 0 3px #000`;r.textContent=looseSel?'[WORKING] Pick a held Thread':'[WORKING] Pick a held Thread and an Echo'}
+ rails(v,W,H,'Weaving');
+ return{v,sc,s,g,P,colW,gut,ind,selY};
+}
+function pick(k){const isHeld=M.held.some(t=>t.k===k);if(S.sel===k){S.sel=null;S.selKind='none'}else{S.sel=k;S.selKind=isHeld?'held':'loose'}syncSelBtn();renderW(true)}
+function syncSelBtn(){$$('[data-sel]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sel===S.selKind))}
+function renderW(keep){
+ const G=$('#wgrid');G.innerHTML='';const fr=FRS.find(f=>f.k===S.fr),F=mkWeave(fr);
+ const w=mount(G,F.v,Math.min(1,1380/fr.w));
+ const apply=()=>{const mx=F.sc.scrollHeight-F.sc.clientHeight;F.sc.scrollTop=S.sc==='top'?0:S.sc==='end'?mx:Math.max(0,Math.min(mx,(F.selY||0)-F.sc.clientHeight/2));F.ind()};
+ apply();
+ $('#status').textContent=`${fr.w}×${fr.h} · ${F.P} · bead ${F.s} (${f1(100*F.s/fr.h)} percent of height) · string ${F.g.Wc}×${F.g.H} · visible column ${F.sc.clientHeight} high · selection: ${S.selKind}`;
+ touch();
+}
+function touch(){
+ let h='<table><thead><tr><th>Frame</th><th>Profile</th><th>Weave bead</th><th>Rule</th><th>Held pitch</th><th>Held target</th><th>Air between bubbles</th><th>Loose pitch (Weave)</th><th>Loose target</th><th>Sanctum loose pitch (not pressable)</th><th>Rope + string height</th></tr></thead><tbody>';
+ [{w:960,h:540},{w:1280,h:720},{w:1536,h:864},{w:1920,h:1080}].forEach(f=>{
+  const P=profile(f.w,f.h),s=beadWeave(f.w,f.h),g=geom(s,M,{mode:'weave',K:Infinity,tassel:true});
+  const w=Math.max(48,g.Wc),raw=(P==='compact'?.067:.133)*f.h;
+  h+=`<tr><td>${f.w}×${f.h}</td><td>${P}</td><td>${s}</td><td>${P==='compact'?'6.7%':'13.3%'} = ${f1(raw)}${raw<48?', floor 48':''}</td><td>${f1(g.P)}</td><td class="${w>=48&&g.P>=48?'ok':'no'}">${Math.round(w)}×${f1(g.P)}</td><td>${f1(g.P-.85*s)}</td><td>${f1(g.LP)} (Sanctum rule would be ${f1(.64*s)})</td><td class="${w>=48&&g.LP>=48?'ok':'no'}">${Math.round(w)}×${f1(g.LP)}</td><td>${f1(.64*beadSanctum(f.h))}</td><td>${g.H}</td></tr>`});
+ $('#touchT').innerHTML=h+`</tbody></table>
+ <ul><li>All pressable beads are at least 48 × 48 units: the target is the whole pitch cell and at least 48 wide. The cells touch each other (0 units between targets). The visible bubbles have 8 units of air. The 8-unit rule for adjacent targets is met by the visible gap only. If Jeff or QA wants 8 units between the cells themselves, the pitch grows by 8 (strings 8 × (6 + 8) = 112 units taller).</li>
+ <li>The 1920×1080 row gives a 144 bead from the 13.3 percent rule. D-19 has no cap (contradiction C4).</li>
+ <li>Sanctum beads and loose balls are not pressable. Only the whole strip (at least 48 wide) and the tassel.</li></ul>`;
+}
+/* ---------- moments ---------- */
+const MS={fx:false,mo:'un'};
+function momentHost(host,key,variant){
+ host.innerHTML='';
+ const d=DIM.standard,W=1280,H=720,s=32,pinY=24+d.ah,cxAbs=W-48,VW=560,VH=520;
+ const v=el('div','vfr');v.style.width=W+'px';v.style.height=H+'px';el('div','bd',v);
+ const ase=el('div','s-card',v);ase.style.cssText=`left:${W-24-d.aw}px;top:24px;width:${d.aw}px;height:${d.ah}px`;ase.innerHTML='<div class="s-kick">Ase</div><b style="font-size:32px">0</b><div class="s-muted">~ 0.0 per hour</div>';
+ const o={mode:'sanctum',K:6,tassel:true},lane=48;
+ if(MS.fx){const f=el('div','s-card',v);f.style.cssText=`left:${W-24-d.rw-lane-8}px;top:${24+d.hh+d.sep}px;width:${d.rw}px;height:88px;padding:8px;display:flex;gap:6px`;f.innerHTML='<span class="chipfx">✦</span><span class="chipfx">☼</span><span class="chipfx">❖</span>'}
+ const sv=new SV(v,s,o);return{v,sv,pinY,cxAbs,W,VW,VH,d};
+}
+function tagAt(c,html,cls,ballIdx,w){
+ const g=c.sv.g,y=c.pinY+g.loose[ballIdx],right=c.cxAbs-24-12;
+ const t=el('div','tag '+(cls||''),c.v);t.style.cssText=`left:${right-w}px;top:${y-(cls==='card'?20:22)}px;width:${w}px;--ay:${cls==='card'?20:22}px`;t.innerHTML=html;return t}
+const TAGA='<div class="w">[WORKING]</div>A Thread was about to come undone. The first time, it gets one more chance.';
+const TAGU='<div class="w">[WORKING]</div>A Thread came undone.';
+const TAGB='<div class="w">[WORKING]</div><b>One more chance</b><div style="margin:4px 0 8px">A Thread was about to come undone. The first time, it gets another chance.</div><span class="btn-st" style="min-height:48px;min-width:96px;font-size:14px">OK</span>';
+const MOM={
+ fa:{steps:['Before: a Thread is coming undone','It gets another chance','One line says why'],mk:()=>{KSEQ=1;return{cap:4,held:mk(['clean','compromised','clean','broken']),loose:mk(['compromised','clean'],[0])}}},
+ un:{steps:['Before: a Thread is coming undone','The ball comes undone','The rope closes','One line says what happened'],mk:()=>MOM.fa.mk()},
+ pr:{steps:['Before: 4 held, 2 loose','A held Thread is woven','The oldest loose Thread moves in'],mk:()=>{KSEQ=1;return{cap:4,held:mk(['clean','compromised','clean','broken']),loose:mk(['clean','compromised'])}}}
+};
+function applyStep(key,i,c,m,anim){
+ const A=anim&&!RM();
+ if(key==='fa'||key==='fb'){
+  if(i===1){m.loose[0].undone=false;c.sv.set(m,A);if(A){c.sv.root.classList.add('sway');setTimeout(()=>c.sv.root.classList.remove('sway'),1100);const g=c.sv.g,b=el('div','glow',c.sv.root);b.style.cssText=`left:${g.Wc/2-.45*32}px;top:${g.loose[0]-.45*32}px;width:${.9*32}px;height:${.9*32}px`;setTimeout(()=>b.remove(),1000)}}
+  if(i===2){c.sv.set(m,false);tagAt(c,key==='fa'?TAGA:TAGB,key==='fa'?'':'card',0,key==='fa'?250:270)}
+ }
+ if(key==='un'){
+  if(i===1){m.loose[0].ghost=true;c.sv.set(m,A);if(A){const g=c.sv.g,y=c.pinY+g.loose[0];[[-10,16,-30],[14,20,25],[-4,26,60],[8,12,-50]].forEach(([dx,dy,r],j)=>{const e=el('div','strand',c.v);e.style.cssText=`left:${c.cxAbs-8+(j%2?6:-6)}px;top:${y-4+j*3}px;width:${12+j*2}px;--dx:${dx}px;--dy:${dy}px;--rot:${r}deg`;setTimeout(()=>e.remove(),1000)})}}
+  if(i===2){m.loose.shift();c.sv.set(m,A)}
+  if(i===3){c.sv.set(m,false);tagAt(c,TAGU,'',0,230)}
+ }
+ if(key==='pr'){
+  if(i===1){m.held.shift();c.sv.set(m,A)}
+  if(i===2){const p=m.loose.shift();m.held.push(p);c.sv.set(m,A)}
+ }
+}
+class Player{
+ constructor(host,key,showCtl){this.host=host;this.key=key;this.n=0;this.timer=0;this.build(showCtl)}
+ build(){
+  const k=this.key,steps=MOM[k==='fb'?'fa':k].steps;this.steps=steps;
+  this.host.innerHTML='';
+  const bar=el('div','pbar',this.host);
+  this.bBack=el('button','',bar);this.bBack.textContent='◀ Back';
+  this.bPlay=el('button','',bar);this.bPlay.textContent='▶ Play';
+  this.bStep=el('button','',bar);this.bStep.textContent='Step ▶|';
+  this.bRes=el('button','',bar);this.bRes.textContent='Reset';
+  this.rng=el('input','',bar);this.rng.type='range';this.rng.min=0;this.rng.max=steps.length-1;this.rng.value=0;this.rng.setAttribute('aria-label','Step');
+  this.cap=el('div','status',this.host);
+  this.view=el('div','',this.host);
+  this.bBack.onclick=()=>{this.stop();this.go(Math.max(0,this.n-1),false)};
+  this.bStep.onclick=()=>{this.stop();this.go(Math.min(steps.length-1,this.n+1),true)};
+  this.bRes.onclick=()=>{this.stop();this.go(0,false)};
+  this.rng.oninput=()=>{this.stop();this.go(+this.rng.value,false)};
+  this.bPlay.onclick=()=>this.play();
+  this.go(0,false);
+ }
+ go(n,anim){
+  const base=this.key==='fb'?'fb':this.key;
+  this.view.innerHTML='';
+  const c=momentHost(this.view,base),m=MOM[base==='fb'?'fa':base].mk();
+  c.sv.set(m,false);c.sv.root.style.left=(c.cxAbs-c.sv.g.Wc/2)+'px';c.sv.root.style.top=c.pinY+'px';
+  this.c=c;this.m=m;
+  for(let i=1;i<=n;i++)applyStep(base,i,c,m,anim&&i===n);
+  const w=el('div','fw',this.view);w.style.cssText=`width:${c.VW}px;height:${c.VH}px;display:none`;
+  this.view.appendChild(w);w.style.display='block';c.v.style.transform=`translate(${-(c.W-c.VW)}px,0)`;w.appendChild(c.v);
+  this.n=n;this.rng.value=n;
+  this.cap.textContent=`Step ${n+1} of ${this.steps.length}: ${this.steps[n]}${RM()?'  (reduced motion: no movement)':''}`;
+ }
+ play(){
+  this.stop();if(this.n>=this.steps.length-1)this.go(0,false);
+  if(RM()){this.go(this.steps.length-1,false);return}
+  const next=()=>{if(this.n>=this.steps.length-1){this.timer=0;this.bPlay.textContent='▶ Play';return}this.go(this.n+1,true);this.timer=setTimeout(next,1700)};
+  this.bPlay.textContent='⏸ Pause';this.bPlay.onclick=()=>{this.stop()};
+  this.timer=setTimeout(next,500);
+ }
+ stop(){clearTimeout(this.timer);this.timer=0;this.bPlay.textContent='▶ Play';this.bPlay.onclick=()=>this.play()}
+}
+let PA,PB,PM;
+function mkMoment(){PM=new Player($('#pm'),MS.mo)}
+function init(){
+ $('#bFr').innerHTML=FRS.map(f=>`<button data-fr="${f.k}" aria-pressed="${f.k===S.fr}">${f.w}×${f.h}</button>`).join(' ');
+ $$('[data-fr]').forEach(b=>b.onclick=()=>{S.fr=b.dataset.fr;$$('[data-fr]').forEach(x=>x.setAttribute('aria-pressed',x===b));renderW()});
+ $$('[data-sel]').forEach(b=>b.onclick=()=>{const k=b.dataset.sel;S.selKind=k;S.sel=k==='held'?M.held[1].k:k==='loose'?M.loose[1].k:null;syncSelBtn();if(k!=='none'&&S.sc==='top')S.sc='sel',$$('[data-sc]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.sc==='sel'));renderW()});
+ $$('[data-sc]').forEach(b=>b.onclick=()=>{S.sc=b.dataset.sc;$$('[data-sc]').forEach(x=>x.setAttribute('aria-pressed',x===b));renderW()});
+ const tg=(id,key,f)=>$('#'+id).onclick=e=>{S[key]=!S[key];e.currentTarget.setAttribute('aria-pressed',S[key]);if(f)f();renderW()};
+ tg('bLab','lab');tg('bSo','so');tg('bTas','tas');tg('bTap','tap');
+ $('#bVirt').onclick=e=>{const on=document.body.classList.toggle('virt');e.currentTarget.setAttribute('aria-pressed',on)};
+ bindToggles();
+ $$('[data-mo]').forEach(b=>b.onclick=()=>{MS.mo=b.dataset.mo;$$('[data-mo]').forEach(x=>x.setAttribute('aria-pressed',x===b));mkMoment()});
+ $('#mFx').onclick=e=>{MS.fx=!MS.fx;e.currentTarget.setAttribute('aria-pressed',MS.fx);PA.go(PA.n,false);PB.go(PB.n,false);PM.go(PM.n,false)};
+ PA=new Player($('#mA'),'fa');PB=new Player($('#mB'),'fb');mkMoment();
+ $('#rm').addEventListener('click',()=>{[PA,PB,PM].forEach(p=>p.go(p.n,false))});
+ renderW();
+}
+document.addEventListener('DOMContentLoaded',init);
+</script>
+
+</body>
+</html>

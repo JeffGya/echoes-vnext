@@ -197,6 +197,23 @@ static func last_forgiven(sanctum: Dictionary) -> Dictionary:
 	return {}
 
 
+## Ledger entries after sanctum.thread_events_seen (D-37), as copies in the snapshot shape. Read-only.
+static func unseen_events(sanctum: Dictionary) -> Array:
+	var ledger_v: Variant = sanctum.get("unravel_ledger", [])
+	var ledger: Array = ledger_v if ledger_v is Array else []
+	var out: Array = []
+	for i in range(clampi(int(sanctum.get("thread_events_seen", 0)), 0, ledger.size()), ledger.size()):
+		if not (ledger[i] is Dictionary):
+			continue
+		var e: Dictionary = ledger[i]
+		out.append({
+			"thread_id": str(e.get("thread_id", "")), "arrived_seq": int(e.get("arrived_seq", -1)),
+			"virtue": str(e.get("virtue", "")), "quality_tier": str(e.get("quality_tier", "")),
+			"forgiven": bool(e.get("forgiven", false)), "t": int(e.get("t", 0)),
+		})
+	return out
+
+
 ## Next arrived_seq. Never lower than the stored counter or any Thread already in the store.
 static func _next_seq(sanctum: Dictionary, threads: Dictionary) -> int:
 	var next: int = int(sanctum.get("thread_seq_next", 0))

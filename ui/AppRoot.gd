@@ -648,6 +648,13 @@ func _run_tests(parts: Array) -> void:
 	ReserveUnwiredTests.register(runner)  # V2-WEAVE-003 step 4
 	DebugThreadTests.register(runner)  # V2-WEAVE-003 step 4b
 	ReserveSnapshotTests.register(runner)  # V2-WEAVE-003 step 5
+	ReserveEventsTests.register(runner)  # V2-WEAVE-003 step 7 backend
+	ThreadAssetTests.register(runner)  # V2-WEAVE-003 step 7 S1
+	RopeSimTests.register(runner)  # V2-WEAVE-003 step 7 S6a
+	ThreadStringUITests.register(runner)  # V2-WEAVE-003 step 7 S2 and S3
+	ThreadZoomTests.register(runner)  # V2-WEAVE-003 step 7 S7
+	preload("res://tests/ThreadMomentTests.gd").register(runner)  # V2-WEAVE-003 step 7 S8
+	preload("res://tests/ThreadStringMotionTests.gd").register(runner)  # V2-WEAVE-003 step 7 S6b
 	StageExploreTests.register(runner)    # V2-STAGE-001
 	StageObjectiveTests.register(runner)  # V2-STAGE-002
 	IntelPersistenceTests.register(runner) # V2-INTEL-001
@@ -1815,6 +1822,7 @@ func _render_snapshot(snap: Dictionary) -> void:
 			if _sanctum_shell.has_signal("modal_requested"):
 				_sanctum_shell.connect("modal_requested", Callable(self, "_on_shell_modal_requested").bind(_sanctum_shell))
 			_sanctum_shell.set_layout(_current_layout)
+		_sanctum_shell.note_campaign(campaign_id_of(runtime.get_save_data()))
 		_show_screen(_sanctum_shell)
 		_sanctum_shell.set_snapshot(snap)
 		return
@@ -2117,6 +2125,15 @@ func _run_realm_command(parts: Array) -> void:
 		_debug_print("Usage: realm select <realm.01|realm.02> | realm show")
 
 	_flush_logs_to_console()
+
+
+## Names one campaign for the Thread moments. A New Game makes a new seed and a new creation time; the menu and Continue keep both.
+static func campaign_id_of(save: Dictionary) -> String:
+	var camp_v: Variant = save.get("campaign", {})
+	var meta_v: Variant = save.get("meta", {})
+	var camp: Dictionary = camp_v if camp_v is Dictionary else {}
+	var meta: Dictionary = meta_v if meta_v is Dictionary else {}
+	return "%s|%d" % [str(camp.get("seed_root", "")), int(meta.get("created_at_unix", 0))]
 
 
 func _hide_bespoke_screens() -> void:
