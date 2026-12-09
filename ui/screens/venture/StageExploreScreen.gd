@@ -159,6 +159,10 @@ var _held: Dictionary = {}
 var _pending_beats: Array = []
 # Cell key -> seconds of the reveal before the party enters it, for the missed beats of this walk.
 var _beat_lead: Dictionary = {}
+# Tween steps that enter a hazard cell known from an earlier Advance: the step is lengthened like a missed one, with no reveal.
+var _known_steps: Dictionary = {}
+# Cell key -> true while a known untriggered binding cell still shows the relaxed frame, until the party enters it.
+var _relaxed: Dictionary = {}
 # Board cell key -> atlas coord of the resolved hazard tile, from the latest snapshot, before any held cell.
 var _hazard_final: Dictionary = {}
 # The turn_count whose beat set has played. hazard_beats persist until the next Advance (D-19).
@@ -587,7 +591,7 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 			var base_dur: float = walk_seconds / float(maxi(seg_count - (1 if is_push else 0), 1))
 			var entering: Array = []
 			for i in range(seg_count):
-				entering.append(not (is_push and i == seg_count - 1) and _has_missed_beat_at(i + 1, seg_total))
+				entering.append(not (is_push and i == seg_count - 1) and (_has_missed_beat_at(i + 1, seg_total) or _known_steps.has(i + 1)))
 			var seg_durs := BoardHazardCue.segment_seconds(base_dur, entering, is_push, _presentation)
 			walk_total = 0.0
 			for d in seg_durs:
@@ -622,7 +626,7 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 				if is_push and _seg_i == seg_count - 1:
 					token_seconds += _add_camera_catchup(step_local)
 				if _token_play and _seg_i + 1 == int(_token_plan.get("impact_step", -1)):
-					var wait := BoardHazardCue.binding_shake_wait(_presentation) if _token_plan["impact"] == "binding" and _beat_lead.has("%d,%d" % [int(step.get("col", 0)), int(step.get("row", 0))]) else 0.0
+					var wait := BoardHazardCue.binding_shake_wait(_presentation) if _token_plan["impact"] == "binding" and (_beat_lead.has("%d,%d" % [int(step.get("col", 0)), int(step.get("row", 0))]) or _relaxed.has("%d,%d" % [int(step.get("col", 0)), int(step.get("row", 0))])) else 0.0
 					token_seconds += _add_token_impact(str(_token_plan["impact"]), wait)
 		else:
 			# Fallback: one straight segment (no path data or single-cell move).
@@ -898,13 +902,26 @@ func _plan_hazard_beats(data: Dictionary, is_travel: bool) -> void:
 	var known_v: Variant = data.get("known_hazards", [])
 	var known := BoardHazardTiles.known_cells(known_v if known_v is Array else [])
 	var beats_v: Variant = data.get("hazard_beats", [])
+	var beat_cells := {}
 	for b_v in (beats_v if beats_v is Array else []):
 		if not (b_v is Dictionary):
 			continue
 		var key := "%d,%d" % [int((b_v as Dictionary).get("col", 0)), int((b_v as Dictionary).get("row", 0))]
+		beat_cells[key] = true
 		if known.has(key):
 			_pending_beats.append(b_v)
 			_held[key] = true
+	# A hazard known from an earlier Advance has no beat. A binding the board still shows relaxed tightens after the entry.
+	var path_v: Variant = data.get("traveled_path", [])
+	var why_v: Variant = data.get("travel_why", {})
+	var note := str((why_v as Dictionary).get("hazard_note", "")) if why_v is Dictionary else ""
+	for e in BoardHazardCue.known_approach(path_v if path_v is Array else [], known_v if known_v is Array else [], note, beat_cells):
+		_known_steps[int(e["step"])] = true
+		if e["type"] == "binding" and known.get(e["key"]) == BoardHazardTiles.BINDING_TIGHT_COORD \
+				and _hazard_final.get(e["key"]) == BoardHazardTiles.hazard_coord("binding"):
+			_relaxed[e["key"]] = true
+			var cell := _key_cell(str(e["key"]))
+			_pending_beats.append({ "col": cell.x, "row": cell.y, "type": "binding", "step_index": int(e["step"]), "mode": "missed", "echo_id": "", "known": true })
 
 
 ## A beat on the slip cell waits for the push to land: the party is not there before.
@@ -942,10 +959,13 @@ func _has_missed_beat_at(step: int, seg_total: int) -> bool:
 ## The segment that enters a missed hazard cell: the party walks toward the tile, and half a tile before it the tile starts to
 ## reveal (`BoardHazardCue.reveal_lead`). The reveal ends when the party enters.
 func _add_approach(step: int, seg_total: int, seg_dur: float) -> void:
+	var reveals := _beats_at(step, seg_total).filter(func(b: Dictionary) -> bool: return str(b.get("mode", "")) == "missed" and not b.get("known", false))
+	if reveals.is_empty():
+		_travel_tween.tween_interval(seg_dur)
+		return
 	var lead := BoardHazardCue.reveal_lead(seg_dur, _presentation)
-	for b in _beats_at(step, seg_total):
-		if str(b.get("mode", "")) == "missed":
-			_beat_lead["%d,%d" % [int(b.get("col", 0)), int(b.get("row", 0))]] = lead
+	for b in reveals:
+		_beat_lead["%d,%d" % [int(b.get("col", 0)), int(b.get("row", 0))]] = lead
 	_travel_tween.tween_interval(seg_dur - lead)
 	_travel_tween.tween_callback(_release_beats.bind(step, seg_total, true))
 	_travel_tween.tween_interval(lead)
@@ -953,7 +973,7 @@ func _add_approach(step: int, seg_total: int, seg_dur: float) -> void:
 
 func _release_beats(step: int, seg_total: int, missed_only: bool = false) -> void:
 	for b in _beats_at(step, seg_total):
-		if missed_only and str(b.get("mode", "")) != "missed":
+		if missed_only and (str(b.get("mode", "")) != "missed" or b.get("known", false)):
 			continue
 		_pending_beats.erase(b)
 		_release_beat(b)
@@ -978,6 +998,7 @@ func _paint_final(key: String) -> void:
 func _release_beat(beat: Dictionary) -> void:
 	var key := "%d,%d" % [int(beat.get("col", 0)), int(beat.get("row", 0))]
 	_held.erase(key)
+	_relaxed.erase(key)
 	if not _hazard_final.has(key):
 		return
 	var type := str(beat.get("type", ""))
@@ -1008,7 +1029,7 @@ func _release_beat(beat: Dictionary) -> void:
 	node.visible = true
 	_fx_keys[slot] = key
 	var lead: float = _beat_lead.get(key, 0.0) if mode == "missed" else 0.0
-	var spec := { "type": type, "mode": mode, "tighten": tighten, "lead": lead }
+	var spec := { "type": type, "mode": mode, "tighten": tighten, "lead": lead, "known": bool(beat.get("known", false)) }
 	var total := BoardHazardCue.total_seconds(type, mode, tighten, _presentation, lead)
 	_apply_fx(0.0, slot, spec)
 	var tw := create_tween()
@@ -1020,6 +1041,8 @@ func _release_beat(beat: Dictionary) -> void:
 func _apply_fx(q: float, slot: int, spec: Dictionary) -> void:
 	var f := BoardHazardCue.frame(str(spec["type"]), str(spec["mode"]), bool(spec["tighten"]), q, _presentation, float(spec.get("lead", 0.0)))
 	var node := _hazard_fx.get_child(slot)
+	if spec.get("known", false):
+		f["old"] = 0.0   # the cell is shown already: only the tighten plays
 	for pair in [["Old", "old"], ["Tight", "tight"], ["CueUnstable", "unstable"], ["CueBurnGouache", "burn_a"], ["CueBurnPlain", "burn_b"]]:
 		var sprite := node.get_node(pair[0]) as Sprite2D
 		var a := float(f[pair[1]])
@@ -1107,9 +1130,13 @@ func _finish_hazard_beats() -> void:
 			_end_fx(slot)
 	for key in _held:
 		_paint_final(str(key))
+	for key in _relaxed:
+		_paint_final(str(key))
 	_held.clear()
+	_relaxed.clear()
 	_pending_beats.clear()
 	_beat_lead.clear()
+	_known_steps.clear()
 	_party_layer.call("set_impact", 0.0, 0.0)
 	_cam_hold = false
 
@@ -1140,6 +1167,8 @@ func _fill_board(cols: int, rows: int, data: Dictionary = {}, mode: String = "")
 	if mode == "explore":
 		for key in _held:
 			hazard_cells.erase(key)
+		for key in _relaxed:
+			hazard_cells[key] = BoardHazardTiles.hazard_coord("binding")
 	var base_only: bool = mode == "preview"   # the preview keeps the plain base floor
 
 	# Determine how many cells will be painted so we can detect change.

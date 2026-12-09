@@ -228,6 +228,29 @@ static func token_plan(path: Array, known: Array, hazard_note: String) -> Dictio
 	return plan
 
 
+## The step that enters a hazard cell that was already KNOWN before this Advance, so it has no beat. Only the cell where the
+## walk ends (or the push hazard before the slip) counts, and only when core wrote a hazard note: core fires a known hazard
+## again on every entry (`trigger_entry` never reads `triggered`), and writes no note when nothing fired (a burn already spent).
+## `skip` holds cell keys that have a beat this Advance. Returns [] or [{step, key, type}]; step is the tween step of the entry.
+static func known_approach(path: Array, known: Array, hazard_note: String, skip: Dictionary) -> Array:
+	if path.is_empty() or hazard_note == "":
+		return []
+	var idx := path.size() - (2 if token_plan(path, known, hazard_note)["push"] else 1)
+	if idx < 0 or not (path[idx] is Dictionary):
+		return []
+	var key := _cell_key(path[idx])
+	for k in known:
+		var type := str((k as Dictionary).get("type", "")) if k is Dictionary else ""
+		if type != "" and _cell_key(k) == key and not skip.has(key) and _note_fits(type, hazard_note):
+			return [{ "step": idx + 1, "key": key, "type": type }]
+	return []
+
+
+## Core writes "held" for binding and unstable (no slip), "slipped" for an unstable slip, "burned" for a burn that fired.
+static func _note_fits(type: String, note: String) -> bool:
+	return note == "burned" if type == "burning" else (note == "held" or (type == "unstable" and note == "slipped"))
+
+
 ## True when a beat on `cell` carries trapped: the slip lands on an ambush (D-88).
 static func is_trapped(beats: Array, cell: Vector2i) -> bool:
 	for b in beats:

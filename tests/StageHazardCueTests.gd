@@ -41,6 +41,11 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_cue/reveal_curve_half_tile_to_entry", Callable(t, "_t_reveal_curve"))
 	runner.register_test("hazard_cue/binding_tight_after_entry_shake_after_tight", Callable(t, "_t_binding_after_entry"))
 	runner.register_test("hazard_cue/reveal_released_half_tile_before_entry", Callable(t, "_t_reveal_release_time"))
+	runner.register_test("hazard_cue/known_approach_from_path", Callable(t, "_t_known_approach_pure"))
+	runner.register_test("hazard_cue/known_binding_relaxed_then_tight", Callable(t, "_t_known_binding"))
+	runner.register_test("hazard_cue/known_triggered_binding_no_tighten_no_wait", Callable(t, "_t_known_triggered_binding"))
+	runner.register_test("hazard_cue/known_burning_unstable_lengthened_no_reveal", Callable(t, "_t_known_burning_unstable"))
+	runner.register_test("hazard_cue/known_and_missed_mixed_path", Callable(t, "_t_known_mixed"))
 
 
 static func _fail(m: Array, error: String) -> Dictionary:
@@ -509,12 +514,13 @@ static func _t_camera_unshaken() -> Dictionary:
 
 ## F2 (3) and F4. The burning flash plays on the screen path, and only when core says the burn fired (note "burned").
 ## Mutation checks: pass 0.0 as the flash in `_apply_token_impact`; drop the note test in token_plan.
+## U4c-2: the known burning end cell is entered by a 0.30 s step (walk 0.6333 s), so the flash is read at 0.66 s, not 0.53 s.
 static func _t_burn_flash_on_screen() -> Dictionary:
 	var out: Array[String] = []
 	for note in ["burned", "slipped"]:
 		var m := _parked()
 		_walk(m, [{ "type": "burning", "col": 2, "row": 1, "triggered": true }], [], 1, Vector2i(2, 1), note)
-		(_tween(m)).custom_step(0.53)
+		(_tween(m)).custom_step(0.66)
 		var layer := (m[1] as StageExploreScreen).get("_party_layer") as Node2D
 		var flash := float(layer.get("_flash"))
 		var dark := bool(layer.get("_label_dark"))
@@ -694,3 +700,132 @@ static func _t_reveal_release_time() -> Dictionary:
 	m[0].free()
 	var at: float = t.get("1,0", -1.0)
 	return { "ok": _near(at, 0.15, 0.02), "error": "released at %.2f s, want 0.15" % at }
+
+
+## U4c-2. The step that enters a hazard known from an earlier Advance, read from the path tail. PATH ends on (2,1): a known binding there with note
+## "held" gives step 3 (index 2 + 1). No note (a burn core did not fire) gives nothing. A cell with a beat this Advance is skipped. With a push the hazard
+## is the cell before the slip: path (2,0) (2,1), unstable (2,0), note "slipped" gives step 1. A known cell that is not the end cell gives nothing.
+## Mutation check: ignore `hazard_note == ""` and the second case returns a step.
+static func _t_known_approach_pure() -> Dictionary:
+	var e: Array[String] = []
+	var bind := [{ "col": 2, "row": 1, "type": "binding", "triggered": true }]
+	var a := BoardHazardCue.known_approach(PATH, bind, "held", {})
+	if not (a.size() == 1 and a[0]["step"] == 3 and a[0]["key"] == "2,1" and a[0]["type"] == "binding"):
+		e.append("end cell %s" % str(a))
+	if not BoardHazardCue.known_approach(PATH, bind, "", {}).is_empty():
+		e.append("no note, no approach")
+	if not BoardHazardCue.known_approach(PATH, bind, "held", { "2,1": true }).is_empty():
+		e.append("a beat cell is skipped")
+	var push := BoardHazardCue.known_approach([{ "col": 2, "row": 0 }, { "col": 2, "row": 1 }], [{ "col": 2, "row": 0, "type": "unstable", "triggered": true }], "slipped", {})
+	if not (push.size() == 1 and push[0]["step"] == 1):
+		e.append("push hazard %s" % str(push))
+	if not BoardHazardCue.known_approach(PATH, [{ "col": 1, "row": 0, "type": "burning", "triggered": true }], "burned", {}).is_empty():
+		e.append("a passed-through known cell is not an entry")
+	return { "ok": e.is_empty(), "error": ", ".join(e) }
+
+
+## Prior snapshot with `before` known, then the walk of PATH to (2,1) with `after` known and `note`. Returns [mount, seconds the walk tween runs].
+static func _known_walk(before: Array, after: Array, beats: Array, note: String, path: Array = PATH) -> Array:
+	var m := StageStopUITests._mount(StageHazardUITests.StageScene)
+	(m[1] as StageExploreScreen).set_snapshot({ "type": "flow.stage_explore", "data": StageHazardUITests._data(before), "actions": {} })
+	_walk(m, after, beats, 1, Vector2i(2, 1), note, path)
+	return m
+
+
+static func _length(m: Array) -> float:
+	var tw := _tween(m)
+	var n := 0
+	while n < 600 and tw.custom_step(0.01):
+		n += 1
+	return n * 0.01
+
+
+## U4c-2. Known binding, not yet triggered (the board showed the relaxed frame). PATH over 3 steps: [0.1667, 0.1667, 0.30] = 0.6333 s, then the shake
+## waits 0.22 s and runs 0.26 s: 1.1133 s. Until the party enters (0.6333 s) the cell is the relaxed tile and `_relaxed` holds it; just after, a slot
+## plays the tighten for that cell. Mutation check: drop `_relaxed.has(...)` from the shake wait and the walk is 0.89 s.
+static func _t_known_binding() -> Dictionary:
+	var before := [{ "type": "binding", "col": 2, "row": 1, "triggered": false }]
+	var m := _known_walk(before, [{ "type": "binding", "col": 2, "row": 1, "triggered": true }], [], "held")
+	var s := m[1] as StageExploreScreen
+	var cell := Vector2i(2, 1)
+	var b := _board(m)
+	var e: Array[String] = []
+	if b.get_cell_atlas_coords(cell) != BINDING or not (s.get("_relaxed") as Dictionary).has("2,1"):
+		e.append("the cell must show the relaxed frame until entry")
+	var tw := _tween(m)
+	tw.custom_step(0.60)
+	if str((s.get("_fx_keys") as Array)[0]) != "":
+		e.append("no slot before entry")
+	tw.custom_step(0.05)
+	if str((s.get("_fx_keys") as Array)[0]) != "2,1" or (s.get("_relaxed") as Dictionary).has("2,1"):
+		e.append("the entry starts the tighten slot")
+	var old := (s.get("_hazard_fx") as Node2D).get_child(0).get_node("Old") as Sprite2D
+	if old.visible:
+		e.append("the old floor tile must not cover a known cell")
+	var rest := _length(m)
+	m[0].free()
+	if not _near(0.65 + rest, 1.1133, 0.03):
+		e.append("walk %.2f s, want 1.11" % (0.65 + rest))
+	return { "ok": e.is_empty(), "error": ", ".join(e) }
+
+
+## U4c-2. Known binding already triggered (the board showed the tight frame). Core fires it again on re-entry (trigger_entry never reads `triggered`), so the
+## step is lengthened and the impact plays, but nothing tightens: no slot, tight tile all along, no wait. Walk 0.6333 + 0.26 = 0.8933 s.
+## Mutation check: add the cell to `_relaxed` for a triggered tile and the walk is 1.11 s.
+static func _t_known_triggered_binding() -> Dictionary:
+	var rec := [{ "type": "binding", "col": 2, "row": 1, "triggered": true }]
+	var m := _known_walk(rec, rec, [], "held")
+	var s := m[1] as StageExploreScreen
+	var e: Array[String] = []
+	if _board(m).get_cell_atlas_coords(Vector2i(2, 1)) != TIGHT or not (s.get("_relaxed") as Dictionary).is_empty():
+		e.append("the tile stays tight, nothing relaxed")
+	var secs := _length(m)
+	if not (s.get("_fx_keys") as Array).all(func(k: String) -> bool: return k == ""):
+		e.append("no tighten slot")
+	m[0].free()
+	if not _near(secs, 0.8933, 0.03):
+		e.append("walk %.2f s, want 0.89" % secs)
+	return { "ok": e.is_empty(), "error": ", ".join(e) }
+
+
+## U4c-2. Known burning at the end cell (note "burned"): 0.6333 + 0.26 = 0.8933 s, no slot, no beat. Burning with no note (spent ledger): nothing fired, 0.5 s.
+## Known unstable at the end cell, note "held" (no slip): lengthened, no impact: 0.6333 s.
+## Mutation check: build `entering` from beats only and the first walk is 0.76 s.
+static func _t_known_burning_unstable() -> Dictionary:
+	var e: Array[String] = []
+	for case in [["burning", "burned", 0.8933], ["burning", "", 0.5], ["unstable", "held", 0.6333]]:
+		var rec := [{ "type": case[0], "col": 2, "row": 1, "triggered": true }]
+		var m := _known_walk(rec, rec, [], case[1])
+		var s := m[1] as StageExploreScreen
+		var pending: Array = s.get("_pending_beats")
+		var secs := _length(m)
+		var slots_free: bool = (s.get("_fx_keys") as Array).all(func(k: String) -> bool: return k == "")
+		m[0].free()
+		if not (pending.is_empty() and slots_free and _near(secs, float(case[2]), 0.03)):
+			e.append("%s/%s: walk %.2f s (want %.2f), pending %d, slots free %s" % [case[0], case[1], secs, case[2], pending.size(), str(slots_free)])
+	return { "ok": e.is_empty(), "error": ", ".join(e) }
+
+
+## U4c-2. Mixed: a missed burning beat at (1,0) (step 1) and a known untriggered binding at the end cell (2,1) (step 3): steps [0.30, 0.1667, 0.30] = 0.7667 s,
+## wait 0.22 s, impact 0.26 s: 1.2467 s. The missed cell releases its reveal at 0.15 s; the known cell is not released before entry (0.7667 s).
+## Mutation check: drop the `_relaxed.has(...)` shake wait and the walk is 1.02 s.
+static func _t_known_mixed() -> Dictionary:
+	var before := [{ "type": "binding", "col": 2, "row": 1, "triggered": false }]
+	var after := [{ "type": "binding", "col": 2, "row": 1, "triggered": true }, { "type": "burning", "col": 1, "row": 0, "triggered": true }]
+	var m := _known_walk(before, after, [_beat("burning", 1, 0, 1, "missed")], "held")
+	var s := m[1] as StageExploreScreen
+	var tw := _tween(m)
+	var t := _release_times(tw, m, ["1,0"])
+	var at: float = t.get("1,0", -1.0)
+	var relaxed_still: bool = (s.get("_relaxed") as Dictionary).has("2,1")
+	var rest := _length(m)
+	m[0].free()
+	var total := at + rest
+	var e: Array[String] = []
+	if not _near(at, 0.15, 0.02):
+		e.append("reveal of the missed cell at %.2f s, want 0.15" % at)
+	if not relaxed_still:
+		e.append("the known cell stays relaxed until entry")
+	if not _near(total, 1.2467, 0.04):
+		e.append("walk %.2f s, want 1.25" % total)
+	return { "ok": e.is_empty(), "error": ", ".join(e) }

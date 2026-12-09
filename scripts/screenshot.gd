@@ -618,6 +618,14 @@ func _fixtures() -> Dictionary:
 		table["u4c_clip_%s_long" % n] = [_stage_hazards([], []), "wait:20", "clip_mark:u4c_clip_%s_long" % n,
 			_stage_walk_path(lg_known, lg_beats, lg_path, { "col": 2, "row": 1 } if n == "unstable" else { "col": 3, "row": 1 },
 				"slipped" if n == "unstable" else ("held" if n == "binding" else "burned")), "hzlog:90"]
+	# TEMPORARY U4c-2: a hazard known from an earlier Advance (no beat). The board shows it before the walk; binding starts relaxed.
+	for n in ["unstable", "burning", "binding"]:
+		var kn_path: Array = [{ "col": 2, "row": 0 }, { "col": 1, "row": 0 }, { "col": 1, "row": 1 }, { "col": 2, "row": 1 }, { "col": 3, "row": 1 }]
+		if n == "unstable":
+			kn_path.append({ "col": 2, "row": 1 })
+		table["u4c_known_" + n] = [_stage_hazards([{ "type": n, "col": 3, "row": 1, "triggered": false }], []), "wait:20", "clip_mark:u4c_known_" + n,
+			_stage_walk_path([{ "type": n, "col": 3, "row": 1, "triggered": true }], [], kn_path, { "col": 2, "row": 1 } if n == "unstable" else { "col": 3, "row": 1 },
+				"slipped" if n == "unstable" else ("held" if n == "binding" else "burned")), "hzlog:90"]
 	table["u4c_clip_plain"] = [_stage_hazards([], []), "wait:20", "clip_mark:u4c_clip_plain", _stage_walk_path([], [], [{ "col": 3, "row": 1 }], { "col": 3, "row": 1 }, ""), "hzlog:60"]
 	table["u4c_clip_noticed"] = [_stage_hazards([], []), "wait:20", "clip_mark:u4c_clip_noticed",
 		_stage_walk_path(nt_known, nt_beats, [{ "col": 3, "row": 1 }, { "col": 3, "row": 2 }], { "col": 3, "row": 2 }, ""), "hzlog:70"]
