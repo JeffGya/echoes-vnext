@@ -1042,10 +1042,9 @@ func _hold_camera() -> void:
 func _add_camera_catchup(slip_local: Vector2) -> float:
 	if not _token_play:
 		return 0.0
-	var rest := maxf(BoardHazardCue.num(_presentation, "hazard_push_camera_linger_seconds") - BoardHazardCue.num(_presentation, "hazard_push_settle_seconds"), 0.0)
-	var catchup := BoardHazardCue.num(_presentation, "hazard_push_camera_catchup_seconds")
-	_travel_tween.tween_interval(rest)
-	_travel_tween.tween_method(_ease_camera.bind(_cam_focus_from(), slip_local), 0.0, 1.0, catchup).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var total := BoardHazardCue.camera_extra_seconds(_presentation)
+	# Parallel to the beat hold of the slip cell: the linger counts from the slide end whatever the hold is. The walk goes on after the later of the two.
+	_travel_tween.parallel().tween_method(_ease_camera.bind(_cam_focus_from(), slip_local), 0.0, total, total)
 	_travel_tween.tween_callback(_release_camera)
 	return BoardHazardCue.camera_extra_seconds(_presentation)
 
@@ -1054,8 +1053,8 @@ func _cam_focus_from() -> Vector2:
 	return _board.map_to_local(_token_plan["from"])
 
 
-func _ease_camera(t: float, from: Vector2, to: Vector2) -> void:
-	_cam_focus = from.lerp(to, t)
+func _ease_camera(q: float, from: Vector2, to: Vector2) -> void:
+	_cam_focus = from.lerp(to, BoardHazardCue.camera_t(q, _presentation))
 
 
 func _release_camera() -> void:

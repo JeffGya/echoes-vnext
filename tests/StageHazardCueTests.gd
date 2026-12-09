@@ -33,6 +33,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_cue/trap_telegraph_uses_hazard_cell", Callable(t, "_t_trap_telegraph"))
 	runner.register_test("hazard_cue/camera_follows_unshaken_token", Callable(t, "_t_camera_unshaken"))
 	runner.register_test("hazard_cue/burn_flash_only_when_fired", Callable(t, "_t_burn_flash_on_screen"))
+	runner.register_test("hazard_cue/camera_independent_of_beat_hold", Callable(t, "_t_camera_independent_of_hold"))
 	runner.register_test("hazard_cue/camera_lingers_then_catches_up", Callable(t, "_t_camera_linger"))
 	runner.register_test("hazard_cue/token_timing_and_shake", Callable(t, "_t_token_timing"))
 
@@ -369,8 +370,8 @@ static func _t_token_timing() -> Dictionary:
 	var e: Array[String] = []
 	if not (_near(BoardHazardCue.push_total_seconds(false, {}), 0.34) and _near(BoardHazardCue.push_total_seconds(true, {}), 0.44)):
 		e.append("push totals 0.34 and 0.44")
-	if not (_near(BoardHazardCue.camera_extra_seconds({}), 0.5) and BoardHazardCue.label_dark(0.51, {}) and not BoardHazardCue.label_dark(0.5, {})):
-		e.append("camera extra 0.5 (rest 0.20 + catch-up 0.30); label flips above 0.5 only")
+	if not (_near(BoardHazardCue.camera_extra_seconds({}), 0.5) and BoardHazardCue.label_dark(0.31, {}) and not BoardHazardCue.label_dark(0.3, {})):
+		e.append("camera extra 0.5 (rest 0.20 + catch-up 0.30); label flips above 0.3 only")
 	if not _near(BoardHazardCue.impact_seconds({}), 0.26):
 		e.append("impact total 0.26")
 	if not (_near(BoardHazardCue.shake_offset(0.11, 128.0, {}), -7.68) and _near(BoardHazardCue.shake_offset(0.11, 1000.0, {}), -9.0) \
@@ -534,4 +535,36 @@ static func _t_camera_linger() -> Dictionary:
 	if bool((r[1] as StageExploreScreen).get("_cam_hold")):
 		out.append("reduced motion must not hold the camera")
 	r[0].free()
+	return { "ok": out.is_empty(), "error": ", ".join(out) }
+
+
+## F-A. A noticed beat on the slip cell holds the walk 0.4 s (release 0.84, hold to 1.24). The camera does not wait for it: the focus leaves the
+## hazard cell at 1.04 s (slide end 0.74 + linger 0.30) and arrives at 1.34 s, and the tween ends at max(1.24, 1.34) = 1.34 s.
+## At 1.19 s the ease-out is at q = 0.35, t = 0.5, 0.75 of the way. Mutation check: drop `.parallel()` in `_add_camera_catchup` (the catch-up then
+## waits for the hold: leaves at 1.24 s, tween ends at 1.74 s).
+static func _t_camera_independent_of_hold() -> Dictionary:
+	var out: Array[String] = []
+	var m := _parked()
+	var s := m[1] as StageExploreScreen
+	var board := _board(m)
+	_walk(m, [_unstable_a(), { "type": "burning", "col": 2, "row": 1, "triggered": true }],
+		[_beat("unstable", 2, 0, 2, "missed"), _beat("burning", 2, 1, 2, "noticed", "e1")], 1, Vector2i(2, 1), "")
+	var tw := _tween(m)
+	var hazard := board.to_global(board.map_to_local(Vector2i(2, 0)))
+	var slip := board.to_global(board.map_to_local(Vector2i(2, 1)))
+	tw.custom_step(1.04)
+	if not (s.call("_party_token_world") as Vector2).is_equal_approx(hazard):
+		out.append("at 1.04 s the camera must still be on the hazard cell")
+	tw.custom_step(0.15)
+	var mid := s.call("_party_token_world") as Vector2
+	if not mid.is_equal_approx(hazard.lerp(slip, 0.75)):
+		out.append("at 1.19 s the camera must be 0.75 of the way (got %s, want %s)" % [str(mid), str(hazard.lerp(slip, 0.75))])
+	var n := 0
+	var end := 1.19
+	while n < 300 and tw.custom_step(0.01):
+		n += 1
+		end += 0.01
+	if absf(end - 1.34) > 0.03:
+		out.append("tween ends at %.2f s, want 1.34" % end)
+	m[0].free()
 	return { "ok": out.is_empty(), "error": ", ".join(out) }

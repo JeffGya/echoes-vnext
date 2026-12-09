@@ -33,7 +33,7 @@ const DEFAULTS := {
 	"hazard_token_flash_strength": 0.85,
 	"hazard_push_camera_linger_seconds": 0.3,
 	"hazard_push_camera_catchup_seconds": 0.3,
-	"hazard_token_label_flip_alpha": 0.5,
+	"hazard_token_label_flip_alpha": 0.3,
 }
 
 
@@ -197,6 +197,13 @@ static func push_total_seconds(trapped: bool, cfg: Dictionary) -> float:
 ## Seconds the camera adds after the settle: the rest of the linger (it counts from the end of the slide), then the catch-up.
 static func camera_extra_seconds(cfg: Dictionary) -> float:
 	return maxf(num(cfg, "hazard_push_camera_linger_seconds") - num(cfg, "hazard_push_settle_seconds"), 0.0) + num(cfg, "hazard_push_camera_catchup_seconds")
+
+
+## The camera focus fraction (0 hazard cell, 1 slip cell) `q` seconds after the push lands: it waits out the rest of the linger,
+## then eases out over the catch-up. One curve, so it can run beside a beat hold.
+static func camera_t(q: float, cfg: Dictionary) -> float:
+	var rest := maxf(num(cfg, "hazard_push_camera_linger_seconds") - num(cfg, "hazard_push_settle_seconds"), 0.0)
+	return _ease_out((q - rest) / maxf(num(cfg, "hazard_push_camera_catchup_seconds"), 0.001))
 
 
 ## The token label turns dark ink while the flash is strong, so it stays readable on the cream blend.
