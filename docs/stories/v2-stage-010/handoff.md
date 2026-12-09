@@ -28,7 +28,6 @@ Written in STE. Last update: 2026-12-09. Branch `claude/v2-stage-010-ui` (LOCAL,
 | `u1-u3/` | `combat_board_new_floor_*` | U2 only (combat shares the tile set) |
 | `floor-editor/` | same four fixtures after D-81, plus `stage_floor_all_base_prob0` (variations at Probability 0 in a temporary copy) | floor-editor (D-81) |
 | `floor-var2/` | `stage_floor_var2_only_*`, `stage_floor_var2_mixed_*`, `floor_base_left_var2_right_zoom4x`, `stage_hazards_known_*` | floor variation 2 regenerated |
-The `.png.import` files in `screens/` are Godot import files. They are a side effect, not work.
 
 ## 4. Decisions made in the UI phase
 - D-79: two PRs (backend, UI).
