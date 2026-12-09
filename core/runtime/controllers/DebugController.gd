@@ -459,6 +459,37 @@ func handle_hazard_place(action: Dictionary, t: int) -> FlowActionOutcome:
 	return _hazard_saved_outcome("debug.hazard.place")
 
 
+## TEMPORARY (V2-STAGE-010, remove with the story, D-94). debug.hazard.trap — no payload.
+## Places a hidden trapped unstable hazard next to the party. Refuses where the ambush gate applies (D-90) and says which stage to use.
+func handle_hazard_trap(_action: Dictionary, t: int) -> FlowActionOutcome:
+	var stage: Dictionary = RealmService.selected_stage(flow_ctx)
+	var err: Array = []
+	var id := ""
+	var req := {}
+	if stage.is_empty():
+		err.append("no_active_stage")
+	else:
+		var stage_index := int(stage.get("index", RealmService.stage_index_from_id(flow_ctx.stage_id)))
+		if not StageHazardServiceScript.ambush_allowed(flow_ctx.realm_id, int(RealmService.get_active(flow_ctx).get("run_index", 0)), stage_index):
+			err.append("ambush_gated")
+			req["message"] = "No ambush can spring in the prologue or in stage 1 of your first realm. Use stage 2 or later of your first realm, or any stage of a later realm."
+		else:
+			var explore_map: Dictionary = stage.get("explore_map", {})
+			id = StageHazardServiceScript.debug_place_trap(explore_map, ConfigService.get_stage_hazards_cfg(config_service), err)
+			if id != "":
+				stage["explore_map"] = explore_map
+				RealmService.write_stage_back(flow_ctx, stage)
+				for row_v in StageHazardServiceScript.debug_list(explore_map):
+					if str((row_v as Dictionary)["id"]) == id:
+						req.merge({"id": id, "col": (row_v as Dictionary)["col"], "row": (row_v as Dictionary)["row"], "party": explore_map.get("party_pos", {})})
+	if id == "":
+		req["reason"] = err[0]
+		logger.info(t, "debug.hazard.trap.denied", "Dev trap place denied", req)
+		return FlowActionOutcome.handled_outcome()
+	logger.info(t, "debug.hazard.trap", "Dev trap placed (hidden)", req)
+	return _hazard_saved_outcome("debug.hazard.trap")
+
+
 ## debug.progression.force_rank_up — verification aid for the progress.rank_up bark rewrite:
 ## reaching a real Standing gain in normal play takes a long session, so this forces one.
 ## action.echo_id is optional — when empty, the FIRST roster echo not already at the configured

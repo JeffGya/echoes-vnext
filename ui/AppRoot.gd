@@ -411,7 +411,7 @@ func _on_debug_command(command: String) -> void:
 		return
 
 	_debug_print("Unknown command: " + cmd)
-	_debug_print("Try: tests | ase show | ase add 10 [reason] | ase spend 5 [reason] | ekwan show | ekwan add 1 | ekwan spend 1 | emotion [echo_id] | emotion set <echo_id> <fear|fear_base|morale> <0-100> | stopshort [on|off] | hero_info <echo_id> | combat_objective <combat|purify_shrine|recover|protect|endure|pursue|guide_spirit|show> (guide_spirit also takes [protect|escort] [join|nojoin]) | vow unlock <vow_id> | institution unlock <hearth|training_grounds|all> | spawn_ally | force_claimant_combat | force_charge_pressure [on|off] | force_recruit <success|fail|clear> | guide <hold|advance|protect|withdraw|engage|show|clear> [subject_id] | rankup [echo_id] | realm select <realm.01|realm.02> | realm show | recipe check|pay <type_id> <grade|ungraded> [make|upgrade] | inventory produce [direct|gather|event|arm] | pickup scene check|apply <event_now|arm> [yes] | thread grant <count> [virtue] [clean|compromised|broken] | thread age [steps] [trigger_id] (the thread commands are TEMPORARY: remove when V2-SANCTUM-004 wires the clock) | hazard reveal [all] | hazard place <unstable|binding|burning> <col> <row> (the hazard commands are TEMPORARY: remove with V2-STAGE-010)")
+	_debug_print("Try: tests | ase show | ase add 10 [reason] | ase spend 5 [reason] | ekwan show | ekwan add 1 | ekwan spend 1 | emotion [echo_id] | emotion set <echo_id> <fear|fear_base|morale> <0-100> | stopshort [on|off] | hero_info <echo_id> | combat_objective <combat|purify_shrine|recover|protect|endure|pursue|guide_spirit|show> (guide_spirit also takes [protect|escort] [join|nojoin]) | vow unlock <vow_id> | institution unlock <hearth|training_grounds|all> | spawn_ally | force_claimant_combat | force_charge_pressure [on|off] | force_recruit <success|fail|clear> | guide <hold|advance|protect|withdraw|engage|show|clear> [subject_id] | rankup [echo_id] | realm select <realm.01|realm.02> | realm show | recipe check|pay <type_id> <grade|ungraded> [make|upgrade] | inventory produce [direct|gather|event|arm] | pickup scene check|apply <event_now|arm> [yes] | thread grant <count> [virtue] [clean|compromised|broken] | thread age [steps] [trigger_id] (the thread commands are TEMPORARY: remove when V2-SANCTUM-004 wires the clock) | hazard reveal [all] | hazard place <unstable|binding|burning> <col> <row> | hazard trap (the hazard commands are TEMPORARY: remove with V2-STAGE-010)")
 	
 	_flush_logs_to_console()
 	
@@ -1529,7 +1529,7 @@ func _run_thread_command(parts: PackedStringArray) -> void:
 
 
 # TEMPORARY (V2-STAGE-010 B4b, remove with the story)
-const _HAZARD_USAGE := "Usage: hazard reveal [all] | hazard place <unstable|binding|burning> <col> <row>"
+const _HAZARD_USAGE := "Usage: hazard reveal [all] | hazard place <unstable|binding|burning> <col> <row> | hazard trap"
 const _HAZARD_TYPES := ["unstable", "binding", "burning"]
 
 
@@ -1547,6 +1547,8 @@ static func parse_hazard_command(parts: PackedStringArray) -> Dictionary:
 		if not _HAZARD_TYPES.has(kind) or not parts[3].is_valid_int() or not parts[4].is_valid_int():
 			return bad
 		return { "ok": true, "usage": "", "action": { "type": "debug.hazard.place", "hazard_type": kind, "col": int(parts[3]), "row": int(parts[4]) } }
+	if op == "trap" and parts.size() == 2:
+		return { "ok": true, "usage": "", "action": { "type": "debug.hazard.trap" } }
 	return bad
 
 
@@ -1566,8 +1568,15 @@ static func hazard_console_lines(logs: Array, from: int) -> Array:
 						str(r.get("col", "")), str(r.get("row", "")), str(r.get("known", false)), str(r.get("triggered", false))])
 			"debug.hazard.reveal.denied", "debug.hazard.place.denied":
 				lines.append("%s: %s" % [str(e.get("type", "")).trim_suffix(".denied"), str(d.get("reason", ""))])
+			"debug.hazard.trap.denied":
+				lines.append("hazard trap: %s" % str(d.get("message", d.get("reason", ""))))
 			"debug.hazard.place":
 				lines.append("hazard place: %s %s at (%s,%s), hidden" % [str(d.get("id", "")), str(d.get("hazard_type", "")), str(d.get("col", "")), str(d.get("row", ""))])
+			"debug.hazard.trap":
+				var pv: Variant = d.get("party", {})
+				var pc: Variant = (pv as Dictionary).get("col", "") if pv is Dictionary else (pv[0] if pv is Array and pv.size() > 1 else "")
+				var pr: Variant = (pv as Dictionary).get("row", "") if pv is Dictionary else (pv[1] if pv is Array and pv.size() > 1 else "")
+				lines.append("hazard trap: %s trapped unstable at (%s,%s), hidden. Party at (%s,%s)." % [str(d.get("id", "")), str(d.get("col", "")), str(d.get("row", "")), str(pc), str(pr)])
 	return lines
 
 

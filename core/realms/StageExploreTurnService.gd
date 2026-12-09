@@ -295,8 +295,7 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 		"realm_seed": _adv_realm_seed, "stage_index": stage_index, "turn": int(explore_map.get("turn_count", 0)),
 		"explored": explored_cells,
 		# D-90 gate: no ambush in the prologue, nor in stage index 0 of the player's first real realm (run_index 0).
-		"ambush_allowed": not RealmService.is_prologue_run(flow_ctx.realm_id)
-			and not (int(RealmService.get_active(flow_ctx).get("run_index", 0)) == 0 and stage_index == 0),
+		"ambush_allowed": StageHazardServiceScript.ambush_allowed(flow_ctx.realm_id, int(RealmService.get_active(flow_ctx).get("run_index", 0)), stage_index),
 	}
 	var hazard_note := ""
 	var slip_cell: Dictionary = {}

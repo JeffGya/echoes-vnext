@@ -15,7 +15,7 @@ static func register(runner: CoreTestRunner) -> void:
 		"age_generated_ids_never_repeat", "age_repeat_id_not_double_processed", "age_denials_change_nothing",
 		"commands_flush_once_and_round_trip", "grant_refreshes_sanctum_snapshot", "age_refreshes_sanctum_snapshot",
 		"age_repeat_multi_step_not_rerun", "age_generated_ids_continue_after_given_id", "console_parse_grant", "console_parse_age", "console_lines",
-		"console_parse_hazard_reveal", "console_parse_hazard_place"]
+		"console_parse_hazard_reveal", "console_parse_hazard_place", "console_parse_hazard_trap", "console_lines_hazard_trap"]
 	for n in names:
 		runner.register_test("debug_thread/" + n, Callable(DebugThreadTests, "_t_" + n))
 
@@ -415,6 +415,34 @@ static func _t_console_parse_hazard_place() -> Dictionary:
 		var r := _parse_hazard(words)
 		if r["ok"] != false or not str(r["usage"]).begins_with("Usage: hazard") or not (r["action"] as Dictionary).is_empty():
 			m.append("%s should give usage, got %s" % [str(words), str(r)])
+	return _done(m)
+
+
+# Mutation check: change `parts.size() == 2` to `parts.size() >= 2` in parse_hazard_command; the "hazard trap 1" case then fails.
+static func _t_console_parse_hazard_trap() -> Dictionary:
+	var m: Array = []
+	_eq(m, "trap", str(_parse_hazard(["hazard", "TRAP"])["action"]), str({ "type": "debug.hazard.trap" }))
+	for words in [["hazard", "trap", "1"], ["hazard", "trap", "unstable", "1", "2"]]:
+		var r := _parse_hazard(words)
+		if r["ok"] != false or not str(r["usage"]).contains("hazard trap") or not (r["action"] as Dictionary).is_empty():
+			m.append("%s should give usage, got %s" % [str(words), str(r)])
+	return _done(m)
+
+
+static func _t_console_lines_hazard_trap() -> Dictionary:
+	var m: Array = []
+	var app: GDScript = load("res://ui/AppRoot.gd")
+	var logs := [
+		{ "type": "debug.hazard.trap", "data": { "id": "h7", "col": 4, "row": 2, "party": { "col": 1, "row": 0 } } },
+		{ "type": "debug.hazard.trap.denied", "data": { "reason": "ambush_gated", "message": "Too early." } },
+		{ "type": "debug.hazard.trap.denied", "data": { "reason": "no_active_stage" } },
+	]
+	var lines: Array = app.hazard_console_lines(logs, 0)
+	_eq(m, "count", lines.size(), 3)
+	if lines.size() == 3:
+		_eq(m, "trap", lines[0], "hazard trap: h7 trapped unstable at (4,2), hidden. Party at (1,0).")
+		_eq(m, "denied message", lines[1], "hazard trap: Too early.")
+		_eq(m, "denied reason", lines[2], "hazard trap: no_active_stage")
 	return _done(m)
 
 

@@ -274,23 +274,24 @@ static func trigger_entry(explore_map: Dictionary, entered: Dictionary, from_cel
 
 ## D-88, D-90: a missed trapped unstable hazard slipped the party onto `slip_cell`. Adds an ambush: a runtime combat
 ## situation on the slip cell (revealed, not an objective, `ambush: true`), which the arrival check then engages.
-## Blocked (the trap is still spent): `fx.ambush_allowed` false (prologue, first realm stage), an unresolved situation ON the
-## slip cell (landing engages that one), or a seen unresolved situation within `trap.ambush_gate_situation_radius`.
-## Seen = revealed, or on a cell in `fx.explored` (the end-of-Advance sweep reveals those). Returns the new id or "".
+## Blocked (the trap is still spent): `fx.ambush_allowed` false (prologue, first realm stage), an unresolved, not passed
+## situation ON the slip cell (landing engages that one), or a REVEALED unresolved situation within
+## `trap.ambush_gate_situation_radius` (D-94). Returns the new id or "".
 static func spring_trap(explore_map: Dictionary, hazard_id: String, slip_cell: Dictionary, fx: Dictionary) -> String:
 	var hazard: Dictionary = {}
 	for h_v in explore_map.get("hidden_hazards", []):
 		if str((h_v as Dictionary).get("id", "")) == hazard_id:
 			hazard = h_v
 	var radius := int(((fx["hazard_cfg"] as Dictionary).get("trap", {}) as Dictionary).get("ambush_gate_situation_radius", 0))
-	var explored: Dictionary = fx.get("explored", {})
 	var blocked := not bool(fx.get("ambush_allowed", false))
 	var situations: Array = explore_map.get("situations", [])
 	for s_v in situations:
 		var s: Dictionary = s_v
 		var d := _cell_dist(slip_cell, s["pos"])
-		var seen := bool(s.get("revealed", false)) or explored.has("%d,%d" % [int(s["pos"]["col"]), int(s["pos"]["row"])])
-		if not bool(s.get("resolved", false)) and (d == 0 or (seen and d <= radius)):
+		if bool(s.get("resolved", false)):
+			continue
+		var on_cell_blocks := d == 0 and not bool(s.get("passed", false))
+		if on_cell_blocks or (d > 0 and d <= radius and bool(s.get("revealed", false))):
 			blocked = true
 	hazard["trapped"] = false
 	for k_v in explore_map.get("known_hazards", []):
@@ -403,3 +404,47 @@ static func debug_place(explore_map: Dictionary, type: String, col: int, row: in
 	hidden.append({"id": id, "type": type, "col": col, "row": row})
 	explore_map["hidden_hazards"] = hidden
 	return id
+
+
+## D-90 gate: no ambush in the prologue, nor in stage index 0 of the player's first real realm (run_index 0).
+static func ambush_allowed(realm_id: String, run_index: int, stage_index: int) -> bool:
+	return not RealmService.is_prologue_run(realm_id) and not (run_index == 0 and stage_index == 0)
+
+
+## TEMPORARY (V2-STAGE-010, remove with the debug.hazard.* commands, D-94). Places a hidden TRAPPED unstable hazard on a
+## cell next to the party, through `debug_place` (same refusals). Tries the heading cell first, then the other neighbours
+## in (col, row) order. A cell needs a legal step from the party and at least one legal side cell for the slip.
+## Returns the id, or "" and sets `err` ("no_party_cell" or "no_free_cell").
+static func debug_place_trap(explore_map: Dictionary, hazard_cfg: Dictionary, err: Array) -> String:
+	var party_v: Variant = explore_map.get("party_pos", {})
+	if not (party_v is Dictionary) or (party_v as Dictionary).is_empty():
+		err.append("no_party_cell")
+		return ""
+	var party := {"col": int((party_v as Dictionary).get("col", 0)), "row": int((party_v as Dictionary).get("row", 0))}
+	var walkable := ActiveStageService.explore_walkable(explore_map)
+	var bounds := {"w": int(explore_map.get("width", 0)), "h": int(explore_map.get("height", 0))}
+	var cells: Array = []
+	var heading := ActiveStageService.stage_party_heading(explore_map)
+	if not heading.is_empty():
+		cells.append({"col": party["col"] + signi(int(heading["col"])), "row": party["row"] + signi(int(heading["row"]))})
+	for dc in [-1, 0, 1]:
+		for dr in [-1, 0, 1]:
+			cells.append({"col": party["col"] + dc, "row": party["row"] + dr})
+	for cell: Dictionary in cells:
+		if not StageTerrain.is_legal_edge(party, cell, walkable, bounds):
+			continue
+		var dc: int = int(cell["col"]) - int(party["col"])
+		var dr: int = int(cell["row"]) - int(party["row"])
+		var has_side := false
+		for side: Vector2i in [Vector2i(-dr, dc), Vector2i(dr, -dc)]:
+			has_side = has_side or StageTerrain.is_legal_edge(cell, {"col": int(cell["col"]) + side.x, "row": int(cell["row"]) + side.y}, walkable, bounds)
+		var ignored: Array = []
+		if has_side:
+			var id := debug_place(explore_map, "unstable", int(cell["col"]), int(cell["row"]), ignored, hazard_cfg)
+			if id != "":
+				for h_v in explore_map["hidden_hazards"]:
+					if str((h_v as Dictionary)["id"]) == id:
+						(h_v as Dictionary)["trapped"] = true
+				return id
+	err.append("no_free_cell")
+	return ""
