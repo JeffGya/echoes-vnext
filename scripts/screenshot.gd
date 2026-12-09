@@ -522,6 +522,15 @@ func _fixtures() -> Dictionary:
 	for n in ["copy_result_block"]:
 		keeper[n] = [{}]
 	table.merge(keeper)
+	var hz := [
+		{ "type": "unstable", "col": 1, "row": 1, "triggered": false },
+		{ "type": "binding", "col": 2, "row": 3, "triggered": false },
+		{ "type": "binding", "col": 3, "row": 2, "triggered": true },
+		{ "type": "burning", "col": 6, "row": 2, "triggered": false },
+	]
+	table["stage_hazards_known"] = [_stage_hazards(hz, [])]
+	table["stage_hazards_hidden_control"] = [_stage_hazards([], hz)]
+	table["combat_board_new_floor"] = [_combat(3, recover)]
 	return table
 
 
@@ -579,6 +588,26 @@ func _summon(over: Dictionary) -> Dictionary:
 	for k in over.keys():
 		data[k] = over[k]
 	return { "type": "flow.summon", "data": data, "actions": { "cta.summon": { "type": "sanctum.summon", "slot": "cta.summon" } } }
+
+
+## V2-STAGE-010 U1-U3 review: 9 x 5 board, plateaus cols 0-3 and 6-8, bridge (4,2)-(5,2); col 8 and row 4 unexplored.
+## The bridge cell (4,2) touches the tightened binding (3,2); the bridge cell (5,2) touches the burning cell (6,2).
+func _stage_hazards(known: Array, hidden: Array) -> Dictionary:
+	var explored := {}
+	for c in range(8):
+		for r in range(4):
+			explored["%d,%d" % [c, r]] = true
+	for c in [0, 1, 2, 3, 6, 7, 8]:
+		explored.erase("%d,4" % c)
+	return { "type": "flow.stage_explore", "meta": { "t": 1 },
+		"data": { "map_width": 9, "map_height": 5, "party_pos": { "col": 3, "row": 0 }, "step_budget": 5, "effective_steps": 5,
+			"party_preview": [], "situations": [], "explored_cells": explored,
+			"known_hazards": known, "hidden_hazards": hidden,
+			"presentation": { "floor_variant_weights": [55, 15, 15, 15] },
+			"terrain": { "bounds": { "w": 9, "h": 5 }, "islands": [],
+				"plateaus": [{ "col": 0, "row": 0, "w": 4, "h": 5 }, { "col": 6, "row": 0, "w": 3, "h": 5 }],
+				"bridges": [{ "col": 4, "row": 2, "w": 2, "h": 1, "kind": StageTerrain.BRIDGE_KIND_CONNECT }] } },
+		"actions": {} }
 
 
 func _with(d: Dictionary, key: String, value: Variant) -> Dictionary:
