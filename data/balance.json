@@ -3340,7 +3340,9 @@
 					"cross_stagger_seconds": 0.06,
 					"cross_in_seconds": 0.12,
 					"reduced_motion_fade_seconds": 0.15,
-					"overlay_hold_seconds": 0.35
+					"overlay_hold_seconds": 0.35,
+					"_comment_floor": "V2-STAGE-010 D-36, D-40 (Jeff-decided): floor tile shares in percent, in the order base, variation 1, variation 2, variation 3. The UI picks a tile per cell by a fixed integer hash of (col, row); visual only, no RNG draw. Read by BoardHazardTiles.floor_variant.",
+					"floor_variant_weights": [55, 15, 15, 15]
 				},
 
 			"_anansi_snippet_events_note": "V2-STAGE-004 P5 (playtest): Anansi travel snippets are event-driven, not cadence-based. Each key toggles whether Anansi may whisper at that narrative moment (deterministic line pick still applies). Set false to silence that moment.",
