@@ -28,6 +28,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_effects/unstable_lost_steps", Callable(t, "_t_lost_steps"))
 	runner.register_test("hazard_effects/binding_ends_advance", Callable(t, "_t_binding"))
 	runner.register_test("hazard_effects/burning_stops_advance", Callable(t, "_t_burning_stops"))
+	runner.register_test("hazard_effects/PROBE_slip_onto_situation", Callable(t, "_t_probe"))
+	runner.register_test("hazard_effects/burn_damage_and_card_hp_in_snapshot", Callable(t, "_t_snapshot_hp"))
 	runner.register_test("hazard_effects/burning_damage_rows", Callable(t, "_t_damage_rows"))
 	runner.register_test("hazard_effects/burning_once_per_advance_via_ledger", Callable(t, "_t_ledger_once"))
 	runner.register_test("hazard_effects/burning_once_per_advance", Callable(t, "_t_walk_once"))
@@ -337,6 +339,23 @@ static func _t_walk_once() -> Dictionary:
 	return {"ok": true}
 
 
+# Hand: the walk burns once (6 per Echo, max_hp 120) on 14,5 at step 2. data.hazard_damage has two rows (party order) and every
+# party_preview card reads hp 114 / max_hp 120.
+# Mutation: drop the `hp` subtraction in the builder -> 120 fails.
+static func _t_snapshot_hp() -> Dictionary:
+	var w := _walk([_hz("haz.0", "burning", HAZARD_COL, ROW)])
+	var data: Dictionary = StageExploreSnapshotBuilder.build(w["runtime"].flow_ctx, 1)["data"]
+	var rows: Array = data["hazard_damage"]
+	if rows.size() != 2 or rows[0]["echo_id"] != "echo_he_0" or rows[1]["echo_id"] != "echo_he_1" or int(rows[0]["amount"]) != 6 \
+			or int(rows[0]["hp_before"]) != 120 or int(rows[0]["hp_after"]) != 114 or int(rows[0]["step_index"]) != 2 or int(rows[0]["col"]) != 14:
+		return _fail("two rows, 6 each, 120 -> 114, step 2, col 14; got %s" % [rows])
+	for card_v in data["party_preview"]:
+		var card: Dictionary = card_v
+		if int(card["hp"]) != 114 or int(card["max_hp"]) != 120:
+			return _fail("every card reads 114/120; got %s" % [card])
+	return {"ok": true}
+
+
 # Hand: two Echoes, max_hp 20 and 100 (hp_share 0.05): ceil(1.0) = 1 and 5. Row 1: before 20, after 19. Row 2: 100 -> 95.
 # A third Echo at max_hp 1 adds 0 and gets no row. A second burn on max_hp 2 (counter 1 already, cap 1) adds 0 and gets no row.
 # Mutation: drop the (damage > before) test -> the max_hp 1 Echo gets a row with amount 0 and fails.
@@ -643,3 +662,30 @@ static func _t_single_resolver() -> Dictionary:
 	if not hits.is_empty():
 		return _fail("a second stage resolver path: %s" % [hits])
 	return {"ok": true}
+
+
+static func _t_probe() -> Dictionary:
+	var out: Array = []
+	for revealed in [false, true]:
+		var runtime := TraversalModelTests._make_runtime("directive.seek_signs")
+		runtime.config_service._balance["data"]["stages"]["hazards"]["look"]["max_notice_share"] = 0.0
+		runtime.flow_ctx.save_data["sanctum"] = _roster(0, 70)
+		var cells: Array = []
+		for c in 30:
+			cells.append([c, ROW])
+		cells.append([HAZARD_COL, ROW + 1])
+		var terrain := {"bounds": {"w": 30, "h": 11}, "plateaus": [{"col": 0, "row": 0, "w": 30, "h": 11, "cells": cells}], "bridges": [], "islands": []}
+		var sit: Dictionary = SituationModel.make("sit.0", SituationModel.TYPE_COMBAT, HAZARD_COL, ROW + 1, 900, false)
+		sit["revealed"] = revealed
+		TraversalModelTests._inject_stage_with_terrain(runtime, terrain, [sit], {"col": 12, "row": ROW}, 900, 0)
+		var em: Dictionary = runtime.flow_ctx.save_data["realms"]["realm.01"]["stages"][0]["explore_map"]
+		var explored: Dictionary = {}
+		for c in range(0, 17):
+			explored["%d,%d" % [c, ROW]] = true
+		em["explored_cells"] = explored
+		em["hidden_hazards"] = [_hz("haz.0", "unstable", HAZARD_COL, ROW)]
+		em["known_hazards"] = []
+		TraversalModelTests._adv_service(runtime).advance_turn(runtime.directive_service, 1)
+		var sit_after: Dictionary = (em["situations"] as Array)[0]
+		out.append("revealed_before=%s pos=%s pending=%s revealed_after=%s in_transit=%s kind=%s" % [revealed, em["party_pos"], em.get("pending_situation_id", ""), sit_after.get("revealed"), em.get("in_transit"), (em["last_stop"] as Dictionary).get("kind", "")])
+	return _fail("PROBE " + " || ".join(out))
