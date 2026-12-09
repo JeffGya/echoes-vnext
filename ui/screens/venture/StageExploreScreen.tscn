@@ -10,6 +10,14 @@
 [ext_resource type="Script" uid="uid://culh5bvr1nyo7" path="res://ui/screens/venture/GhostFootprintLayer.gd" id="8_ghostlayer"]
 [ext_resource type="Script" uid="uid://cmas1ml5am5ou" path="res://ui/shared/BoardCamera.gd" id="9_board_camera"]
 [ext_resource type="PackedScene" path="res://ui/components/PartyPackButton.tscn" id="99_packhud"]
+[ext_resource type="Texture2D" path="res://assets/sanctum/tiles/hazard/cues/board_cue_unstable_gouache_128x96.png" id="10_cue_unstable"]
+[ext_resource type="Texture2D" path="res://assets/sanctum/tiles/hazard/cues/board_cue_burning_gouache_128x96.png" id="11_cue_burn_gouache"]
+[ext_resource type="Texture2D" path="res://assets/sanctum/tiles/hazard/cues/board_cue_burning_plain_128x96.png" id="12_cue_burn_plain"]
+
+[ext_resource type="Shader" path="res://ui/shared/hazard_face_mask.gdshader" id="13_face_mask"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_face_mask"]
+shader = ExtResource("13_face_mask")
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hidden_circle"]
 bg_color = Color(0.35, 0.35, 0.45, 0.9)
@@ -126,6 +134,153 @@ self_modulate = Color(0.87, 0.58, 0.24, 0.55)
 [node name="GhostFootprintLayer" type="Node2D" parent="WorldLayer/BoardRoot/Board" unique_id=2125377740]
 unique_name_in_owner = true
 script = ExtResource("8_ghostlayer")
+
+[node name="HazardFx" type="Node2D" parent="WorldLayer/BoardRoot/Board"]
+unique_name_in_owner = true
+
+[node name="Slot0" type="Node2D" parent="WorldLayer/BoardRoot/Board/HazardFx"]
+visible = false
+
+[node name="Old" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot0"]
+material = SubResource("ShaderMaterial_face_mask")
+region_enabled = true
+
+[node name="Tight" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot0"]
+material = SubResource("ShaderMaterial_face_mask")
+region_enabled = true
+visible = false
+
+[node name="CueUnstable" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot0"]
+visible = false
+texture = ExtResource("10_cue_unstable")
+
+[node name="CueBurnGouache" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot0"]
+visible = false
+texture = ExtResource("11_cue_burn_gouache")
+
+[node name="CueBurnPlain" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot0"]
+visible = false
+texture = ExtResource("12_cue_burn_plain")
+
+[node name="Slot1" type="Node2D" parent="WorldLayer/BoardRoot/Board/HazardFx"]
+visible = false
+
+[node name="Old" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot1"]
+material = SubResource("ShaderMaterial_face_mask")
+region_enabled = true
+
+[node name="Tight" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot1"]
+material = SubResource("ShaderMaterial_face_mask")
+region_enabled = true
+visible = false
+
+[node name="CueUnstable" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot1"]
+visible = false
+texture = ExtResource("10_cue_unstable")
+
+[node name="CueBurnGouache" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot1"]
+visible = false
+texture = ExtResource("11_cue_burn_gouache")
+
+[node name="CueBurnPlain" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot1"]
+visible = false
+texture = ExtResource("12_cue_burn_plain")
+
+[node name="Slot2" type="Node2D" parent="WorldLayer/BoardRoot/Board/HazardFx"]
+visible = false
+
+[node name="Old" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot2"]
+material = SubResource("ShaderMaterial_face_mask")
+region_enabled = true
+
+[node name="Tight" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot2"]
+material = SubResource("ShaderMaterial_face_mask")
+region_enabled = true
+visible = false
+
+[node name="CueUnstable" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot2"]
+visible = false
+texture = ExtResource("10_cue_unstable")
+
+[node name="CueBurnGouache" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot2"]
+visible = false
+texture = ExtResource("11_cue_burn_gouache")
+
+[node name="CueBurnPlain" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot2"]
+visible = false
+texture = ExtResource("12_cue_burn_plain")
+
+[node name="Slot3" type="Node2D" parent="WorldLayer/BoardRoot/Board/HazardFx"]
+visible = false
+
+[node name="Old" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot3"]
+material = SubResource("ShaderMaterial_face_mask")
+region_enabled = true
+
+[node name="Tight" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot3"]
+material = SubResource("ShaderMaterial_face_mask")
+region_enabled = true
+visible = false
+
+[node name="CueUnstable" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot3"]
+visible = false
+texture = ExtResource("10_cue_unstable")
+
+[node name="CueBurnGouache" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot3"]
+visible = false
+texture = ExtResource("11_cue_burn_gouache")
+
+[node name="CueBurnPlain" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot3"]
+visible = false
+texture = ExtResource("12_cue_burn_plain")
+
+[node name="Slot4" type="Node2D" parent="WorldLayer/BoardRoot/Board/HazardFx"]
+visible = false
+
+[node name="Old" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot4"]
+material = SubResource("ShaderMaterial_face_mask")
+region_enabled = true
+
+[node name="Tight" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot4"]
+material = SubResource("ShaderMaterial_face_mask")
+region_enabled = true
+visible = false
+
+[node name="CueUnstable" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot4"]
+visible = false
+texture = ExtResource("10_cue_unstable")
+
+[node name="CueBurnGouache" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot4"]
+visible = false
+texture = ExtResource("11_cue_burn_gouache")
+
+[node name="CueBurnPlain" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot4"]
+visible = false
+texture = ExtResource("12_cue_burn_plain")
+
+[node name="Slot5" type="Node2D" parent="WorldLayer/BoardRoot/Board/HazardFx"]
+visible = false
+
+[node name="Old" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot5"]
+material = SubResource("ShaderMaterial_face_mask")
+region_enabled = true
+
+[node name="Tight" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot5"]
+material = SubResource("ShaderMaterial_face_mask")
+region_enabled = true
+visible = false
+
+[node name="CueUnstable" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot5"]
+visible = false
+texture = ExtResource("10_cue_unstable")
+
+[node name="CueBurnGouache" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot5"]
+visible = false
+texture = ExtResource("11_cue_burn_gouache")
+
+[node name="CueBurnPlain" type="Sprite2D" parent="WorldLayer/BoardRoot/Board/HazardFx/Slot5"]
+visible = false
+texture = ExtResource("12_cue_burn_plain")
 
 [node name="FogLayer" type="TileMapLayer" parent="WorldLayer/BoardRoot" unique_id=2125377736]
 unique_name_in_owner = true

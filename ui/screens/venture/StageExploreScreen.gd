@@ -34,6 +34,8 @@ signal why_requested
 signal travel_started
 ## A stop beat is due: `&"mark"` (the glyph appears) or `&"pulse"` (the named Echo's portrait).
 signal stop_beat(beat: StringName)
+## A noticed hazard is released on the board. RealmShell pulses the card of the noticing Echo. The id is never shown.
+signal hazard_noticed(echo_id: String)
 
 # ─── Tile constants ───────────────────────────────────────────────────────────
 const _TILE_SOURCE_ID:    int      = 0
@@ -150,6 +152,19 @@ var _pending_overlay_actions: Dictionary = {}
 # paint, eliminating the cross-realm/cross-rerun stale-board bug (Finding 1).
 var _last_paint_key: String = ""
 
+# ─── Hazard beats (V2-STAGE-010 U4) ───────────────────────────────────────────
+# Board cell key "col,row" -> true while a beat has not released the cell: the board shows the old tile there.
+var _held: Dictionary = {}
+# Beats of the walk that no tween callback has released yet.
+var _pending_beats: Array = []
+# Board cell key -> atlas coord of the resolved hazard tile, from the latest snapshot, before any held cell.
+var _hazard_final: Dictionary = {}
+# The turn_count whose beat set has played. hazard_beats persist until the next Advance (D-19).
+var _beats_turn: int = -1
+# One tween and one cell key per pooled slot of HazardFx. A slot is free when its key is "".
+var _fx_tweens: Array = []
+var _fx_keys: Array = []
+
 # ─── @onready refs ────────────────────────────────────────────────────────────
 # WorldLayer.follow_viewport_enabled (in the .tscn) is what lets the Camera2D move the board.
 # Without it the camera changes only the viewport canvas transform, which a CanvasLayer ignores.
@@ -173,6 +188,8 @@ var _last_paint_key: String = ""
 @onready var _party_layer:        Node2D         = %PartyTokenLayer
 # Board-local ghost trail, a child of Board so ghosts stay glued to the terrain.
 @onready var _ghost_layer:        Node2D         = %GhostFootprintLayer
+# Hidden, pooled Slot nodes authored in the scene. The script sets texture region, position, modulate and visible only.
+@onready var _hazard_fx:          Node2D         = %HazardFx
 @onready var _hud_strip:          PanelContainer = $HudStrip
 @onready var _pack_hud:           Control        = %PackHudButton
 @onready var _turn_label:         Label          = %TurnLabel
@@ -255,6 +272,9 @@ var _last_bark_anchor: Vector2 = Vector2.INF
 # ─────────────────────────────────────────────────────────────────────────────
 
 func _ready() -> void:
+	_fx_tweens.resize(_hazard_fx.get_child_count())
+	_fx_keys.resize(_hazard_fx.get_child_count())
+	_fx_keys.fill("")
 	_pointer.tap.connect(_on_pointer_tap)
 	_pointer.drag_pan.connect(camera.drag_pan)
 	_hidden_template.visible   = false
@@ -475,7 +495,6 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 	var cols := int(data.get("map_width",  30))
 	var rows := int(data.get("map_height", 30))
 	_current_map_size = Vector2i(cols, rows)
-	_fill_board(cols, rows, data, "explore")
 
 	var ppos_v: Variant    = data.get("party_pos", { "col": 0, "row": 0 })
 	var ppos: Dictionary   = ppos_v if ppos_v is Dictionary else { "col": 0, "row": 0 }
@@ -486,6 +505,9 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 	var prev_cell := Vector2i(_last_party_col, _last_party_row)
 	var is_first_entry := (_last_party_col < 0)
 	var is_travel := (not is_first_entry) and party_cell != prev_cell
+	# Before the board is painted: a hit hazard stays an old tile until its beat releases it.
+	_plan_hazard_beats(data, is_travel)
+	_fill_board(cols, rows, data, "explore")
 	_last_party_col = pcol
 	_last_party_row = prow
 	_party_cell = party_cell
@@ -536,6 +558,12 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 		# the step diamonds. It never writes the camera, so it cannot fight the camera's own follow.
 		_travel_tween = create_tween()
 		var walk_seconds := _pres("walk_seconds", 0.5)
+		var seg_total := maxi(traveled_path.size(), 1)
+		var holds := _beat_holds(seg_total)
+		var hold_total := 0.0
+		for h in holds.values():
+			hold_total += float(h)
+		_add_beat_release(0, seg_total, holds)
 		if traveled_path.size() >= 1:
 			var seg_count: int = traveled_path.size()
 			var seg_dur: float = walk_seconds / float(seg_count)
@@ -557,15 +585,17 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 				_travel_tween.tween_interval(seg_dur)
 				_travel_tween.tween_callback(_on_step_consumed.bind(_seg_i + 1))
 				_travel_tween.tween_callback(_drop_travel_ghost.bind(vacated_local))
+				_add_beat_release(_seg_i + 1, seg_total, holds)
 		else:
 			# Fallback: one straight segment (no path data or single-cell move).
 			_travel_tween.tween_callback(_on_travel_segment.bind(party_local, walk_seconds))
 			_travel_tween.tween_interval(walk_seconds)
 			_travel_tween.tween_callback(_on_step_consumed.bind(1))
+			_add_beat_release(1, seg_total, holds)
 
 		# Travel-beat presentation: ghost-text snippet + party-token speech bubble. The snippet waits
 		# for the last stop beat.
-		_maybe_play_travel_snippet(str(data.get("travel_snippet", "")), walk_seconds + float(_stop_plan["snippet_at"]))
+		_maybe_play_travel_snippet(str(data.get("travel_snippet", "")), walk_seconds + hold_total + float(_stop_plan["snippet_at"]))
 		_play_travel_bark(data)
 		_travel_tween.tween_callback(_begin_stop_beats)
 
@@ -813,6 +843,151 @@ func _show_result_overlay(result: Dictionary) -> void:
 	_sit_overlay.show()
 
 
+# ─── Hazard beats (V2-STAGE-010 U4) ───────────────────────────────────────────
+
+## Holds the cell of every beat of a travel snapshot as its old tile, before the board is painted. A beat set plays
+## once per turn_count. Reduced motion and a snapshot without a walk show the resolved board at once.
+func _plan_hazard_beats(data: Dictionary, is_travel: bool) -> void:
+	if not is_travel:
+		return
+	_finish_hazard_beats()
+	var turn := int(data.get("turn_count", 0))
+	var play := BoardHazardCue.should_play(turn, _beats_turn)
+	_beats_turn = turn
+	if not play or StopMarkMotion.reduced:
+		return
+	var known_v: Variant = data.get("known_hazards", [])
+	var known := BoardHazardTiles.known_cells(known_v if known_v is Array else [])
+	var beats_v: Variant = data.get("hazard_beats", [])
+	for b_v in (beats_v if beats_v is Array else []):
+		if not (b_v is Dictionary):
+			continue
+		var key := "%d,%d" % [int((b_v as Dictionary).get("col", 0)), int((b_v as Dictionary).get("row", 0))]
+		if known.has(key):
+			_pending_beats.append(b_v)
+			_held[key] = true
+
+
+func _beats_at(step: int, seg_total: int) -> Array:
+	return _pending_beats.filter(func(b: Dictionary) -> bool:
+		return BoardHazardCue.release_step(int(b.get("step_index", 0)), seg_total) == step)
+
+
+## Step -> seconds the walk pauses there for a noticed beat.
+func _beat_holds(seg_total: int) -> Dictionary:
+	var out := {}
+	for step in range(seg_total + 1):
+		var hold := BoardHazardCue.hold_seconds(_beats_at(step, seg_total), _presentation)
+		if hold > 0.0:
+			out[step] = hold
+	return out
+
+
+## Adds the release of the beats of `step` to the walk tween, and the hold that follows it.
+func _add_beat_release(step: int, seg_total: int, holds: Dictionary) -> void:
+	if _beats_at(step, seg_total).is_empty():
+		return
+	_travel_tween.tween_callback(_release_beats.bind(step, seg_total))
+	if holds.has(step):
+		_travel_tween.tween_interval(float(holds[step]))
+
+
+func _release_beats(step: int, seg_total: int) -> void:
+	for b in _beats_at(step, seg_total):
+		_pending_beats.erase(b)
+		_release_beat(b)
+
+
+func _key_cell(key: String) -> Vector2i:
+	var parts := key.split(",")
+	return Vector2i(int(parts[0]), int(parts[1]))
+
+
+## Sets the resolved tile of a cell: the hazard tile, the tightened frame for a triggered binding hazard.
+func _paint_final(key: String) -> void:
+	if not _hazard_final.has(key):
+		return
+	var cell := _key_cell(key)
+	_board.set_cell(cell, BoardHazardTiles.HAZARD_SOURCE_ID, _hazard_final[key])
+	_bridge_layer.erase_cell(cell)
+
+
+## The cell shows its hazard tile from now on; a pooled slot fades the old tile and plays the cue over it. A binding
+## hazard is relaxed first and crossfades to the tightened frame (D-41). The slot ends on the resolved tile (D-35).
+func _release_beat(beat: Dictionary) -> void:
+	var key := "%d,%d" % [int(beat.get("col", 0)), int(beat.get("row", 0))]
+	_held.erase(key)
+	if not _hazard_final.has(key):
+		return
+	var type := str(beat.get("type", ""))
+	var mode := str(beat.get("mode", ""))
+	var tighten: bool = _hazard_final[key] == BoardHazardTiles.BINDING_TIGHT_COORD
+	var cell := _key_cell(key)
+	_board.set_cell(cell, BoardHazardTiles.HAZARD_SOURCE_ID, BoardHazardTiles.hazard_coord(type) if tighten else _hazard_final[key])
+	_bridge_layer.erase_cell(cell)
+	var echo_id := str(beat.get("echo_id", ""))
+	if mode == "noticed" and echo_id != "":
+		hazard_noticed.emit(echo_id)
+	var slot := _fx_keys.find("")
+	if slot < 0:
+		_paint_final(key)
+		return
+	var tile_set := _board.tile_set
+	var node := _hazard_fx.get_child(slot) as Node2D
+	node.position = BoardHazardCue.art_centre(_board.map_to_local(cell), tile_set.tile_size)
+	var old := node.get_node("Old") as Sprite2D
+	old.texture = (tile_set.get_source(BoardHazardTiles.FLOOR_SOURCE_ID) as TileSetAtlasSource).texture
+	old.region_rect = BoardHazardCue.face_region(BoardHazardTiles.floor_coord_at(tile_set, cell.x, cell.y), tile_set.tile_size)
+	old.position = BoardHazardCue.face_offset(tile_set.tile_size)
+	(old.material as ShaderMaterial).set_shader_parameter("half_diamond", Vector2(tile_set.tile_size) / 2.0)
+	var tight := node.get_node("Tight") as Sprite2D
+	tight.texture = (tile_set.get_source(BoardHazardTiles.HAZARD_SOURCE_ID) as TileSetAtlasSource).texture
+	tight.region_rect = BoardHazardCue.face_region(BoardHazardTiles.BINDING_TIGHT_COORD, tile_set.tile_size)
+	tight.position = BoardHazardCue.face_offset(tile_set.tile_size)
+	node.visible = true
+	_fx_keys[slot] = key
+	var spec := { "type": type, "mode": mode, "tighten": tighten }
+	var total := BoardHazardCue.total_seconds(type, mode, tighten, _presentation)
+	_apply_fx(0.0, slot, spec)
+	var tw := create_tween()
+	tw.tween_method(_apply_fx.bind(slot, spec), 0.0, total, total)
+	tw.tween_callback(_end_fx.bind(slot))
+	_fx_tweens[slot] = tw
+
+
+func _apply_fx(q: float, slot: int, spec: Dictionary) -> void:
+	var f := BoardHazardCue.frame(str(spec["type"]), str(spec["mode"]), bool(spec["tighten"]), q, _presentation)
+	var node := _hazard_fx.get_child(slot)
+	for pair in [["Old", "old"], ["Tight", "tight"], ["CueUnstable", "unstable"], ["CueBurnGouache", "burn_a"], ["CueBurnPlain", "burn_b"]]:
+		var sprite := node.get_node(pair[0]) as Sprite2D
+		var a := float(f[pair[1]])
+		sprite.visible = a > 0.0
+		sprite.modulate.a = a
+	(node.get_node("CueUnstable") as Sprite2D).scale = Vector2.ONE * float(f["unstable_scale"])
+
+
+func _end_fx(slot: int) -> void:
+	var key := str(_fx_keys[slot])
+	_fx_keys[slot] = ""
+	_fx_tweens[slot] = null
+	(_hazard_fx.get_child(slot) as Node2D).visible = false
+	if key != "":
+		_paint_final(key)
+
+
+## Ends every beat at once: slots stop on the resolved tile and held cells show it. A new walk starts from this.
+func _finish_hazard_beats() -> void:
+	for slot in _fx_keys.size():
+		if _fx_tweens[slot] != null and (_fx_tweens[slot] as Tween).is_valid():
+			(_fx_tweens[slot] as Tween).kill()
+		if str(_fx_keys[slot]) != "":
+			_end_fx(slot)
+	for key in _held:
+		_paint_final(str(key))
+	_held.clear()
+	_pending_beats.clear()
+
+
 # ─── Board rendering ─────────────────────────────────────────────────────────
 
 func _fill_board(cols: int, rows: int, data: Dictionary = {}, mode: String = "") -> void:
@@ -832,9 +1007,13 @@ func _fill_board(cols: int, rows: int, data: Dictionary = {}, mode: String = "")
 	var explored: Dictionary = explored_v if explored_v is Dictionary else {}
 
 	# Known hazards swap their cell on the Board layer; hidden ones never reach the snapshot (D-12).
-	# U4 holds a cell by editing `hazard_cells` here, so the paint key below hashes the held set.
+	# A held cell is left out of `hazard_cells` here, so the paint key below hashes the held set.
 	var known_v: Variant = data.get("known_hazards", [])
 	var hazard_cells: Dictionary = BoardHazardTiles.known_cells(known_v if known_v is Array else [])
+	_hazard_final = hazard_cells.duplicate()
+	if mode == "explore":
+		for key in _held:
+			hazard_cells.erase(key)
 	var base_only: bool = mode == "preview"   # the preview keeps the plain base floor
 
 	# Determine how many cells will be painted so we can detect change.
@@ -1985,7 +2164,7 @@ func _cut_effects() -> void:
 
 
 func _exit_tree() -> void:
-	for t in [_travel_tween, _stop_tween, _shake_tween, _cross_tween, _snippet_tween]:
+	for t in [_travel_tween, _stop_tween, _shake_tween, _cross_tween, _snippet_tween] + _fx_tweens:
 		if t != null and t.is_valid():
 			t.kill()
 

@@ -534,6 +534,29 @@ func _fixtures() -> Dictionary:
 	for n in ["stage_floor_var2_only", "stage_floor_var2_mixed"]:
 		table[n] = [_stage_hazards([], []), "floor_" + n.trim_prefix("stage_floor_"), _with(_stage_hazards([], []), "meta", { "t": 2 })]
 	table["combat_board_new_floor"] = [_combat(3, recover)]
+	# TEMPORARY V2-STAGE-010 U4 review fixtures: one frozen frame of a beat, `hz_still:<type>:<mode>:<tighten>:<q seconds>`.
+	var still_cases := {
+		"u4_cue_unstable_early": ["unstable", "missed", 0, 0.04], "u4_cue_unstable_peak": ["unstable", "missed", 0, 0.25],
+		"u4_cue_unstable_late": ["unstable", "missed", 0, 0.7],
+		"u4_cue_burning_early": ["burning", "missed", 0, 0.04], "u4_cue_burning_peak": ["burning", "missed", 0, 0.2],
+		"u4_cue_burning_peak_plain": ["burning", "missed", 0, 0.3], "u4_cue_burning_late": ["burning", "missed", 0, 0.7],
+		"u4_cue_binding_relaxed": ["binding", "missed", 1, 0.0], "u4_cue_binding_mid": ["binding", "missed", 1, 0.09],
+		"u4_cue_binding_tightened": ["binding", "missed", 1, 0.6],
+		"u4_noticed_hold": ["unstable", "noticed", 0, 0.05], "u4_noticed_swap_mid": ["unstable", "noticed", 0, 0.2],
+		"u4_noticed_done": ["unstable", "noticed", 0, 0.5],
+		"u4_missed_swap_mid": ["unstable", "missed", 0, 0.04], "u4_missed_after_swap": ["unstable", "missed", 0, 0.1],
+	}
+	for n in still_cases:
+		var c: Array = still_cases[n]
+		var hz_known := [{ "type": c[0], "col": 3, "row": 1, "triggered": c[2] == 1 or c[1] == "missed" }]
+		var hz_beats := [{ "type": c[0], "col": 3, "row": 1, "step_index": 1, "mode": c[1], "echo_id": "" }]
+		table[n] = [_stage_hazards([], []), _stage_walk(hz_known, hz_beats), "hz_still:%s:%s:%d:%s" % [c[0], c[1], c[2], str(c[3])]]
+	# Clips: `clip_mark` prints the engine frame of the walk start. Beats play in real time (30 fps in the movie writer).
+	for n in [["u4_clip_noticed_unstable", "unstable", "noticed", false], ["u4_clip_missed_unstable", "unstable", "missed", true],
+			["u4_clip_missed_burning", "burning", "missed", true], ["u4_clip_missed_binding", "binding", "missed", true]]:
+		var cl_known := [{ "type": n[1], "col": 3, "row": 1, "triggered": n[3] }]
+		var cl_beats := [{ "type": n[1], "col": 3, "row": 1, "step_index": 1, "mode": n[2], "echo_id": "" }]
+		table[n[0]] = [_stage_hazards([], []), "wait:20", "clip_mark:" + n[0], _stage_walk(cl_known, cl_beats)]
 	return table
 
 
@@ -610,6 +633,17 @@ func _stage_hazards(known: Array, hidden: Array) -> Dictionary:
 				"plateaus": [{ "col": 0, "row": 0, "w": 4, "h": 5 }, { "col": 6, "row": 0, "w": 3, "h": 5 }],
 				"bridges": [{ "col": 4, "row": 2, "w": 2, "h": 1, "kind": StageTerrain.BRIDGE_KIND_CONNECT }] } },
 		"actions": {} }
+
+
+## TEMPORARY U4 review: the walk of `_stage_hazards` from (3,0) to (3,2) over the cell (3,1), one turn, with beats.
+func _stage_walk(known: Array, beats: Array) -> Dictionary:
+	var d := _stage_hazards(known, [])
+	d["meta"] = { "t": 2 }
+	d["data"]["party_pos"] = { "col": 3, "row": 2 }
+	d["data"]["traveled_path"] = [{ "col": 3, "row": 1 }, { "col": 3, "row": 2 }]
+	d["data"]["turn_count"] = 1
+	d["data"]["hazard_beats"] = beats
+	return d
 
 
 func _with(d: Dictionary, key: String, value: Variant) -> Dictionary:
@@ -880,6 +914,16 @@ func _find_nearest_row(board: Node, layer: PickupFindsLayer) -> int:
 ## A fixture step that is a String acts on the live scene. "focus_cause:N" focuses the Nth (i) button.
 func _run_step(harness: Node, step: String) -> void:
 	var parts := step.split(":")
+	if parts[0] == "clip_mark":
+		print("CLIPMARK %s frame=%d" % [parts[1], Engine.get_frames_drawn()])
+	if parts[0] == "hz_still":
+		# TEMPORARY U4 review: end the walk so the beat is released, freeze its slot and draw it at q seconds.
+		var hz_screen := harness.find_child("Board", true, false).owner
+		(hz_screen.get("_travel_tween") as Tween).custom_step(10.0)
+		for tw in hz_screen.get("_fx_tweens"):
+			if tw != null:
+				(tw as Tween).kill()
+		hz_screen.call("_apply_fx", float(parts[4]), 0, { "type": parts[1], "mode": parts[2], "tighten": parts[3] == "1" })
 	if parts[0] == "floor_prob0":
 		# Proof that the TileSet value drives the board: a copy with Probability 0 on the variations, the .tres untouched.
 		var board := harness.find_child("Board", true, false) as TileMapLayer

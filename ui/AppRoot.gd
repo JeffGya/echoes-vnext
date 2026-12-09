@@ -741,6 +741,7 @@ func _run_tests(parts: Array) -> void:
 	StageHazardGuardTests.register(runner)  # V2-STAGE-010 step B8: hazard_guard no-leak, grep and bark tests
 	StageHazardTilesTests.register(runner)  # V2-STAGE-010 step U1: hazard_tiles atlas, origin and floor hash
 	StageHazardUITests.register(runner)  # V2-STAGE-010 step U3: hazard_ui board drawing
+	StageHazardCueTests.register(runner)  # V2-STAGE-010 step U4: hazard_cue beat playback
 	BoardTileSetTests.register(runner)  # V2-STAGE-010 step U2: board_tileset shared TileSet
 	FindsRulesTests.register(runner)  # V2-ITEM-001b step C1: finds cap, slot chance, count roll, validator
 	PickupPickTests.register(runner)  # V2-ITEM-001b step C4: pick rule appeal, freeze, order, validate_pick

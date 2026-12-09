@@ -372,6 +372,13 @@ func _on_stop_beat(beat: StringName) -> void:
 				(_stop_holder as EchoCardItem).pulse_portrait(_pres)
 
 
+## A noticed hazard is released on the board: the noticing Echo's portrait pulses (U4).
+func _on_hazard_noticed(echo_id: String) -> void:
+	for child in _echo_bar.get_children():
+		if child is EchoCardItem and (child as EchoCardItem).actor_id() == echo_id:
+			(child as EchoCardItem).pulse_portrait(_pres)
+
+
 func _stop_motion_off() -> void:
 	for child in _echo_bar.get_children():
 		if child is EchoCardItem:
@@ -526,6 +533,8 @@ func _show_overlay_for_type(snap_type: String, snap: Dictionary) -> void:
 		_active_overlay.connect("travel_started", _on_travel_started)
 	if _active_overlay != null and _active_overlay.has_signal("stop_beat"):
 		_active_overlay.connect("stop_beat", _on_stop_beat)
+	if _active_overlay != null and _active_overlay.has_signal("hazard_noticed"):
+		_active_overlay.connect("hazard_noticed", _on_hazard_noticed)
 	if _active_overlay != null and _active_overlay.has_signal("why_requested"):
 		_active_overlay.connect("why_requested", _on_why_requested)
 	if _active_overlay != null and _active_overlay.has_signal("modal_requested"):
