@@ -44,4 +44,5 @@ Written in STE. Last update: 2026-12-09. Branch `claude/v2-stage-010-ui` (LOCAL,
 - QA findings left: F1 (paint key has no tile set identity; matters if a later story swaps tile sets at runtime), F4 (`scripts/screenshot.gd` uses `BoardTileSetTests.tweaked_set`).
 - Temporary fixtures in `scripts/screenshot.gd`: `stage_floor_all_base_prob0`, `stage_floor_var2_only`, `stage_floor_var2_mixed`. Remove at U8 if not wanted.
 - Debug commands `hazard reveal|reveal all|place` are TEMPORARY. Remove in the close step.
+- Cleanup at the END of the story (Jeff, 2026-12-09): remove our work files (screenshots in `screens/`, temporary fixtures, mockup work files). Until then, keep the screenshots.
 - Phase D (docs close), Notion notes: only on Jeff's yes.
