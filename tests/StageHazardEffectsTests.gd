@@ -27,7 +27,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_effects/slip_chain_burning_once_per_advance", Callable(t, "_t_chain_burn_guard"))
 	runner.register_test("hazard_effects/unstable_lost_steps", Callable(t, "_t_lost_steps"))
 	runner.register_test("hazard_effects/binding_ends_advance", Callable(t, "_t_binding"))
-	runner.register_test("hazard_effects/burning_no_stop", Callable(t, "_t_burning_no_stop"))
+	runner.register_test("hazard_effects/burning_stops_advance", Callable(t, "_t_burning_stops"))
+	runner.register_test("hazard_effects/burning_damage_rows", Callable(t, "_t_damage_rows"))
 	runner.register_test("hazard_effects/burning_once_per_advance_via_ledger", Callable(t, "_t_ledger_once"))
 	runner.register_test("hazard_effects/burning_once_per_advance", Callable(t, "_t_walk_once"))
 	runner.register_test("hazard_effects/ledger_fresh_per_advance", Callable(t, "_t_ledger_fresh"))
@@ -106,9 +107,10 @@ static func _echo_emotion(fx: Dictionary, index: int) -> Dictionary:
 
 
 # Walk fixture: row 5 corridor, 30 wide. `pockets` are extra walkable cells. Blind party, calm Seek, start col 12.
-static func _walk(hazards: Array, pockets: Array = [], known: Array = [], roundtrip: bool = false) -> Dictionary:
+static func _walk(hazards: Array, pockets: Array = [], known: Array = [], roundtrip: bool = false, burn_stops: bool = true) -> Dictionary:
 	var runtime := TraversalModelTests._make_runtime("directive.seek_signs")
 	runtime.config_service._balance["data"]["stages"]["hazards"]["look"]["max_notice_share"] = 0.0
+	runtime.config_service._balance["data"]["stages"]["hazards"]["burning_ends_advance"] = burn_stops
 	runtime.flow_ctx.save_data["sanctum"] = _roster(0, 70)
 	var cells: Array = []
 	for c in 30:
@@ -193,11 +195,11 @@ static func _t_one_side() -> Dictionary:
 
 
 # D-76 chain fixtures: unstable at (14,5); the only side cell is the pocket (14,6), so the slip is not a draw.
-static func _chain(pocket_type: String, extra: Array = []) -> Dictionary:
+static func _chain(pocket_type: String, extra: Array = [], burn_stops: bool = true) -> Dictionary:
 	var hz: Array = extra.duplicate(true)
 	hz.append(_hz("haz.1", "unstable", HAZARD_COL, ROW))
 	hz.append(_hz("haz.2", pocket_type, HAZARD_COL, ROW + 1))
-	return _walk(hz, [[HAZARD_COL, ROW + 1]])
+	return _walk(hz, [[HAZARD_COL, ROW + 1]], [], false, burn_stops)
 
 
 static func _known_triggered(w: Dictionary, id: String) -> bool:
@@ -213,6 +215,8 @@ static func _t_chain_burning() -> Dictionary:
 	var damage: Dictionary = TraversalModelTests._read_em(w["runtime"], "stage_damage")
 	if str(damage) != str({"echo_he_0": 6, "echo_he_1": 6}) or w["kind"] != "held_up" or (w["path"] as Array).back() != "14,6":
 		return _fail("the slip onto burning must burn once and end on 14,6; got %s %s %s" % [damage, w["kind"], w["path"]])
+	if w["note"] != "burned":
+		return _fail("the chained burn must leave note burned (one stop, no lost note); got %s" % [w["note"]])
 	if not _known_triggered(w, "haz.2") or not _known_triggered(w, "haz.1"):
 		return _fail("both hazards must be known and triggered")
 	return {"ok": true}
@@ -246,9 +250,10 @@ static func _t_chain_plain() -> Dictionary:
 	return {"ok": true}
 
 
-# Hand: burning at 13 burns (6 per Echo); the chained burning at 14,6 finds the ledger spent, so damage stays 6. Mutation: ignore the ledger -> 12.
+# Hand: with burning_ends_advance off, burning at 13 burns (6 per Echo) and the walk goes on; the slip at 14 lands on the chained
+# burning at 14,6, which finds the ledger spent, so damage stays 6. Mutation: ignore the ledger -> 12.
 static func _t_chain_burn_guard() -> Dictionary:
-	var w := _chain("burning", [_hz("haz.0", "burning", 13, ROW)])
+	var w := _chain("burning", [_hz("haz.0", "burning", 13, ROW)], false)
 	var damage: Dictionary = TraversalModelTests._read_em(w["runtime"], "stage_damage")
 	if str(damage) != str({"echo_he_0": 6, "echo_he_1": 6}):
 		return _fail("one burn per Advance even through a chain; got %s" % [damage])
@@ -289,10 +294,17 @@ static func _t_binding() -> Dictionary:
 	return {"ok": true}
 
 
-static func _t_burning_no_stop() -> Dictionary:
+# Hand: start col 12, burning on 14. The walk enters 13 then 14 and stops on 14 (held_up, note burned): path ["13,5","14,5"].
+# Burn = ceil(0.05 x 120) = 6 per Echo. With the switch off the same walk goes past 14. Mutation: drop the stop line in trigger_entry -> fails.
+static func _t_burning_stops() -> Dictionary:
 	var w := _walk([_hz("haz.0", "burning", HAZARD_COL, ROW)])
-	if (w["path"] as Array).size() <= 2 or w["kind"] == "held_up" or w["note"] != "burned":
-		return _fail("burning must not stop the walk; got %s %s %s" % [w["path"], w["kind"], w["note"]])
+	if str(w["path"]) != str(["13,5", "14,5"]) or w["kind"] != "held_up" or w["note"] != "burned":
+		return _fail("burning must end the Advance on its cell; got %s %s %s" % [w["path"], w["kind"], w["note"]])
+	if str(TraversalModelTests._read_em(w["runtime"], "stage_damage")) != str({"echo_he_0": 6, "echo_he_1": 6}):
+		return _fail("the burn still costs 6 per Echo")
+	var off := _walk([_hz("haz.0", "burning", HAZARD_COL, ROW)], [], [], false, false)
+	if (off["path"] as Array).size() <= 2 or off["kind"] == "held_up" or off["note"] != "burned":
+		return _fail("with burning_ends_advance false the walk goes on; got %s %s %s" % [off["path"], off["kind"], off["note"]])
 	return {"ok": true}
 
 
@@ -301,6 +313,8 @@ static func _t_ledger_once() -> Dictionary:
 	var em := _map([_hz("haz.0", "burning", 5, 3), _hz("haz.1", "burning", 6, 3)])
 	var first := _step(em, fx, {"col": 5, "row": 3}, {"col": 4, "row": 3})
 	var second := _step(em, fx, {"col": 6, "row": 3}, {"col": 5, "row": 3})
+	if not bool(first["stop"]) or bool(second["stop"]):
+		return _fail("the burn that lands stops; a burn already spent this Advance does not: %s then %s" % [first["stop"], second["stop"]])
 	if first["note"] != "burned" or second["note"] != "" or int((em["stage_damage"] as Dictionary).get("echo_he_0", 0)) != 6:
 		return _fail("one ledger burns once: %s then %s, damage %s" % [first["note"], second["note"], em["stage_damage"]])
 	if int(_echo_emotion(fx, 0)["fear_current"]) != 5:
@@ -308,11 +322,43 @@ static func _t_ledger_once() -> Dictionary:
 	return {"ok": true}
 
 
+# Hand: burning at 13 and 14. Stop on: the walk ends on 13, one share of 6 each. Stop off: both cells are entered but the ledger
+# burns once, still 6 each. Mutation: drop the ledger (stop off) -> 12 fails.
 static func _t_walk_once() -> Dictionary:
-	var w := _walk([_hz("haz.0", "burning", 13, ROW), _hz("haz.1", "burning", 14, ROW)])
-	var damage: Dictionary = TraversalModelTests._read_em(w["runtime"], "stage_damage")
-	if not (w["path"] as Array).has("14,5") or int(damage.get("echo_he_0", 0)) != 6 or int(damage.get("echo_he_1", 0)) != 6:
-		return _fail("two burning cells in one Advance add one share of 6 each; path %s, damage %s" % [w["path"], damage])
+	var hz := [_hz("haz.0", "burning", 13, ROW), _hz("haz.1", "burning", 14, ROW)]
+	var on := _walk(hz)
+	var damage: Dictionary = TraversalModelTests._read_em(on["runtime"], "stage_damage")
+	if (on["path"] as Array).back() != "13,5" or int(damage.get("echo_he_0", 0)) != 6:
+		return _fail("stop on: the walk ends on 13 with one share of 6; path %s, damage %s" % [on["path"], damage])
+	var off := _walk(hz, [], [], false, false)
+	damage = TraversalModelTests._read_em(off["runtime"], "stage_damage")
+	if not (off["path"] as Array).has("14,5") or int(damage.get("echo_he_0", 0)) != 6 or int(damage.get("echo_he_1", 0)) != 6:
+		return _fail("stop off: two burning cells in one Advance add one share of 6 each; path %s, damage %s" % [off["path"], damage])
+	return {"ok": true}
+
+
+# Hand: two Echoes, max_hp 20 and 100 (hp_share 0.05): ceil(1.0) = 1 and 5. Row 1: before 20, after 19. Row 2: 100 -> 95.
+# A third Echo at max_hp 1 adds 0 and gets no row. A second burn on max_hp 2 (counter 1 already, cap 1) adds 0 and gets no row.
+# Mutation: drop the (damage > before) test -> the max_hp 1 Echo gets a row with amount 0 and fails.
+static func _t_damage_rows() -> Dictionary:
+	var em := {"stage_damage": {"d": 1}}
+	var actors := [{"id": "a", "stats": {"max_hp": 20}}, {"id": "b", "stats": {"max_hp": 100}}, {"id": "c", "stats": {"max_hp": 1}}, {"id": "d", "stats": {"max_hp": 2}}]
+	var rows := Hazards.add_stage_damage(em, actors, 0.05)
+	var want := [{"echo_id": "a", "amount": 1, "hp_before": 20, "hp_after": 19, "max_hp": 20},
+		{"echo_id": "b", "amount": 5, "hp_before": 100, "hp_after": 95, "max_hp": 100}]
+	if str(rows) != str(want):
+		return _fail("rows must be %s, got %s" % [want, rows])
+	# Through trigger_entry: the rows land in explore_map.hazard_damage with the cell and step, once; a spent ledger adds none.
+	var fx := _fx(_grid(12, 8))
+	var map := _map([_hz("haz.0", "burning", 5, 3), _hz("haz.1", "burning", 6, 3)])
+	var first := Hazards.trigger_entry(map, {"col": 5, "row": 3}, {"col": 4, "row": 3}, 2, fx)
+	fx["ledger"] = first["ledger"]
+	var shown: Array = map["hazard_damage"]
+	if str(shown[0]) != str({"col": 5, "row": 3, "step_index": 2, "echo_id": "echo_he_0", "amount": 6, "hp_before": 120, "hp_after": 114, "max_hp": 120}) or shown.size() != 2:
+		return _fail("two party Echoes of max_hp 120 each lose 6, party order; got %s" % [shown])
+	Hazards.trigger_entry(map, {"col": 6, "row": 3}, {"col": 5, "row": 3}, 3, fx)
+	if (map["hazard_damage"] as Array).size() != 2:
+		return _fail("a spent burn adds no row")
 	return {"ok": true}
 
 

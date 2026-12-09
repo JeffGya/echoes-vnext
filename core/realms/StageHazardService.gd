@@ -135,17 +135,23 @@ static func slip_side_cell(entered: Dictionary, from_cell: Dictionary, walkable:
 
 
 ## Adds a burn's health cost to `stage_damage` for each party actor: ceil(max_hp x hp_share), at least 1, stored value capped
-## at max_hp - 1 (D-48, D-57). Returns nothing; a max_hp of 1 or less adds 0. The epsilon keeps 100 x 0.05 from rounding up to 6.
-static func add_stage_damage(explore_map: Dictionary, actors: Array, hp_share: float) -> void:
+## at max_hp - 1 (D-48, D-57). A max_hp of 1 or less adds 0. The epsilon keeps 100 x 0.05 from rounding up to 6.
+## Returns one row per actor that lost health, in party order: {echo_id, amount, hp_before, hp_after, max_hp} (effective HP, D-84).
+static func add_stage_damage(explore_map: Dictionary, actors: Array, hp_share: float) -> Array:
 	var damage_v: Variant = explore_map.get("stage_damage", {})
 	var damage: Dictionary = damage_v if damage_v is Dictionary else {}
+	var rows: Array = []
 	for a_v in actors:
 		var a: Dictionary = a_v if a_v is Dictionary else {}
 		var max_hp := int((a.get("stats", {}) as Dictionary).get("max_hp", 0))
 		var id := str(a.get("id", ""))
+		var before := int(damage.get(id, 0))
 		var loss := maxi(1, int(ceil(float(max_hp) * hp_share - 0.000001)))
-		damage[id] = clampi(int(damage.get(id, 0)) + loss, 0, maxi(max_hp - 1, 0)) if max_hp > 1 else int(damage.get(id, 0))
+		damage[id] = clampi(before + loss, 0, maxi(max_hp - 1, 0)) if max_hp > 1 else before
+		if int(damage[id]) > before:
+			rows.append({"echo_id": id, "amount": int(damage[id]) - before, "hp_before": max_hp - before, "hp_after": max_hp - int(damage[id]), "max_hp": max_hp})
 	explore_map["stage_damage"] = damage
+	return rows
 
 
 ## Combat spawn (D-48, D-57, D-58): lowers a fresh party actor's `current_hp` by its counter, at least 1 left, then erases the
@@ -232,9 +238,14 @@ static func trigger_entry(explore_map: Dictionary, entered: Dictionary, from_cel
 			burned = burned or str(e.get("type", "")) == "hazard.burning.end"
 		if not burned:
 			return out
-		add_stage_damage(explore_map, SanctumService.get_party_actors_static(fx["save_data"]),
+		var rows := add_stage_damage(explore_map, SanctumService.get_party_actors_static(fx["save_data"]),
 			float((effects.get("burning", {}) as Dictionary).get("hp_share", 0.0)))
+		var shown: Array = explore_map.get("hazard_damage", [])
+		for row: Dictionary in rows:
+			shown.append({"col": int(entered["col"]), "row": int(entered["row"]), "step_index": step_index}.merged(row))
+		explore_map["hazard_damage"] = shown
 		out["note"] = "burned"
+		out["stop"] = bool((fx["hazard_cfg"] as Dictionary).get("burning_ends_advance", true))
 	_apply_emotion(fx, type, effects.get(type, {}), int(effects.get("fear_log_threshold", 0)))
 	return out
 

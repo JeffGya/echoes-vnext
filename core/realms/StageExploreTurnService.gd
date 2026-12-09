@@ -151,6 +151,7 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 		return "not_exploring"
 
 	explore_map["hazard_beats"] = []
+	explore_map["hazard_damage"] = []
 
 	# V2-STAGE-004-P2: resolve directive once for this turn
 	var directive := directive_service.get_active_directive()

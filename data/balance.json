@@ -3671,6 +3671,8 @@
 				"bridge_exposure": 0.35,
 				"stop": { "pause_trigger": 0.08 },
 				"binding_ends_advance": true,
+				"burning_ends_advance": true,
+				"_comment_burning_ends_advance": "D-83. true: a burn that lands (the once-per-Advance ledger lets it) ends the Advance on that cell, note burned, stop kind held_up. A burn already spent this Advance never stops. Read by StageHazardService.trigger_entry (stage only; the combat resolver ignores it).",
 				"effects": {
 					"unstable": { "fear": 3, "morale": -2 },
 					"binding":  { "fear": 1, "morale": -4 },

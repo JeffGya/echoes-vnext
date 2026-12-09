@@ -225,6 +225,7 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 	var roster_v: Variant = sanctum.get("roster", [])
 	var roster: Array = roster_v if roster_v is Array else []
 	var party_preview: Array = []
+	var pp_damage := _dict(explore_map.get("stage_damage", {}))
 	var party_max := ConfigService.get_party_max_size(flow_ctx.config_service)
 	for echo_id_v in active_ids:
 		if party_preview.size() >= party_max:
@@ -238,7 +239,10 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 				var pp_emo_v: Variant = echo.get("emotion", {})
 				var pp_emo: Dictionary = pp_emo_v if pp_emo_v is Dictionary else {}
 				var pp_emotional_status := EmotionStatusLean.status_of_emotion(pp_emo)
+				var pp_max_hp := int((EchoActor.from_echo(echo).get("stats", {}) as Dictionary).get("max_hp", 0))
 				party_preview.append({
+					"hp":               maxi(pp_max_hp - int(pp_damage.get(echo_id, 0)), mini(pp_max_hp, 1)),
+					"max_hp":           pp_max_hp,
 					"id":               echo_id,
 					"name":             str(echo.get("name", "")),
 					"rank":             int(echo.get("rank", 1)),
@@ -448,6 +452,7 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 			"travel_why":              StageStopPolicyScript.sanitise_why(_dict(explore_map.get("travel_why", {}))),
 			"known_hazards":           _project_known_hazards(explore_map),
 			"hazard_beats":            _project_hazard_beats(explore_map),
+			"hazard_damage":           _project_hazard_damage(explore_map),
 			"effective_steps":         int(explore_map.get("last_effective_steps", _step_budget_snap)),
 			"commitment_depth":        _commitment_depth(explore_map, _step_budget_snap),
 			"presentation":            ConfigService.get_stage_presentation_cfg(flow_ctx.config_service),
@@ -515,6 +520,19 @@ static func _project_hazard_beats(explore_map: Dictionary) -> Array:
 			var b: Dictionary = b_v
 			out.append({"col": int(b.get("col", 0)), "row": int(b.get("row", 0)), "type": str(b.get("type", "")),
 				"step_index": int(b.get("step_index", 0)), "mode": str(b.get("mode", "")), "echo_id": str(b.get("echo_id", ""))})
+	return out
+
+
+## Health a burn took in the latest Advance, party order. `echo_id` only matches a card; the screen never shows it.
+static func _project_hazard_damage(explore_map: Dictionary) -> Array:
+	var out: Array = []
+	var raw: Variant = explore_map.get("hazard_damage", [])
+	for d_v in (raw if raw is Array else []):
+		if d_v is Dictionary:
+			var d: Dictionary = d_v
+			out.append({"col": int(d.get("col", 0)), "row": int(d.get("row", 0)), "step_index": int(d.get("step_index", 0)),
+				"echo_id": str(d.get("echo_id", "")), "amount": int(d.get("amount", 0)), "hp_before": int(d.get("hp_before", 0)),
+				"hp_after": int(d.get("hp_after", 0)), "max_hp": int(d.get("max_hp", 0))})
 	return out
 
 
