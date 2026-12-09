@@ -22,6 +22,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_ui/binding_triggered_shows_tightened_tile", Callable(t, "_t_binding_triggered"))
 	runner.register_test("hazard_ui/triggered_change_repaints", Callable(t, "_t_repaint"))
 	runner.register_test("hazard_ui/floor_variant_from_helper_deterministic", Callable(t, "_t_floor_variant"))
+	runner.register_test("hazard_ui/preview_paints_base_floor_only", Callable(t, "_t_preview_base"))
 
 
 static func _fail(m: Array, error: String) -> Dictionary:
@@ -29,7 +30,7 @@ static func _fail(m: Array, error: String) -> Dictionary:
 	return { "ok": false, "error": error }
 
 
-static func _data(known: Array, weights: Array = [55, 15, 15, 15]) -> Dictionary:
+static func _data(known: Array) -> Dictionary:
 	var explored := {}
 	for c in range(8):
 		for r in range(3):
@@ -38,16 +39,17 @@ static func _data(known: Array, weights: Array = [55, 15, 15, 15]) -> Dictionary
 	return {
 		"map_width": 8, "map_height": 3, "party_pos": { "col": 0, "row": 0 }, "step_budget": 5, "effective_steps": 5,
 		"party_preview": [], "situations": [], "explored_cells": explored, "known_hazards": known,
-		"presentation": { "floor_variant_weights": weights },
 		"terrain": { "bounds": { "w": 8, "h": 3 }, "islands": [],
 			"plateaus": [{ "col": 0, "row": 0, "w": 3, "h": 3 }, { "col": 5, "row": 0, "w": 3, "h": 3 }],
 			"bridges": [{ "col": 3, "row": 1, "w": 2, "h": 1, "kind": StageTerrain.BRIDGE_KIND_CONNECT }] },
 	}
 
 
-static func _mount_with(data: Dictionary) -> Array:
+static func _mount_with(data: Dictionary, tile_set: TileSet = null, snap_type: String = "flow.stage_explore") -> Array:
 	var m := StageStopUITests._mount(StageScene)
-	(m[1] as StageExploreScreen).set_snapshot({ "type": "flow.stage_explore", "data": data, "actions": {} })
+	if tile_set != null:
+		_board(m).tile_set = tile_set
+	(m[1] as StageExploreScreen).set_snapshot({ "type": snap_type, "data": data, "actions": {} })
 	return m
 
 
@@ -146,15 +148,16 @@ static func _t_repaint() -> Dictionary:
 	return { "ok": ok, "error": "a change of triggered must repaint the cell as tightened" }
 
 
-# Weights [0,0,0,1] give variant 3 to every cell, atlas cell (1,1) (_FLOOR_COORDS[3]). Weights [1,0,0,0] give (0,0).
-# Default weights: each cell equals the helper result, a rebuild gives the same board, and more than one coord appears.
-# Mutation: paint a fixed coord and the [0,0,0,1] check reads (0,0).
+# A tile set copy with probabilities 0 / 0 / 0 / 1 and flags off gives variant 3, atlas cell (1,1) (_FLOOR_COORDS[3]),
+# to every cell. The shared tile set: each cell equals the helper result on that tile set, and more than one coord appears.
+# Mutation: paint a fixed coord and the copy check reads (0,0); read another TileSet than _board.tile_set and it fails.
 static func _t_floor_variant() -> Dictionary:
-	var m := _mount_with(_data([], [0, 0, 0, 1]))
+	var last := BoardTileSetTests.tweaked_set([0, 0, 0, 1], [false, false, false, false])
+	var m := _mount_with(_data([]), last)
 	var b := _board(m)
 	for c in [0, 1, 6, 7]:
 		if b.get_cell_atlas_coords(Vector2i(c, 0)) != Vector2i(1, 1) or b.get_cell_source_id(Vector2i(c, 0)) != 0:
-			return _fail(m, "weights [0,0,0,1] must give floor coord (1,1) at col %d" % c)
+			return _fail(m, "probabilities 0,0,0,1 must give floor coord (1,1) at col %d" % c)
 	m[0].free()
 	m = _mount_with(_data([]))
 	b = _board(m)
@@ -164,9 +167,26 @@ static func _t_floor_variant() -> Dictionary:
 			var cell := Vector2i(c, r)
 			if not StageTerrain.walkable_set(_data([])["terrain"]).has("%d,%d" % [c, r]):
 				continue
-			var want := BoardHazardTiles.floor_coord(BoardHazardTiles.floor_variant(c, r, [55, 15, 15, 15]))
+			var want := BoardHazardTiles.floor_coord_at(b.tile_set, c, r)
 			if b.get_cell_atlas_coords(cell) != want:
 				return _fail(m, "cell %s coord %s, helper says %s" % [cell, b.get_cell_atlas_coords(cell), want])
 			seen[want] = true
 	m[0].free()
-	return { "ok": seen.size() > 1, "error": "default weights must give more than one floor coord over 18 cells" }
+	return { "ok": seen.size() > 1, "error": "the shared tile set must give more than one floor coord over 18 cells" }
+
+
+# Preview mode keeps the plain base floor: every cell is (0,0), even where explore mode picks a variation.
+# Mutation: pass base_only as false in _fill_board and some preview cells read a variation.
+static func _t_preview_base() -> Dictionary:
+	var m := _mount_with(_data([]), null, "flow.stage")
+	var b := _board(m)
+	var n := 0
+	for c in range(8):
+		for r in range(3):
+			if b.get_cell_source_id(Vector2i(c, r)) == -1:
+				continue
+			n += 1
+			if b.get_cell_atlas_coords(Vector2i(c, r)) != Vector2i(0, 0):
+				return _fail(m, "preview cell (%d,%d) is %s, want (0,0)" % [c, r, b.get_cell_atlas_coords(Vector2i(c, r))])
+	m[0].free()
+	return { "ok": n > 10, "error": "preview painted only %d cells, the check proves nothing" % n }

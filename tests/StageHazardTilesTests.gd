@@ -22,7 +22,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_tiles/one_cell_per_type_plus_tightened", Callable(t, "_t_cells"))
 	runner.register_test("hazard_tiles/origin_anchors_top_face", Callable(t, "_t_origin"))
 	runner.register_test("hazard_tiles/floor_variant_hash_deterministic_and_weighted", Callable(t, "_t_floor_hash"))
-	runner.register_test("hazard_tiles/floor_weights_in_config", Callable(t, "_t_weights_config"))
+	runner.register_test("hazard_tiles/null_or_incomplete_set_gives_base", Callable(t, "_t_base_fallback"))
 
 
 static func _fail(m: String) -> Dictionary:
@@ -133,25 +133,26 @@ static func _t_origin() -> Dictionary:
 	return {"ok": true}
 
 
-# Hand-computed: weights 55 / 15 / 15 / 15 on a 200 x 200 grid = 40000 cells -> 22000 / 6000 / 6000 / 6000.
-# Tolerance 1.5 points = 600 cells. Weights [1, 0, 0, 0] must always give 0 and [0, 0, 0, 1] always 3.
+# Hand-computed with the no-repeat flags off (the raw hash): weights 55 / 15 / 15 / 15 on a 200 x 200 grid = 40000 cells
+# -> 22000 / 6000 / 6000 / 6000. Tolerance 1.5 points = 600 cells. A set with weights 1 / 0 / 0 / 0 always gives 0 and
+# 0 / 0 / 0 / 1 always gives 3.
 # Mutation: replacing the hash with randi() % total fails the repeat check and the source grep; replacing it with
 # (col + row) % total keeps the shares but makes diagonal stripes, so about 96 percent of cells match the right
 # neighbour (not 37) and the neighbour check fails.
 static func _t_floor_hash() -> Dictionary:
-	var weights := [55, 15, 15, 15]
+	var ts := BoardTileSetTests.tweaked_set([55, 15, 15, 15], [false, false, false, false])
 	for cell in [Vector2i(0, 0), Vector2i(3, 7), Vector2i(199, 41), Vector2i(-5, 12)]:
-		var first := BoardHazardTiles.floor_variant(cell.x, cell.y, weights)
+		var first := BoardHazardTiles.floor_variant_at(ts, cell.x, cell.y)
 		for i in 1000:
-			if BoardHazardTiles.floor_variant(cell.x, cell.y, weights) != first:
+			if BoardHazardTiles.floor_variant_at(ts, cell.x, cell.y) != first:
 				return _fail("cell %s changed its variant" % str(cell))
 	var counts := [0, 0, 0, 0]
 	var same_right := 0
 	for col in 200:
 		for row in 200:
-			var v := BoardHazardTiles.floor_variant(col, row, weights)
+			var v := BoardHazardTiles.floor_variant_at(ts, col, row)
 			counts[v] += 1
-			if v == BoardHazardTiles.floor_variant(col + 1, row, weights):
+			if v == BoardHazardTiles.floor_variant_at(ts, col + 1, row):
 				same_right += 1
 	# Independent cells match a right neighbour with p = 0.55^2 + 3 * 0.15^2 = 0.37 -> 14800 of 40000 (+-1500).
 	if absi(same_right - 14800) > 1500:
@@ -160,12 +161,15 @@ static func _t_floor_hash() -> Dictionary:
 	for v in 4:
 		if absi(int(counts[v]) - int(expected[v])) > 600:
 			return _fail("variant %d has %d of 40000 cells, want about %d (+-600)" % [v, counts[v], expected[v]])
+	var only_base := BoardTileSetTests.tweaked_set([1, 0, 0, 0], [false, false, false, false])
+	var only_last := BoardTileSetTests.tweaked_set([0, 0, 0, 1], [false, false, false, false])
+	var none := BoardTileSetTests.tweaked_set([0, 0, 0, 0], [false, false, false, false])
 	for col in 50:
 		for row in 50:
-			if BoardHazardTiles.floor_variant(col, row, [1, 0, 0, 0]) != 0 or BoardHazardTiles.floor_variant(col, row, [0, 0, 0, 1]) != 3:
+			if BoardHazardTiles.floor_variant_at(only_base, col, row) != 0 or BoardHazardTiles.floor_variant_at(only_last, col, row) != 3:
 				return _fail("a single non-zero weight must always win")
-	if BoardHazardTiles.floor_variant(4, 4, []) != 0 or BoardHazardTiles.floor_variant(4, 4, [0, 0]) != 0:
-		return _fail("empty or zero weights must give variant 0")
+			if BoardHazardTiles.floor_variant_at(none, col, row) != 0:
+				return _fail("all weights 0 must give variant 0")
 	var src := FileAccess.get_file_as_string(HELPER)
 	for banned in ["RandomNumberGenerator", "randi(", "randf(", "randomize(", "hash(", ".atlas", "res://assets"]:
 		if src.contains(banned):
@@ -173,17 +177,16 @@ static func _t_floor_hash() -> Dictionary:
 	return {"ok": true}
 
 
-# Mutation: editing balance.json to [25, 25, 25, 25] or dropping the key fails the pinned value.
-static func _t_weights_config() -> Dictionary:
-	var cs := ConfigService.new()
-	if not cs.load_balance():
-		return _fail("could not load production balance.json")
-	var w: Variant = ConfigService.get_stage_presentation_cfg(cs).get("floor_variant_weights", null)
-	if not w is Array or (w as Array).size() != 4:
-		return _fail("presentation.floor_variant_weights must be an array of 4, got %s" % str(w))
-	var vals: Array = []
-	for x in (w as Array):
-		vals.append(int(x))
-	if vals != [55, 15, 15, 15]:
-		return _fail("weights are %s, want [55, 15, 15, 15]" % str(vals))
+# Mutation: remove the null guard in floor_variant_at and the null call crashes; remove the has_tile guard and a
+# set with a missing floor tile reads null tile data.
+static func _t_base_fallback() -> Dictionary:
+	if BoardHazardTiles.floor_coord_at(null, 3, 4) != Vector2i(0, 0):
+		return _fail("a null TileSet must give the base cell")
+	if BoardHazardTiles.floor_coord_at(TileSet.new(), 3, 4) != Vector2i(0, 0):
+		return _fail("a TileSet without a floor source must give the base cell")
+	var ts := (load(BoardTileSetTests.SET_PATH) as TileSet).duplicate(true) as TileSet
+	(ts.get_source(BoardHazardTiles.FLOOR_SOURCE_ID) as TileSetAtlasSource).remove_tile(Vector2i(1, 1))
+	for c in 20:
+		if BoardHazardTiles.floor_coord_at(ts, c, 2) != Vector2i(0, 0):
+			return _fail("a TileSet missing a floor tile must give the base cell")
 	return {"ok": true}

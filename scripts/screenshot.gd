@@ -530,6 +530,7 @@ func _fixtures() -> Dictionary:
 	]
 	table["stage_hazards_known"] = [_stage_hazards(hz, [])]
 	table["stage_hazards_hidden_control"] = [_stage_hazards([], hz)]
+	table["stage_floor_all_base_prob0"] = [_stage_hazards([], []), "floor_prob0", _with(_stage_hazards([], []), "meta", { "t": 2 })]
 	table["combat_board_new_floor"] = [_combat(3, recover)]
 	return table
 
@@ -603,7 +604,6 @@ func _stage_hazards(known: Array, hidden: Array) -> Dictionary:
 		"data": { "map_width": 9, "map_height": 5, "party_pos": { "col": 3, "row": 0 }, "step_budget": 5, "effective_steps": 5,
 			"party_preview": [], "situations": [], "explored_cells": explored,
 			"known_hazards": known, "hidden_hazards": hidden,
-			"presentation": { "floor_variant_weights": [55, 15, 15, 15] },
 			"terrain": { "bounds": { "w": 9, "h": 5 }, "islands": [],
 				"plateaus": [{ "col": 0, "row": 0, "w": 4, "h": 5 }, { "col": 6, "row": 0, "w": 3, "h": 5 }],
 				"bridges": [{ "col": 4, "row": 2, "w": 2, "h": 1, "kind": StageTerrain.BRIDGE_KIND_CONNECT }] } },
@@ -878,6 +878,11 @@ func _find_nearest_row(board: Node, layer: PickupFindsLayer) -> int:
 ## A fixture step that is a String acts on the live scene. "focus_cause:N" focuses the Nth (i) button.
 func _run_step(harness: Node, step: String) -> void:
 	var parts := step.split(":")
+	if parts[0] == "floor_prob0":
+		# Proof that the TileSet value drives the board: a copy with Probability 0 on the variations, the .tres untouched.
+		var board := harness.find_child("Board", true, false) as TileMapLayer
+		board.tile_set = BoardTileSetTests.tweaked_set([55, 0, 0, 0], [true, true, true, true])
+		board.owner.set("_last_paint_key", "")
 	if parts[0] == "inv":
 		var panels := harness.find_child("InventoryPanels", true, false)
 		if panels == null:

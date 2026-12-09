@@ -45,23 +45,54 @@ static func floor_coord(variant: int) -> Vector2i:
 	return _FLOOR_COORDS[clampi(variant, 0, _FLOOR_COORDS.size() - 1)]
 
 
-## Floor variant of a cell. Same (col, row) and weights always give the same result.
-## Integer hash only: no RNG object, no seed stream (D-36). Weights are relative; an empty or non-positive set gives 0.
-static func floor_variant(col: int, row: int, weights: Array) -> int:
-	var total := 0
+## Custom data layer name on the TileSet. A floor tile that has it true is replaced by the base tile when its left
+## or upper neighbour got the same raw pick.
+const NO_REPEAT_LAYER := "no_repeat_neighbour"
+
+
+## Atlas cell of the floor tile a board cell shows. Weights are TileData.probability of the four floor tiles and the
+## no-repeat flag is their custom data, so both are edited in the TileSet editor (D-81). Pure function of
+## (tile_set, col, row): no RNG object, no seed stream (D-36). A null set or a missing tile gives the base cell.
+static func floor_coord_at(tile_set: TileSet, col: int, row: int) -> Vector2i:
+	return floor_coord(floor_variant_at(tile_set, col, row))
+
+
+## Floor variant index of a cell: 0 is the base tile, 1 to 3 are the variations.
+static func floor_variant_at(tile_set: TileSet, col: int, row: int) -> int:
+	var src := tile_set.get_source(FLOOR_SOURCE_ID) as TileSetAtlasSource if tile_set != null and tile_set.has_source(FLOOR_SOURCE_ID) else null
+	if src == null:
+		return 0
+	var weights: Array[float] = []
+	var no_repeat: Array[bool] = []
+	var has_flag := tile_set.has_custom_data_layer_by_name(NO_REPEAT_LAYER)
+	for coord in _FLOOR_COORDS:
+		var td := src.get_tile_data(coord, 0) if src.has_tile(coord) else null
+		if td == null:
+			return 0
+		weights.append(maxf(td.probability, 0.0))
+		no_repeat.append(has_flag and bool(td.get_custom_data(NO_REPEAT_LAYER)))
+	var raw := _raw_variant(weights, col, row)
+	if raw > 0 and no_repeat[raw] and (_raw_variant(weights, col - 1, row) == raw or _raw_variant(weights, col, row - 1) == raw):
+		return 0
+	return raw
+
+
+## Weighted pick by a fixed integer hash of (col, row). Weights are relative; a total of 0 gives 0.
+static func _raw_variant(weights: Array[float], col: int, row: int) -> int:
+	var total := 0.0
 	for w in weights:
-		total += maxi(int(w), 0)
-	if total <= 0:
+		total += w
+	if total <= 0.0:
 		return 0
 	var h := (col * 73856093) ^ (row * 19349663)
 	h &= 0xFFFFFFFF
 	h = ((h ^ (h >> 16)) * 0x45D9F3B) & 0xFFFFFFFF
 	h = ((h ^ (h >> 16)) * 0x45D9F3B) & 0xFFFFFFFF
 	h ^= h >> 16
-	var pick := h % total
+	var pick := fmod(float(h), total)
 	for i in weights.size():
-		pick -= maxi(int(weights[i]), 0)
-		if pick < 0:
+		pick -= weights[i]
+		if pick < 0.0:
 			return i
 	return 0
 

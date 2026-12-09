@@ -350,9 +350,9 @@ static func test_sanctum_fingerprint() -> Dictionary:
 # RE-RECORDED, V2-STAGE-010 step B6 (Jeff approved 2026-12-07): three new always-present keys, data.known_hazards,
 # data.hazard_beats and data.travel_why.hazard_note. Attributed by removing the three keys: the old hash
 # fe7d8a0e...79c4 came back (2 of 2 passed). Nothing else moved.
-# RE-RECORDED, V2-STAGE-010 step U1 (Jeff approved 2026-12-09): new presentation token floor_variant_weights (D-40).
-# Attributed by removing the token: the old hash 5645fd6c...9eb1 came back (2 of 2 passed). Nothing else moved.
-const STAGE_EXPLORE_FINGERPRINT_HASH := "a234c8ca5fdb335a6079869a6e7e9f62f566bfb80c0e6a91223e6944ae2a2248"
+# V2-STAGE-010 step U1 token removed on 2026-12-09 by Jeff's decision: floor weights now live in BoardTileSet.tres.
+# The old hash 5645fd6c...9eb1 returned.
+const STAGE_EXPLORE_FINGERPRINT_HASH := "5645fd6c243ba76d4233e82a4367a0f992c0741e7252cc61e66f2777784c9eb1"
 
 static func test_stage_explore_fingerprint() -> Dictionary:
 	var env := _setup_stage_explore_env("fp_stage_explore")

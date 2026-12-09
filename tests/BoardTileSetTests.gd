@@ -27,6 +27,12 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("board_tileset/map_to_local_equal_in_both_scenes", Callable(t, "_t_map_to_local"))
 	runner.register_test("board_tileset/local_to_map_equal_off_edges", Callable(t, "_t_local_to_map"))
 	runner.register_test("board_tileset/screen_scripts_hold_no_atlas_path", Callable(t, "_t_no_path"))
+	runner.register_test("board_tileset/floor_probabilities_in_tileset", Callable(t, "_t_probabilities"))
+	runner.register_test("board_tileset/no_repeat_flag_in_tileset", Callable(t, "_t_flag"))
+	runner.register_test("board_tileset/weights_not_in_config", Callable(t, "_t_not_in_config"))
+	runner.register_test("board_tileset/no_repeat_rule_breaks_clusters", Callable(t, "_t_clusters"))
+	runner.register_test("board_tileset/floor_choice_deterministic_and_weighted_in_tileset", Callable(t, "_t_weighted"))
+	runner.register_test("board_tileset/edit_probability_changes_choice", Callable(t, "_t_edit"))
 
 
 static func _fail(m: String) -> Dictionary:
@@ -191,4 +197,144 @@ static func _t_no_path() -> Dictionary:
 		for needle in ["board_tile_", "sanctum_tile_floor", "tiles/floor/", "tiles/hazard/"]:
 			if text.contains(needle):
 				return _fail("%s holds the atlas path fragment '%s' (D-45)" % [path, needle])
+	return {"ok": true}
+
+
+## A deep copy of the shared TileSet with the four floor probabilities and no-repeat flags replaced.
+## The test copy never touches the .tres on disk.
+static func tweaked_set(probabilities: Array, flags: Array) -> TileSet:
+	var ts := (load(SET_PATH) as TileSet).duplicate(true) as TileSet
+	var src := ts.get_source(BoardHazardTiles.FLOOR_SOURCE_ID) as TileSetAtlasSource
+	for i in 4:
+		var td := src.get_tile_data(CELLS[i], 0)
+		td.probability = float(probabilities[i])
+		td.set_custom_data(BoardHazardTiles.NO_REPEAT_LAYER, bool(flags[i]))
+	return ts
+
+
+# Hand-computed: the editor values are base 55, variations 15 each (D-40 numbers, now D-81).
+# Mutation: change one `probability = 15.0` line in the .tres to 20.0, or the base one to 50.0, and this fails.
+static func _t_probabilities() -> Dictionary:
+	var ts := load(SET_PATH) as TileSet
+	var src := ts.get_source(BoardHazardTiles.FLOOR_SOURCE_ID) as TileSetAtlasSource
+	var want := [55.0, 15.0, 15.0, 15.0]
+	for i in 4:
+		var got := src.get_tile_data(CELLS[i], 0).probability
+		if got != want[i]:
+			return _fail("floor tile %s probability %s, want %s" % [str(CELLS[i]), str(got), str(want[i])])
+	var haz := ts.get_source(BoardHazardTiles.HAZARD_SOURCE_ID) as TileSetAtlasSource
+	for c in CELLS:
+		if haz.get_tile_data(c, 0).probability != 1.0:
+			return _fail("hazard tile %s probability must stay at the default 1.0" % str(c))
+	return {"ok": true}
+
+
+# Hand-computed: one custom data layer, bool (type 1), flag true on (1,0) (0,1) (1,1), false on (0,0) and on all hazard tiles.
+# Mutation: delete one `custom_data_0 = true` line, or the custom_data_layer_0/type line, and this fails.
+static func _t_flag() -> Dictionary:
+	var ts := load(SET_PATH) as TileSet
+	if ts.get_custom_data_layers_count() != 1:
+		return _fail("want 1 custom data layer, got %d" % ts.get_custom_data_layers_count())
+	if ts.get_custom_data_layer_name(0) != "no_repeat_neighbour" or ts.get_custom_data_layer_type(0) != TYPE_BOOL:
+		return _fail("layer 0 must be bool no_repeat_neighbour")
+	var floor_src := ts.get_source(BoardHazardTiles.FLOOR_SOURCE_ID) as TileSetAtlasSource
+	var haz := ts.get_source(BoardHazardTiles.HAZARD_SOURCE_ID) as TileSetAtlasSource
+	var want := [false, true, true, true]
+	for i in 4:
+		if bool(floor_src.get_tile_data(CELLS[i], 0).get_custom_data("no_repeat_neighbour")) != want[i]:
+			return _fail("floor tile %s flag must be %s" % [str(CELLS[i]), str(want[i])])
+		if bool(haz.get_tile_data(CELLS[i], 0).get_custom_data("no_repeat_neighbour")):
+			return _fail("hazard tile %s must not carry the flag" % str(CELLS[i]))
+	return {"ok": true}
+
+
+# Mutation: put `"floor_variant_weights": [55, 15, 15, 15]` back into data.stages.presentation and this fails.
+static func _t_not_in_config() -> Dictionary:
+	var cs := ConfigService.new()
+	if not cs.load_balance():
+		return _fail("could not load production balance.json")
+	var pres := ConfigService.get_stage_presentation_cfg(cs)
+	if pres.is_empty():
+		return _fail("presentation block is missing, so the check proves nothing")
+	for k in pres:
+		if str(k).contains("floor"):
+			return _fail("presentation still holds key %s" % str(k))
+	if FileAccess.get_file_as_string("res://data/balance.json").contains("floor_variant_weights"):
+		return _fail("balance.json still names floor_variant_weights")
+	return {"ok": true}
+
+
+## Adjacent equal non-base pairs on a cols x rows grid (right and down pairs), and cells that are not base.
+static func _adjacent_same(ts: TileSet, cols: int, rows: int) -> int:
+	var n := 0
+	for c in cols:
+		for r in rows:
+			var v := BoardHazardTiles.floor_variant_at(ts, c, r)
+			if v == 0:
+				continue
+			if c < cols - 1 and BoardHazardTiles.floor_variant_at(ts, c + 1, r) == v:
+				n += 1
+			if r < rows - 1 and BoardHazardTiles.floor_variant_at(ts, c, r + 1) == v:
+				n += 1
+	return n
+
+
+# Hand-computed on 40 x 40: 39 x 40 right pairs + 40 x 39 down pairs = 3120 pairs. A raw pick is a given variation
+# with p = 0.15, so a pair is equal and non-base with p = 3 x 0.15^2 = 0.0675 -> about 211 pairs (measured: 211).
+# With the rule a pair can never stay: if cell A and its right (or lower) neighbour B both picked v, B has A as its
+# left (upper) neighbour and is replaced by base. So the count must be exactly 0.
+# Mutation: set every custom_data_0 to false (or drop the neighbour check in floor_variant_at) and the count is 211.
+static func _t_clusters() -> Dictionary:
+	var with_rule := _adjacent_same(load(SET_PATH) as TileSet, 40, 40)
+	var without_rule := _adjacent_same(tweaked_set([55, 15, 15, 15], [false, false, false, false]), 40, 40)
+	if without_rule < 150 or without_rule > 270:
+		return _fail("without the rule %d pairs, want about 211 (150 to 270)" % without_rule)
+	if with_rule != 0:
+		return _fail("with the rule %d same non-base pairs remain, want 0 (without the rule: %d)" % [with_rule, without_rule])
+	return {"ok": true}
+
+
+# Hand-computed on 200 x 200 = 40000 cells. Raw shares 55 / 15 / 15 / 15 percent. A variation survives when neither the
+# left nor the upper neighbour picked it: 0.15 x (1 - 0.15)^2 = 0.108375 -> 4335 cells each. The base gets the rest:
+# 0.55 + 3 x 0.15 x (1 - 0.7225) = 0.674875 -> 26995. Measured: 27007 / 4293 / 4397 / 4303. Tolerance 600 cells (1.5 points).
+# The base share is higher than 55 percent because of the rule.
+# Mutation: replace the hash with (col + row) % total: the shares can stay but the same-cell check or the share check moves.
+# Mutation: drop the rule and the base share is 22000, so it fails by far more than 600.
+static func _t_weighted() -> Dictionary:
+	var ts := load(SET_PATH) as TileSet
+	for cell in [Vector2i(0, 0), Vector2i(3, 7), Vector2i(199, 41), Vector2i(-5, 12)]:
+		var first := BoardHazardTiles.floor_coord_at(ts, cell.x, cell.y)
+		for i in 200:
+			if BoardHazardTiles.floor_coord_at(ts, cell.x, cell.y) != first:
+				return _fail("cell %s changed its coord" % str(cell))
+	var counts := [0, 0, 0, 0]
+	for c in 200:
+		for r in 200:
+			counts[BoardHazardTiles.floor_variant_at(ts, c, r)] += 1
+	var expected := [26995, 4335, 4335, 4335]
+	for v in 4:
+		if absi(int(counts[v]) - int(expected[v])) > 600:
+			return _fail("variant %d has %d of 40000 cells, want about %d (+-600)" % [v, counts[v], expected[v]])
+	return {"ok": true}
+
+
+# Hand-computed: with all three variation probabilities 0 the total is 55, so every raw pick is base (0).
+# A copy with probabilities 0 / 0 / 0 / 1 gives raw 3 everywhere and flags off keep it: every cell is (1,1).
+# Mutation: read a fixed weight array in the code instead of TileData.probability and both checks fail.
+static func _t_edit() -> Dictionary:
+	var real := load(SET_PATH) as TileSet
+	var all_base := tweaked_set([55, 0, 0, 0], [true, true, true, true])
+	var all_last := tweaked_set([0, 0, 0, 1], [false, false, false, false])
+	for c in 30:
+		for r in 30:
+			if BoardHazardTiles.floor_coord_at(all_base, c, r) != Vector2i(0, 0):
+				return _fail("probability 0 on the variations must give base at (%d,%d)" % [c, r])
+			if BoardHazardTiles.floor_coord_at(all_last, c, r) != Vector2i(1, 1):
+				return _fail("probability only on tile (1,1) must give (1,1) at (%d,%d)" % [c, r])
+	var seen := {}
+	for c in 30:
+		for r in 30:
+			seen[BoardHazardTiles.floor_coord_at(real, c, r)] = true
+	if seen.size() != 4:
+		return _fail("the real tile set was changed by the copy: %d coords seen, want 4" % seen.size())
 	return {"ok": true}
