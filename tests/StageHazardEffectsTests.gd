@@ -28,7 +28,6 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_effects/unstable_lost_steps", Callable(t, "_t_lost_steps"))
 	runner.register_test("hazard_effects/binding_ends_advance", Callable(t, "_t_binding"))
 	runner.register_test("hazard_effects/burning_stops_advance", Callable(t, "_t_burning_stops"))
-	runner.register_test("hazard_effects/PROBE_slip_onto_situation", Callable(t, "_t_probe"))
 	runner.register_test("hazard_effects/burn_damage_and_card_hp_in_snapshot", Callable(t, "_t_snapshot_hp"))
 	runner.register_test("hazard_effects/burning_damage_rows", Callable(t, "_t_damage_rows"))
 	runner.register_test("hazard_effects/burning_once_per_advance_via_ledger", Callable(t, "_t_ledger_once"))
@@ -662,30 +661,3 @@ static func _t_single_resolver() -> Dictionary:
 	if not hits.is_empty():
 		return _fail("a second stage resolver path: %s" % [hits])
 	return {"ok": true}
-
-
-static func _t_probe() -> Dictionary:
-	var out: Array = []
-	for revealed in [false, true]:
-		var runtime := TraversalModelTests._make_runtime("directive.seek_signs")
-		runtime.config_service._balance["data"]["stages"]["hazards"]["look"]["max_notice_share"] = 0.0
-		runtime.flow_ctx.save_data["sanctum"] = _roster(0, 70)
-		var cells: Array = []
-		for c in 30:
-			cells.append([c, ROW])
-		cells.append([HAZARD_COL, ROW + 1])
-		var terrain := {"bounds": {"w": 30, "h": 11}, "plateaus": [{"col": 0, "row": 0, "w": 30, "h": 11, "cells": cells}], "bridges": [], "islands": []}
-		var sit: Dictionary = SituationModel.make("sit.0", SituationModel.TYPE_COMBAT, HAZARD_COL, ROW + 1, 900, false)
-		sit["revealed"] = revealed
-		TraversalModelTests._inject_stage_with_terrain(runtime, terrain, [sit], {"col": 12, "row": ROW}, 900, 0)
-		var em: Dictionary = runtime.flow_ctx.save_data["realms"]["realm.01"]["stages"][0]["explore_map"]
-		var explored: Dictionary = {}
-		for c in range(0, 17):
-			explored["%d,%d" % [c, ROW]] = true
-		em["explored_cells"] = explored
-		em["hidden_hazards"] = [_hz("haz.0", "unstable", HAZARD_COL, ROW)]
-		em["known_hazards"] = []
-		TraversalModelTests._adv_service(runtime).advance_turn(runtime.directive_service, 1)
-		var sit_after: Dictionary = (em["situations"] as Array)[0]
-		out.append("revealed_before=%s pos=%s pending=%s revealed_after=%s in_transit=%s kind=%s" % [revealed, em["party_pos"], em.get("pending_situation_id", ""), sit_after.get("revealed"), em.get("in_transit"), (em["last_stop"] as Dictionary).get("kind", "")])
-	return _fail("PROBE " + " || ".join(out))
