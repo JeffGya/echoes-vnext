@@ -125,7 +125,7 @@ static func get_or_create(realm_id: String, ctx: FlowContext, t: int, cfg_overri
 	# V2-STAGE-003: pass contact_cfg so NPC situations get contact dicts generated
 	# V2-STAGE-004 Phase 2: pass realm cfg (carries `virtue` + optional `terrain_signature`
 	# override) so RealmGenerator resolves this realm's landscape signature.
-	var stages := RealmGenerator.generate(realm_seed, stage_count, obj_min, obj_max, explore_cfg, stages_cfg, contact_cfg, cfg)
+	var stages := RealmGenerator.generate(realm_seed, stage_count, obj_min, obj_max, explore_cfg, stages_cfg, contact_cfg, cfg, _count_completed_realms(save_realms, realm_id))
 	model["stages"] = stages
 
 	# Store in save_data
@@ -394,6 +394,18 @@ const PROLOGUE_THREAD_COUNT := 1
 
 static func is_prologue_run(realm_id: String) -> bool:
 	return realm_id == PROLOGUE_REALM_ID
+
+
+## Realms the player has finished. Same exclusions as _count_started_realms (containers and the prologue).
+## `exclude_id` is the realm being generated: a re-run does not count itself (Jeff, 2026-12-07).
+static func _count_completed_realms(save_realms: Dictionary, exclude_id: String = "") -> int:
+	var count := 0
+	for rid in save_realms:
+		var rm_v: Variant = save_realms[rid]
+		var rm: Dictionary = rm_v if rm_v is Dictionary else {}
+		if str(rid) != exclude_id and is_realm_run(rm) and not is_prologue_run(str(rid)) and bool(rm.get("is_completed", false)):
+			count += 1
+	return count
 
 
 # Count realms that have ever been started (status != "not_started").

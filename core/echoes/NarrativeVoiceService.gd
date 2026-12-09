@@ -243,6 +243,15 @@ func _select_travel_bark(explore_map: Dictionary, t: int, logger_ref: Structured
 		})
 
 
+## Hazard bark for one Calling family and kind (noticed, missed, held_back, shaken).
+## Returns "" (silence) unless the bank holds a non-empty line; never the ShoutBank fallback.
+static func hazard_bark_line(family: String, kind: String, band: String, variation_key: int) -> String:
+	var voice_key := "%s_%s" % [family, kind]
+	if not ShoutBank.has_expression_line("journey.hazard", voice_key, band, variation_key):
+		return ""
+	return ShoutBank.get_expression_shout("journey.hazard", voice_key, band, "", variation_key)
+
+
 # V2-STAGE-004 P5 (playtest fix): event-driven Anansi snippet firing.
 # Thin instance wrapper over the shared static selector in FlowStageExploreState — reads
 # the enabled-events config once, then delegates. Called at the narrative moments where

@@ -106,6 +106,20 @@
       "stoic":      { "grounded": ["Lost.", "Noted.", "Continue."],         "whole": ["…", "Adjusting.", "Still."] },
       "empathic":   { "grounded": ["I'm sorry.", "We carry it.", "Together."], "whole": ["Together.", "All of us.", "We hold each other."] },
       "ambitious":  { "grounded": ["Not done.", "The story continues.", "Yet."], "whole": ["The comeback.", "My story.", "Not over."] }
+    },
+    "journey.hazard": {
+      "sight_noticed": { "nascent": [] },
+      "sight_missed": { "nascent": [] },
+      "sight_held_back": { "nascent": [] },
+      "sight_shaken": { "nascent": [] },
+      "anchor_noticed": { "nascent": [] },
+      "anchor_missed": { "nascent": [] },
+      "anchor_held_back": { "nascent": [] },
+      "anchor_shaken": { "nascent": [] },
+      "edge_noticed": { "nascent": [] },
+      "edge_missed": { "nascent": [] },
+      "edge_held_back": { "nascent": [] },
+      "edge_shaken": { "nascent": [] }
     }
   }
 }

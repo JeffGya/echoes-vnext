@@ -446,6 +446,8 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 			"travel_snippet":          str(explore_map.get("travel_snippet", "")),
 			"stop":                    _project_stop(explore_map, party_pos),
 			"travel_why":              StageStopPolicyScript.sanitise_why(_dict(explore_map.get("travel_why", {}))),
+			"known_hazards":           _project_known_hazards(explore_map),
+			"hazard_beats":            _project_hazard_beats(explore_map),
 			"effective_steps":         int(explore_map.get("last_effective_steps", _step_budget_snap)),
 			"commitment_depth":        _commitment_depth(explore_map, _step_budget_snap),
 			"presentation":            ConfigService.get_stage_presentation_cfg(flow_ctx.config_service),
@@ -488,6 +490,32 @@ static func _commitment_depth(explore_map: Dictionary, step_budget: int) -> int:
 
 static func _dict(v: Variant) -> Dictionary:
 	return v if v is Dictionary else {}
+
+
+## Found hazards only, no id. Hidden hazards are never read here.
+static func _project_known_hazards(explore_map: Dictionary) -> Array:
+	var out: Array = []
+	var raw: Variant = explore_map.get("known_hazards", [])
+	for h_v in (raw if raw is Array else []):
+		if h_v is Dictionary:
+			var h: Dictionary = h_v
+			out.append({"type": str(h.get("type", "")), "col": int(h.get("col", 0)), "row": int(h.get("row", 0)),
+				"triggered": bool(h.get("triggered", false))})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["col"]) < int(b["col"]) if int(a["col"]) != int(b["col"]) else int(a["row"]) < int(b["row"]))
+	return out
+
+
+## Latest Advance's discoveries, kept in step order. `echo_id` is for the card pulse and is never shown.
+static func _project_hazard_beats(explore_map: Dictionary) -> Array:
+	var out: Array = []
+	var raw: Variant = explore_map.get("hazard_beats", [])
+	for b_v in (raw if raw is Array else []):
+		if b_v is Dictionary:
+			var b: Dictionary = b_v
+			out.append({"col": int(b.get("col", 0)), "row": int(b.get("row", 0)), "type": str(b.get("type", "")),
+				"step_index": int(b.get("step_index", 0)), "mode": str(b.get("mode", "")), "echo_id": str(b.get("echo_id", ""))})
+	return out
 
 
 ## Last Advance's stop; an empty kind (no Advance yet) sits on the party cell.

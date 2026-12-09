@@ -47,6 +47,11 @@ static func bold(lean_value: float) -> float:
 	return maxf(0.0, lean_value)
 
 
+## 1 minus afraid: 0 for hollow, 1 for grounded and above. Ranks all ten bands, unlike `bold`.
+static func calm(lean_value: float) -> float:
+	return clampf(1.0 - afraid(lean_value), 0.0, 1.0)
+
+
 ## Composure softens a lean: lean x (1 - dampen_scale x composure).
 static func soften(lean_value: float, composure: float, dampen_scale: float) -> float:
 	return lean_value * (1.0 - dampen_scale * clampf(composure, 0.0, 1.0))

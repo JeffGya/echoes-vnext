@@ -41,12 +41,14 @@ const MIN_HEIGHT: int = 30
 # party_pos: entry cell {col,row} from StageTerrain.entry_cell(). Pass {} to use the
 #            default centre-left fallback {col:0, row:height/2}.
 # objectives_total: count of is_objective=true situations.
+# hazards: hidden hazards from StageHazardPlacement; read code uses .get defaults, so the new keys are not REQUIRED_FIELDS.
 static func make(
 	width: int,
 	height: int,
 	situations: Array,
 	terrain: Dictionary = {},
-	party_pos: Dictionary = {}
+	party_pos: Dictionary = {},
+	hazards: Array = []
 ) -> Dictionary:
 	var obj_total := 0
 	for sit_v in situations:
@@ -74,6 +76,10 @@ static func make(
 		"objectives_found": 0,
 		"objectives_total": obj_total,
 		"last_situation_id": "",
+		"hidden_hazards":   hazards,
+		"known_hazards":    [],
+		"stop_events_seen": {},
+		"stage_damage":     {},
 	}
 
 

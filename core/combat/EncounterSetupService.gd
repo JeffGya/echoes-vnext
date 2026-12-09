@@ -151,6 +151,7 @@ extends RefCounted
 
 const LeadershipEmotionService = preload("res://core/combat/LeadershipEmotionService.gd")
 const PursueExtractionSetup = preload("res://core/movement/PursueExtractionSetup.gd")
+const StageHazardServiceScript = preload("res://core/realms/StageHazardService.gd")
 
 var flow_ctx: FlowContext
 var config_service
@@ -211,9 +212,18 @@ func setup(t: int) -> void:
 		if flow_ctx.save_data.has("sanctum"):
 			var party_ids: Array = flow_ctx.save_data["sanctum"].get("active_party_ids", [])
 			var roster: Array = flow_ctx.save_data["sanctum"].get("roster", [])
+			var _sd_stage: Dictionary = RealmService.selected_stage(flow_ctx)
+			var _sd_map_v: Variant = _sd_stage.get("explore_map", {})
+			var _sd_used := false
 			for echo in roster:
 				if echo.get("id", "") in party_ids:
-					echo_actors.append(EchoActor.from_echo(echo))
+					var _sd_actor: Dictionary = EchoActor.from_echo(echo)
+					if _sd_map_v is Dictionary and StageHazardServiceScript.consume_spawn_damage(_sd_map_v, _sd_actor):
+						_sd_used = true
+					echo_actors.append(_sd_actor)
+			if _sd_used:
+				RealmService.write_stage_back(flow_ctx, _sd_stage)
+				flow_ctx.request_save("stage.damage_applied")
 			# V2-EMOTION-001: capture pre-encounter morale per echo for resolve delta.
 			for echo_v2 in roster:
 				var echo_2: Dictionary = echo_v2 if echo_v2 is Dictionary else {}

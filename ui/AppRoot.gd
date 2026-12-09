@@ -300,6 +300,11 @@ func _on_debug_command(command: String) -> void:
 		_run_thread_command(parts)
 		return
 
+	# TEMPORARY (V2-STAGE-010 B4b, remove with the story): hazard reveal and place (debug only)
+	if head == "hazard":
+		_run_hazard_command(parts)
+		return
+
 	# -------------------------
 	# pickup debug scenes (V2-ITEM-001b C10 / debug only)
 	# -------------------------
@@ -406,7 +411,7 @@ func _on_debug_command(command: String) -> void:
 		return
 
 	_debug_print("Unknown command: " + cmd)
-	_debug_print("Try: tests | ase show | ase add 10 [reason] | ase spend 5 [reason] | ekwan show | ekwan add 1 | ekwan spend 1 | emotion [echo_id] | emotion set <echo_id> <fear|fear_base|morale> <0-100> | stopshort [on|off] | hero_info <echo_id> | combat_objective <combat|purify_shrine|recover|protect|endure|pursue|guide_spirit|show> (guide_spirit also takes [protect|escort] [join|nojoin]) | vow unlock <vow_id> | institution unlock <hearth|training_grounds|all> | spawn_ally | force_claimant_combat | force_charge_pressure [on|off] | force_recruit <success|fail|clear> | guide <hold|advance|protect|withdraw|engage|show|clear> [subject_id] | rankup [echo_id] | realm select <realm.01|realm.02> | realm show | recipe check|pay <type_id> <grade|ungraded> [make|upgrade] | inventory produce [direct|gather|event|arm] | pickup scene check|apply <event_now|arm> [yes] | thread grant <count> [virtue] [clean|compromised|broken] | thread age [steps] [trigger_id] (the thread commands are TEMPORARY: remove when V2-SANCTUM-004 wires the clock)")
+	_debug_print("Try: tests | ase show | ase add 10 [reason] | ase spend 5 [reason] | ekwan show | ekwan add 1 | ekwan spend 1 | emotion [echo_id] | emotion set <echo_id> <fear|fear_base|morale> <0-100> | stopshort [on|off] | hero_info <echo_id> | combat_objective <combat|purify_shrine|recover|protect|endure|pursue|guide_spirit|show> (guide_spirit also takes [protect|escort] [join|nojoin]) | vow unlock <vow_id> | institution unlock <hearth|training_grounds|all> | spawn_ally | force_claimant_combat | force_charge_pressure [on|off] | force_recruit <success|fail|clear> | guide <hold|advance|protect|withdraw|engage|show|clear> [subject_id] | rankup [echo_id] | realm select <realm.01|realm.02> | realm show | recipe check|pay <type_id> <grade|ungraded> [make|upgrade] | inventory produce [direct|gather|event|arm] | pickup scene check|apply <event_now|arm> [yes] | thread grant <count> [virtue] [clean|compromised|broken] | thread age [steps] [trigger_id] (the thread commands are TEMPORARY: remove when V2-SANCTUM-004 wires the clock) | hazard reveal [all] | hazard place <unstable|binding|burning> <col> <row> (the hazard commands are TEMPORARY: remove with V2-STAGE-010)")
 	
 	_flush_logs_to_console()
 	
@@ -724,6 +729,16 @@ func _run_tests(parts: Array) -> void:
 	BehaviorCharacterizationTests.register(runner)  # V2-COMBAT-003 Phase 1: characterization of movement-starvation, actor.idle-while-moved, enemy refusal, spatial-term zeroing, purify delegation, silent legacy fallback, health_ratio divergence
 	PendingResultTests.register(runner)  # V2-INFRA-003 Phase 8B: the durable run result — four outcomes, survives a quit (real reboot off disk), routing + one-shot consumption
 	PickupCharacterizationTests.register(runner)  # V2-ITEM-001b step C0: _state_ends, read_echo, the seam, a won fight, discard clear sites, pending-result consume
+	StageHazardCharacterizationTests.register(runner)  # V2-STAGE-010 step B0
+	StageHazardPlacementTests.register(runner)  # V2-STAGE-010 step B1: hazard_place and hazard_guard
+	StageHazardGeometryTests.register(runner)  # V2-STAGE-010 step 1: hazard_geom
+	StageHazardExposureTests.register(runner)  # V2-STAGE-010 step B2: hazard_exposure
+	StageHazardRevealTests.register(runner)  # V2-STAGE-010 step B3: hazard_reveal
+	StageHazardStopTests.register(runner)  # V2-STAGE-010 step B4: hazard_stop
+	StageHazardEffectsTests.register(runner)  # V2-STAGE-010 step B5: hazard_effects
+	StageHazardSnapshotTests.register(runner)  # V2-STAGE-010 step B6: hazard_snap
+	StageHazardCombatTests.register(runner)  # V2-STAGE-010 steps B7b, B7c: hazard_combat and the Sanctum clear in hazard_effects
+	StageHazardGuardTests.register(runner)  # V2-STAGE-010 step B8: hazard_guard no-leak, grep and bark tests
 	FindsRulesTests.register(runner)  # V2-ITEM-001b step C1: finds cap, slot chance, count roll, validator
 	PickupPickTests.register(runner)  # V2-ITEM-001b step C4: pick rule appeal, freeze, order, validate_pick
 	DirectiveLeaveFlagTests.register(runner)  # V2-ITEM-001b step C3: confirm_leave_items reader
@@ -1505,6 +1520,68 @@ func _run_thread_command(parts: PackedStringArray) -> void:
 	var snap := runtime.dispatch(parsed["action"])
 	_render_snapshot(snap)
 	for line in thread_console_lines(logger.get_logs(), start_idx):
+		_debug_print(str(line))
+	_flush_logs_to_console()
+
+
+# TEMPORARY (V2-STAGE-010 B4b, remove with the story)
+const _HAZARD_USAGE := "Usage: hazard reveal [all] | hazard place <unstable|binding|burning> <col> <row>"
+const _HAZARD_TYPES := ["unstable", "binding", "burning"]
+
+
+# TEMPORARY (V2-STAGE-010 B4b, remove with the story)
+## Pure parse. Returns { ok, usage, action }. The action is flat: the handlers read its fields directly.
+static func parse_hazard_command(parts: PackedStringArray) -> Dictionary:
+	var bad := { "ok": false, "usage": _HAZARD_USAGE, "action": {} }
+	var op := parts[1].to_lower() if parts.size() > 1 else ""
+	if op == "reveal" and parts.size() <= 3:
+		if parts.size() == 3 and parts[2].to_lower() != "all":
+			return bad
+		return { "ok": true, "usage": "", "action": { "type": "debug.hazard.reveal", "all": parts.size() == 3 } }
+	if op == "place" and parts.size() == 5:
+		var kind := parts[2].to_lower()
+		if not _HAZARD_TYPES.has(kind) or not parts[3].is_valid_int() or not parts[4].is_valid_int():
+			return bad
+		return { "ok": true, "usage": "", "action": { "type": "debug.hazard.place", "hazard_type": kind, "col": int(parts[3]), "row": int(parts[4]) } }
+	return bad
+
+
+# TEMPORARY (V2-STAGE-010 B4b, remove with the story)
+## Turns the debug.hazard.* log entries (from `from` on) into console lines.
+static func hazard_console_lines(logs: Array, from: int) -> Array:
+	var lines: Array = []
+	for i in range(from, logs.size()):
+		var e: Dictionary = logs[i]
+		var d: Dictionary = e.get("data", {}) if e.get("data", {}) is Dictionary else {}
+		match str(e.get("type", "")):
+			"debug.hazard.reveal":
+				lines.append("hazard reveal: %d hazard(s) | added to known %d" % [(d.get("rows", []) as Array).size(), int(d.get("added", 0))])
+				for r_v in d.get("rows", []):
+					var r: Dictionary = r_v if r_v is Dictionary else {}
+					lines.append("  %s %s (%s,%s) | known %s | triggered %s" % [str(r.get("id", "")), str(r.get("type", "")),
+						str(r.get("col", "")), str(r.get("row", "")), str(r.get("known", false)), str(r.get("triggered", false))])
+			"debug.hazard.reveal.denied", "debug.hazard.place.denied":
+				lines.append("%s: %s" % [str(e.get("type", "")).trim_suffix(".denied"), str(d.get("reason", ""))])
+			"debug.hazard.place":
+				lines.append("hazard place: %s %s at (%s,%s), hidden" % [str(d.get("id", "")), str(d.get("hazard_type", "")), str(d.get("col", "")), str(d.get("row", ""))])
+	return lines
+
+
+# TEMPORARY (V2-STAGE-010 B4b, remove with the story)
+func _run_hazard_command(parts: PackedStringArray) -> void:
+	if not OS.is_debug_build():
+		_debug_print("hazard: this command works in debug builds only.")
+		_flush_logs_to_console()
+		return
+	var parsed := parse_hazard_command(parts)
+	if not parsed["ok"]:
+		_debug_print(str(parsed["usage"]))
+		_flush_logs_to_console()
+		return
+	var start_idx := _last_log_index
+	var snap := runtime.dispatch(parsed["action"])
+	_render_snapshot(snap)
+	for line in hazard_console_lines(logger.get_logs(), start_idx):
 		_debug_print(str(line))
 	_flush_logs_to_console()
 

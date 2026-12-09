@@ -119,6 +119,11 @@ static func _reset_session_state(flow_ctx: FlowContext, t: int) -> void:
 		# V2-STAGE-004 P5 (playtest fix): one-shot guard so the "all objectives complete" Anansi
 		# whisper fires at most once per run, even across return_home→re-entry. Durable like locked.
 		"anansi_complete_fired": bool(explore_map.get("anansi_complete_fired", false)),
+		# Hazard lists are durable: the whitelist drops any key not copied here.
+		"hidden_hazards":      (old_map.get("hidden_hazards", []) as Array).duplicate(true),
+		"known_hazards":       (old_map.get("known_hazards", []) as Array).duplicate(true),
+		"stop_events_seen":    (old_map.get("stop_events_seen", {}) as Dictionary).duplicate(true),
+		"stage_damage":        (old_map.get("stage_damage", {}) as Dictionary).duplicate(true),
 	}
 	explore_map.merge(carry_journey(old_map, locked), true)
 

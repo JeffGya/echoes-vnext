@@ -54,7 +54,8 @@ func plan_first_leg(explore_map: Dictionary, directive: Dictionary, stance: Dict
 	var exposure_cfg_v: Variant = stance_cfg.get("exposure", {})
 	var exposure_cfg: Dictionary = exposure_cfg_v if exposure_cfg_v is Dictionary else {}
 	var costs := ExposureScript.to_terrain_costs(
-		ExposureScript.build(explore_map, ConfigService.get_situation_category_cfg(config_service), exposure_cfg),
+		ExposureScript.price_map(explore_map, ConfigService.get_situation_category_cfg(config_service), exposure_cfg,
+			ConfigService.get_stage_hazards_cfg(config_service)),
 		float((stance["dials"] as Dictionary)["exposure_tolerance"]),
 		int(ExposureScript.cfg_num(exposure_cfg, "price_scale")))
 	# Same route rule as the live loop (StageExploreTurnService.advance_turn).

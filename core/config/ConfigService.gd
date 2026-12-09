@@ -198,6 +198,12 @@ static func get_stage_presentation_cfg(config_service: ConfigService) -> Diction
 	return out
 
 
+## data.stages.hazards — V2-STAGE-010 hazard numbers; {} when absent (no hazards). RealmGenerator reads the same block
+## through stages_cfg.get("hazards"), not through this getter, so config fakes without get_balance keep working.
+static func get_stage_hazards_cfg(config_service: ConfigService) -> Dictionary:
+	return _data_subtree(config_service, ["stages", "hazards"])
+
+
 ## The whole `data` subtree of balance.json; {} when absent.
 static func get_balance_data(config_service: ConfigService) -> Dictionary:
 	return _data_subtree(config_service, [])

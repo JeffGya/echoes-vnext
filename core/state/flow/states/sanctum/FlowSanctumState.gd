@@ -2,6 +2,8 @@ class_name FlowSanctumState
 
 extends State
 
+const StageHazardServiceScript = preload("res://core/realms/StageHazardService.gd")
+
 func _init(id: String = FlowStateIds.SANCTUM) -> void:
 	super(id)
 	
@@ -14,6 +16,10 @@ func enter(ctx: RefCounted, t:int) -> void:
 	# VOW-001: release active vow when returning to Sanctum if the release condition is met.
 	# Condition logic is in VowService.release_vow_if_due (testable in isolation).
 	VowService.release_vow_if_due(flow_ctx.save_data, flow_ctx, flow_ctx.logger, t)
+
+	# D-56: an unused stage damage counter clears on every entry here. Idempotent; saves only when it changed something.
+	if StageHazardServiceScript.clear_all_stage_damage(flow_ctx.save_data) > 0:
+		flow_ctx.request_save("stage.damage_cleared")
 
 	# V2-INFRA-003 Phase 3: repair/ensure the sanctum layout before projecting the snapshot.
 	# ensure_layout() writes save_data["sanctum"]["layout"] in place (creates it on first

@@ -27,7 +27,7 @@ class_name FlowTransactionTests
 extends RefCounted
 
 const DISPATCH_SOURCE_PATH := "res://core/runtime/FlowRuntime.gd"
-const EXPECTED_ACTION_COUNT := 95  # 94 + sanctum.thread.events_seen (V2-WEAVE-003 step 7, D-37)
+const EXPECTED_ACTION_COUNT := 97  # 95 + 2 for V2-STAGE-010 B4b temporary debug commands (remove with them)
 
 
 static func register(runner) -> void:

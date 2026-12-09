@@ -5,12 +5,13 @@ extends RefCounted
 
 const ExposureScript := preload("res://core/movement/StageExposureMap.gd")
 
-const KINDS: Array = ["arrived_at", "capacity_spent", "interrupted", "spotted_ahead", "paused_to_read", "no_route"]
+const KINDS: Array = ["arrived_at", "capacity_spent", "interrupted", "spotted_ahead", "paused_to_read", "no_route", "held_up"]
 const CAUSES: Array = ["echo", "terrain", "objective", "situation", "party", "directive"]
 const PURPOSES: Array = ["advance", "reposition", "read"]
 const ROUTES: Array = ["direct", "skirted"]
 const REASON_CLASSES: Array = ["calling", "temperament", "fear", "morale", "steadied"]
-const WHY_SLOTS: Array = ["cause", "purpose_family", "route_character", "stop_kind", "named_echo_name", "echo_reason_class"]
+const HAZARD_NOTES: Array = ["noticed", "missed", "slipped", "held", "burned"]
+const WHY_SLOTS: Array = ["cause", "purpose_family", "route_character", "stop_kind", "named_echo_name", "echo_reason_class", "hazard_note"]
 
 
 ## Read-only peek at the situations on cells the last fog lift added. They are still unrevealed:
@@ -50,6 +51,12 @@ static func exposure_pause(exposure: float, tolerance: float, stop_willingness: 
 	return pause_trigger > 0.0 and exposure * (1.0 - clampf(tolerance, 0.0, 1.0)) * stop_willingness >= pause_trigger
 
 
+## True when entering a cell of this known-hazard exposure makes the party stop first. Same formula as
+## exposure_pause; only the trigger differs (`data.stages.hazards.stop.pause_trigger`).
+static func hazard_stop(hazard_exposure: float, tolerance: float, stop_willingness: float, trigger: float) -> bool:
+	return exposure_pause(hazard_exposure, tolerance, stop_willingness, trigger)
+
+
 ## Player stop kind for the end of a walk. `revealed_kind` (from classify_reveals or exposure_pause)
 ## wins. Reaching the target situation is "arrived_at" even though the result reason is "interrupted".
 static func kind_for(reason: String, revealed_kind: String, at_target: bool) -> String:
@@ -69,7 +76,7 @@ static func kind_for(reason: String, revealed_kind: String, at_target: bool) -> 
 
 ## Allowed slots only; every value a String from its allowed set (the name is free text). No id, no number.
 static func sanitise_why(why: Dictionary) -> Dictionary:
-	var allowed := {"cause": CAUSES, "purpose_family": PURPOSES, "route_character": ROUTES, "stop_kind": KINDS, "echo_reason_class": REASON_CLASSES}
+	var allowed := {"cause": CAUSES, "purpose_family": PURPOSES, "route_character": ROUTES, "stop_kind": KINDS, "echo_reason_class": REASON_CLASSES, "hazard_note": HAZARD_NOTES}
 	var out: Dictionary = {}
 	for slot in WHY_SLOTS:
 		var v: Variant = why.get(slot, "")

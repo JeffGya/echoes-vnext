@@ -1,9 +1,13 @@
 extends RefCounted
-## Exposure map for the stage route price (V2-DIRECTIVE-002 design 3b). Pure and static.
-## Cell key "col,row" -> exposure 0..1. Sources: known hostile situations (revealed, unresolved,
-## not passed) and `explore_map.known_hazards` (empty today). Bridges are NOT sources (D-31).
+## Exposure maps for the stage route (V2-DIRECTIVE-002 design 3b). Pure and static.
+## Cell key "col,row" -> exposure 0..1. Three separate maps:
+##   build            known hostile situations (revealed, unresolved, not passed). Feeds price AND pause.
+##   hazard_exposure  known typed hazards: full peak on the tile, half on the ring. Price only.
+##   bridge_exposure  a flat value on every bridge tile cell. Price only.
+## `price_map` max-merges them for the route price. The pause map is `build` alone.
 
 const AdapterScript := preload("res://core/movement/StagePartyMovementAdapter.gd")
+const StageTerrainScript := preload("res://core/realms/StageTerrain.gd")
 
 ## Category token in `data.stages.situation_category`, not a Directive id.
 const HOSTILE_CATEGORY := "combat"
@@ -32,10 +36,69 @@ static func build(explore_map: Dictionary, category_map: Dictionary, exposure_cf
 		if not exclude_id.is_empty() and str(sit.get("id", "")) == exclude_id:
 			continue
 		_stamp(exposure, sit.get("pos", {}), radius, peak)
-	var hazards_v: Variant = explore_map.get("known_hazards", [])
-	for hazard in (hazards_v as Array if hazards_v is Array else []):
-		_stamp(exposure, hazard, radius, peak)
 	return exposure
+
+
+## Known hazards only; `hidden_hazards` never counts. A typed hazard stamps its tile at the type's
+## peak and its ring (Chebyshev 1..radius) at peak * `stamp.ring_factor`. An entry with no known type is skipped.
+static func hazard_exposure(explore_map: Dictionary, hazard_cfg: Dictionary) -> Dictionary:
+	var exposure: Dictionary = {}
+	var stamp_v: Variant = hazard_cfg.get("stamp", {})
+	var stamp: Dictionary = stamp_v if stamp_v is Dictionary else {}
+	var radius := int(cfg_num(stamp, "radius"))
+	var ring_factor := cfg_num(stamp, "ring_factor")
+	var peaks_v: Variant = stamp.get("peak", {})
+	var peaks: Dictionary = peaks_v if peaks_v is Dictionary else {}
+	var known_v: Variant = explore_map.get("known_hazards", [])
+	for hazard_v in (known_v as Array if known_v is Array else []):
+		var hazard: Dictionary = hazard_v if hazard_v is Dictionary else {}
+		var peak := cfg_num(peaks, str(hazard.get("type", "")))
+		if peak <= 0.0 or radius < 0:
+			continue
+		if not (hazard.get("col") is int or hazard.get("col") is float) or not (hazard.get("row") is int or hazard.get("row") is float):
+			continue
+		var col := int(hazard["col"])
+		var row := int(hazard["row"])
+		for dc in range(-radius, radius + 1):
+			for dr in range(-radius, radius + 1):
+				var value := peak if dc == 0 and dr == 0 else peak * ring_factor
+				if value <= 0.0:
+					continue
+				var key := "%d,%d" % [col + dc, row + dr]
+				exposure[key] = maxf(float(exposure.get(key, 0.0)), value)
+	return exposure
+
+
+## `hazard_cfg.bridge_exposure` on every bridge tile cell. Route price only: a bridge never pauses.
+static func bridge_exposure(explore_map: Dictionary, hazard_cfg: Dictionary) -> Dictionary:
+	var exposure: Dictionary = {}
+	var value := cfg_num(hazard_cfg, "bridge_exposure")
+	var terrain_v: Variant = explore_map.get("terrain", {})
+	if value <= 0.0 or not terrain_v is Dictionary:
+		return exposure
+	for key in StageTerrainScript.bridge_tile_cell_set(terrain_v):
+		exposure[key] = value
+	return exposure
+
+
+## The route price map shared by the walk and the counterfactual: hostile, known hazard and bridge
+## exposure, max-merged. The pause map is NOT this map.
+static func price_map(explore_map: Dictionary, category_map: Dictionary, exposure_cfg: Dictionary, hazard_cfg: Dictionary) -> Dictionary:
+	return merge_max([
+		build(explore_map, category_map, exposure_cfg),
+		hazard_exposure(explore_map, hazard_cfg),
+		bridge_exposure(explore_map, hazard_cfg),
+	])
+
+
+## Per-cell max of the given maps.
+static func merge_max(maps: Array) -> Dictionary:
+	var out: Dictionary = {}
+	for m_v in maps:
+		var m: Dictionary = m_v if m_v is Dictionary else {}
+		for key in m:
+			out[key] = maxf(float(out.get(key, 0.0)), float(m[key]))
+	return out
 
 
 ## Entry cost = 1 + round(exposure * (1 - tolerance) * price_scale). Cells that stay at 1 are omitted,
