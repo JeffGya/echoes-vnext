@@ -411,6 +411,11 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 				hazard_fx["ledger"] = chained["ledger"]
 				if str(chained["note"]) != "":
 					hazard_note = str(chained["note"])
+				# Review fix: the party now stands on the slip cell, so lift fog and look from there too.
+				ActiveStageService.lift_fog_at_cell(slip_cell, reveal_radius, walkable, explored_cells)
+				if StageHazardServiceScript.reveal_step(explore_map, reveal_radius, slip_cell, steps, look_party, directive_look, look_cfg, _adv_realm_seed, stage_index) > 0:
+					exposure = StageExposureMapScript.price_map(explore_map, category_map, exposure_cfg, hazard_cfg)
+					terrain_costs = StageExposureMapScript.to_terrain_costs(exposure, tolerance, int(StageExposureMapScript.cfg_num(exposure_cfg, "price_scale")))
 			reveal_kind = "held_up"
 			final_reason = "interrupted"
 			break
