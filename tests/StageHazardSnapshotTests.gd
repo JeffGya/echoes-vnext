@@ -112,7 +112,7 @@ static func _t_beats_shape() -> Dictionary:
 	var b: Dictionary = beats[0]
 	var keys: Array = b.keys()
 	keys.sort()
-	if keys != ["col", "echo_id", "mode", "row", "step_index", "type"]:
+	if keys != ["col", "echo_id", "mode", "row", "step_index", "trapped", "type"]:
 		return _fail("beat keys wrong: %s" % str(keys))
 	if b["mode"] != "noticed" or b["type"] != "burning" or int(b["col"]) != 2 or int(b["row"]) != 5 or int(b["step_index"]) != 0 or str(b["echo_id"]) == "":
 		return _fail("noticed beat wrong: %s" % str(b))

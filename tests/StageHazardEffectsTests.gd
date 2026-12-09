@@ -42,13 +42,14 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_effects/missed_becomes_known_and_beats", Callable(t, "_t_missed"))
 	runner.register_test("hazard_effects/known_hazard_no_second_record_or_beat", Callable(t, "_t_known_once"))
 	runner.register_test("hazard_effects/step_on_sets_triggered", Callable(t, "_t_triggered"))
-	runner.register_test("hazard_effects/slip_never_on_situation_cell", Callable(t, "_t_slip_distance"))
+	runner.register_test("hazard_effects/slip_one_cell_and_per_type_situation_distance", Callable(t, "_t_slip_distance"))
 	runner.register_test("hazard_effects/no_dispatch_action_added", Callable(t, "_t_no_action"))
 	runner.register_test("hazard_effects/unstable_no_legal_cell_held", Callable(t, "_t_no_legal_cell"))
 	runner.register_test("hazard_effects/unstable_stop_names_no_echo_cause_terrain", Callable(t, "_t_unstable_no_echo"))
 	runner.register_test("hazard_effects/binding_ends_advance_reads_stage_key", Callable(t, "_t_binding_key"))
 	runner.register_test("hazard_effects/debug_place_refuses_close_cells", Callable(t, "_t_debug_place"))
 	runner.register_test("hazard_guard/single_resolver_grep", Callable(t, "_t_single_resolver"))
+	StageHazardTrapTests.register(runner)  # D-88, D-90 trap tests, in the suites above
 
 
 static func _fail(m: String) -> Dictionary:
@@ -553,10 +554,12 @@ static func _t_triggered() -> Dictionary:
 
 
 static func _t_slip_distance() -> Dictionary:
-	# A slip lands 1 cell from the hazard; placement keeps every situation at least min_from_situation away.
-	var min_sit := int(ConfigService.get_stage_hazards_cfg(TraversalModelTests._make_runtime().config_service)["placement"]["min_from_situation"])
-	if min_sit < 2:
-		return _fail("min_from_situation must stay >= 2 so a one-cell slip never reaches a situation, got %d" % min_sit)
+	# A slip lands 1 cell from the hazard. D-88 option A: unstable may sit 1 from a situation (by-type key), so a slip can land
+	# ON a situation; binding and burning never slip and keep min_from_situation 2.
+	var pc: Dictionary = ConfigService.get_stage_hazards_cfg(TraversalModelTests._make_runtime().config_service)["placement"]
+	var by_type: Dictionary = pc.get("min_from_situation_by_type", {})
+	if int(pc["min_from_situation"]) != 2 or by_type.size() != 1 or int(by_type.get("unstable", -1)) != 1:
+		return _fail("shipped: min_from_situation 2 and by type only unstable 1, got %s" % [pc])
 	var out := _step(_map([_hz("haz.0", "unstable", 5, 3)]), _fx(_grid(12, 8)), {"col": 5, "row": 3}, {"col": 4, "row": 3})
 	var slip: Dictionary = out["slip"]
 	if maxi(absi(int(slip["col"]) - 5), absi(int(slip["row"]) - 3)) != 1:

@@ -60,6 +60,9 @@ static func place(
 	var level: bool = mode == MODE_LEVEL
 	var min_entry: int = int(pc.get("min_from_entry", 0))
 	var min_sit: int = int(pc.get("min_from_situation", 0))
+	var sit_by_type: Dictionary = pc.get("min_from_situation_by_type", {}) if pc.get("min_from_situation_by_type", {}) is Dictionary else {}
+	for t_v in sit_by_type:
+		min_sit = mini(min_sit, int(sit_by_type[t_v]))
 	var max_attempts: int = maxi(int((hazard_cfg.get("retry", {}) as Dictionary).get("max_attempts", 0)), 1)
 	var scan_cap: int = maxi(int(pc.get("final_scan_cap", 0)), 0)
 	var split: Array = pc.get("depth_band_split", []) if pc.get("depth_band_split", []) is Array else []
@@ -95,19 +98,19 @@ static func place(
 	# Base candidates: host region, not a bridge tile, far enough from the entry and every situation.
 	# Level mode also needs a depth, so a cell the entry cannot reach is never a candidate there.
 	var base: Array = []
+	var sit_d: Dictionary = {}  # Vector2i -> Chebyshev distance to the nearest situation, base cells only
 	for key in region:
 		if bridge_tiles.has(key) or (level and depth[int(node[key])] < 0):
 			continue
 		var cell: Vector2i = _cell(str(key))
 		if _cheb(cell, entry_cell) < min_entry:
 			continue
-		var near_sit := false
+		var d_sit: int = 1 << 30
 		for sc_v in sit_cells:
-			if _cheb(cell, sc_v as Vector2i) < min_sit:
-				near_sit = true
-				break
-		if not near_sit:
+			d_sit = mini(d_sit, _cheb(cell, sc_v as Vector2i))
+		if d_sit >= min_sit:
 			base.append(cell)
+			sit_d[cell] = d_sit
 	base.sort_custom(_cell_less)
 	var idx_of: Dictionary = {}  # Vector2i -> node index, base cells only
 	var band_of: Dictionary = {}  # Vector2i -> "near" | "mid" | "deep", base cells only
@@ -116,6 +119,9 @@ static func place(
 		idx_of[c] = int(node["%d,%d" % [c.x, c.y]])
 		band_of[c] = _band(depth[int(idx_of[c])], max_depth, split)
 
+	# The base pool uses the smallest per-type distance; each type then keeps its own (D-88 option A).
+	var sit_ok := func(c: Vector2i, h_type: String) -> bool:
+		return int(sit_d[c]) >= int(sit_by_type.get(h_type, pc.get("min_from_situation", 0)))
 	var out: Array = []
 	var placed: Array = []  # Vector2i
 	var placed_types: Array = []  # String, parallel to placed
@@ -139,7 +145,7 @@ static func place(
 		var cut: PackedByteArray = _GEOM.route_cut_cells(adj, entry_i, guarded)
 		var c_type: String = _draw_type(weights_v, CampaignSeed.get_rng_from(realm_seed, (_STREAM + ".%d.type") % [stage_index, 0]))
 		var doors: Array = base.filter(func(c: Vector2i) -> bool:
-			return cut[int(idx_of[c])] == 1 and band_of[c] != "near" and _spaced(c, c_type, placed, placed_types, pc))
+			return cut[int(idx_of[c])] == 1 and band_of[c] != "near" and sit_ok.call(c, c_type) and _spaced(c, c_type, placed, placed_types, pc))
 		if not doors.is_empty():
 			var door: Vector2i = doors[CampaignSeed.get_rng_from(realm_seed, (_STREAM + ".cut.1") % stage_index).randi_range(0, doors.size() - 1)]
 			out.append({ "id": "haz.0", "type": c_type, "col": door.x, "row": door.y })
@@ -164,7 +170,7 @@ static func place(
 			var room: int = (base_count if first < base_count else count) - first
 			size = clampi(int(_draw_type(size_w, CampaignSeed.get_rng_from(realm_seed, (_STREAM + ".%d.patch") % [stage_index, first]))), 1, room)
 		var h_type: String = _draw_type(weights_v, CampaignSeed.get_rng_from(realm_seed, (_STREAM + ".%d.type") % [stage_index, first]))
-		var pool: Array = _filter(base, placed, placed_types, h_type, pc, region)
+		var pool: Array = _filter(base, placed, placed_types, h_type, pc, region).filter(func(c: Vector2i) -> bool: return sit_ok.call(c, h_type))
 		var banded: bool = level and not band_w.is_empty()
 		if banded:
 			pool = pool.filter(func(c: Vector2i) -> bool: return int(band_w.get(band_of[c], 0)) > 0)
@@ -184,7 +190,7 @@ static func place(
 			pool.erase(pick)
 			if not _g1_ok(adj, entry_i, front, behind, blocked, cut_i, int(idx_of[pick])):
 				continue
-			if size == 1 or not _ring([pick], h_type, placed + [pick], placed_types + [h_type], idx_of, region, pc).is_empty():
+			if size == 1 or _ring([pick], h_type, placed + [pick], placed_types + [h_type], idx_of, region, pc).any(func(c: Vector2i) -> bool: return sit_ok.call(c, h_type)):
 				seed_cell = pick
 			elif no_room.x < 0:
 				no_room = pick
@@ -206,7 +212,7 @@ static func place(
 		for step in size:
 			if step > 0:
 				var grow_rng := CampaignSeed.get_rng_from(realm_seed, (_STREAM + ".%d.grow.%d") % [stage_index, first, step])
-				var ring: Array = _ring(patch, h_type, placed, placed_types, idx_of, region, pc)
+				var ring: Array = _ring(patch, h_type, placed, placed_types, idx_of, region, pc).filter(func(c: Vector2i) -> bool: return sit_ok.call(c, h_type))
 				var grown := Vector2i(-1, -1)
 				var tries: int = 0
 				while grown.x < 0 and tries < max_attempts and not ring.is_empty():
@@ -224,7 +230,22 @@ static func place(
 			placed_types.append(h_type)
 			blocked[int(idx_of[cell])] = 1
 		slot = first + patch.size()
+	mark_traps(out, hazard_cfg, realm_seed, stage_index)
 	return out
+
+
+## D-88: each unstable hazard gets `trapped`, one draw on its own stream keyed by hazard index. Runs after every placement
+## draw, so no earlier stream moves. With no `trap.share` in config the key is not written.
+static func mark_traps(hazards: Array, hazard_cfg: Dictionary, realm_seed: int, stage_index: int) -> void:
+	var trap_v: Variant = hazard_cfg.get("trap", {})
+	if not trap_v is Dictionary or not (trap_v as Dictionary).has("share"):
+		return
+	var share: float = float((trap_v as Dictionary)["share"])
+	for h_v in hazards:
+		var h: Dictionary = h_v
+		if str(h["type"]) == "unstable":
+			var index: int = int(str(h["id"]).get_slice(".", 1))
+			h["trapped"] = CampaignSeed.get_rng_from(realm_seed, (_STREAM + ".%d.trap") % [stage_index, index]).randf() < share
 
 
 ## Growth candidates of a patch, sorted: free 8-neighbours of `patch` that are base cells, not placed, spaced and keep

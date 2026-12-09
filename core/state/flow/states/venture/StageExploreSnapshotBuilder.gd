@@ -79,6 +79,7 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 				# V2-STAGE-004 Phase 2.5 (pass-fix): passed nodes remain visible on the map
 				# but the UI can style them differently (e.g. dimmed icon).
 				"passed":       bool(sit.get("passed", false)),
+				"ambush":       bool(sit.get("ambush", false)),
 			})
 		# Undiscovered situations: no entry emitted (true fog of war)
 
@@ -519,7 +520,8 @@ static func _project_hazard_beats(explore_map: Dictionary) -> Array:
 		if b_v is Dictionary:
 			var b: Dictionary = b_v
 			out.append({"col": int(b.get("col", 0)), "row": int(b.get("row", 0)), "type": str(b.get("type", "")),
-				"step_index": int(b.get("step_index", 0)), "mode": str(b.get("mode", "")), "echo_id": str(b.get("echo_id", ""))})
+				"step_index": int(b.get("step_index", 0)), "mode": str(b.get("mode", "")), "echo_id": str(b.get("echo_id", "")),
+				"trapped": bool(b.get("trapped", false))})
 	return out
 
 

@@ -118,8 +118,10 @@ static func to_fact(stage_hazard: Dictionary) -> Dictionary:
 
 ## The party slips one cell SIDEWAYS of the step `from_cell` -> `entered` (D-26): the two cells at +-90 degrees from `entered`.
 ## Returns {} when neither is a legal edge. With two legal cells the pick is one draw on a stream keyed by hazard and turn.
+## D-90 bias: when exactly one of the two holds a situation (`sit_cells`, "col,row" keys) and the pick missed it, one draw on
+## `bias_rng` below `bias` moves the pick onto it. `rng` keeps its one draw, so a slip with no situation beside it never changes.
 static func slip_side_cell(entered: Dictionary, from_cell: Dictionary, walkable: Dictionary, bounds: Dictionary,
-		rng: RandomNumberGenerator) -> Dictionary:
+		rng: RandomNumberGenerator, sit_cells: Dictionary = {}, bias: float = 0.0, bias_rng: RandomNumberGenerator = null) -> Dictionary:
 	var dc := int(entered["col"]) - int(from_cell["col"])
 	var dr := int(entered["row"]) - int(from_cell["row"])
 	var legal: Array = []
@@ -131,7 +133,14 @@ static func slip_side_cell(entered: Dictionary, from_cell: Dictionary, walkable:
 		return a["col"] < b["col"] if a["col"] != b["col"] else a["row"] < b["row"])
 	if legal.size() < 2:
 		return legal[0] if legal.size() == 1 else {}
-	return legal[rng.randi_range(0, 1)]
+	var i := rng.randi_range(0, 1)
+	var pick: Dictionary = legal[i]
+	var other: Dictionary = legal[1 - i]
+	var key := func(c: Dictionary) -> String: return "%d,%d" % [c["col"], c["row"]]
+	if bias > 0.0 and bias_rng != null and not sit_cells.has(key.call(pick)) and sit_cells.has(key.call(other)) \
+			and bias_rng.randf() < bias:
+		return other
+	return pick
 
 
 ## Adds a burn's health cost to `stage_damage` for each party actor: ceil(max_hp x hp_share), at least 1, stored value capped
@@ -186,6 +195,7 @@ static func clear_all_stage_damage(save_data: Dictionary) -> int:
 ## bounds, ledger (one per Advance), save_data, bands, logger, t, realm_seed, stage_index, turn.
 ## A hidden hazard that was not known is a missed one: it becomes known. Either way the known copy gets `triggered: true`.
 ## Returns {hit, stop, slip (a cell or {}), note, ledger}; note is "" when nothing happened (a burn already spent this Advance).
+## An unstable hazard adds `trap` (true: call spring_trap after the slip-cell fog lift) and `hazard_id`.
 static func trigger_entry(explore_map: Dictionary, entered: Dictionary, from_cell: Dictionary, step_index: int, fx: Dictionary) -> Dictionary:
 	var out := {"hit": false, "stop": false, "slip": {}, "note": "", "ledger": fx["ledger"]}
 	var hazard: Dictionary = {}
@@ -199,9 +209,11 @@ static func trigger_entry(explore_map: Dictionary, entered: Dictionary, from_cel
 	var type := str(hazard.get("type", ""))
 	var known: Array = explore_map.get("known_hazards", [])
 	var record: Dictionary = {}
+	var missed := true
 	for k_v in known:
 		if str((k_v as Dictionary).get("id", "")) == str(hazard.get("id", "")):
 			record = k_v
+			missed = false
 	if record.is_empty():
 		record = {"id": str(hazard["id"]), "type": type, "col": int(hazard["col"]), "row": int(hazard["row"]), "triggered": false}
 		known.append(record)
@@ -219,11 +231,21 @@ static func trigger_entry(explore_map: Dictionary, entered: Dictionary, from_cel
 		"mover_id": "party", "phase": "stage"}
 	var facts := [to_fact(hazard)]
 	if type == "unstable":
-		var rng := CampaignSeed.get_rng_from(int(fx["realm_seed"]), "stage.%d.explore.hazard.%d.slip.%d" % [
-			int(fx["stage_index"]), PerceptionScript.hazard_index(hazard), int(fx["turn"])])
-		out["slip"] = {} if fx.get("no_slip", false) else slip_side_cell(entered, from_cell, fx["walkable"], fx["bounds"], rng)
+		var stream := "stage.%d.explore.hazard.%d.slip.%d" % [int(fx["stage_index"]), PerceptionScript.hazard_index(hazard), int(fx["turn"])]
+		var sit_cells: Dictionary = {}
+		for s_v in explore_map.get("situations", []):
+			var s: Dictionary = s_v
+			if not bool(s.get("resolved", false)) and not bool(s.get("passed", false)):
+				sit_cells["%d,%d" % [int(s["pos"]["col"]), int(s["pos"]["row"])]] = true
+		out["slip"] = {} if fx.get("no_slip", false) else slip_side_cell(entered, from_cell, fx["walkable"], fx["bounds"],
+			CampaignSeed.get_rng_from(int(fx["realm_seed"]), stream), sit_cells,
+			float((fx["hazard_cfg"] as Dictionary).get("trap", {}).get("slip_situation_bias", 0.0)),
+			CampaignSeed.get_rng_from(int(fx["realm_seed"]), stream + ".bias"))
 		out["stop"] = true
 		out["note"] = "slipped" if not (out["slip"] as Dictionary).is_empty() else "held"
+		# Only a missed trap can spring (D-90: a noticed trap never fires). spring_trap decides the gates.
+		out["trap"] = missed and bool(hazard.get("trapped", false)) and not (out["slip"] as Dictionary).is_empty()
+		out["hazard_id"] = str(hazard["id"])
 	elif type == "binding":
 		var r := MovementHazardService.resolve_cell_entry(entered, facts, context, fx["ledger"])
 		out["ledger"] = r["hazard_ctx"]
@@ -248,6 +270,49 @@ static func trigger_entry(explore_map: Dictionary, entered: Dictionary, from_cel
 		out["stop"] = bool((fx["hazard_cfg"] as Dictionary).get("burning_ends_advance", true))
 	_apply_emotion(fx, type, effects.get(type, {}), int(effects.get("fear_log_threshold", 0)))
 	return out
+
+
+## D-88, D-90: a missed trapped unstable hazard slipped the party onto `slip_cell`. Adds an ambush: a runtime combat
+## situation on the slip cell (revealed, not an objective, `ambush: true`), which the arrival check then engages.
+## Blocked (the trap is still spent): `fx.ambush_allowed` false (prologue, first realm stage), an unresolved situation ON the
+## slip cell (landing engages that one), or a seen unresolved situation within `trap.ambush_gate_situation_radius`.
+## Seen = revealed, or on a cell in `fx.explored` (the end-of-Advance sweep reveals those). Returns the new id or "".
+static func spring_trap(explore_map: Dictionary, hazard_id: String, slip_cell: Dictionary, fx: Dictionary) -> String:
+	var hazard: Dictionary = {}
+	for h_v in explore_map.get("hidden_hazards", []):
+		if str((h_v as Dictionary).get("id", "")) == hazard_id:
+			hazard = h_v
+	var radius := int(((fx["hazard_cfg"] as Dictionary).get("trap", {}) as Dictionary).get("ambush_gate_situation_radius", 0))
+	var explored: Dictionary = fx.get("explored", {})
+	var blocked := not bool(fx.get("ambush_allowed", false))
+	var situations: Array = explore_map.get("situations", [])
+	for s_v in situations:
+		var s: Dictionary = s_v
+		var d := _cell_dist(slip_cell, s["pos"])
+		var seen := bool(s.get("revealed", false)) or explored.has("%d,%d" % [int(s["pos"]["col"]), int(s["pos"]["row"])])
+		if not bool(s.get("resolved", false)) and (d == 0 or (seen and d <= radius)):
+			blocked = true
+	hazard["trapped"] = false
+	for k_v in explore_map.get("known_hazards", []):
+		if str((k_v as Dictionary).get("id", "")) == hazard_id:
+			(k_v as Dictionary)["trapped"] = not blocked
+	var index := PerceptionScript.hazard_index(hazard)
+	if blocked:
+		(fx["logger"] as StructuredLogger).info(int(fx["t"]), "stage.hazard.trap_blocked", "Trap spent without an ambush", {"hazard_id": hazard_id})
+		return ""
+	var id := "ambush.%d.%d" % [index, int(fx["turn"])]
+	var sit := SituationModel.make(id, SituationModel.TYPE_COMBAT, int(slip_cell["col"]), int(slip_cell["row"]),
+		CampaignSeed.get_rng_from(int(fx["realm_seed"]), "stage.%d.explore.hazard.%d.ambush.%d" % [int(fx["stage_index"]), index, int(fx["turn"])]).randi(), false)
+	sit["revealed"] = true
+	sit["ambush"] = true
+	situations.append(sit)
+	explore_map["situations"] = situations
+	for b_v in explore_map.get("hazard_beats", []):
+		var b: Dictionary = b_v
+		if str(b.get("mode", "")) == "missed" and _cell_dist(b, hazard) == 0:
+			b["trapped"] = true
+	(fx["logger"] as StructuredLogger).info(int(fx["t"]), "stage.hazard.ambush", "Trap sprang an ambush", {"hazard_id": hazard_id, "situation_id": id})
+	return id
 
 
 ## Fear and morale on every active party Echo, through `EmotionService` (cause `stage.hazard.<type>`, D-51).
@@ -300,7 +365,7 @@ static func debug_reveal_all(explore_map: Dictionary) -> int:
 
 ## TEMPORARY (B4b). Adds a hidden hazard with the next free id `haz.N`. Returns the new id, or "" and sets `err` in `out_err[0]`.
 ## Refuses the party cell, a situation cell and, with `hazard_cfg` (data.stages.hazards), the placement minimums
-## `min_from_situation` and `min_between_same` / `min_between_other` by type (Chebyshev). No open-ground check.
+## `min_from_situation` (per type when `min_from_situation_by_type` has the type) and `min_between_same` / `min_between_other` by type (Chebyshev). No open-ground check.
 static func debug_place(explore_map: Dictionary, type: String, col: int, row: int, out_err: Array, hazard_cfg: Dictionary = {}) -> String:
 	if not ["unstable", "binding", "burning"].has(type):
 		out_err.append("unknown_type")
@@ -319,7 +384,8 @@ static func debug_place(explore_map: Dictionary, type: String, col: int, row: in
 	for s_v in explore_map.get("situations", []):
 		var s: Dictionary = s_v if s_v is Dictionary else {}
 		var sp: Dictionary = s.get("pos", s) if s.get("pos", s) is Dictionary else s
-		if _cell_dist(cell, sp) < maxi(int(pc.get("min_from_situation", 0)), 1):
+		var by_type: Dictionary = pc.get("min_from_situation_by_type", {}) if pc.get("min_from_situation_by_type", {}) is Dictionary else {}
+		if _cell_dist(cell, sp) < maxi(int(by_type.get(type, pc.get("min_from_situation", 0))), 1):
 			out_err.append("too_close_to_situation")
 			return ""
 	var hidden: Array = explore_map.get("hidden_hazards", [])

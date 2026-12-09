@@ -276,6 +276,8 @@ func setup(t: int) -> void:
 		if stage_index >= late_thresh:
 			base_count += int(spawn_cfg.get("late_count_bonus", 1))
 		var enemy_count: int = mini(base_count, max_count)
+		if is_ambush_fight(flow_ctx):
+			enemy_count = ambush_enemy_count(enemy_count, ConfigService.get_stage_hazards_cfg(flow_ctx.config_service) if flow_ctx.config_service != null else {})
 
 		# Select spawn group and build enemy actors.
 		var actors_data: Dictionary = actors_json.get("data", {})
@@ -839,6 +841,24 @@ static func _ensure_unique_actor_ids(actors: Array, logger, t: int) -> void:
 # BUG-002: Reads the stage's first objective type and maps it to the correct
 # encounter resolution mode. Same stage-lookup pattern as FlowStageState.enter().
 # ────────────────────────────────────────────────────────────────────────────
+
+## True when this fight is a runtime ambush situation (D-88): its fight id is realm.stage.<situation id>.
+static func is_ambush_fight(flow_ctx: FlowContext) -> bool:
+	var emap_v: Variant = RealmService.selected_stage(flow_ctx).get("explore_map", {})
+	for s_v in (emap_v as Dictionary).get("situations", []) if emap_v is Dictionary else []:
+		var s: Dictionary = s_v
+		if bool(s.get("ambush", false)) and flow_ctx.encounter_id == flow_ctx.realm_id + "." + flow_ctx.stage_id + "." + str(s.get("id", "")):
+			return true
+	return false
+
+
+## D-90: an ambush is smaller: round(count * trap.ambush_size_share), at least 1. No share in config keeps the count.
+static func ambush_enemy_count(count: int, hazard_cfg: Dictionary) -> int:
+	var trap: Dictionary = hazard_cfg.get("trap", {}) if hazard_cfg.get("trap", {}) is Dictionary else {}
+	if not trap.has("ambush_size_share"):
+		return count
+	return maxi(1, roundi(float(count) * float(trap["ambush_size_share"])))
+
 
 static func _resolve_mode_from_stage(flow_ctx: FlowContext) -> String:
 	var model := RealmService.get_active(flow_ctx)

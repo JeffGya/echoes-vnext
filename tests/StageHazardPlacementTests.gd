@@ -225,12 +225,12 @@ static func _t_streams_append_only() -> Dictionary:
 					m.append("%s/%d stage %d differs once hazards are on" % [realm_id, s, i])
 	if placed_total == 0:
 		m.append("no hazards were placed, so the comparison proves nothing")
-	# The walk streams (.look, .slip) and the D-72 streams (.patch, .band, .grow, .cut) are appended: each path must give
+	# The walk streams (.look, .slip, and the D-90 trap streams .trap, .slip.T.bias, .ambush.T) and the D-72 streams (.patch, .band, .grow, .cut) are appended: each path must give
 	# its own draw, apart from every placement stream. `.pair`, `.route` and `.zone` are RETIRED: listed so no new
 	# stream reuses their paths.
 	var firsts: Dictionary = {}
 	for tail in ["count", "0.type", "0.pick", "0.pair", "0.retry.1", "0.route", "0.zone", "0.look.1", "0.slip.1",
-			"0.patch", "0.band.0", "0.grow.1", "cut", "cut.1"]:
+			"0.patch", "0.band.0", "0.grow.1", "cut", "cut.1", "0.trap", "0.slip.1.bias", "0.ambush.1"]:
 		firsts[tail] = CampaignSeed.get_rng_from(12345, "stage.0.explore.hazard." + tail).randi()
 	if (firsts.values() as Array).size() != _unique(firsts.values()).size():
 		m.append("two hazard stream paths draw the same first value: %s" % [firsts])
@@ -291,7 +291,7 @@ static func _t_streams_named() -> Dictionary:
 			var ok: bool = _cheb(cell, fx["entry"]) >= int(pc["min_from_entry"]) \
 					and StageHazardPlacement._open_ok([Vector2i(c, r)], [], fx["walkable"], pc)
 			for s in fx["sits"]:
-				if _cheb(cell, s) < int(pc["min_from_situation"]):
+				if _cheb(cell, s) < _min_sit(pc, want_type):
 					ok = false
 			if ok:
 				pool.append(cell)
@@ -862,7 +862,7 @@ static func _t_min_distances() -> Dictionary:
 			if _cheb(hs[i], st["entry"]) < int(pc["min_from_entry"]):
 				m.append("hazard %s is too close to the entry" % str(hs[i]))
 			for sit in st["sits"]:
-				if _cheb(hs[i], sit) < int(pc["min_from_situation"]):
+				if _cheb(hs[i], sit) < _min_sit(pc, str(hs[i]["type"])):
 					m.append("hazard %s is too close to a situation" % str(hs[i]))
 			for j in range(i + 1, hs.size()):
 				var dist := _cheb(hs[i], hs[j])
@@ -913,6 +913,11 @@ static func _rect(walkable: Dictionary, c0: int, r0: int, c1: int, r1: int) -> v
 
 
 ## Fixed count `n` with no area scaling (no area_reference_cells), so a fixture places exactly n slots.
+## The situation distance of one hazard type: its min_from_situation_by_type entry, else min_from_situation (D-88).
+static func _min_sit(pc: Dictionary, h_type: String) -> int:
+	return int((pc.get("min_from_situation_by_type", {}) as Dictionary).get(h_type, pc["min_from_situation"]))
+
+
 static func _fixed_count_cfg(n: int) -> Dictionary:
 	var cfg := _hazard_cfg().duplicate(true)
 	cfg["counts"]["by_virtue"] = { "x": { "min": n, "max": n } }
@@ -1334,16 +1339,17 @@ static func _t_open_deterministic() -> Dictionary:
 
 
 ## min_from_situation ships 2 (Jeff, D-71): Chebyshev 2 leaves one free cell between a hazard and a situation.
+## D-88 option A: unstable ships its own 1 (min_from_situation_by_type), so only binding and burning keep 2.
 ## Mutation: drop the near_sit filter -> a hazard next to a situation on some seed (likely, not proven by hand).
 static func _t_min_from_situation() -> Dictionary:
 	var m: Array = []
 	var cfg := _fixed_count_cfg(7)
-	if int(cfg["placement"]["min_from_situation"]) != 2:
-		m.append("min_from_situation must ship 2")
+	if int(cfg["placement"]["min_from_situation"]) != 2 or _min_sit(cfg["placement"], "unstable") != 1:
+		m.append("min_from_situation must ship 2, and 1 for unstable")
 	for s in _SEEDS:
 		for h in _place(_open18(), cfg, s, 0, "x", "random"):
 			for sit in _open18()["sits"]:
-				if _cheb(h, sit) < 2:
+				if _cheb(h, sit) < _min_sit(cfg["placement"], str(h["type"])):
 					m.append("seed %d: %s is %d from %s" % [s, str(h), _cheb(h, sit), str(sit)])
 	return _result(m)
 
@@ -1518,6 +1524,7 @@ static func _t_g1_patch() -> Dictionary:
 	var cfg := _fixed_count_cfg(3)
 	cfg["placement"]["min_from_entry"] = 4
 	cfg["placement"]["min_from_situation"] = 4
+	(cfg["placement"] as Dictionary).erase("min_from_situation_by_type")
 	cfg["placement"]["patch_size_weights"] = { "3": 1 }
 	cfg["placement"]["cut_chance"] = 0.0
 	for s in _SEEDS:
@@ -1598,6 +1605,7 @@ static func _t_near_band_zero() -> Dictionary:
 	strip_no["placement"]["cut_chance"] = 0.0
 	strip_no["placement"]["patch_size_weights"] = { "1": 1 }
 	strip_no["placement"]["min_from_situation"] = 20
+	(strip_no["placement"] as Dictionary).erase("min_from_situation_by_type")
 	strip_no["placement"]["depth_band_weights"] = { "near": 0, "mid": 35, "deep": 50 }
 	var strip_near: Dictionary = strip_no.duplicate(true)
 	strip_near["placement"]["depth_band_weights"] = { "near": 1, "mid": 0, "deep": 0 }
@@ -1688,6 +1696,7 @@ static func _t_cut_doorway() -> Dictionary:
 	cfg["placement"]["cut_chance"] = 1.0
 	cfg["placement"]["min_from_entry"] = 10
 	cfg["placement"]["min_from_situation"] = 8
+	(cfg["placement"] as Dictionary).erase("min_from_situation_by_type")
 	var region: Dictionary = _graph_of(fx)["region"]
 	for c in range(10, 15):
 		if StageHazardPlacement._open_ok([Vector2i(c, 4)], [], region, cfg["placement"]):
