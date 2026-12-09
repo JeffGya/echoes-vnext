@@ -47,3 +47,4 @@ Written in STE. Last update: 2026-12-09. Branch `claude/v2-stage-010-ui` (LOCAL,
 - Debug commands `hazard reveal|reveal all|place` are TEMPORARY. Remove in the close step.
 - Cleanup at the END of the story (Jeff, 2026-12-09): remove our work files (screenshots in `screens/`, temporary fixtures, mockup work files). Until then, keep the screenshots.
 - Phase D (docs close), Notion notes: only on Jeff's yes.
+- Separate story (D-92): remember Echo health across stage, combat and Sanctum. Not built here. Backlog row only on Jeff's yes.
