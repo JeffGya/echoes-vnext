@@ -57,6 +57,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/ambush_locks_input_and_cancel_restores", Callable(StageStopUITests, "_t_ambush_lock"))
 	runner.register_test("stage_stop_ui/ambush_reduced_motion_short_delay_no_fade", Callable(StageStopUITests, "_t_ambush_reduced"))
 	runner.register_test("stage_stop_ui/ambush_banner_hidden_when_engage_stays_on_screen", Callable(StageStopUITests, "_t_ambush_banner_after_send"))
+	runner.register_test("stage_stop_ui/ambush_banner_set_equals_approved_copy", Callable(StageStopUITests, "_t_banner_approved"))
+	runner.register_test("stage_stop_ui/ambush_banner_pick_is_stable_per_id", Callable(StageStopUITests, "_t_banner_pick"))
 	runner.register_test("stage_stop_ui/ambush_reduced_motion_sends_engage_without_flash", Callable(StageStopUITests, "_t_ambush_reduced_no_flash"))
 
 
@@ -1100,7 +1102,7 @@ static func _t_ambush_engages() -> Dictionary:
 	if tween == null or not tween.is_valid():
 		return _fail(t, "the hand-off must start when the walk ends")
 	var banner := screen.get_node("%TravelSnippetLabel") as Label
-	if not banner.visible or banner.text != StageWhyText.text("ambush", "banner") or banner.text.is_empty():
+	if not banner.visible or banner.text != StageWhyText.pick("ambush", "banner", "ambush.0.1") or banner.text.is_empty():
 		return _fail(t, "the banner must show: '%s'" % banner.text)
 	tween.custom_step(0.5)
 	if not t[3].is_empty():
@@ -1219,4 +1221,32 @@ static func _t_ambush_reduced_no_flash() -> Dictionary:
 		if t[3].size() != 1 or not is_equal_approx(flash.modulate.a, want):
 			return _fail(t, "reduced %s: want one engage and flash alpha %f, got %d and %f" % [reduced, want, t[3].size(), flash.modulate.a])
 		t[0].free()
+	return { "ok": true }
+
+
+## ANSWERS #89: the banner set in the data file equals the approved set in the fixture, in order.
+## Mutation: change one word in data/ui/stage_why_text.json ambush.banner -> red.
+static func _t_banner_approved() -> Dictionary:
+	var fx: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/StageHazardApprovedCopy.json"))
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/ui/stage_why_text.json"))
+	if not (fx is Dictionary) or not (data is Dictionary):
+		return { "ok": false, "error": "fixture or data file does not parse" }
+	var live: Variant = ((data as Dictionary).get("ambush", {}) as Dictionary).get("banner", null)
+	var want: Variant = (fx as Dictionary).get("ambush_banner", null)
+	if not (live is Array) or not (want is Array) or (want as Array).size() != 3 or live != want:
+		return { "ok": false, "error": "banner set %s differs from the approved set %s" % [live, want] }
+	return { "ok": true }
+
+
+## Hand-computed: "ambush.0.1".hash() is 166821122, and the next id ends one character higher, so its hash is one higher.
+## 166821122 mod 3 = 2, 166821123 mod 3 = 0, 166821124 mod 3 = 1. Each id always gives the same line; all 3 lines are reached.
+## Mutation: pick by `key.length()` instead of `key.hash()` -> the three ids give one line -> red.
+static func _t_banner_pick() -> Dictionary:
+	var lines: Array = (JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/StageHazardApprovedCopy.json")) as Dictionary)["ambush_banner"]
+	var expect := { "ambush.0.1": 2, "ambush.0.2": 0, "ambush.0.3": 1 }
+	for id in expect:
+		for _round in 2:
+			var got := StageWhyText.pick("ambush", "banner", id)
+			if got != lines[expect[id]]:
+				return { "ok": false, "error": "id %s gave '%s', wanted line %d" % [id, got, expect[id]] }
 	return { "ok": true }

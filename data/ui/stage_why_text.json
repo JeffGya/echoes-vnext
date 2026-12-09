@@ -32,9 +32,13 @@
 		"morale": "{name}'s spirit is low.",
 		"steadied": "The group has given {name} some motivation back."
 	},
-	"_ambush_status": "WORKING TITLE (not approved by Jeff). The ambush line is a placeholder. The copy step must replace it with one line in Anansi's voice (D-99): wry, knowing, never tactical, no names, no mechanical terms (see data/stages/anansi_travel_snippets.json _comment).",
+	"_ambush_status": "APPROVED (Jeff 2026-12-09). The banner is a set of 3 lines in Anansi's voice. The screen picks one from a stable hash of the ambush id. Copy fixture: tests/fixtures/StageHazardApprovedCopy.json.",
 	"ambush": {
-		"banner": "Something was waiting."
+		"banner": [
+			"Someone was expecting you. I did not mention it.",
+			"Not every welcome is a kind one.",
+			"Careful. Someone here has been very patient."
+		]
 	},
 	"ui": {
 		"echo_named": "{name} makes this call.",

@@ -23,6 +23,18 @@ static func text(group: String, token: String) -> String:
 	return v if v is String else ""
 
 
+## One line from a list value, chosen by a stable hash of `key`. The same key always gives the same line.
+## It uses no RNG and no save data. A String value gives itself.
+static func pick(group: String, token: String, key: String) -> String:
+	text(group, token)
+	var g: Variant = _data.get(group, {})
+	var v: Variant = (g as Dictionary).get(token, "") if g is Dictionary else ""
+	if v is Array and not (v as Array).is_empty():
+		var a := v as Array
+		return str(a[posmod(key.hash(), a.size())])
+	return v if v is String else ""
+
+
 ## The why card content: { title, rows }. `rows` holds at most four strings, empty ones left out.
 static func compose(why: Dictionary) -> Dictionary:
 	var rows: Array[String] = []

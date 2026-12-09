@@ -839,7 +839,7 @@ func _begin_ambush_handoff(data: Dictionary, actions: Dictionary) -> bool:
 	var reduced := StopMarkMotion.reduced
 	if _snippet_tween != null and _snippet_tween.is_valid():
 		_snippet_tween.kill()
-	_travel_snippet_lbl.text = StageWhyText.text("ambush", "banner")
+	_travel_snippet_lbl.text = StageWhyText.pick("ambush", "banner", sid)
 	_travel_snippet_lbl.visible = true
 	_travel_snippet_lbl.modulate = Color.WHITE if reduced else Color(1, 1, 1, 0)
 	var wait := _pres("reduced_motion_fade_seconds", 0.15) if reduced else _pres("ambush_banner_seconds", 0.8)
