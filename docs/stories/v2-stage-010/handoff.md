@@ -33,7 +33,8 @@ Written in STE. Last update: 2026-12-09. Branch `claude/v2-stage-010-ui` (LOCAL,
 - D-79: two PRs (backend, UI).
 - D-81: floor weights are `TileData.probability` in `BoardTileSet.tres` (55/15/15/15). The no-repeat rule is the custom data layer `no_repeat_neighbour`. Config token removed. Fingerprint `stage_explore` back at `5645fd6c...`. Jeff edits both in the Godot TileSet editor.
 - Pointer ties: shared tile set uses offset axis 0 (stage value).
-- Variation 2: regenerated art, stretched 4.2 percent to 128x100 (cell rows 0 / 33 / 66 / 99, like the other floors).
+- Variation 2: regenerated art. D-82 replaced the 4.2 percent stretch with a plain uniform scale.
+- D-82 (tile alignment): cells 128x96, origin (0,-16), every diamond exact 2:1 (side vertex row 32). Atlases are `*_128x96.png`. The hazard wall stays 4 rows shorter than the floor wall (Jeff keeps it).
 - Stage preview is NOT changed. Fog and bridge art are out of scope (Jeff: leave them alone).
 - No Terrain Set (Jeff: too early).
 

@@ -1,7 +1,7 @@
 # res://tests/BoardTileSetTests.gd
 # V2-STAGE-010 step U2: the shared board TileSet used by the stage and combat scenes.
-# Suite: `board_tileset`. Filter: `tests =board_tileset`. Expected values are hand-computed from the art sizes (D-38)
-# and the 128 x 64 grid tile: origin.y = 64 / 2 - 100 / 2 = 32 - 50 = -18.
+# Suite: `board_tileset`. Filter: `tests =board_tileset`. Expected values are hand-computed from the art sizes (D-82)
+# and the 128 x 64 grid tile: origin.y = 64 / 2 - 96 / 2 = 32 - 48 = -16.
 
 class_name BoardTileSetTests
 extends RefCounted
@@ -9,8 +9,8 @@ extends RefCounted
 const SET_PATH := "res://ui/shared/BoardTileSet.tres"
 const SANCTUM_SET := "res://assets/sanctum/tiles/tilesets/sanctum_set.tres"
 const CLAY := "res://assets/sanctum/tiles/floor/sanctum_tile_floor_clay_base_128x96.png"
-const FLOOR_ATLAS := "res://assets/sanctum/tiles/floor/board_tile_floor_gouache_atlas_128x100.png"
-const HAZARD_ATLAS := "res://assets/sanctum/tiles/hazard/board_tile_hazard_gouache_atlas_128x100.png"
+const FLOOR_ATLAS := "res://assets/sanctum/tiles/floor/board_tile_floor_gouache_atlas_128x96.png"
+const HAZARD_ATLAS := "res://assets/sanctum/tiles/hazard/board_tile_hazard_gouache_atlas_128x96.png"
 const STAGE_SCENE := "res://ui/screens/venture/StageExploreScreen.tscn"
 const COMBAT_SCENE := "res://ui/screens/combat/CombatBoardScreen.tscn"
 const STAGE_SCRIPT := "res://ui/screens/venture/StageExploreScreen.gd"
@@ -89,10 +89,10 @@ static func _t_sources() -> Dictionary:
 			return _fail("source %d is missing or not an atlas" % sid)
 		if src.texture.resource_path != want[sid]:
 			return _fail("source %d uses %s, want %s" % [sid, src.texture.resource_path, want[sid]])
-		if src.texture_region_size != Vector2i(128, 100):
-			return _fail("source %d region %s, want (128, 100)" % [sid, str(src.texture_region_size)])
-		if src.texture.get_size() != Vector2(256, 200):
-			return _fail("source %d art is %s, want (256, 200)" % [sid, str(src.texture.get_size())])
+		if src.texture_region_size != Vector2i(128, 96):
+			return _fail("source %d region %s, want (128, 96)" % [sid, str(src.texture_region_size)])
+		if src.texture.get_size() != Vector2(256, 192):
+			return _fail("source %d art is %s, want (256, 192)" % [sid, str(src.texture.get_size())])
 		for c in CELLS:
 			if not src.has_tile(c):
 				return _fail("source %d has no tile at %s" % [sid, str(c)])
@@ -101,12 +101,12 @@ static func _t_sources() -> Dictionary:
 	return {"ok": true}
 
 
-# Mutation: setting one tile origin to (0, -16), the old clay value, fails both the helper and the literal -18 check.
+# Mutation: setting one tile origin to (0, -18), the old 128 x 100 value, fails both the helper and the literal -16 check.
 static func _t_origin() -> Dictionary:
 	var ts := load(SET_PATH) as TileSet
 	var formula := BoardHazardTiles.texture_origin(BoardHazardTiles.CELL_SIZE, ts.tile_size)
-	if formula != Vector2i(0, -18):
-		return _fail("helper gave %s, hand-computed (0, -18)" % str(formula))
+	if formula != Vector2i(0, -16):
+		return _fail("helper gave %s, hand-computed (0, -16)" % str(formula))
 	for sid in [BoardHazardTiles.FLOOR_SOURCE_ID, BoardHazardTiles.HAZARD_SOURCE_ID]:
 		var src := ts.get_source(sid) as TileSetAtlasSource
 		for c in CELLS:
@@ -187,7 +187,7 @@ static func _t_local_to_map() -> Dictionary:
 	return _fail(bad) if bad != "" else {"ok": true}
 
 
-# Mutation: adding const _FLOOR := "res://assets/sanctum/tiles/floor/board_tile_floor_gouache_atlas_128x100.png" to either script fails.
+# Mutation: adding const _FLOOR := "res://assets/sanctum/tiles/floor/board_tile_floor_gouache_atlas_128x96.png" to either script fails.
 static func _t_no_path() -> Dictionary:
 	for path in [STAGE_SCRIPT, COMBAT_SCRIPT]:
 		var f := FileAccess.open(path, FileAccess.READ)

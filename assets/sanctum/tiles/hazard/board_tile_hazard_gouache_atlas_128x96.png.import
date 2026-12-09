@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dwvh7dhih20wh"
-path="res://.godot/imported/board_tile_floor_gouache_atlas_128x100.png-9afc4067d8a4c2cae6c2a7278ba99342.ctex"
+uid="uid://dp7cs0gmsvcjv"
+path="res://.godot/imported/board_tile_hazard_gouache_atlas_128x96.png-c2fb24c1d029e0ee03e444f3a3f65ba1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sanctum/tiles/floor/board_tile_floor_gouache_atlas_128x100.png"
-dest_files=["res://.godot/imported/board_tile_floor_gouache_atlas_128x100.png-9afc4067d8a4c2cae6c2a7278ba99342.ctex"]
+source_file="res://assets/sanctum/tiles/hazard/board_tile_hazard_gouache_atlas_128x96.png"
+dest_files=["res://.godot/imported/board_tile_hazard_gouache_atlas_128x96.png-c2fb24c1d029e0ee03e444f3a3f65ba1.ctex"]
 
 [params]
 

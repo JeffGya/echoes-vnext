@@ -3,7 +3,7 @@ extends RefCounted
 ## Atlas coordinates and tile geometry for the board floor and hazard atlases.
 ## Both atlases hold 2x2 cells of CELL_SIZE. The atlas files are named by the TileSet source, never here (D-45).
 
-const CELL_SIZE := Vector2i(128, 100)
+const CELL_SIZE := Vector2i(128, 96)
 const FLOOR_SOURCE_ID := 0
 const HAZARD_SOURCE_ID := 1
 const BINDING_TIGHT_COORD := Vector2i(1, 1)

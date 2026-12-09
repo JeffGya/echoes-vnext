@@ -1,19 +1,22 @@
 # res://tests/StageHazardTilesTests.gd
 # V2-STAGE-010 step U1: board floor and hazard atlases, tile origin, floor variant hash.
 # Suite: `hazard_tiles`. Filter: `tests =hazard_tiles`. Expected values are hand-computed from the art sizes
-# (D-38): floor slab 128 x 99.5 (stored 128 x 100 for all four variations), hazard slab 128 x 97, grid tile 128 x 64.
+# (D-82): each source scaled once so the diamond is 128 x 64 (side vertex on row 32). Floor slabs fill 96 rows, hazard slabs
+# 92 rows, grid tile 128 x 64.
 
 class_name StageHazardTilesTests
 extends RefCounted
 
-const FLOOR_ATLAS := "res://assets/sanctum/tiles/floor/board_tile_floor_gouache_atlas_128x100.png"
-const HAZARD_ATLAS := "res://assets/sanctum/tiles/hazard/board_tile_hazard_gouache_atlas_128x100.png"
+const FLOOR_ATLAS := "res://assets/sanctum/tiles/floor/board_tile_floor_gouache_atlas_128x96.png"
+const HAZARD_ATLAS := "res://assets/sanctum/tiles/hazard/board_tile_hazard_gouache_atlas_128x96.png"
 const ARCH := "res://assets/ui/stage_stop_glyphs/stop_held_up.png"
 const HELPER := "res://ui/shared/BoardHazardTiles.gd"
 const GRID_TILE := Vector2i(128, 64)
-# Last opaque row per cell, in cell order (0,0) (1,0) (0,1) (1,1): slab height minus 1.
-const FLOOR_LAST_ROW := [99, 99, 99, 99]
-const HAZARD_LAST_ROW := [96, 96, 96, 96]
+# Last opaque row of the centre column per cell, in cell order (0,0) (1,0) (0,1) (1,1). Hand-computed: floor slab 796 source
+# rows x 0.12075 = 96.1, kept to 96 rows -> 95; variation 2 696 x 0.13793 = 96 -> 95; hazard slab 704 x 0.13115 = 92.3 -> 91
+# (the 93rd row is 33 percent covered and below the 0.5 alpha line).
+const FLOOR_LAST_ROW := [95, 95, 95, 95]
+const HAZARD_LAST_ROW := [91, 91, 91, 91]
 
 
 static func register(runner: CoreTestRunner) -> void:
@@ -23,6 +26,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_tiles/origin_anchors_top_face", Callable(t, "_t_origin"))
 	runner.register_test("hazard_tiles/floor_variant_hash_deterministic_and_weighted", Callable(t, "_t_floor_hash"))
 	runner.register_test("hazard_tiles/null_or_incomplete_set_gives_base", Callable(t, "_t_base_fallback"))
+	runner.register_test("hazard_tiles/diamond_is_exact_2_to_1", Callable(t, "_t_diamond"))
+	runner.register_test("hazard_tiles/diamond_edges_follow_2_to_1_line", Callable(t, "_t_diamond_edges"))
 
 
 static func _fail(m: String) -> Dictionary:
@@ -47,14 +52,27 @@ static func _span(img: Image, cx: int, cy: int, x: int) -> Vector2i:
 	return Vector2i(first, last)
 
 
-# Mutation: setting CELL_SIZE.y to 96 (the old clay cell) makes the expected atlas 256 x 192, not the 256 x 200 on disk.
-# Mutation: a floor variation 2 cell of 96 rows moves its last opaque row from 99 to 95 and fails FLOOR_LAST_ROW.
-# Mutation: a hazard slab scaled to 128 x 100 moves the last opaque row from 96 to 99 and fails HAZARD_LAST_ROW.
+## First and last opaque column (alpha > 0.5) of row y inside cell (cx, cy). [-1, -1] if none.
+static func _row_span(img: Image, cx: int, cy: int, y: int) -> Vector2i:
+	var cell := BoardHazardTiles.CELL_SIZE
+	var first := -1
+	var last := -1
+	for x in cell.x:
+		if img.get_pixel(cx * cell.x + x, cy * cell.y + y).a > 0.5:
+			if first < 0:
+				first = x
+			last = x
+	return Vector2i(first, last)
+
+
+# Mutation: setting CELL_SIZE.y to 100 makes the expected atlas 256 x 200, not the 256 x 192 on disk.
+# Mutation: a floor variation 2 cell stretched to 100 rows moves its last opaque row from 95 to 99 and fails FLOOR_LAST_ROW.
+# Mutation: a hazard slab scaled to 100 rows moves the last opaque row from 91 to 99 and fails HAZARD_LAST_ROW.
 static func _t_atlas_size() -> Dictionary:
 	var cell := BoardHazardTiles.CELL_SIZE
-	if cell != Vector2i(128, 100):
-		return _fail("cell must be 128 x 100, got %s" % str(cell))
-	var want := Vector2i(cell.x * 2, cell.y * 2)  # 2 x 2 cells = 256 x 200
+	if cell != Vector2i(128, 96):
+		return _fail("cell must be 128 x 96, got %s" % str(cell))
+	var want := Vector2i(cell.x * 2, cell.y * 2)  # 2 x 2 cells = 256 x 192
 	var set := [[FLOOR_ATLAS, FLOOR_LAST_ROW], [HAZARD_ATLAS, HAZARD_LAST_ROW]]
 	for entry in set:
 		var img := _img(entry[0])
@@ -109,17 +127,17 @@ static func _t_cells() -> Dictionary:
 
 
 # Hand-computed: grid diamond top vertex is 64 / 2 = 32 above the cell centre. Godot draws a tile at
-# centre - cell / 2 - origin, so the top row of a 100-high cell lands at -50 - origin.y; origin.y = -18 gives -32.
-# The live 128 x 96 clay cell has origin (0, -16): 32 - 48.
-# Mutation: origin (0, -16) for the new cell puts the top row at -34 and fails. A cell whose art starts one row down
+# centre - cell / 2 - origin, so the top row of a 96-high cell lands at -48 - origin.y; origin.y = -16 gives -32.
+# The old 128 x 100 cell had origin (0, -18): 32 - 50; the formula must still give that for a 100-high cell.
+# Mutation: origin (0, -18) for the 96-high cell puts the top row at -30 and fails. A cell whose art starts one row down
 # (first opaque row 1 in the centre column) fails the top-row check.
 static func _t_origin() -> Dictionary:
 	var cell := BoardHazardTiles.CELL_SIZE
 	var origin := BoardHazardTiles.texture_origin(cell, GRID_TILE)
-	if origin != Vector2i(0, -18):
-		return _fail("origin is %s, want (0, -18)" % str(origin))
-	if BoardHazardTiles.texture_origin(Vector2i(128, 96), GRID_TILE) != Vector2i(0, -16):
-		return _fail("the formula must reproduce the live clay origin (0, -16)")
+	if origin != Vector2i(0, -16):
+		return _fail("origin is %s, want (0, -16)" % str(origin))
+	if BoardHazardTiles.texture_origin(Vector2i(128, 100), GRID_TILE) != Vector2i(0, -18):
+		return _fail("the formula must reproduce the old 128 x 100 origin (0, -18)")
 	var drawn_top := -cell.y / 2 - origin.y
 	if drawn_top != -GRID_TILE.y / 2:
 		return _fail("top row lands at %d, want %d" % [drawn_top, -GRID_TILE.y / 2])
@@ -190,4 +208,58 @@ static func _t_base_fallback() -> Dictionary:
 	for c in 20:
 		if BoardHazardTiles.floor_coord_at(ts, c, 2) != Vector2i(0, 0):
 			return _fail("a TileSet missing a floor tile must give the base cell")
+	return {"ok": true}
+
+
+# Hand-computed: the grid diamond is 128 x 64, so its side vertices sit on row 64 / 2 = 32 of the cell and its top vertex
+# on row 0. Every cell of both atlases must have its left edge reach column 0 and its right edge reach column 127 first on
+# row 32. The front vertex of the top face cannot be read from the silhouette (the wall hangs below it), so the bottom
+# edge is checked instead: it runs on the same 2:1 slope, so the last opaque row of the centre column is 32 rows below
+# the last opaque row of column 0. Tolerance 1 row, the anti-aliased edge.
+# Mutation: stretching a hazard cell from 93 to 100 rows moves its side vertex from row 32 to row 35 (probed) and fails.
+static func _t_diamond() -> Dictionary:
+	var cell := BoardHazardTiles.CELL_SIZE
+	for path in [FLOOR_ATLAS, HAZARD_ATLAS]:
+		var img := _img(path)
+		if img == null:
+			return _fail("cannot load %s" % path)
+		for n in 4:
+			var cx := n % 2
+			var cy := n / 2
+			var where := "%s cell %s" % [path.get_file(), str(Vector2i(cx, cy))]
+			if _span(img, cx, cy, cell.x / 2).x != 0:
+				return _fail("%s: top vertex is not on row 0" % where)
+			var side_left := -1
+			var side_right := -1
+			for y in cell.y:
+				var span := _row_span(img, cx, cy, y)
+				if span.x == 0 and side_left < 0:
+					side_left = y
+				if span.y == cell.x - 1 and side_right < 0:
+					side_right = y
+			if side_left != 32 or side_right != 32:
+				return _fail("%s: side vertices on rows %d and %d, want 32 and 32" % [where, side_left, side_right])
+			var drop := _span(img, cx, cy, cell.x / 2).y - _span(img, cx, cy, 0).y
+			if absi(drop - 32) > 1:
+				return _fail("%s: bottom edge drops %d rows from the side to the centre, want 32 (+-1)" % [where, drop])
+	return {"ok": true}
+
+
+# I chose this check over an overlap count between two neighbour tiles. The wall of a tile lies under its neighbour's top
+# face by design, so the silhouettes of two neighbours always share pixels, and only colour tells face from wall.
+# Hand-computed: the top vertex is at column 64 on row 0. The upper-left edge is x = 64 - 2 * row and the upper-right edge
+# is x = 63 + 2 * row, for rows 0 to 32. Tolerance 1 column. Measured worst error on all 8 cells: 1.
+# Mutation: stretching a hazard cell from 93 to 100 rows (probed by a nearest-neighbour stretch) moves its side vertex to
+# row 35 and 18 of the 33 rows leave the +-1 band, so it fails.
+static func _t_diamond_edges() -> Dictionary:
+	var cell := BoardHazardTiles.CELL_SIZE
+	for path in [FLOOR_ATLAS, HAZARD_ATLAS]:
+		var img := _img(path)
+		if img == null:
+			return _fail("cannot load %s" % path)
+		for n in 4:
+			for y in 33:
+				var span := _row_span(img, n % 2, n / 2, y)
+				if absi(span.x - (64 - 2 * y)) > 1 or absi(span.y - (63 + 2 * y)) > 1:
+					return _fail("%s cell %d row %d: edges at %d and %d, want %d and %d (+-1)" % [path.get_file(), n, y, span.x, span.y, 64 - 2 * y, 63 + 2 * y])
 	return {"ok": true}
