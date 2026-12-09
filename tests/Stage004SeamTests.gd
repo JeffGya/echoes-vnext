@@ -4100,9 +4100,9 @@ static func _t_stop_kind_no_route() -> Dictionary:
 
 
 static func _t_stop_kinds_not_in_shared_contract() -> Dictionary:
-	if _StopPolicy.KINDS.size() != 6:
-		return { "ok": false, "error": "six player stop kinds expected" }
-	for kind in ["spotted_ahead", "paused_to_read", "arrived_at"]:
+	if _StopPolicy.KINDS.size() != 7:
+		return { "ok": false, "error": "seven player stop kinds expected (held_up added at STAGE-010 B4)" }
+	for kind in ["spotted_ahead", "paused_to_read", "arrived_at", "held_up"]:
 		if (MovementResult.STOP_REASONS as Array).has(kind) or (MovementEvent.STOP_REASONS as Array).has(kind):
 			return { "ok": false, "error": "%s leaked into the shared stop reasons" % kind }
 	for reason in ["reached_destination", "capacity_spent", "interrupted", "no_route"]:

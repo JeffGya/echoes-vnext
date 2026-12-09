@@ -50,6 +50,7 @@ const StagePartyMovementAdapterScript  := preload("res://core/movement/StagePart
 const StageExposureMapScript           := preload("res://core/movement/StageExposureMap.gd")
 const StagePartyStanceScript           := preload("res://core/movement/StagePartyStance.gd")
 const StageStopPolicyScript            := preload("res://core/movement/StageStopPolicy.gd")
+const StageHazardServiceScript         := preload("res://core/realms/StageHazardService.gd")
 
 var flow_ctx: FlowContext
 var config_service: ConfigService
@@ -149,6 +150,8 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 		})
 		return "not_exploring"
 
+	explore_map["hazard_beats"] = []
+
 	# V2-STAGE-004-P2: resolve directive once for this turn
 	var directive := directive_service.get_active_directive()
 	# V2-STAGE-004 Phase 2.5: reveal_radius replaces passive_reveal_radius as the primary fog lever.
@@ -232,19 +235,28 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 	# zero-step case still reveals the entry vicinity (idempotent when already explored).
 	# Both directives lift fog; reveal_radius is the lever (Scout wide, Seek narrow).
 	ActiveStageService.lift_fog_at_cell(_pre_move, reveal_radius, walkable, explored_cells)
+	var hazard_cfg := ConfigService.get_stage_hazards_cfg(config_service)
+	var look_cfg: Dictionary = hazard_cfg.duplicate()
+	look_cfg["stop_short"] = (ConfigService.get_balance_data(config_service).get("actor", {}) as Dictionary).get("stop_short", {})
+	var look_party := StageHazardServiceScript.build_party(echoes, SanctumService.get_party_actors_static(flow_ctx.save_data))
+	var directive_look := {"stop_willingness": float((stance["dials"] as Dictionary)["stop_willingness"])}
+	var stage_index := int(stage.get("index", RealmService.stage_index_from_id(flow_ctx.stage_id)))
+	# Step 0: the origin look, at the current distance.
+	StageHazardServiceScript.reveal_step(explore_map, reveal_radius, _pre_move, 0, look_party, directive_look, look_cfg, _adv_realm_seed, stage_index)
 
 	var stepped: Array = []
 	var steps := 0
 	var effective_steps := int(stance["effective_steps"])
 	var commitment_depth := int(stance["commitment_depth"])
 	var profile := StagePartyMovementAdapterScript.build_profile(directive, effective_steps)
-	# Exposure is constant inside one Advance: reveal, resolve and pass only change after the loop.
+	# Price map: hostile, known hazard and bridge exposure, max-merged. Fixed for the Advance.
 	var exposure_cfg_v: Variant = stance_cfg.get("exposure", {})
 	var exposure_cfg: Dictionary = exposure_cfg_v if exposure_cfg_v is Dictionary else {}
 	var category_map := ConfigService.get_situation_category_cfg(config_service)
 	var tolerance := float((stance["dials"] as Dictionary)["exposure_tolerance"])
-	var exposure := StageExposureMapScript.build(explore_map, category_map, exposure_cfg)
-	var pause_exposure := exposure
+	var hostile_exposure := StageExposureMapScript.build(explore_map, category_map, exposure_cfg)
+	var exposure := StageExposureMapScript.price_map(explore_map, category_map, exposure_cfg, hazard_cfg)
+	var pause_exposure := hostile_exposure
 	var pause_exposure_target := ""
 	var terrain_costs := StageExposureMapScript.to_terrain_costs(exposure, tolerance, int(StageExposureMapScript.cfg_num(exposure_cfg, "price_scale")))
 	# Stop knobs (design 3a). A Directive with no profile has no stop_willingness and lists no
@@ -273,6 +285,16 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 	var final_reason := ""
 	var _heading_origin_v: Variant = explore_map.get("last_traveled_origin", {})
 	var _heading_origin: Dictionary = _heading_origin_v if _heading_origin_v is Dictionary else {}
+	var combat_hazard_cfg: Variant = (((ConfigService.get_balance_data(config_service).get("combat", {}) as Dictionary).get("movement", {}) as Dictionary).get("hazards", {}))
+	var hazard_fx := {
+		"hazard_cfg": hazard_cfg, "move_cfg": combat_hazard_cfg, "walkable": walkable,
+		"bounds": {"w": int(explore_map.get("width", 0)), "h": int(explore_map.get("height", 0))},
+		"ledger": MovementHazardService.new_ledger(), "save_data": flow_ctx.save_data,
+		"bands": ConfigService.get_maturity_expression_band_by_standing(config_service), "logger": logger, "t": t,
+		"realm_seed": _adv_realm_seed, "stage_index": stage_index, "turn": int(explore_map.get("turn_count", 0)),
+	}
+	var hazard_note := ""
+	var slip_cell: Dictionary = {}
 	while steps < commitment_depth:
 		var here: Dictionary = ActiveStageService.stage_integer_cell(explore_map.get("party_pos", {}))
 		explore_map["party_pos"] = here.duplicate()
@@ -346,6 +368,21 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 			reveal_kind = "paused_to_read"
 			final_reason = "interrupted"
 			break
+		# Held up before a known hazard (D-18): once per hazard, never on the first step, no Directive gate.
+		var hazard_value := float(StageExposureMapScript.hazard_exposure(explore_map, hazard_cfg).get("%d,%d" % [int(nxt["col"]), int(nxt["row"])], 0.0))
+		if steps > 0 and hazard_value > 0.0:
+			var guard_key := "terrain:" + StageHazardServiceScript.stop_source_id(explore_map.get("known_hazards", []), hazard_cfg, int(nxt["col"]), int(nxt["row"]))
+			var seen_v: Variant = explore_map.get("stop_events_seen", {})
+			var seen: Dictionary = seen_v if seen_v is Dictionary else {}
+			var hazard_stop_cfg_v: Variant = hazard_cfg.get("stop", {})
+			var hazard_stop_cfg: Dictionary = hazard_stop_cfg_v if hazard_stop_cfg_v is Dictionary else {}
+			if guard_key != "terrain:" and not seen.has(guard_key) and StageStopPolicyScript.hazard_stop(
+					hazard_value, tolerance, stop_willingness, StageExposureMapScript.cfg_num(hazard_stop_cfg, "pause_trigger")):
+				seen[guard_key] = true
+				explore_map["stop_events_seen"] = seen
+				reveal_kind = "held_up"
+				final_reason = "interrupted"
+				break
 		_heading_origin = {
 			"col": int(here.get("col", 0)),
 			"row": int(here.get("row", 0)),
@@ -356,6 +393,32 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 		# Lift fog around every newly entered cell (per-step so the next adapter
 		# frontier replan sees the updated explored set).
 		var added_keys := ActiveStageService.lift_fog_at_cell(nxt, reveal_radius, walkable, explored_cells)
+		# Before the look, so a hazard nobody saw is a missed one.
+		var hit := StageHazardServiceScript.trigger_entry(explore_map, nxt, _heading_origin, steps, hazard_fx)
+		hazard_fx["ledger"] = hit["ledger"]
+		if str(hit["note"]) != "":
+			hazard_note = str(hit["note"])
+		if StageHazardServiceScript.reveal_step(explore_map, reveal_radius, nxt, steps, look_party, directive_look, look_cfg, _adv_realm_seed, stage_index) > 0:
+			exposure = StageExposureMapScript.price_map(explore_map, category_map, exposure_cfg, hazard_cfg)
+			terrain_costs = StageExposureMapScript.to_terrain_costs(exposure, tolerance, int(StageExposureMapScript.cfg_num(exposure_cfg, "price_scale")))
+		if bool(hit["stop"]):
+			slip_cell = hit["slip"]
+			if not slip_cell.is_empty():
+				explore_map["party_pos"] = slip_cell.duplicate()
+				# D-76: the slip cell fires its own hazard once; "no_slip" stops a second slip.
+				hazard_fx["no_slip"] = true
+				var chained := StageHazardServiceScript.trigger_entry(explore_map, slip_cell, nxt, steps, hazard_fx)
+				hazard_fx["ledger"] = chained["ledger"]
+				if str(chained["note"]) != "":
+					hazard_note = str(chained["note"])
+				# Review fix: the party now stands on the slip cell, so lift fog and look from there too.
+				ActiveStageService.lift_fog_at_cell(slip_cell, reveal_radius, walkable, explored_cells)
+				if StageHazardServiceScript.reveal_step(explore_map, reveal_radius, slip_cell, steps, look_party, directive_look, look_cfg, _adv_realm_seed, stage_index) > 0:
+					exposure = StageExposureMapScript.price_map(explore_map, category_map, exposure_cfg, hazard_cfg)
+					terrain_costs = StageExposureMapScript.to_terrain_costs(exposure, tolerance, int(StageExposureMapScript.cfg_num(exposure_cfg, "price_scale")))
+			reveal_kind = "held_up"
+			final_reason = "interrupted"
+			break
 		var step_blocks := ActiveStageService.situation_blocks_step(explore_map, nxt, target_sit_id)
 		var stop_reason := "capacity_spent" if commitment_depth >= effective_steps else "commitment_spent"
 		if step_blocks:
@@ -407,6 +470,8 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 		for _sp in stepped:
 			var _sp_d: Dictionary = _sp if _sp is Dictionary else {}
 			_path.append({ "col": int(_sp_d.get("col", 0)), "row": int(_sp_d.get("row", 0)) })
+		if not slip_cell.is_empty():
+			_path.append(slip_cell.duplicate())
 		explore_map["last_traveled_path"] = _path
 
 	var party_pos: Dictionary = ActiveStageService.stage_integer_cell(explore_map.get("party_pos", {}))
@@ -523,6 +588,8 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 	# Naming is first-plan only (D-46), so only a first-leg refusal may name terrain (D-52 F5).
 	if cause != "echo" and first_detour_refused:
 		cause = "terrain"
+	if reveal_kind == "held_up":
+		cause = "terrain"
 	var named_id := str(why.get("decisive_contributor_id", "")) if cause == "echo" else ""
 	explore_map["last_effective_steps"] = int(stance["effective_steps"])
 	explore_map["last_commitment_depth"] = commitment_depth
@@ -535,6 +602,8 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 		"named_echo_name": _echo_name(named_id),
 		"echo_reason_class": str(why.get("reason_class", "")) if cause == "echo" else "",
 	})
+	if hazard_note != "":
+		(explore_map["travel_why"] as Dictionary)["hazard_note"] = hazard_note
 
 	stage["explore_map"] = explore_map
 	RealmService.write_stage_back(flow_ctx, stage)

@@ -14,7 +14,8 @@ static func register(runner: CoreTestRunner) -> void:
 		"age_without_loose_says_so", "age_ages_forgives_and_unravels", "age_steps_distinct_trigger_ids",
 		"age_generated_ids_never_repeat", "age_repeat_id_not_double_processed", "age_denials_change_nothing",
 		"commands_flush_once_and_round_trip", "grant_refreshes_sanctum_snapshot", "age_refreshes_sanctum_snapshot",
-		"age_repeat_multi_step_not_rerun", "age_generated_ids_continue_after_given_id", "console_parse_grant", "console_parse_age", "console_lines"]
+		"age_repeat_multi_step_not_rerun", "age_generated_ids_continue_after_given_id", "console_parse_grant", "console_parse_age", "console_lines",
+		"console_parse_hazard_reveal", "console_parse_hazard_place"]
 	for n in names:
 		runner.register_test("debug_thread/" + n, Callable(DebugThreadTests, "_t_" + n))
 
@@ -385,6 +386,34 @@ static func _t_console_parse_age() -> Dictionary:
 	for words in [["thread", "age", "x"], ["thread", "age", "0"], ["thread", "age", "2.5"], ["thread", "age", "1", "R", "junk"]]:
 		var r := _parse(words)
 		if r["ok"] != false or not str(r["usage"]).begins_with("Usage: thread age") or not (r["action"] as Dictionary).is_empty():
+			m.append("%s should give usage, got %s" % [str(words), str(r)])
+	return _done(m)
+
+
+static func _parse_hazard(words: Array) -> Dictionary:
+	var app: GDScript = load("res://ui/AppRoot.gd")
+	return app.parse_hazard_command(PackedStringArray(words))
+
+
+static func _t_console_parse_hazard_reveal() -> Dictionary:
+	var m: Array = []
+	_eq(m, "list", str(_parse_hazard(["hazard", "reveal"])["action"]), str({ "type": "debug.hazard.reveal", "all": false }))
+	_eq(m, "all", str(_parse_hazard(["hazard", "reveal", "ALL"])["action"]), str({ "type": "debug.hazard.reveal", "all": true }))
+	for words in [["hazard"], ["hazard", "reveal", "some"], ["hazard", "reveal", "all", "x"], ["hazard", "melt"]]:
+		var r := _parse_hazard(words)
+		if r["ok"] != false or not str(r["usage"]).begins_with("Usage: hazard") or not (r["action"] as Dictionary).is_empty():
+			m.append("%s should give usage, got %s" % [str(words), str(r)])
+	return _done(m)
+
+
+static func _t_console_parse_hazard_place() -> Dictionary:
+	var m: Array = []
+	_eq(m, "place", str(_parse_hazard(["hazard", "place", "Burning", "3", "-1"])["action"]),
+		str({ "type": "debug.hazard.place", "hazard_type": "burning", "col": 3, "row": -1 }))
+	for words in [["hazard", "place"], ["hazard", "place", "unstable", "1"], ["hazard", "place", "lava", "1", "2"],
+			["hazard", "place", "binding", "a", "2"], ["hazard", "place", "binding", "1.5", "2"], ["hazard", "place", "binding", "1", "2", "3"]]:
+		var r := _parse_hazard(words)
+		if r["ok"] != false or not str(r["usage"]).begins_with("Usage: hazard") or not (r["action"] as Dictionary).is_empty():
 			m.append("%s should give usage, got %s" % [str(words), str(r)])
 	return _done(m)
 

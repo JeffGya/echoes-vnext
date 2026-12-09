@@ -103,7 +103,8 @@ static func generate(
 	explore_cfg: Dictionary = {},
 	stages_cfg: Dictionary = {},
 	contact_cfg: Dictionary = {},
-	realm_cfg: Dictionary = {}
+	realm_cfg: Dictionary = {},
+	completed_realms: int = 0
 ) -> Array:
 	# Resolve the pre-boss objective pool (config-driven, realm override wins).
 	var obj_pool: Array = _resolve_objective_pool(explore_cfg, stages_cfg)
@@ -157,7 +158,9 @@ static func generate(
 		# V2-STAGE-001/002: Generate exploration map for this stage.
 		# Seed paths are appended after all existing draws — never reorder.
 		var explore_map := _generate_explore_map(
-			realm_seed, i, explore_cfg, objectives, contact_cfg, terrain_signature
+			realm_seed, i, explore_cfg, objectives, contact_cfg, terrain_signature,
+			str(realm_cfg.get("virtue", "")), _hazard_cfg(stages_cfg),
+			completed_realms, str(realm_cfg.get("id", "")) == RealmService.PROLOGUE_REALM_ID
 		)
 
 		stages.append(StageModel.make(i, stage_type, stage_seed, objectives, explore_map))
@@ -246,7 +249,11 @@ static func _generate_explore_map(
 	cfg: Dictionary,
 	objectives: Array = [],
 	contact_cfg: Dictionary = {},
-	terrain_signature: Dictionary = {}
+	terrain_signature: Dictionary = {},
+	virtue: String = "",
+	hazard_cfg: Dictionary = {},
+	completed_realms: int = 0,
+	is_prologue: bool = false
 ) -> Dictionary:
 	# --- Map dimensions ---
 	var size_rng := CampaignSeed.get_rng_from(realm_seed, "stage.%d.explore.map_size" % stage_index)
@@ -305,7 +312,18 @@ static func _generate_explore_map(
 		realm_seed, stage_index, width, height, sit_count, obj_count, objectives, contact_cfg, walkable
 	)
 
-	return StageExploreModelScript.make(width, height, situations, terrain, entry)
+	# Hazards draw only from their own "stage.N.explore.hazard.*" streams, after every draw above.
+	var hazards: Array = StageHazardPlacement.place(
+		width, height, walkable, StageTerrainScript.bridge_tile_cell_set(terrain), entry, situations,
+		hazard_cfg, realm_seed, stage_index, virtue, StageHazardPlacement.MODE_LEVEL, completed_realms, is_prologue
+	)
+	return StageExploreModelScript.make(width, height, situations, terrain, entry, hazards)
+
+
+## data.stages.hazards from the stages config the caller passed; {} places no hazards.
+static func _hazard_cfg(stages_cfg: Dictionary) -> Dictionary:
+	var v: Variant = stages_cfg.get("hazards", {})
+	return v if v is Dictionary else {}
 
 
 # Place situations deterministically on the map with minimum distance enforcement.

@@ -89,7 +89,7 @@ The fill is one colour for all six kinds, so a colour-vision difference changes 
 - Do not tint the glyph by kind, Directive or fear.
 - Do not add text, numbers or IDs to the glyph or chip.
 - Do not draw the glyph on the board (D-41).
-- Do not add a seventh shape for terrain or Directive causes. They use the chip with the kind that ended the walk.
+- Directive causes add no new shape. They use the chip with the kind that ended the walk. One exception for terrain: the `held_up` stop (V2-STAGE-010, D-13) has its own seventh shape, the arch. It has a flat base, a round top and one thick bar across the lower third. It reads as a held gate. (Amended 2026-12-06, approved by Jeff at V2-STAGE-010 Gate 3. Sizes: `docs/stories/v2-stage-010/decisions.md` D-29.)
 - Do not use these shapes for anything else (Adinkra marks, badges). Hexagon, octagon and arrow already carry other meanings on the board (`SituationMarkerDraw.gd`); keep the glyph set in the Echo bar only.
 
 ## OPEN — questions and assumptions

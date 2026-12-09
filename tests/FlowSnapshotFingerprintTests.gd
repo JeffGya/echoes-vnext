@@ -347,7 +347,10 @@ static func test_sanctum_fingerprint() -> Dictionary:
 # by removing the key: the old hash 1728e1fe...df7e came back (2 of 2 passed). Nothing else moved.
 # RE-RECORDED, V2-ECONOMY-004 step 7.C: one new key, data.carry_home_preview.gathered. Attributed by removing
 # the key: the old hash 5515ca86...5440 came back (2 of 2 passed). Nothing else moved.
-const STAGE_EXPLORE_FINGERPRINT_HASH := "fe7d8a0ee91a221f0c314684ca3acb4bcb11335cadb2510c3cf3da28bd3179c4"
+# RE-RECORDED, V2-STAGE-010 step B6 (Jeff approved 2026-12-07): three new always-present keys, data.known_hazards,
+# data.hazard_beats and data.travel_why.hazard_note. Attributed by removing the three keys: the old hash
+# fe7d8a0e...79c4 came back (2 of 2 passed). Nothing else moved.
+const STAGE_EXPLORE_FINGERPRINT_HASH := "5645fd6c243ba76d4233e82a4367a0f992c0741e7252cc61e66f2777784c9eb1"
 
 static func test_stage_explore_fingerprint() -> Dictionary:
 	var env := _setup_stage_explore_env("fp_stage_explore")

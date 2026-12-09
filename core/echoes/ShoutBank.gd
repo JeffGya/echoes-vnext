@@ -142,3 +142,25 @@ static func get_expression_shout(
 				return resolved
 
 	return _FALLBACK
+
+
+## True only when the entry get_expression_shout would pick (same band chain, same variation_key)
+## is a non-empty line. get_expression_shout never says "no line" (it returns _FALLBACK), so a
+## caller that must stay silent on a missing or empty entry asks this first.
+static func has_expression_line(context: String, voice_key: String, expression_band: String, variation_key: int = 0) -> bool:
+	_ensure_loaded()
+	return has_expression_line_in(_tier_shouts, context, voice_key, expression_band, variation_key)
+
+
+## Same check against a given bank (context -> voice_key -> band -> line); pure, so a test can pass its own.
+static func has_expression_line_in(bank: Dictionary, context: String, voice_key: String, expression_band: String, variation_key: int) -> bool:
+	var ctx_block: Variant = bank.get(context)
+	if not (ctx_block is Dictionary):
+		return false
+	var vk_block: Variant = (ctx_block as Dictionary).get(voice_key)
+	if not (vk_block is Dictionary):
+		return false
+	for st in [expression_band, "forming", "nascent"]:
+		if not _resolve_line((vk_block as Dictionary).get(st), variation_key).is_empty():
+			return true
+	return false

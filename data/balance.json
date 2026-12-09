@@ -3571,6 +3571,97 @@
 				}
 			},
 
+			"hazards": {
+				"_comment": "V2-STAGE-010 stage hazards. Every value in this block is a PROPOSED DEFAULT except the counts and counts.realm_bonus_every (2), which Jeff approved 2026-12-07. Placement reads counts, type_weights, placement and retry (StageHazardPlacement, through RealmGenerator, from stages_cfg.get(\"hazards\")). The other keys are read by later steps through ConfigService.get_stage_hazards_cfg. counts.by_virtue needs one entry per starter virtue and counts.prologue is used on realm.prologue; a missing entry places no hazards and logs an error. Hazards are placed when a realm is generated and then saved, so a change affects new realms only. To turn placement off, delete this whole block. A range of 0..0 does NOT guarantee zero hazards: realm_bonus_every adds one hazard per that many completed realms after the draw; set it to 0 as well.",
+				"counts": {
+					"by_virtue": {
+						"courage":     { "min": 5, "max": 7 },
+						"leadership":  { "min": 5, "max": 6 },
+						"truth":       { "min": 4, "max": 6 },
+						"forgiveness": { "min": 4, "max": 5 },
+						"compassion":  { "min": 4, "max": 5 },
+						"generosity":  { "min": 3, "max": 5 },
+						"acceptance":  { "min": 3, "max": 4 },
+						"empathy":     { "min": 3, "max": 4 },
+						"humility":    { "min": 2, "max": 4 },
+						"wisdom":      { "min": 2, "max": 3 }
+					},
+					"prologue": { "min": 1, "max": 2 },
+					"realm_bonus_every": 2,
+					"_area_comment": "D-72 (Jeff, 2026-12-08: area_reference_cells 250 and area_scale_max 3.0 are Jeff-set). The drawn count n scales with the host region size: max(n, floor(n * min(area / area_reference_cells, area_scale_max) + 0.5)). The prologue does not scale. realm_bonus_every adds after scaling.",
+					"area_reference_cells": 250,
+					"area_scale_max": 3.0
+				},
+				"type_weights": { "unstable": 40, "binding": 35, "burning": 25 },
+				"type_weights_by_virtue": {
+					"_comment": "D-80 (Jeff, 2026-12-08; numbers PROPOSED by the designer, accepted by Jeff). Hazard type weights per realm virtue, from the approved concept sheet and docs/art-direction.md; the GDD gives no land text. Weights are relative, each row sums to 100, floor 10. Rows humility, truth, generosity and acceptance come from the image only; their split is invention. A virtue with no row uses type_weights. The prologue always uses type_weights. Stage hazards only; combat is untouched (D-78).",
+					"courage":     { "unstable": 30, "binding": 15, "burning": 55 },
+					"wisdom":      { "unstable": 20, "binding": 60, "burning": 20 },
+					"leadership":  { "unstable": 25, "binding": 30, "burning": 45 },
+					"acceptance":  { "unstable": 50, "binding": 35, "burning": 15 },
+					"humility":    { "unstable": 55, "binding": 30, "burning": 15 },
+					"forgiveness": { "unstable": 40, "binding": 40, "burning": 20 },
+					"truth":       { "unstable": 55, "binding": 15, "burning": 30 },
+					"generosity":  { "unstable": 35, "binding": 20, "burning": 45 },
+					"compassion":  { "unstable": 35, "binding": 15, "burning": 50 },
+					"empathy":     { "unstable": 40, "binding": 50, "burning": 10 }
+				},
+				"placement": {
+					"min_from_entry": 4,
+					"min_from_situation": 2,
+					"_spacing_comment": "D-71 (Jeff, 2026-12-08). Chebyshev spacing between hazard cells. Same type: min_between_same 1, so same-type hazards may touch. Different types: min_between_other 2, one free cell between. There is no cover cap.",
+					"min_between_same": 1,
+					"min_between_other": 2,
+					"_open_comment": "D-71 open-ground rule. Values PROPOSED (Jeff chose the rule shape: 4 of 8 free, 3 directions). A neighbour of a hazard is free if it is a host-region cell and not a hazard. A hazard needs at least open_min_free free neighbours of 8, on at least open_min_sides of the 4 sides (north NW,N,NE; east NE,E,SE; south SW,S,SE; west NW,W,SW). A new hazard must also leave every placed neighbour hazard passing. 0 turns a part off.",
+					"open_min_free": 4,
+					"open_min_sides": 3,
+					"_depth_band_comment": "PROPOSED (D-72). A cell's depth is its step distance from the entry. Its band is set by depth / deepest depth in the host region: near below depth_band_split[0], mid below depth_band_split[1], deep otherwise. A patch seed picks a band by depth_band_weights among bands that have valid cells; weight 0 excludes a band.",
+					"depth_band_split": [0.333, 0.667],
+					"depth_band_weights": { "near": 15, "mid": 35, "deep": 50 },
+					"_patch_comment": "PROPOSED (D-72). The base count splits into patches in slot order. Patch size is drawn by patch_size_weights (keys are sizes) and capped by the slots left. One type per patch. Extra cells grow into free neighbours of the patch.",
+					"patch_size_weights": { "1": 60, "2": 20, "3": 12, "4": 8 },
+					"_cut_comment": "PROPOSED (D-72). Chance per stage that the first patch is one hazard on a route cut cell (a doorway that every route to a situation passes). At most one per stage, never in the prologue, never in the near band. 0 turns it off.",
+					"cut_chance": 0.10,
+					"_final_scan_comment": "PROPOSED (D-73). When the seed draws of a slot find no seed, placement scans the remaining candidates in (col, row) order. It examines at most this many cells per slot (one flood each); if the scan stops at the cap, the slot drops. 0 turns the scan off.",
+					"final_scan_cap": 400
+				},
+				"retry": {
+					"_comment": "PROPOSED DEFAULT. Largest number of candidate picks for one patch seed cell, and for each growth cell of a patch. Each pick costs one flood over the host region; max_map_size_runtime reports the time.",
+					"max_attempts": 40
+				},
+				"_conceal_comment": "D-74 Set B, PROPOSED. Look difficulty D = conceal[type] + look.distance_step * (distance - 1).",
+				"conceal": { "unstable": 0.80, "binding": 0.65, "burning": 0.45 },
+				"look": {
+					"_comment": "D-74 (Jeff, 2026-12-08). Ability A = party_attention * (1 + perception_buff * stop_willingness); no flat base. Noticed if A > 0, A + jitter >= D, and the hazard's fixed stealth roll < max_notice_share. jitter is uniform +-look.jitter.",
+					"_distance_step_comment": "D-74 Set B, PROPOSED.",
+					"distance_step": 0.15,
+					"_jitter_comment": "D-74 Set B, PROPOSED.",
+					"jitter": 0.25,
+					"_perception_buff_comment": "D-75, Jeff-set 1.0 (2026-12-08; was PROPOSED 2.0, too high for a new Echo). The Directive multiplies the Echoes' own attention.",
+					"perception_buff": 1.0,
+					"_max_notice_share_comment": "D-74, Jeff-set 0.80. Share of hazards a look can ever notice; each hazard has one fixed stealth roll in [0,1). A missing key means no cap.",
+					"max_notice_share": 0.80,
+					"party_max_weight": 0.7,
+					"party_mean_weight": 0.3,
+					"attention": { "observe": 0.45, "stat": 0.35, "lean": 0.20 },
+					"stat": { "int": 0.6, "agi": 0.4, "offset": 10, "span": 30 }
+				},
+				"stamp": {
+					"radius": 1,
+					"ring_factor": 0.5,
+					"peak": { "unstable": 0.85, "binding": 0.70, "burning": 1.00 }
+				},
+				"bridge_exposure": 0.35,
+				"stop": { "pause_trigger": 0.08 },
+				"binding_ends_advance": true,
+				"effects": {
+					"unstable": { "fear": 3, "morale": -2 },
+					"binding":  { "fear": 1, "morale": -4 },
+					"burning":  { "fear": 5, "morale": -2, "hp_share": 0.05 },
+					"fear_log_threshold": 80
+				}
+			},
+
 			"situation_category": {
 				"combat":    "combat",
 				"npc":       "intel",

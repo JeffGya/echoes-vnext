@@ -1910,8 +1910,17 @@ static func _t_exposure_known_hazard_seam_counts() -> Dictionary:
 	var cs := _real_config()
 	if cs == null:
 		return _fail("could not load production balance.json")
-	var got := ExposureMap.build({"known_hazards": [{"col": 3, "row": 3}, "junk"]}, {}, _exposure_cfg(cs))
-	return _pass() if got.has("3,3") and not got.has("junk") else _fail("a known hazard must count and a malformed one must be skipped")
+	# V2-STAGE-010 B2 inverts a recorded known defect: build() once stamped any {col,row} entry as a
+	# hostile-radius hazard. Hazards now stamp only through hazard_exposure, and only when typed.
+	var hz_cfg := ConfigService.get_stage_hazards_cfg(cs)
+	var untyped := ExposureMap.hazard_exposure({"known_hazards": [{"col": 3, "row": 3}, "junk"]}, hz_cfg)
+	var typed := ExposureMap.hazard_exposure({"known_hazards": [{"id": "h", "type": "binding", "col": 3, "row": 3}]}, hz_cfg)
+	var hostile_only := ExposureMap.build({"known_hazards": [{"id": "h", "type": "binding", "col": 3, "row": 3}]}, {}, _exposure_cfg(cs))
+	if not untyped.is_empty():
+		return _fail("an untyped entry must be skipped")
+	if not typed.has("3,3"):
+		return _fail("a typed entry must count")
+	return _pass() if hostile_only.is_empty() else _fail("build() must no longer stamp hazards")
 
 
 static func _t_exposure_scout_detours_seek_direct() -> Dictionary:
