@@ -1547,6 +1547,7 @@ static func parse_hazard_command(parts: PackedStringArray) -> Dictionary:
 		if not _HAZARD_TYPES.has(kind) or not parts[3].is_valid_int() or not parts[4].is_valid_int():
 			return bad
 		return { "ok": true, "usage": "", "action": { "type": "debug.hazard.place", "hazard_type": kind, "col": int(parts[3]), "row": int(parts[4]) } }
+	# TEMPORARY (V2-STAGE-010 B4b, remove with the story)
 	if op == "trap" and parts.size() == 2:
 		return { "ok": true, "usage": "", "action": { "type": "debug.hazard.trap" } }
 	return bad
@@ -1568,10 +1569,12 @@ static func hazard_console_lines(logs: Array, from: int) -> Array:
 						str(r.get("col", "")), str(r.get("row", "")), str(r.get("known", false)), str(r.get("triggered", false))])
 			"debug.hazard.reveal.denied", "debug.hazard.place.denied":
 				lines.append("%s: %s" % [str(e.get("type", "")).trim_suffix(".denied"), str(d.get("reason", ""))])
+			# TEMPORARY (V2-STAGE-010 B4b, remove with the story)
 			"debug.hazard.trap.denied":
 				lines.append("hazard trap: %s" % str(d.get("message", d.get("reason", ""))))
 			"debug.hazard.place":
 				lines.append("hazard place: %s %s at (%s,%s), hidden" % [str(d.get("id", "")), str(d.get("hazard_type", "")), str(d.get("col", "")), str(d.get("row", ""))])
+			# TEMPORARY (V2-STAGE-010 B4b, remove with the story)
 			"debug.hazard.trap":
 				var pv: Variant = d.get("party", {})
 				var pc: Variant = (pv as Dictionary).get("col", "") if pv is Dictionary else (pv[0] if pv is Array and pv.size() > 1 else "")

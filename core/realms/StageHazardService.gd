@@ -275,8 +275,8 @@ static func trigger_entry(explore_map: Dictionary, entered: Dictionary, from_cel
 ## D-88, D-90: a missed trapped unstable hazard slipped the party onto `slip_cell`. Adds an ambush: a runtime combat
 ## situation on the slip cell (revealed, not an objective, `ambush: true`), which the arrival check then engages.
 ## Blocked (the trap is still spent): `fx.ambush_allowed` false (prologue, first realm stage), an unresolved, not passed
-## situation ON the slip cell (landing engages that one), or a REVEALED unresolved situation within
-## `trap.ambush_gate_situation_radius` (D-94). Returns the new id or "".
+## situation ON the slip cell (landing engages that one), or a REVEALED, unresolved, NOT passed situation within
+## `trap.ambush_gate_situation_radius` (D-94, D-95). Returns the new id or "".
 static func spring_trap(explore_map: Dictionary, hazard_id: String, slip_cell: Dictionary, fx: Dictionary) -> String:
 	var hazard: Dictionary = {}
 	for h_v in explore_map.get("hidden_hazards", []):
@@ -291,7 +291,7 @@ static func spring_trap(explore_map: Dictionary, hazard_id: String, slip_cell: D
 		if bool(s.get("resolved", false)):
 			continue
 		var on_cell_blocks := d == 0 and not bool(s.get("passed", false))
-		if on_cell_blocks or (d > 0 and d <= radius and bool(s.get("revealed", false))):
+		if on_cell_blocks or (d > 0 and d <= radius and bool(s.get("revealed", false)) and not bool(s.get("passed", false))):
 			blocked = true
 	hazard["trapped"] = false
 	for k_v in explore_map.get("known_hazards", []):

@@ -26,6 +26,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_effects/ambush_gate_situation_radius", Callable(t, "_t_gate_radius"))
 	runner.register_test("hazard_effects/ambush_gate_counts_revealed_only", Callable(t, "_t_gate_revealed_only"))
 	runner.register_test("hazard_effects/ambush_fires_over_passed_situation_on_slip_cell", Callable(t, "_t_passed_on_slip_cell"))
+	runner.register_test("hazard_effects/ambush_fires_over_passed_situation_in_radius", Callable(t, "_t_passed_in_radius"))
 	runner.register_test("hazard_effects/debug_place_trap_next_to_party", Callable(t, "_t_debug_place_trap"))
 	runner.register_test("hazard_effects/debug_trap_command_gate_and_place", Callable(t, "_t_debug_trap_command"))
 	runner.register_test("hazard_effects/ambush_fight_is_smaller", Callable(t, "_t_ambush_size"))
@@ -394,6 +395,22 @@ static func _t_passed_on_slip_cell() -> Dictionary:
 	return {"ok": true}
 
 
+## D-95. Same layout as the radius test: slip cell (14,6), situation at (16,8), Chebyshev max(2,2) = 2 <= R 2, revealed.
+## Not passed -> blocks (plain slip). Passed -> does not block -> one ambush on the slip cell.
+## Mutation: drop `not passed` from the radius term in spring_trap -> the passed case is blocked -> red.
+static func _t_passed_in_radius() -> Dictionary:
+	var open := SituationModel.make("sit.0", "loot", 16, 8, 1, false)
+	open["revealed"] = true
+	var e := _blocked_error(_trap_walk({}, [[16, 8]], [open]))
+	if e != "":
+		return _fail("a revealed, not passed situation at 2 must block: " + e)
+	var passed := SituationModel.make("sit.0", "loot", 16, 8, 1, false)
+	passed["revealed"] = true
+	passed["passed"] = true
+	var amb := _ambushes(_trap_walk({}, [[16, 8]], [passed])["em"])
+	return {"ok": amb.size() == 1, "error": "a revealed PASSED situation at 2 must not block, ambushes %d" % amb.size()}
+
+
 # TEMPORARY (V2-STAGE-010, remove with the debug.hazard.* commands, D-94).
 ## Row 5, cols 0..9, plus the pocket (5,6). Party (4,5). By hand, a cell needs a legal step and a legal side cell.
 ## Heading east: heading cell (5,5), step direction (1,0), sides (5,6) walkable and (5,4) not -> qualifies. Id haz.0.
@@ -414,6 +431,17 @@ static func _t_debug_place_trap() -> Dictionary:
 		var h := _by_id(em["hidden_hazards"], id)
 		if id != "haz.0" or str(h.get("type", "")) != "unstable" or not bool(h.get("trapped", false)) or int(h["col"]) != case[2] or int(h["row"]) != ROW:
 			return _fail("origin col %d: want trapped unstable haz.0 at (%d,5), got %s %s %s" % [case[0], case[2], id, h, err])
+	# Heading cell and first qualifying neighbour differ. Pockets (5,6) and (3,6). Party (4,5), heading east (origin col 3).
+	# By hand: neighbours run (col,row) order. (3,5) comes first: step (-1,0), side (3,6) walkable -> qualifies. Heading cell
+	# (5,5): step (1,0), side (5,6) walkable -> qualifies. The heading cell is tried first -> (5,5). Inverted sign -> (3,5).
+	# Mutation: invert the heading sign in debug_place_trap -> (3,5) -> red.
+	var two := cells.duplicate()
+	two.append([3, 6])
+	var em2 := {"width": 10, "height": 8, "terrain": {"bounds": {"w": 10, "h": 8}, "plateaus": [{"col": 0, "row": 0, "w": 10, "h": 8, "cells": two}], "bridges": [], "islands": []},
+		"party_pos": {"col": 4, "row": ROW}, "last_traveled_origin": {"col": 3, "row": ROW}, "hidden_hazards": [], "known_hazards": [], "situations": []}
+	var h2 := _by_id(em2["hidden_hazards"], Hazards.debug_place_trap(em2, cfg, []))
+	if int(h2.get("col", -1)) != 5 or int(h2.get("row", -1)) != ROW:
+		return _fail("heading east with two qualifying cells: want the heading cell (5,5), got %s" % [h2])
 	var bare := {"width": 10, "height": 8, "terrain": {"bounds": {"w": 10, "h": 8}, "plateaus": [{"col": 0, "row": 0, "w": 10, "h": 8,
 		"cells": cells.slice(1)}], "bridges": [], "islands": []}, "party_pos": {"col": 4, "row": ROW}, "hidden_hazards": [], "known_hazards": [], "situations": []}
 	var err2: Array = []
