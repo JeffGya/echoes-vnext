@@ -136,6 +136,25 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 				var tok := cam_board.local_to_map(cam_party.call("display_position") as Vector2)
 				print("CAM f=%d camera_cell=%s token_cell=%s hold=%s" % [Engine.get_frames_drawn(), cam_cell, tok, str(cam_screen.get("_cam_hold"))])
 				await process_frame
+		elif snap is String and (snap as String).begins_with("hzlog:"):
+			# TEMPORARY U4c: one line per frame, token position in board cells, hazard cell tile and slot 0 alphas.
+			var hz_board := harness.find_child("Board", true, false) as TileMapLayer
+			var hz_party := harness.find_child("PartyTokenLayer", true, false)
+			var hz_slot := harness.find_child("Slot0", true, false) as Node2D
+			var hz_cell := Vector2i(3, 1)
+			for _w in range(int((snap as String).substr(6))):
+				var tp := hz_party.call("display_position") as Vector2
+				var tc := hz_board.local_to_map(tp)
+				var cc := hz_board.map_to_local(Vector2i(3, 1))
+				print("HZ f=%d token_dy_from_hazard_cell=%.1f cell=%s board_src=%d coord=%s slot=%s old=%.2f tight=%.2f unst=%.2f burnA=%.2f burnB=%.2f shake=%.1f" % [Engine.get_frames_drawn(),
+					tp.y - cc.y, tc, hz_board.get_cell_source_id(hz_cell), hz_board.get_cell_atlas_coords(hz_cell), hz_slot.visible,
+					(hz_slot.get_node("Old") as Sprite2D).modulate.a if (hz_slot.get_node("Old") as Sprite2D).visible else 0.0,
+					(hz_slot.get_node("Tight") as Sprite2D).modulate.a if (hz_slot.get_node("Tight") as Sprite2D).visible else 0.0,
+					(hz_slot.get_node("CueUnstable") as Sprite2D).modulate.a if (hz_slot.get_node("CueUnstable") as Sprite2D).visible else 0.0,
+					(hz_slot.get_node("CueBurnGouache") as Sprite2D).modulate.a if (hz_slot.get_node("CueBurnGouache") as Sprite2D).visible else 0.0,
+					(hz_slot.get_node("CueBurnPlain") as Sprite2D).modulate.a if (hz_slot.get_node("CueBurnPlain") as Sprite2D).visible else 0.0,
+					float(hz_party.get("_impact_offset"))])
+				await process_frame
 		elif snap is String:
 			_run_step(harness, snap)
 		else:
@@ -579,6 +598,29 @@ func _fixtures() -> Dictionary:
 		table["u4b_clip_" + n] = [_stage_hazards([], []), "wait:20", "clip_mark:u4b_clip_" + n,
 			_stage_walk_path([{ "type": n, "col": 3, "row": 1, "triggered": true }], [{ "type": n, "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "" }],
 				[{ "col": 3, "row": 1 }], { "col": 3, "row": 1 }, "held" if n == "binding" else "burned"), "camlog:60"]
+	# TEMPORARY V2-STAGE-010 U4c fixtures: approach and reveal. The walk is (3,0) to the hazard cell (3,1), one step; hzlog prints every frame.
+	for n in ["unstable", "burning", "binding"]:
+		var ap_known := [{ "type": n, "col": 3, "row": 1, "triggered": true }]
+		var ap_beats := [{ "type": n, "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "" }]
+		var ap_path: Array = [{ "col": 3, "row": 1 }, { "col": 2, "row": 1 }] if n == "unstable" else [{ "col": 3, "row": 1 }]
+		var ap_party: Dictionary = { "col": 2, "row": 1 } if n == "unstable" else { "col": 3, "row": 1 }
+		table["u4c_clip_" + n] = [_stage_hazards([], []), "wait:20", "clip_mark:u4c_clip_" + n,
+			_stage_walk_path(ap_known, ap_beats, ap_path, ap_party, "slipped" if n == "unstable" else ("held" if n == "binding" else "burned")), "hzlog:70"]
+	var nt_known := [{ "type": "unstable", "col": 3, "row": 1, "triggered": false }]
+	var nt_beats := [{ "type": "unstable", "col": 3, "row": 1, "step_index": 1, "mode": "noticed", "echo_id": "" }]
+	# Long walk: five steps of 0.1 s, the last one enters the hazard cell and is lengthened to the 0.30 s approach minimum.
+	for n in ["unstable", "burning", "binding"]:
+		var lg_known := [{ "type": n, "col": 3, "row": 1, "triggered": true }]
+		var lg_beats := [{ "type": n, "col": 3, "row": 1, "step_index": 5, "mode": "missed", "echo_id": "" }]
+		var lg_path: Array = [{ "col": 2, "row": 0 }, { "col": 1, "row": 0 }, { "col": 1, "row": 1 }, { "col": 2, "row": 1 }, { "col": 3, "row": 1 }]
+		if n == "unstable":
+			lg_path.append({ "col": 2, "row": 1 })
+		table["u4c_clip_%s_long" % n] = [_stage_hazards([], []), "wait:20", "clip_mark:u4c_clip_%s_long" % n,
+			_stage_walk_path(lg_known, lg_beats, lg_path, { "col": 2, "row": 1 } if n == "unstable" else { "col": 3, "row": 1 },
+				"slipped" if n == "unstable" else ("held" if n == "binding" else "burned")), "hzlog:90"]
+	table["u4c_clip_plain"] = [_stage_hazards([], []), "wait:20", "clip_mark:u4c_clip_plain", _stage_walk_path([], [], [{ "col": 3, "row": 1 }], { "col": 3, "row": 1 }, ""), "hzlog:60"]
+	table["u4c_clip_noticed"] = [_stage_hazards([], []), "wait:20", "clip_mark:u4c_clip_noticed",
+		_stage_walk_path(nt_known, nt_beats, [{ "col": 3, "row": 1 }, { "col": 3, "row": 2 }], { "col": 3, "row": 2 }, ""), "hzlog:70"]
 	return table
 
 

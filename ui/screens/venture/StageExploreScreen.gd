@@ -157,6 +157,8 @@ var _last_paint_key: String = ""
 var _held: Dictionary = {}
 # Beats of the walk that no tween callback has released yet.
 var _pending_beats: Array = []
+# Cell key -> seconds of the reveal before the party enters it, for the missed beats of this walk.
+var _beat_lead: Dictionary = {}
 # Board cell key -> atlas coord of the resolved hazard tile, from the latest snapshot, before any held cell.
 var _hazard_final: Dictionary = {}
 # The turn_count whose beat set has played. hazard_beats persist until the next Advance (D-19).
@@ -577,12 +579,21 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 			hold_total += float(h)
 		var is_push: bool = _token_plan["push"]
 		var token_seconds := 0.0
+		var walk_total := walk_seconds
 		_add_beat_release(0, seg_total, holds)
 		if traveled_path.size() >= 1:
 			var seg_count: int = traveled_path.size()
 			# The slip is a push, not a walked step: the walk time is shared by the cells the party walks.
-			var seg_dur: float = walk_seconds / float(maxi(seg_count - (1 if is_push else 0), 1))
+			var base_dur: float = walk_seconds / float(maxi(seg_count - (1 if is_push else 0), 1))
+			var entering: Array = []
+			for i in range(seg_count):
+				entering.append(not (is_push and i == seg_count - 1) and _has_missed_beat_at(i + 1, seg_total))
+			var seg_durs := BoardHazardCue.segment_seconds(base_dur, entering, is_push, _presentation)
+			walk_total = 0.0
+			for d in seg_durs:
+				walk_total += d
 			for _seg_i in range(seg_count):
+				var seg_dur: float = seg_durs[_seg_i]
 				var step_v: Variant = traveled_path[_seg_i]
 				var step: Dictionary = step_v if step_v is Dictionary else {}
 				var step_local: Vector2 = _board.map_to_local(
@@ -601,14 +612,18 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 					token_seconds += _add_push(step_local, BoardHazardCue.is_trapped(hz_beats_v if hz_beats_v is Array else [], _token_plan["from"]))
 				else:
 					_travel_tween.tween_callback(_on_travel_segment.bind(step_local, seg_dur))
-					_travel_tween.tween_interval(seg_dur)
+					if entering[_seg_i]:
+						_add_approach(_seg_i + 1, seg_total, seg_dur)
+					else:
+						_travel_tween.tween_interval(seg_dur)
 					_travel_tween.tween_callback(_on_step_consumed.bind(_seg_i + 1))
 				_travel_tween.tween_callback(_drop_travel_ghost.bind(vacated_local))
 				_add_beat_release(_seg_i + 1, seg_total, holds)
 				if is_push and _seg_i == seg_count - 1:
 					token_seconds += _add_camera_catchup(step_local)
 				if _token_play and _seg_i + 1 == int(_token_plan.get("impact_step", -1)):
-					token_seconds += _add_token_impact(str(_token_plan["impact"]))
+					var wait := BoardHazardCue.binding_shake_wait(_presentation) if _token_plan["impact"] == "binding" and _beat_lead.has("%d,%d" % [int(step.get("col", 0)), int(step.get("row", 0))]) else 0.0
+					token_seconds += _add_token_impact(str(_token_plan["impact"]), wait)
 		else:
 			# Fallback: one straight segment (no path data or single-cell move).
 			_travel_tween.tween_callback(_on_travel_segment.bind(party_local, walk_seconds))
@@ -618,7 +633,7 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 
 		# Travel-beat presentation: ghost-text snippet + party-token speech bubble. The snippet waits
 		# for the last stop beat.
-		_maybe_play_travel_snippet(str(data.get("travel_snippet", "")), walk_seconds + hold_total + token_seconds + float(_stop_plan["snippet_at"]))
+		_maybe_play_travel_snippet(str(data.get("travel_snippet", "")), walk_total + hold_total + token_seconds + float(_stop_plan["snippet_at"]))
 		_play_travel_bark(data)
 		_travel_tween.tween_callback(_begin_stop_beats)
 
@@ -920,8 +935,26 @@ func _add_beat_release(step: int, seg_total: int, holds: Dictionary) -> void:
 		_travel_tween.tween_interval(float(holds[step]))
 
 
-func _release_beats(step: int, seg_total: int) -> void:
+func _has_missed_beat_at(step: int, seg_total: int) -> bool:
+	return _beats_at(step, seg_total).any(func(b: Dictionary) -> bool: return str(b.get("mode", "")) == "missed")
+
+
+## The segment that enters a missed hazard cell: the party walks toward the tile, and half a tile before it the tile starts to
+## reveal (`BoardHazardCue.reveal_lead`). The reveal ends when the party enters.
+func _add_approach(step: int, seg_total: int, seg_dur: float) -> void:
+	var lead := BoardHazardCue.reveal_lead(seg_dur, _presentation)
 	for b in _beats_at(step, seg_total):
+		if str(b.get("mode", "")) == "missed":
+			_beat_lead["%d,%d" % [int(b.get("col", 0)), int(b.get("row", 0))]] = lead
+	_travel_tween.tween_interval(seg_dur - lead)
+	_travel_tween.tween_callback(_release_beats.bind(step, seg_total, true))
+	_travel_tween.tween_interval(lead)
+
+
+func _release_beats(step: int, seg_total: int, missed_only: bool = false) -> void:
+	for b in _beats_at(step, seg_total):
+		if missed_only and str(b.get("mode", "")) != "missed":
+			continue
 		_pending_beats.erase(b)
 		_release_beat(b)
 
@@ -974,8 +1007,9 @@ func _release_beat(beat: Dictionary) -> void:
 	tight.position = BoardHazardCue.face_offset(tile_set.tile_size)
 	node.visible = true
 	_fx_keys[slot] = key
-	var spec := { "type": type, "mode": mode, "tighten": tighten }
-	var total := BoardHazardCue.total_seconds(type, mode, tighten, _presentation)
+	var lead: float = _beat_lead.get(key, 0.0) if mode == "missed" else 0.0
+	var spec := { "type": type, "mode": mode, "tighten": tighten, "lead": lead }
+	var total := BoardHazardCue.total_seconds(type, mode, tighten, _presentation, lead)
 	_apply_fx(0.0, slot, spec)
 	var tw := create_tween()
 	tw.tween_method(_apply_fx.bind(slot, spec), 0.0, total, total)
@@ -984,7 +1018,7 @@ func _release_beat(beat: Dictionary) -> void:
 
 
 func _apply_fx(q: float, slot: int, spec: Dictionary) -> void:
-	var f := BoardHazardCue.frame(str(spec["type"]), str(spec["mode"]), bool(spec["tighten"]), q, _presentation)
+	var f := BoardHazardCue.frame(str(spec["type"]), str(spec["mode"]), bool(spec["tighten"]), q, _presentation, float(spec.get("lead", 0.0)))
 	var node := _hazard_fx.get_child(slot)
 	for pair in [["Old", "old"], ["Tight", "tight"], ["CueUnstable", "unstable"], ["CueBurnGouache", "burn_a"], ["CueBurnPlain", "burn_b"]]:
 		var sprite := node.get_node(pair[0]) as Sprite2D
@@ -1003,12 +1037,15 @@ func _end_fx(slot: int) -> void:
 		_paint_final(key)
 
 
-## Adds the token reaction of the last cell (stop and shake, plus a flash for burning) to the walk tween. Returns its seconds.
-func _add_token_impact(type: String) -> float:
+## Adds the token reaction of the last cell (stop and shake, plus a flash for burning) to the walk tween, after `wait` seconds.
+## Returns its seconds.
+func _add_token_impact(type: String, wait: float = 0.0) -> float:
 	var total := BoardHazardCue.impact_seconds(_presentation)
+	if wait > 0.0:
+		_travel_tween.tween_interval(wait)
 	_travel_tween.tween_method(_apply_token_impact.bind(type), 0.0, total, total)
 	_travel_tween.tween_callback(Callable(_party_layer, "set_impact").bind(0.0, 0.0))
-	return total
+	return wait + total
 
 
 func _apply_token_impact(q: float, type: String) -> void:
@@ -1072,6 +1109,7 @@ func _finish_hazard_beats() -> void:
 		_paint_final(str(key))
 	_held.clear()
 	_pending_beats.clear()
+	_beat_lead.clear()
 	_party_layer.call("set_impact", 0.0, 0.0)
 	_cam_hold = false
 

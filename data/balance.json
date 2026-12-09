@@ -3373,7 +3373,12 @@
 					"_comment_hazard_push_camera": "PROPOSED DEFAULT (V2-STAGE-010 U4b second pass, Jeff: the camera lingers on the unstable tile as if it missed the sudden movement). Linger counts from the end of the slide; catch-up eases out. The label flip is the flash alpha above which the token label turns dark ink (WCAG fix F3); 0.3 is the alpha where dark ink (4.40:1) beats white (3.15:1) and both pass 3:1 (QA F-B). Builder proposals. Tune in play.",
 					"hazard_push_camera_linger_seconds": 0.3,
 					"hazard_push_camera_catchup_seconds": 0.3,
-					"hazard_token_label_flip_alpha": 0.3
+					"hazard_token_label_flip_alpha": 0.3,
+					"_comment_hazard_approach": "PROPOSED DEFAULT (V2-STAGE-010 U4c, D-85, D-89): approach and reveal of a MISSED hazard. The walk segment that enters the hazard cell takes at least 0.30 s (Jeff: 'approach segment min 0.30 s'). The tile reveals over the last 0.5 of that segment (Jeff: 'reveal at half a tile, timed'), never under 0.15 s. A binding tile tightens 0.10 s after the party enters (Jeff: 'binding relaxed 0.10 s after entry'). Jeff set the three rules; the numbers 0.30, 0.5, 0.15 and 0.10 are builder readings of them. Tune in play.",
+					"hazard_approach_min_seconds": 0.3,
+					"hazard_reveal_lead_share": 0.5,
+					"hazard_reveal_min_seconds": 0.15,
+					"hazard_binding_tighten_delay_seconds": 0.1
 				},
 
 			"_anansi_snippet_events_note": "V2-STAGE-004 P5 (playtest): Anansi travel snippets are event-driven, not cadence-based. Each key toggles whether Anansi may whisper at that narrative moment (deterministic line pick still applies). Set false to silence that moment.",

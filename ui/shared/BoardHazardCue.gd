@@ -34,6 +34,10 @@ const DEFAULTS := {
 	"hazard_push_camera_linger_seconds": 0.3,
 	"hazard_push_camera_catchup_seconds": 0.3,
 	"hazard_token_label_flip_alpha": 0.3,
+	"hazard_approach_min_seconds": 0.3,
+	"hazard_reveal_lead_share": 0.5,
+	"hazard_reveal_min_seconds": 0.15,
+	"hazard_binding_tighten_delay_seconds": 0.1,
 }
 
 
@@ -69,15 +73,59 @@ static func swap_delay(mode: String, cfg: Dictionary) -> float:
 	return num(cfg, "hazard_noticed_swap_delay_seconds") if mode == "noticed" else 0.0
 
 
-## Length of the effect of one beat, from the release to the last change.
-static func total_seconds(type: String, mode: String, tighten: bool, cfg: Dictionary) -> float:
-	var swap_end := swap_delay(mode, cfg) + swap_seconds(mode, cfg)
-	var end := swap_end
-	if mode == "missed" and type != "binding":
-		end = maxf(end, num(cfg, "hazard_cue_seconds"))
+## Length of the effect of one beat, from the release to the last change. `lead` is the reveal before the party enters (missed only).
+static func total_seconds(type: String, mode: String, tighten: bool, cfg: Dictionary, lead: float = 0.0) -> float:
+	var missed := mode == "missed"
+	var arrive := lead if missed else 0.0
+	var end := arrive if missed and lead > 0.0 else swap_delay(mode, cfg) + swap_seconds(mode, cfg)
+	if missed and type != "binding":
+		end = maxf(end, arrive + num(cfg, "hazard_cue_seconds") - (_cue_in(type, cfg) if lead > 0.0 else 0.0))
 	if tighten:
-		end = maxf(end, num(cfg, "hazard_binding_tighten_seconds"))
+		end = maxf(end, _tighten_start(mode, lead, cfg) + num(cfg, "hazard_binding_tighten_seconds"))
 	return end
+
+
+## Step time of every walk segment. `entering[i]` marks a segment that enters a missed hazard cell: it takes at least the approach
+## minimum, so the player sees the party step toward the tile. The push segment (the last one when `push`) is not walked: 0.
+static func segment_seconds(base: float, entering: Array, push: bool, cfg: Dictionary) -> Array[float]:
+	var out: Array[float] = []
+	for i in entering.size():
+		if push and i == entering.size() - 1:
+			out.append(0.0)
+		else:
+			out.append(maxf(base, num(cfg, "hazard_approach_min_seconds")) if entering[i] else base)
+	return out
+
+
+## Seconds before the party enters the cell at which the reveal starts: the last share of the approach segment, never under the
+## minimum and never longer than the segment.
+static func reveal_lead(approach: float, cfg: Dictionary) -> float:
+	return minf(maxf(approach * num(cfg, "hazard_reveal_lead_share"), num(cfg, "hazard_reveal_min_seconds")), approach)
+
+
+## Wait before the token impact of a binding hazard, so the tile is tight when the shake starts: the tighten delay and the
+## tighten, less the hit-stop that comes first inside the impact.
+static func binding_shake_wait(cfg: Dictionary) -> float:
+	return maxf(num(cfg, "hazard_binding_tighten_delay_seconds") + num(cfg, "hazard_binding_tighten_seconds") - num(cfg, "hazard_token_hitstop_seconds"), 0.0)
+
+
+static func _cue_in(type: String, cfg: Dictionary) -> float:
+	return num(cfg, "hazard_unstable_in_seconds" if type == "unstable" else "hazard_burning_in_seconds")
+
+
+## Cue clock for a reveal: the build-up of the cue fills the reveal (`q` < `lead`), so it is full when the party enters; after
+## that the cue runs as it always did.
+static func _cue_time(q: float, lead: float, t_in: float) -> float:
+	if lead <= 0.0:
+		return q
+	return q * t_in / lead if q < lead else t_in + (q - lead)
+
+
+## Seconds from the release until the tightened frame starts: the party enters at `lead`, the frame follows after the delay.
+static func _tighten_start(mode: String, lead: float, cfg: Dictionary) -> float:
+	if mode != "missed":
+		return 0.0
+	return lead + num(cfg, "hazard_binding_tighten_delay_seconds")
 
 
 static func _ease_out(x: float) -> float:
@@ -86,33 +134,36 @@ static func _ease_out(x: float) -> float:
 
 
 ## The picture `q` seconds after the release. Keys: old (alpha of the old tile), unstable, burn_a, burn_b (alpha of the
-## cue overlays), unstable_scale, tight (alpha of the tightened frame). `tighten` is a binding hazard that ends tightened; it crossfades from q = 0, with the cue.
+## cue overlays), unstable_scale, tight (alpha of the tightened frame). `tighten` is a binding hazard that ends tightened.
+## `lead` is the reveal of a missed beat: the old tile fades out over it (full hazard when the party enters) and the cue builds
+## up in it. A missed binding tightens `hazard_binding_tighten_delay_seconds` after the party enters; a noticed one from q = 0.
 ## Cues play for a missed beat only. A binding hazard has no overlay: its cue is the crossfade to the tightened frame.
-static func frame(type: String, mode: String, tighten: bool, q: float, cfg: Dictionary) -> Dictionary:
+static func frame(type: String, mode: String, tighten: bool, q: float, cfg: Dictionary, lead: float = 0.0) -> Dictionary:
 	var out := { "old": 1.0, "unstable": 0.0, "burn_a": 0.0, "burn_b": 0.0, "unstable_scale": 1.0, "tight": 0.0 }
 	var delay := swap_delay(mode, cfg)
 	var swap := swap_seconds(mode, cfg)
-	out["old"] = 1.0 - clampf((q - delay) / swap, 0.0, 1.0)
+	var reveal := mode == "missed" and lead > 0.0
+	out["old"] = 1.0 - clampf(q / lead, 0.0, 1.0) if reveal else 1.0 - clampf((q - delay) / swap, 0.0, 1.0)
 	if tighten:
-		out["tight"] = _ease_out(q / num(cfg, "hazard_binding_tighten_seconds"))
-	if mode != "missed":
+		out["tight"] = _ease_out((q - _tighten_start(mode, lead, cfg)) / num(cfg, "hazard_binding_tighten_seconds"))
+	if mode != "missed" or type == "binding":
 		return out
+	var t_in := _cue_in(type, cfg)
+	var cue_q := _cue_time(q, lead if reveal else 0.0, t_in)
 	var d := num(cfg, "hazard_cue_seconds")
-	if q < 0.0 or q > d:
+	if cue_q < 0.0 or cue_q > d:
 		return out
 	if type == "unstable":
-		var t_in := num(cfg, "hazard_unstable_in_seconds")
 		var hold := num(cfg, "hazard_unstable_hold_until_seconds")
-		var e := _ease_out(q / t_in)
-		out["unstable"] = e if q < t_in else (1.0 if q < hold else clampf(1.0 - (q - hold) / (d - hold), 0.0, 1.0))
+		var e := _ease_out(cue_q / t_in)
+		out["unstable"] = e if cue_q < t_in else (1.0 if cue_q < hold else clampf(1.0 - (cue_q - hold) / (d - hold), 0.0, 1.0))
 		var from := num(cfg, "hazard_unstable_scale_from")
-		out["unstable_scale"] = from + (1.0 - from) * e if q < t_in else 1.0
+		out["unstable_scale"] = from + (1.0 - from) * e if cue_q < t_in else 1.0
 	elif type == "burning":
-		var t_in := num(cfg, "hazard_burning_in_seconds")
 		var hold := num(cfg, "hazard_burning_hold_until_seconds")
-		var env := q / t_in if q < t_in else (1.0 if q < hold else clampf(1.0 - (q - hold) / (d - hold), 0.0, 1.0))
-		var pulse := num(cfg, "hazard_burning_pulse_base") + num(cfg, "hazard_burning_pulse_depth") * sin(q * num(cfg, "hazard_burning_pulse_rate"))
-		if int(floor(q / num(cfg, "hazard_burning_slot_seconds"))) % 2 == 0:
+		var env := cue_q / t_in if cue_q < t_in else (1.0 if cue_q < hold else clampf(1.0 - (cue_q - hold) / (d - hold), 0.0, 1.0))
+		var pulse := num(cfg, "hazard_burning_pulse_base") + num(cfg, "hazard_burning_pulse_depth") * sin(cue_q * num(cfg, "hazard_burning_pulse_rate"))
+		if int(floor(cue_q / num(cfg, "hazard_burning_slot_seconds"))) % 2 == 0:
 			out["burn_a"] = env * pulse
 		else:
 			out["burn_b"] = env * pulse * num(cfg, "hazard_burning_plain_alpha")
