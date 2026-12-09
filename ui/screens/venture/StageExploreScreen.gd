@@ -831,6 +831,14 @@ func _fill_board(cols: int, rows: int, data: Dictionary = {}, mode: String = "")
 	var explored_v: Variant = data.get("explored_cells", {})
 	var explored: Dictionary = explored_v if explored_v is Dictionary else {}
 
+	# Known hazards swap their cell on the Board layer; hidden ones never reach the snapshot (D-12).
+	# U4 holds a cell by editing `hazard_cells` here, so the paint key below hashes the held set.
+	var known_v: Variant = data.get("known_hazards", [])
+	var hazard_cells: Dictionary = BoardHazardTiles.known_cells(known_v if known_v is Array else [])
+	var pres_v: Variant = data.get("presentation", {})
+	var weights_v: Variant = (pres_v as Dictionary).get("floor_variant_weights", []) if pres_v is Dictionary else []
+	var floor_weights: Array = weights_v if weights_v is Array else []
+
 	# Determine how many cells will be painted so we can detect change.
 	var expected_count: int
 	if walkable.is_empty():
@@ -848,7 +856,9 @@ func _fill_board(cols: int, rows: int, data: Dictionary = {}, mode: String = "")
 	var realm_id:       String = str(data.get("realm_id", ""))
 	var terrain_sig:    int    = str(terrain).hash()   # deterministic content signature
 	var explored_size:  int    = explored.size()
-	var paint_key: String = "%s|%s|%d|%s|%d|%d" % [realm_id, stage_id, terrain_sig, mode, expected_count, explored_size]
+	var hazard_sig: int = str(hazard_cells).hash()   # cell, atlas coord and triggered, after any held cell
+	var paint_key: String = "%s|%s|%d|%s|%d|%d|%d|%d" % [realm_id, stage_id, terrain_sig, mode, expected_count,
+		explored_size, hazard_sig, str(floor_weights).hash()]
 	if paint_key == _last_paint_key:
 		return
 
@@ -863,7 +873,7 @@ func _fill_board(cols: int, rows: int, data: Dictionary = {}, mode: String = "")
 		# No fog — all cells treated as discovered (backward compat).
 		for c in range(cols):
 			for r in range(rows):
-				_board.set_cell(Vector2i(c, r), _TILE_SOURCE_ID, _TILE_ATLAS_COORDS)
+				_paint_board_cell(Vector2i(c, r), hazard_cells, floor_weights)
 		# FogLayer stays empty: legacy mode has no fog.
 	else:
 		# THREE-STATE RENDER:
@@ -891,14 +901,25 @@ func _fill_board(cols: int, rows: int, data: Dictionary = {}, mode: String = "")
 			var cell_v: Vector2i = Vector2i(c, r)
 			# Paint land tile on Board for every walkable cell (discovered or not).
 			# This ensures fog cells are visually land-shaped, never invisible (void).
-			_board.set_cell(cell_v, _TILE_SOURCE_ID, _TILE_ATLAS_COORDS)
+			_paint_board_cell(cell_v, hazard_cells, floor_weights)
 			# A bridge is its own tile: same ground tile underneath, tinted overlay above.
-			if _bridge_layer != null and bridge_cells.has(key):
+			# A hazard cell takes no bridge cell: the hazard tile shows alone.
+			if _bridge_layer != null and bridge_cells.has(key) and not hazard_cells.has(key):
 				_bridge_layer.set_cell(cell_v, _TILE_SOURCE_ID, _TILE_ATLAS_COORDS)
 			# Fog overlay: paint on FogLayer if NOT discovered.
 			var is_discovered: bool = (not all_fog) and explored.has(key)
 			if not is_discovered:
 				_fog_layer.set_cell(cell_v, _TILE_SOURCE_ID, _TILE_ATLAS_COORDS)
+
+
+## One Board cell: the hazard tile when the cell holds a known hazard, else a floor variant picked by the hash.
+func _paint_board_cell(cell: Vector2i, hazard_cells: Dictionary, floor_weights: Array) -> void:
+	var key := "%d,%d" % [cell.x, cell.y]
+	if hazard_cells.has(key):
+		_board.set_cell(cell, BoardHazardTiles.HAZARD_SOURCE_ID, hazard_cells[key])
+	else:
+		_board.set_cell(cell, BoardHazardTiles.FLOOR_SOURCE_ID,
+			BoardHazardTiles.floor_coord(BoardHazardTiles.floor_variant(cell.x, cell.y, floor_weights)))
 
 
 func _build_preview(cols: int, rows: int) -> void:

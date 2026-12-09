@@ -21,6 +21,25 @@ static func hazard_coord(type: String) -> Vector2i:
 	return _HAZARD_COORDS.get(type, Vector2i(-1, -1))
 
 
+## Atlas cell of a known hazard as the board shows it. A triggered binding hazard is the tightened cell (D-35, D-39).
+static func known_coord(type: String, triggered: bool) -> Vector2i:
+	if type == "binding" and triggered:
+		return BINDING_TIGHT_COORD
+	return hazard_coord(type)
+
+
+## Board cell key "col,row" to atlas cell, for the entries of snapshot data.known_hazards. Unknown types are left out.
+static func known_cells(known_hazards: Array) -> Dictionary:
+	var out := {}
+	for e in known_hazards:
+		if not (e is Dictionary):
+			continue
+		var coord := known_coord(str(e.get("type", "")), bool(e.get("triggered", false)))
+		if coord != Vector2i(-1, -1):
+			out["%d,%d" % [int(e.get("col", 0)), int(e.get("row", 0))]] = coord
+	return out
+
+
 ## Atlas cell of a floor variant: 0 is the base tile, 1 to 3 are the variations.
 static func floor_coord(variant: int) -> Vector2i:
 	return _FLOOR_COORDS[clampi(variant, 0, _FLOOR_COORDS.size() - 1)]
