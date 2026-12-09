@@ -298,7 +298,7 @@ static func _t_clusters() -> Dictionary:
 # left nor the upper neighbour picked it: 0.15 x (1 - 0.15)^2 = 0.108375 -> 4335 cells each. The base gets the rest:
 # 0.55 + 3 x 0.15 x (1 - 0.7225) = 0.674875 -> 26995. Measured: 27007 / 4293 / 4397 / 4303. Tolerance 600 cells (1.5 points).
 # The base share is higher than 55 percent because of the rule.
-# Mutation: replace the hash with (col + row) % total: the shares can stay but the same-cell check or the share check moves.
+# Mutation: replace the hash with (col + row) % total: the base share stays near 67.5 percent for some hashes, so only the share tolerance (plus or minus 600 per variation) can catch a bad hash; the determinism check cannot.
 # Mutation: drop the rule and the base share is 22000, so it fails by far more than 600.
 static func _t_weighted() -> Dictionary:
 	var ts := load(SET_PATH) as TileSet
