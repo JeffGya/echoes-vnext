@@ -396,7 +396,8 @@ static func _t_win_no_finds_pinned() -> Dictionary:
 		"snapshot_data": _hash(snap["data"]), "snapshot_meta_t": int((snap["meta"] as Dictionary)["t"]),
 		"stage": _hash(stage), "inventory": _hash(save["inventory"]), "pending_result": _hash(PendingResultService.read(save)),
 	}
-	var want := { "snapshot_data": "242608323b62fc1a", "snapshot_meta_t": 63, "stage": "fb98e3b8604d9f01",
+	# V2-STAGE-010: "stage" moved fb98e3b8604d9f01 -> ecbbb39c1334bfde. Cause: four new explore_map keys (hidden_hazards, known_hazards, stop_events_seen, stage_damage). Proof: with those four keys erased the old hash returns.
+	var want := { "snapshot_data": "242608323b62fc1a", "snapshot_meta_t": 63, "stage": "ecbbb39c1334bfde",
 		"inventory": "3d73c8662138083f", "pending_result": "5aad8910d61b2cc1" }
 	if str(got) != str(want):
 		m.append("hashes %s, expected %s" % [str(got), str(want)])
