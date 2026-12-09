@@ -125,6 +125,17 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 		elif snap is String and (snap as String).begins_with("wait:"):
 			for _w in range(int((snap as String).substr(5))):
 				await process_frame
+		elif snap is String and (snap as String).begins_with("camlog:"):
+			# TEMPORARY U4b: one line per frame, camera and drawn token as board cells (x.xx is the part inside the cell).
+			var cam_screen := harness.find_child("Board", true, false).owner
+			var cam_board := harness.find_child("Board", true, false) as TileMapLayer
+			var cam := harness.find_child("BoardCamera", true, false) as Camera2D
+			var cam_party := harness.find_child("PartyTokenLayer", true, false)
+			for _w in range(int((snap as String).substr(7))):
+				var cam_cell := Vector2(cam_board.local_to_map(cam_board.to_local(cam.position)))
+				var tok := cam_board.local_to_map(cam_party.call("display_position") as Vector2)
+				print("CAM f=%d camera_cell=%s token_cell=%s hold=%s" % [Engine.get_frames_drawn(), cam_cell, tok, str(cam_screen.get("_cam_hold"))])
+				await process_frame
 		elif snap is String:
 			_run_step(harness, snap)
 		else:
@@ -557,6 +568,17 @@ func _fixtures() -> Dictionary:
 		var cl_known := [{ "type": n[1], "col": 3, "row": 1, "triggered": n[3] }]
 		var cl_beats := [{ "type": n[1], "col": 3, "row": 1, "step_index": 1, "mode": n[2], "echo_id": "" }]
 		table[n[0]] = [_stage_hazards([], []), "wait:20", "clip_mark:" + n[0], _stage_walk(cl_known, cl_beats)]
+	# TEMPORARY V2-STAGE-010 U4b fixtures: token push and token impact. Clips use the same clip_mark flow as U4.
+	var push_known := [{ "type": "unstable", "col": 3, "row": 1, "triggered": true }]
+	var push_path := [{ "col": 3, "row": 1 }, { "col": 2, "row": 1 }]
+	table["u4b_clip_push_plain"] = [_stage_hazards([], []), "wait:20", "clip_mark:u4b_clip_push_plain",
+		_stage_walk_path(push_known, [{ "type": "unstable", "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "", "trapped": false }], push_path, { "col": 2, "row": 1 }, "slipped"), "camlog:90"]
+	table["u4b_clip_push_trap"] = [_stage_hazards([], []), "wait:20", "clip_mark:u4b_clip_push_trap",
+		_stage_walk_path(push_known, [{ "type": "unstable", "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "", "trapped": true }], push_path, { "col": 2, "row": 1 }, "slipped"), "camlog:90"]
+	for n in ["binding", "burning"]:
+		table["u4b_clip_" + n] = [_stage_hazards([], []), "wait:20", "clip_mark:u4b_clip_" + n,
+			_stage_walk_path([{ "type": n, "col": 3, "row": 1, "triggered": true }], [{ "type": n, "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "" }],
+				[{ "col": 3, "row": 1 }], { "col": 3, "row": 1 }, "held" if n == "binding" else "burned"), "camlog:60"]
 	return table
 
 
@@ -643,6 +665,15 @@ func _stage_walk(known: Array, beats: Array) -> Dictionary:
 	d["data"]["traveled_path"] = [{ "col": 3, "row": 1 }, { "col": 3, "row": 2 }]
 	d["data"]["turn_count"] = 1
 	d["data"]["hazard_beats"] = beats
+	return d
+
+
+## TEMPORARY U4b: like _stage_walk, with the path and the end cell given.
+func _stage_walk_path(known: Array, beats: Array, path: Array, party: Dictionary, note: String = "") -> Dictionary:
+	var d := _stage_walk(known, beats)
+	d["data"]["travel_why"] = { "hazard_note": note }
+	d["data"]["party_pos"] = party
+	d["data"]["traveled_path"] = path
 	return d
 
 

@@ -27,6 +27,14 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_cue/binding_cue_ends_tightened", Callable(t, "_t_binding_tightened"))
 	runner.register_test("hazard_cue/reduced_motion_resolved", Callable(t, "_t_reduced"))
 	runner.register_test("hazard_cue/cue_curves", Callable(t, "_t_curves"))
+	runner.register_test("hazard_cue/token_plan_from_path_tail", Callable(t, "_t_token_plan"))
+	runner.register_test("hazard_cue/push_replaces_slip_segment", Callable(t, "_t_push_segment"))
+	runner.register_test("hazard_cue/plan_before_holds_two_walks", Callable(t, "_t_plan_before_holds"))
+	runner.register_test("hazard_cue/trap_telegraph_uses_hazard_cell", Callable(t, "_t_trap_telegraph"))
+	runner.register_test("hazard_cue/camera_follows_unshaken_token", Callable(t, "_t_camera_unshaken"))
+	runner.register_test("hazard_cue/burn_flash_only_when_fired", Callable(t, "_t_burn_flash_on_screen"))
+	runner.register_test("hazard_cue/camera_lingers_then_catches_up", Callable(t, "_t_camera_linger"))
+	runner.register_test("hazard_cue/token_timing_and_shake", Callable(t, "_t_token_timing"))
 
 
 static func _fail(m: Array, error: String) -> Dictionary:
@@ -45,8 +53,9 @@ static func _parked() -> Array:
 	return m
 
 
-static func _walk(m: Array, known: Array, beats: Array, turn: int = 1, party := Vector2i(2, 1)) -> void:
+static func _walk(m: Array, known: Array, beats: Array, turn: int = 1, party := Vector2i(2, 1), note: String = "") -> void:
 	var data := StageHazardUITests._data(known)
+	data["travel_why"] = { "hazard_note": note }
 	data["turn_count"] = turn
 	data["party_pos"] = { "col": party.x, "row": party.y }
 	data["traveled_path"] = PATH
@@ -76,8 +85,9 @@ static func _near(a: float, b: float, eps: float = 0.001) -> bool:
 # Mutation: release at step_index + 1, or release every beat at the tween start: the held checks below fail.
 static func _t_released_at_step() -> Dictionary:
 	var m := _parked()
-	_walk(m, [{ "type": "unstable", "col": 2, "row": 0, "triggered": true }, { "type": "burning", "col": 1, "row": 0, "triggered": false }],
-		[_beat("unstable", 2, 0, 2, "missed"), _beat("burning", 1, 0, 0, "noticed", "e1")])
+	# The step-2 hazard is binding, not unstable: an unstable cell before the last cell is a push (token_plan), which has its own timing.
+	_walk(m, [{ "type": "binding", "col": 2, "row": 0, "triggered": false }, { "type": "burning", "col": 1, "row": 0, "triggered": false }],
+		[_beat("binding", 2, 0, 2, "missed"), _beat("burning", 1, 0, 0, "noticed", "e1")])
 	var b := _board(m)
 	if not (_held(m).has("2,0") and _held(m).has("1,0")):
 		return _fail(m, "both cells must be held at the snapshot: %s" % str(_held(m).keys()))
@@ -93,7 +103,7 @@ static func _t_released_at_step() -> Dictionary:
 	if not _held(m).has("2,0") or b.get_cell_source_id(Vector2i(2, 0)) != 0:
 		return _fail(m, "step_index 2 must stay held until the second segment ends")
 	tw.custom_step(0.04)
-	if _held(m).has("2,0") or b.get_cell_atlas_coords(Vector2i(2, 0)) != UNSTABLE or b.get_cell_source_id(Vector2i(2, 0)) != 1:
+	if _held(m).has("2,0") or b.get_cell_atlas_coords(Vector2i(2, 0)) != BINDING or b.get_cell_source_id(Vector2i(2, 0)) != 1:
 		return _fail(m, "step_index 2 must release when the second segment ends")
 	m[0].free()
 	return { "ok": true }
@@ -311,3 +321,217 @@ static func _t_curves() -> Dictionary:
 			and _near(BoardHazardCue.total_seconds("unstable", "noticed", false, {}), 0.3)):
 		e.append("total_seconds")
 	return { "ok": e.is_empty(), "error": ", ".join(e) }
+
+
+
+## The push is read from the path tail. Mutation checks: drop the `maxi(absi(d.x), absi(d.y)) == 1` test and the far cell (1,1) pushes;
+## drop the `hazard_note == "burned"` condition and the spent burn impacts.
+static func _t_token_plan() -> Dictionary:
+	var e: Array[String] = []
+	var un := { "type": "unstable", "col": 3, "row": 1, "triggered": true }
+	var bn := { "type": "binding", "col": 3, "row": 1, "triggered": true }
+	var bu := { "type": "burning", "col": 2, "row": 1, "triggered": true }
+	var slip := BoardHazardCue.token_plan([{ "col": 3, "row": 1 }, { "col": 2, "row": 1 }], [un], "slipped")
+	if not (slip["push"] and slip["from"] == Vector2i(3, 1) and slip["to"] == Vector2i(2, 1) and slip["step"] == 2 and slip["impact"] == ""):
+		e.append("slip %s" % str(slip))
+	if (slip["to"] as Vector2i) - (slip["from"] as Vector2i) != Vector2i(-1, 0):
+		e.append("push direction must be (-1, 0)")
+	var held := BoardHazardCue.token_plan([{ "col": 3, "row": 1 }], [un], "held")
+	if held["push"] or held["impact"] != "":
+		e.append("a path that ends on the unstable cell has no push")
+	var far := BoardHazardCue.token_plan([{ "col": 3, "row": 1 }, { "col": 1, "row": 1 }], [un], "slipped")
+	if far["push"]:
+		e.append("a non-adjacent last cell is not a slip")
+	var bind := BoardHazardCue.token_plan([{ "col": 3, "row": 0 }, { "col": 3, "row": 1 }], [bn], "held")
+	if bind["push"] or bind["impact"] != "binding" or bind["impact_step"] != 2:
+		e.append("binding impact %s" % str(bind))
+	var chain := BoardHazardCue.token_plan([{ "col": 3, "row": 1 }, { "col": 2, "row": 1 }], [un, bu], "burned")
+	if not (chain["push"] and chain["impact"] == "burning" and chain["impact_step"] == 2):
+		e.append("chained burning %s" % str(chain))
+	if BoardHazardCue.token_plan([], [un], "")["push"] or BoardHazardCue.token_plan([{ "col": 3, "row": 1 }], [], "held")["impact"] != "":
+		e.append("empty path or no known hazard plans nothing")
+	# A hazard that did not fire gives no impact: a burn the ledger already spent leaves the note "slipped" (core writes none).
+	var spent := BoardHazardCue.token_plan([{ "col": 3, "row": 1 }, { "col": 2, "row": 1 }], [un, bu], "slipped")
+	if spent["impact"] != "" or not spent["push"]:
+		e.append("a burn that did not fire must not impact: %s" % str(spent))
+	if BoardHazardCue.token_plan([{ "col": 3, "row": 0 }, { "col": 3, "row": 1 }], [bn], "")["impact"] != "" \
+			or BoardHazardCue.token_plan([{ "col": 3, "row": 0 }, { "col": 3, "row": 1 }], [bn], "burned")["impact"] != "":
+		e.append("binding impacts only on note held")
+	var beats := [{ "col": 3, "row": 1, "trapped": true }, { "col": 5, "row": 5, "trapped": false }]
+	if not (BoardHazardCue.is_trapped(beats, Vector2i(3, 1)) and not BoardHazardCue.is_trapped(beats, Vector2i(5, 5)) and not BoardHazardCue.is_trapped([], Vector2i(3, 1))):
+		e.append("is_trapped")
+	return { "ok": e.is_empty(), "error": ", ".join(e) }
+
+
+## Defaults: stop 0.10, slide 0.14, settle 0.10, telegraph 0.10, hit-stop 0.06, shake 0.20, 3 swings, share 0.08, 4 to 12 px, flash 0.85.
+## Mutation check: change the `* (1.0 - x)` decay in shake_offset to `* 1.0` and the q=0.11 value no longer matches.
+static func _t_token_timing() -> Dictionary:
+	var e: Array[String] = []
+	if not (_near(BoardHazardCue.push_total_seconds(false, {}), 0.34) and _near(BoardHazardCue.push_total_seconds(true, {}), 0.44)):
+		e.append("push totals 0.34 and 0.44")
+	if not (_near(BoardHazardCue.camera_extra_seconds({}), 0.5) and BoardHazardCue.label_dark(0.51, {}) and not BoardHazardCue.label_dark(0.5, {})):
+		e.append("camera extra 0.5 (rest 0.20 + catch-up 0.30); label flips above 0.5 only")
+	if not _near(BoardHazardCue.impact_seconds({}), 0.26):
+		e.append("impact total 0.26")
+	if not (_near(BoardHazardCue.shake_offset(0.11, 128.0, {}), -7.68) and _near(BoardHazardCue.shake_offset(0.11, 1000.0, {}), -9.0) \
+			and _near(BoardHazardCue.shake_offset(0.11, 10.0, {}), -3.0)):
+		e.append("shake amplitude: share, cap 12, floor 4 (want -7.68, -9, -3)")
+	if not (BoardHazardCue.shake_offset(0.05, 128.0, {}) == 0.0 and BoardHazardCue.shake_offset(0.26, 128.0, {}) == 0.0):
+		e.append("no shake in the hit-stop or after it ends")
+	if not (_near(BoardHazardCue.flash_alpha("burning", 0.0, {}), 0.85) and _near(BoardHazardCue.flash_alpha("burning", 0.06, {}), 0.85) \
+			and _near(BoardHazardCue.flash_alpha("burning", 0.16, {}), 0.425) and _near(BoardHazardCue.flash_alpha("burning", 0.26, {}), 0.0)):
+		e.append("burning flash holds 0.85 through the hit-stop then falls to 0 over 0.20")
+	if BoardHazardCue.flash_alpha("binding", 0.0, {}) != 0.0:
+		e.append("binding does not flash")
+	return { "ok": e.is_empty(), "error": ", ".join(e) }
+
+
+## PATH is (1,0) (2,0) (2,1) over an unstable cell (2,0): the last cell is the slip, a push. Two walked steps share the 0.5 s walk,
+## the push adds stop 0.10 + slide 0.14 + settle 0.10 + camera rest 0.20 + catch-up 0.30 (1.34 s in all), and only two step diamonds are
+## spent. Reduced motion jumps: no push time.
+## Mutation check: in token_plan drop `plan.merge({ "push": true ...` and the walk spends three diamonds and takes 0.5 s.
+static func _t_push_segment() -> Dictionary:
+	var out: Array[String] = []
+	for reduced in [false, true]:
+		StopMarkMotion.reduced = reduced
+		var m := _parked()
+		_walk(m, [{ "type": "unstable", "col": 2, "row": 0, "triggered": true }], [_beat("unstable", 2, 0, 2, "missed")])
+		StopMarkMotion.reduced = false
+		var tw := _tween(m)
+		var n := 0
+		while n < 600 and tw.custom_step(0.01):
+			n += 1
+		var seconds := n * 0.01
+		var spent := int(((m[1] as StageExploreScreen).get("_step_progress_bar") as Object).get("_spent"))
+		var want := 0.5 if reduced else 1.34
+		if absf(seconds - want) > 0.03:
+			out.append("reduced=%s: walk took %.2f s, want %.2f" % [str(reduced), seconds, want])
+		if spent != 2:
+			out.append("reduced=%s: %d step diamonds spent, want 2 (the push is not a step)" % [str(reduced), spent])
+		m[0].free()
+	return { "ok": out.is_empty(), "error": ", ".join(out) }
+
+
+## Seconds from the walk start until each key is no longer held. `-1` when it never is.
+static func _release_times(tw: Tween, m: Array, keys: Array) -> Dictionary:
+	var out := {}
+	var n := 0
+	while n < 600 and out.size() < keys.size():
+		for k in keys:
+			if not out.has(k) and not (m[1] as StageExploreScreen).get("_held").has(k):
+				out[k] = n * 0.01
+		if not tw.custom_step(0.01):
+			break
+		n += 1
+	return out
+
+
+static func _unstable_a() -> Dictionary:
+	return { "type": "unstable", "col": 2, "row": 0, "triggered": true }
+
+
+## F1. A walk without a push, then a walk with one: B on the slip cell must wait for the push (0.25 + 0.25 + 0.34 = 0.84 s), A is
+## released at 0.50 s. Mutation check: assign `_token_plan` after `_beat_holds(seg_total)` and B is released at 0.50 s, with the old plan.
+static func _t_plan_before_holds() -> Dictionary:
+	var m := _parked()
+	_walk(m, [], [], 1, Vector2i(1, 1))
+	_walk(m, [_unstable_a(), { "type": "burning", "col": 2, "row": 1, "triggered": true }],
+		[_beat("unstable", 2, 0, 2, "missed"), _beat("burning", 2, 1, 2, "noticed", "e1")], 2, Vector2i(2, 1), "burned")
+	var tw := _tween(m)
+	var t := _release_times(tw, m, ["2,0", "2,1"])
+	m[0].free()
+	var a: float = t.get("2,0", -1.0)
+	var b: float = t.get("2,1", -1.0)
+	var ok := _near(a, 0.5, 0.02) and _near(b, 0.84, 0.02)
+	return { "ok": ok, "error": "A released at %.2f s (want 0.50), B at %.2f s (want 0.84)" % [a, b] }
+
+
+## Length of a walk over the unstable cell A at (2,0), with `beats`.
+static func _walk_seconds(beats: Array) -> float:
+	var m := _parked()
+	_walk(m, [_unstable_a()], beats)
+	var tw := _tween(m)
+	var n := 0
+	while n < 600 and tw.custom_step(0.01):
+		n += 1
+	m[0].free()
+	return n * 0.01
+
+
+## F2 (2). The trap telegraph reaches the screen through the HAZARD cell: a trapped beat on (2,0) adds 0.10 s, one on the slip cell (2,1) adds nothing.
+## Mutation check: read `_token_plan["to"]` instead of `["from"]` in the `is_trapped` call.
+static func _t_trap_telegraph() -> Dictionary:
+	var plain := _walk_seconds([_beat("unstable", 2, 0, 2, "missed")])
+	var trapped := _walk_seconds([_beat("unstable", 2, 0, 2, "missed").merged({ "trapped": true })])
+	var on_slip := _walk_seconds([_beat("unstable", 2, 0, 2, "missed"), _beat("unstable", 2, 1, 2, "missed").merged({ "trapped": true })])
+	var ok := _near(plain, 1.34, 0.02) and _near(trapped - plain, 0.10, 0.02) and _near(on_slip - plain, 0.0, 0.02)
+	return { "ok": ok, "error": "plain %.2f (want 1.34), trapped %.2f (want +0.10), trapped on the slip cell %.2f (want +0.00)" % [plain, trapped, on_slip] }
+
+
+## F2 (1). The shake moves the drawn token only: display_position() and the camera focus stay on the cell.
+## Mutation check: add `Vector2(_impact_offset, 0.0)` to the result of PartyTokenLayer.display_position().
+static func _t_camera_unshaken() -> Dictionary:
+	var m := _parked()
+	var s := m[1] as StageExploreScreen
+	var layer := s.get("_party_layer") as Node2D
+	var board := _board(m)
+	layer.call("set_impact", 9.0, 0.6, true)
+	var want := board.map_to_local(Vector2i(0, 0))
+	var got := layer.call("display_position") as Vector2
+	var focus := s.call("_party_token_world") as Vector2
+	var ok := got.is_equal_approx(want) and focus.is_equal_approx(board.to_global(want))
+	m[0].free()
+	return { "ok": ok, "error": "display_position %s and camera focus %s must stay on the cell centre %s" % [str(got), str(focus), str(want)] }
+
+
+## F2 (3) and F4. The burning flash plays on the screen path, and only when core says the burn fired (note "burned").
+## Mutation checks: pass 0.0 as the flash in `_apply_token_impact`; drop the note test in token_plan.
+static func _t_burn_flash_on_screen() -> Dictionary:
+	var out: Array[String] = []
+	for note in ["burned", "slipped"]:
+		var m := _parked()
+		_walk(m, [{ "type": "burning", "col": 2, "row": 1, "triggered": true }], [], 1, Vector2i(2, 1), note)
+		(_tween(m)).custom_step(0.53)
+		var layer := (m[1] as StageExploreScreen).get("_party_layer") as Node2D
+		var flash := float(layer.get("_flash"))
+		var dark := bool(layer.get("_label_dark"))
+		m[0].free()
+		if note == "burned" and not (_near(flash, 0.85) and dark):
+			out.append("fired burn: flash %.2f (want 0.85), dark label %s" % [flash, str(dark)])
+		if note == "slipped" and flash != 0.0:
+			out.append("a burn that did not fire flashed %.2f" % flash)
+	return { "ok": out.is_empty(), "error": ", ".join(out) }
+
+
+## A. Timeline of the unstable push (walk 0.50, stop 0.10, slide 0.14, settle 0.10 ends 0.84, linger from slide end 0.74 to 1.04,
+## catch-up to 1.34). The camera focus stays on the hazard cell through the stop, slide and linger, eases to the slip cell, and the hold ends.
+## Reduced motion never holds. Mutation check: delete `_travel_tween.tween_callback(_hold_camera)`.
+static func _t_camera_linger() -> Dictionary:
+	var out: Array[String] = []
+	var m := _parked()
+	var s := m[1] as StageExploreScreen
+	var board := _board(m)
+	_walk(m, [_unstable_a()], [_beat("unstable", 2, 0, 2, "missed")])
+	var tw := _tween(m)
+	var hazard := board.to_global(board.map_to_local(Vector2i(2, 0)))
+	var slip := board.to_global(board.map_to_local(Vector2i(2, 1)))
+	tw.custom_step(0.95)
+	if not (bool(s.get("_cam_hold")) and (s.call("_party_token_world") as Vector2).is_equal_approx(hazard)):
+		out.append("at 0.95 s the camera must still look at the hazard cell")
+	tw.custom_step(0.24)
+	var mid := s.call("_party_token_world") as Vector2
+	if not (mid.distance_to(hazard) > 1.0 and mid.distance_to(slip) > 1.0):
+		out.append("at 1.19 s the camera must be between the cells, got %s" % str(mid))
+	tw.custom_step(0.5)
+	if bool(s.get("_cam_hold")):
+		out.append("after the walk the camera must follow the token again")
+	m[0].free()
+	StopMarkMotion.reduced = true
+	var r := _parked()
+	_walk(r, [_unstable_a()], [_beat("unstable", 2, 0, 2, "missed")])
+	StopMarkMotion.reduced = false
+	_tween(r).custom_step(0.6)
+	if bool((r[1] as StageExploreScreen).get("_cam_hold")):
+		out.append("reduced motion must not hold the camera")
+	r[0].free()
+	return { "ok": out.is_empty(), "error": ", ".join(out) }

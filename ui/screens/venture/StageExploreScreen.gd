@@ -164,6 +164,13 @@ var _beats_turn: int = -1
 # One tween and one cell key per pooled slot of HazardFx. A slot is free when its key is "".
 var _fx_tweens: Array = []
 var _fx_keys: Array = []
+# What the party token does in the walk being built (BoardHazardCue.token_plan), and whether this walk plays it. A walk that
+# does not play it (replay, reduced motion) still treats the slip as a push, but jumps.
+var _token_plan: Dictionary = {}
+var _token_play := false
+# While a push plays, the camera follows `_cam_focus` (board-local) instead of the token: it lingers on the hazard cell.
+var _cam_hold := false
+var _cam_focus := Vector2.ZERO
 
 # ─── @onready refs ────────────────────────────────────────────────────────────
 # WorldLayer.follow_viewport_enabled (in the .tscn) is what lets the Camera2D move the board.
@@ -559,14 +566,22 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 		_travel_tween = create_tween()
 		var walk_seconds := _pres("walk_seconds", 0.5)
 		var seg_total := maxi(traveled_path.size(), 1)
+		# The plan comes first: _beats_at reads it to place the beat on the slip cell.
+		var known_v: Variant = data.get("known_hazards", [])
+		var why_hz_v: Variant = data.get("travel_why", {})
+		var hazard_note := str((why_hz_v as Dictionary).get("hazard_note", "")) if why_hz_v is Dictionary else ""
+		_token_plan = BoardHazardCue.token_plan(traveled_path, known_v if known_v is Array else [], hazard_note)
 		var holds := _beat_holds(seg_total)
 		var hold_total := 0.0
 		for h in holds.values():
 			hold_total += float(h)
+		var is_push: bool = _token_plan["push"]
+		var token_seconds := 0.0
 		_add_beat_release(0, seg_total, holds)
 		if traveled_path.size() >= 1:
 			var seg_count: int = traveled_path.size()
-			var seg_dur: float = walk_seconds / float(seg_count)
+			# The slip is a push, not a walked step: the walk time is shared by the cells the party walks.
+			var seg_dur: float = walk_seconds / float(maxi(seg_count - (1 if is_push else 0), 1))
 			for _seg_i in range(seg_count):
 				var step_v: Variant = traveled_path[_seg_i]
 				var step: Dictionary = step_v if step_v is Dictionary else {}
@@ -581,11 +596,19 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 					var prior: Dictionary = prior_v if prior_v is Dictionary else {}
 					vacated_cell = Vector2i(int(prior.get("col", 0)), int(prior.get("row", 0)))
 				var vacated_local: Vector2 = _board.map_to_local(vacated_cell)
-				_travel_tween.tween_callback(_on_travel_segment.bind(step_local, seg_dur))
-				_travel_tween.tween_interval(seg_dur)
-				_travel_tween.tween_callback(_on_step_consumed.bind(_seg_i + 1))
+				if is_push and _seg_i == seg_count - 1:
+					var hz_beats_v: Variant = data.get("hazard_beats", [])
+					token_seconds += _add_push(step_local, BoardHazardCue.is_trapped(hz_beats_v if hz_beats_v is Array else [], _token_plan["from"]))
+				else:
+					_travel_tween.tween_callback(_on_travel_segment.bind(step_local, seg_dur))
+					_travel_tween.tween_interval(seg_dur)
+					_travel_tween.tween_callback(_on_step_consumed.bind(_seg_i + 1))
 				_travel_tween.tween_callback(_drop_travel_ghost.bind(vacated_local))
 				_add_beat_release(_seg_i + 1, seg_total, holds)
+				if is_push and _seg_i == seg_count - 1:
+					token_seconds += _add_camera_catchup(step_local)
+				if _token_play and _seg_i + 1 == int(_token_plan.get("impact_step", -1)):
+					token_seconds += _add_token_impact(str(_token_plan["impact"]))
 		else:
 			# Fallback: one straight segment (no path data or single-cell move).
 			_travel_tween.tween_callback(_on_travel_segment.bind(party_local, walk_seconds))
@@ -595,7 +618,7 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 
 		# Travel-beat presentation: ghost-text snippet + party-token speech bubble. The snippet waits
 		# for the last stop beat.
-		_maybe_play_travel_snippet(str(data.get("travel_snippet", "")), walk_seconds + hold_total + float(_stop_plan["snippet_at"]))
+		_maybe_play_travel_snippet(str(data.get("travel_snippet", "")), walk_seconds + hold_total + token_seconds + float(_stop_plan["snippet_at"]))
 		_play_travel_bark(data)
 		_travel_tween.tween_callback(_begin_stop_beats)
 
@@ -854,6 +877,7 @@ func _plan_hazard_beats(data: Dictionary, is_travel: bool) -> void:
 	var turn := int(data.get("turn_count", 0))
 	var play := BoardHazardCue.should_play(turn, _beats_turn)
 	_beats_turn = turn
+	_token_play = play and not StopMarkMotion.reduced
 	if not play or StopMarkMotion.reduced:
 		return
 	var known_v: Variant = data.get("known_hazards", [])
@@ -868,8 +892,12 @@ func _plan_hazard_beats(data: Dictionary, is_travel: bool) -> void:
 			_held[key] = true
 
 
+## A beat on the slip cell waits for the push to land: the party is not there before.
 func _beats_at(step: int, seg_total: int) -> Array:
+	var slip: Vector2i = _token_plan.get("to", Vector2i(-1, -1)) if _token_plan.get("push", false) else Vector2i(-1, -1)
 	return _pending_beats.filter(func(b: Dictionary) -> bool:
+		if Vector2i(int(b.get("col", 0)), int(b.get("row", 0))) == slip:
+			return step == int(_token_plan["step"])
 		return BoardHazardCue.release_step(int(b.get("step_index", 0)), seg_total) == step)
 
 
@@ -975,6 +1003,65 @@ func _end_fx(slot: int) -> void:
 		_paint_final(key)
 
 
+## Adds the token reaction of the last cell (stop and shake, plus a flash for burning) to the walk tween. Returns its seconds.
+func _add_token_impact(type: String) -> float:
+	var total := BoardHazardCue.impact_seconds(_presentation)
+	_travel_tween.tween_method(_apply_token_impact.bind(type), 0.0, total, total)
+	_travel_tween.tween_callback(Callable(_party_layer, "set_impact").bind(0.0, 0.0))
+	return total
+
+
+func _apply_token_impact(q: float, type: String) -> void:
+	var flash := BoardHazardCue.flash_alpha(type, q, _presentation)
+	_party_layer.call("set_impact", BoardHazardCue.shake_offset(q, float(_board.tile_set.tile_size.x), _presentation),
+		flash, BoardHazardCue.label_dark(flash, _presentation))
+
+
+## Adds the push to the slip cell: the party stops, slides, settles. A walk that does not play it jumps. The push is not a
+## step, so it spends no step diamond. Returns its seconds.
+func _add_push(slip_local: Vector2, trapped: bool) -> float:
+	if not _token_play:
+		_travel_tween.tween_callback(Callable(_party_layer, "init_position").bind(slip_local))
+		return 0.0
+	var slide := BoardHazardCue.num(_presentation, "hazard_push_slide_seconds")
+	_travel_tween.tween_callback(_hold_camera)
+	_travel_tween.tween_interval(BoardHazardCue.push_stop_seconds(trapped, _presentation))
+	_travel_tween.tween_callback(_on_travel_segment.bind(slip_local, slide))
+	_travel_tween.tween_interval(slide + BoardHazardCue.num(_presentation, "hazard_push_settle_seconds"))
+	return BoardHazardCue.push_total_seconds(trapped, _presentation)
+
+
+## The camera keeps looking at the hazard cell: from the push on, the follow target is `_cam_focus`, not the token.
+func _hold_camera() -> void:
+	_cam_focus = _cam_focus_from()
+	_cam_hold = true
+
+
+## After the push: the rest of the linger, then the focus eases out to the slip cell and the follow returns to the token.
+## Returns its seconds. The stop beats start after it, so they never run while the camera is still moving.
+func _add_camera_catchup(slip_local: Vector2) -> float:
+	if not _token_play:
+		return 0.0
+	var rest := maxf(BoardHazardCue.num(_presentation, "hazard_push_camera_linger_seconds") - BoardHazardCue.num(_presentation, "hazard_push_settle_seconds"), 0.0)
+	var catchup := BoardHazardCue.num(_presentation, "hazard_push_camera_catchup_seconds")
+	_travel_tween.tween_interval(rest)
+	_travel_tween.tween_method(_ease_camera.bind(_cam_focus_from(), slip_local), 0.0, 1.0, catchup).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_travel_tween.tween_callback(_release_camera)
+	return BoardHazardCue.camera_extra_seconds(_presentation)
+
+
+func _cam_focus_from() -> Vector2:
+	return _board.map_to_local(_token_plan["from"])
+
+
+func _ease_camera(t: float, from: Vector2, to: Vector2) -> void:
+	_cam_focus = from.lerp(to, t)
+
+
+func _release_camera() -> void:
+	_cam_hold = false
+
+
 ## Ends every beat at once: slots stop on the resolved tile and held cells show it. A new walk starts from this.
 func _finish_hazard_beats() -> void:
 	for slot in _fx_keys.size():
@@ -986,6 +1073,8 @@ func _finish_hazard_beats() -> void:
 		_paint_final(str(key))
 	_held.clear()
 	_pending_beats.clear()
+	_party_layer.call("set_impact", 0.0, 0.0)
+	_cam_hold = false
 
 
 # ─── Board rendering ─────────────────────────────────────────────────────────
@@ -2029,7 +2118,10 @@ func _on_travel_segment(step_local: Vector2, duration: float) -> void:
 ## Where the party token is drawn now, in world space. At rest it is its cell centre. During a walk it
 ## is the drawn position, so the camera never gets ahead of the token.
 func _party_token_world() -> Vector2:
-	return _board.to_global(_party_layer.call("display_position") as Vector2)
+	# A hold needs a running walk: whatever ended it, the camera never stays off the token.
+	if _cam_hold and not _is_travelling():
+		_cam_hold = false
+	return _board.to_global(_cam_focus if _cam_hold else _party_layer.call("display_position") as Vector2)
 
 
 # ─── Stop beats: one clock, started by the walk tween ────────────────────────

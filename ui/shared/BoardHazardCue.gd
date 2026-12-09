@@ -20,6 +20,20 @@ const DEFAULTS := {
 	"hazard_burning_pulse_depth": 0.15,
 	"hazard_burning_pulse_rate": 60.0,
 	"hazard_binding_tighten_seconds": 0.18,
+	"hazard_push_stop_seconds": 0.1,
+	"hazard_push_slide_seconds": 0.14,
+	"hazard_push_settle_seconds": 0.1,
+	"hazard_push_telegraph_seconds": 0.1,
+	"hazard_token_hitstop_seconds": 0.06,
+	"hazard_token_shake_seconds": 0.2,
+	"hazard_token_shake_oscillations": 3.0,
+	"hazard_token_shake_tile_share": 0.08,
+	"hazard_token_shake_floor_px": 4.0,
+	"hazard_token_shake_cap_px": 12.0,
+	"hazard_token_flash_strength": 0.85,
+	"hazard_push_camera_linger_seconds": 0.3,
+	"hazard_push_camera_catchup_seconds": 0.3,
+	"hazard_token_label_flip_alpha": 0.5,
 }
 
 
@@ -127,3 +141,89 @@ static func face_offset(grid_tile_size: Vector2i) -> Vector2:
 ## (D-82), so a centred Sprite2D at centre - texture_origin covers the tile exactly.
 static func art_centre(cell_centre: Vector2, grid_tile_size: Vector2i) -> Vector2:
 	return cell_centre - Vector2(BoardHazardTiles.texture_origin(BoardHazardTiles.CELL_SIZE, grid_tile_size))
+
+
+# ─── Party token reaction (V2-STAGE-010 U4b) ─────────────────────────────────
+
+static func _cell_key(c: Dictionary) -> String:
+	return "%d,%d" % [int(c.get("col", 0)), int(c.get("row", 0))]
+
+
+## What the token does in one walk, read from the path tail (D-26, D-31). The slip cell is the LAST cell of the path.
+## Keys: push (bool), from, to (Vector2i hazard and slip cell), step (tween step after the push), impact ("" or the hazard
+## type of the last cell: binding or burning), impact_step. A path that ends on the hazard cell has no push.
+## `hazard_note` is travel_why.hazard_note: the impact plays only when the hazard fired. Core writes "held" when a binding
+## hazard is entered and "burned" when a burn lands; a burn the ledger already spent writes no note (trigger_entry).
+static func token_plan(path: Array, known: Array, hazard_note: String) -> Dictionary:
+	var types := {}
+	for k in known:
+		if k is Dictionary:
+			types[_cell_key(k)] = str((k as Dictionary).get("type", ""))
+	var plan := { "push": false, "impact": "" }
+	var n := path.size()
+	if n == 0 or not (path[n - 1] is Dictionary):
+		return plan
+	var last: Dictionary = path[n - 1]
+	if n >= 2 and path[n - 2] is Dictionary:
+		var hz: Dictionary = path[n - 2]
+		var from := Vector2i(int(hz.get("col", 0)), int(hz.get("row", 0)))
+		var to := Vector2i(int(last.get("col", 0)), int(last.get("row", 0)))
+		var d := to - from
+		if types.get(_cell_key(hz), "") == "unstable" and maxi(absi(d.x), absi(d.y)) == 1:
+			plan.merge({ "push": true, "from": from, "to": to, "step": n }, true)
+	var t := str(types.get(_cell_key(last), ""))
+	if (t == "binding" and hazard_note == "held") or (t == "burning" and hazard_note == "burned"):
+		plan.merge({ "impact": t, "impact_step": n }, true)
+	return plan
+
+
+## True when a beat on `cell` carries trapped: the slip lands on an ambush (D-88).
+static func is_trapped(beats: Array, cell: Vector2i) -> bool:
+	for b in beats:
+		if b is Dictionary and _cell_key(b) == "%d,%d" % [cell.x, cell.y] and bool((b as Dictionary).get("trapped", false)):
+			return true
+	return false
+
+
+## The pause on the hazard cell before the push. A trap adds the telegraph.
+static func push_stop_seconds(trapped: bool, cfg: Dictionary) -> float:
+	return num(cfg, "hazard_push_stop_seconds") + (num(cfg, "hazard_push_telegraph_seconds") if trapped else 0.0)
+
+
+static func push_total_seconds(trapped: bool, cfg: Dictionary) -> float:
+	return push_stop_seconds(trapped, cfg) + num(cfg, "hazard_push_slide_seconds") + num(cfg, "hazard_push_settle_seconds")
+
+
+## Seconds the camera adds after the settle: the rest of the linger (it counts from the end of the slide), then the catch-up.
+static func camera_extra_seconds(cfg: Dictionary) -> float:
+	return maxf(num(cfg, "hazard_push_camera_linger_seconds") - num(cfg, "hazard_push_settle_seconds"), 0.0) + num(cfg, "hazard_push_camera_catchup_seconds")
+
+
+## The token label turns dark ink while the flash is strong, so it stays readable on the cream blend.
+static func label_dark(flash: float, cfg: Dictionary) -> bool:
+	return flash > num(cfg, "hazard_token_label_flip_alpha")
+
+
+## Hit-stop, then the shake.
+static func impact_seconds(cfg: Dictionary) -> float:
+	return num(cfg, "hazard_token_hitstop_seconds") + num(cfg, "hazard_token_shake_seconds")
+
+
+## Horizontal token offset in board pixels, `q` seconds after the impact. Zero during the hit-stop; then a decaying sine.
+static func shake_offset(q: float, tile_width: float, cfg: Dictionary) -> float:
+	var stop := num(cfg, "hazard_token_hitstop_seconds")
+	var dur := num(cfg, "hazard_token_shake_seconds")
+	if q <= stop or q >= stop + dur or dur <= 0.0:
+		return 0.0
+	var amp := clampf(tile_width * num(cfg, "hazard_token_shake_tile_share"), num(cfg, "hazard_token_shake_floor_px"), num(cfg, "hazard_token_shake_cap_px"))
+	var x := (q - stop) / dur
+	return amp * sin(TAU * num(cfg, "hazard_token_shake_oscillations") * x) * (1.0 - x)
+
+
+## Alpha of the light overlay on the token. Burning only: full strength through the hit-stop, then it falls over the shake.
+static func flash_alpha(type: String, q: float, cfg: Dictionary) -> float:
+	if type != "burning":
+		return 0.0
+	var stop := num(cfg, "hazard_token_hitstop_seconds")
+	var dur := maxf(num(cfg, "hazard_token_shake_seconds"), 0.001)
+	return num(cfg, "hazard_token_flash_strength") * (1.0 - clampf((q - stop) / dur, 0.0, 1.0))
