@@ -21,6 +21,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_effects/slip_bias_toward_one_situation_side", Callable(t, "_t_bias_one_side"))
 	runner.register_test("hazard_effects/trap_springs_only_when_missed_and_slipped", Callable(t, "_t_trap_out"))
 	runner.register_test("hazard_effects/ambush_created_and_engages", Callable(t, "_t_ambush"))
+	runner.register_test("hazard_snap/ambush_handoff_inputs_pending_ambush_passed_engage", Callable(t, "_t_handoff_inputs"))
 	runner.register_test("hazard_effects/ambush_gate_prologue", Callable(t, "_t_gate_prologue"))
 	runner.register_test("hazard_effects/ambush_gate_first_realm_stage", Callable(t, "_t_gate_first"))
 	runner.register_test("hazard_effects/ambush_gate_situation_radius", Callable(t, "_t_gate_radius"))
@@ -321,6 +322,35 @@ static func _t_ambush() -> Dictionary:
 	var shown: Array = (snap["situations"] as Array).filter(func(s: Dictionary) -> bool: return str(s["id"]) == "ambush.0.1")
 	if shown.size() != 1 or not bool(shown[0]["ambush"]):
 		return _fail("the snapshot situation must carry ambush true: %s" % [snap["situations"]])
+	return {"ok": true}
+
+
+## The three inputs of the UI ambush hand-off (StageAmbushHandoff), read from the Advance snapshot of the _t_ambush fixture
+## (ambush ambush.0.1 at col 14, row 6). Hand-computed: pending id "ambush.0.1"; that situation has ambush true and passed false;
+## actions hold cta.engage_situation. After a retreat (passed true, retreat_pass_turn 1) the same snapshot says passed true.
+## Mutation: drop "ambush" or "passed" from the projection in StageExploreSnapshotBuilder.gd -> red.
+static func _t_handoff_inputs() -> Dictionary:
+	var w := _trap_walk()
+	var ctx: FlowContext = w["runtime"].flow_ctx
+	var snap := StageExploreSnapshotBuilder.build(ctx, 1)
+	var data: Dictionary = snap["data"]
+	var pending: Dictionary = data["situation_pending"]
+	if str(pending.get("situation_id", "")) != "ambush.0.1":
+		return _fail("pending situation must be ambush.0.1: %s" % [pending])
+	var shown: Array = (data["situations"] as Array).filter(func(s: Dictionary) -> bool: return str(s["id"]) == "ambush.0.1")
+	if shown.size() != 1 or shown[0].get("ambush", null) != true or shown[0].get("passed", null) != false:
+		return _fail("ambush.0.1 must read ambush true, passed false: %s" % [shown])
+	var engage: Dictionary = (snap["actions"] as Dictionary).get("cta.engage_situation", {})
+	if str(engage.get("type", "")) != "stage.engage_situation" or str(engage.get("situation_id", "")) != "ambush.0.1":
+		return _fail("actions must hold cta.engage_situation for ambush.0.1: %s" % [engage])
+	for s: Dictionary in w["em"]["situations"]:
+		if str(s["id"]) == "ambush.0.1":
+			s["passed"] = true
+			s["retreat_pass_turn"] = 1
+	var after: Array = (StageExploreSnapshotBuilder.build(ctx, 1)["data"]["situations"] as Array).filter(
+		func(s: Dictionary) -> bool: return str(s["id"]) == "ambush.0.1")
+	if after.size() != 1 or after[0].get("passed", null) != true or after[0].get("ambush", null) != true:
+		return _fail("after a retreat the snapshot must say passed true: %s" % [after])
 	return {"ok": true}
 
 

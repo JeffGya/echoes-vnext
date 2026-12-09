@@ -123,6 +123,10 @@ var _step_budget: int = 0
 var _advance_pending: bool = false
 # Type of the currently-pending situation, used to gate the pre-combat transition beat.
 var _pending_sit_type: String = ""
+# Ambush hand-off (D-98): the id the screen already engaged, the banner delay, and the input lock.
+var _ambush_latch: String = ""
+var _ambush_tween: Tween = null
+var _ambush_locked: bool = false
 # Combat-track situation types that warrant the pre-combat transition beat.
 const _COMBAT_TRACK_TYPES := {
 	"combat": true, "shrine": true, "recover": true, "protect": true,
@@ -317,7 +321,9 @@ func _ready() -> void:
 	_advance_btn.pressed.connect(_on_advance_pressed)
 	_return_btn.pressed.connect(_on_return_pressed)
 	_pack_hud.set_on_dark(true)
-	_pack_hud.toggle_requested.connect(func() -> void: action_requested.emit({ "type": "ui.toggle_pack_panel" }))
+	_pack_hud.toggle_requested.connect(func() -> void:
+		if not _ambush_locked:
+			action_requested.emit({ "type": "ui.toggle_pack_panel" }))
 	_begin_btn.pressed.connect(_on_begin_pressed)
 	_back_btn.pressed.connect(_on_back_pressed)
 	_dismiss_btn.pressed.connect(_on_dismiss_pressed)
@@ -370,6 +376,8 @@ func set_snapshot(snap: Dictionary) -> void:
 	_presentation = pres_v if pres_v is Dictionary else {}
 	_advance_pending = false
 	var actions: Dictionary = snap.get("actions", {})
+	if _ambush_running() and StageAmbushHandoff.ambush_id(data, actions) != _ambush_latch:
+		_cancel_ambush_handoff()
 
 	match snap_type:
 		"flow.stage":
@@ -545,6 +553,7 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 	_rebuild_situations(situations)
 
 	if is_travel:
+		_ambush_latch = ""
 		if _travel_tween != null and _travel_tween.is_valid():
 			_travel_tween.kill()
 		_cut_effects()
@@ -689,7 +698,9 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 	var adv_v: Variant   = actions.get("cta.advance_turn", {})
 	var adv: Dictionary  = adv_v if adv_v is Dictionary else {}
 	_advance_allowed = not bool(adv.get("disabled", false))
-	_advance_btn.disabled = not _advance_allowed or is_travel
+	_ambush_locked = not _ambush_to_handle(data, actions).is_empty()
+	_advance_btn.disabled = not _advance_allowed or is_travel or _ambush_locked
+	_return_btn.disabled = _ambush_locked
 	_cached_advance_action = { "type": "stage.advance_turn" }
 	_cached_return_action  = { "type": "stage.return_home" }
 	_cached_carry_preview  = _dict_or_empty(data.get("carry_home_preview", {}))
@@ -763,6 +774,8 @@ func _apply_overlay_from(data: Dictionary, actions: Dictionary) -> void:
 		modal_requested.emit(&"realm.return_home", {
 			"result": rhr.duplicate(true),
 		})
+	elif _begin_ambush_handoff(data, actions):
+		_sit_overlay.hide()
 	elif not pending.is_empty() and not eng.is_empty():
 		var ign_v: Variant  = actions.get("cta.ignore_situation", {})
 		var ign: Dictionary = ign_v if ign_v is Dictionary else {}
@@ -788,6 +801,65 @@ func _apply_overlay_from(data: Dictionary, actions: Dictionary) -> void:
 		_sit_overlay.hide()
 		_ignore_btn.visible = false
 		_choice_container.visible = false
+
+
+# ─── Ambush hand-off (D-97, D-98) ────────────────────────────────────────────
+
+## The pending ambush id this screen engages itself, "" when the normal popup applies. A contact or a
+## return result outranks it, as in _apply_overlay_from. Once the engage was sent, the id is spent.
+func _ambush_to_handle(data: Dictionary, actions: Dictionary) -> String:
+	var cp_v: Variant = data.get("contact_pending", {})
+	var rhr_v: Variant = data.get("return_home_result", {})
+	if (cp_v is Dictionary and not (cp_v as Dictionary).is_empty()) or (rhr_v is Dictionary and not (rhr_v as Dictionary).is_empty()):
+		return ""
+	var sid := StageAmbushHandoff.ambush_id(data, actions)
+	if StageAmbushHandoff.is_claimable(_ambush_latch, sid) or (_ambush_running() and sid == _ambush_latch):
+		return sid
+	return ""
+
+
+func _ambush_running() -> bool:
+	return _ambush_tween != null and _ambush_tween.is_valid() and _ambush_tween.is_running()
+
+
+## True when the screen took the ambush: the banner shows, then the engage is sent once. A rebuild during
+## the delay only keeps waiting. False hands the situation to the normal popup.
+func _begin_ambush_handoff(data: Dictionary, actions: Dictionary) -> bool:
+	var sid := _ambush_to_handle(data, actions)
+	if sid.is_empty():
+		return false
+	if _ambush_running():
+		return true
+	_ambush_latch = sid
+	var reduced := StopMarkMotion.reduced
+	if _snippet_tween != null and _snippet_tween.is_valid():
+		_snippet_tween.kill()
+	_travel_snippet_lbl.text = StageWhyText.text("ambush", "banner")
+	_travel_snippet_lbl.visible = true
+	_travel_snippet_lbl.modulate = Color.WHITE if reduced else Color(1, 1, 1, 0)
+	var wait := _pres("reduced_motion_fade_seconds", 0.15) if reduced else _pres("ambush_banner_seconds", 0.8)
+	_ambush_tween = create_tween()
+	if not reduced:
+		_ambush_tween.tween_property(_travel_snippet_lbl, "modulate:a", 1.0, minf(_pres("snippet_fade_in_seconds", 0.4), wait * 0.4))
+		wait -= minf(_pres("snippet_fade_in_seconds", 0.4), wait * 0.4)
+	_ambush_tween.tween_interval(wait)
+	_ambush_tween.tween_callback(_send_ambush_engage.bind(_dict_or_empty(actions.get("cta.engage_situation", {}))))
+	return true
+
+
+func _send_ambush_engage(engage: Dictionary) -> void:
+	_play_transition_flash()
+	action_requested.emit(engage)
+
+
+## The snapshot no longer holds the pending ambush: stop the wait, hide the banner, give the buttons back.
+func _cancel_ambush_handoff() -> void:
+	_ambush_tween.kill()
+	_ambush_tween = null
+	_ambush_locked = false
+	_travel_snippet_lbl.visible = false
+	_advance_btn.disabled = not _advance_allowed
+	_return_btn.disabled = false
 
 
 # ─── Situation overlays ──────────────────────────────────────────────────────
@@ -1425,6 +1497,7 @@ func _on_advance_pressed() -> void:
 	if _cached_advance_action.is_empty() or _advance_pending:
 		return
 	_advance_pending = true
+	_ambush_latch = ""
 	_advance_btn.disabled = true
 	_cut_effects()
 	advance_started.emit()
@@ -2128,7 +2201,7 @@ func _on_pointer_tap(pos: Vector2) -> void:
 		camera.deselect()
 	else:
 		select_board_target(target)
-		if target == _PARTY_TARGET and not _is_travelling():
+		if target == _PARTY_TARGET and not _is_travelling() and not _ambush_locked:
 			why_requested.emit()
 
 
@@ -2299,7 +2372,7 @@ func _set_shake(px: float) -> void:
 
 
 func _on_input_ready() -> void:
-	_advance_btn.disabled = not _advance_allowed
+	_advance_btn.disabled = not _advance_allowed or _ambush_locked
 	if _advance_btn.visible and not _advance_btn.disabled and get_viewport().gui_get_focus_owner() == null:
 		_advance_btn.grab_focus()
 
@@ -2322,7 +2395,7 @@ func _cut_effects() -> void:
 
 
 func _exit_tree() -> void:
-	for t in [_travel_tween, _stop_tween, _shake_tween, _cross_tween, _snippet_tween] + _fx_tweens:
+	for t in [_travel_tween, _stop_tween, _shake_tween, _cross_tween, _snippet_tween, _ambush_tween] + _fx_tweens:
 		if t != null and t.is_valid():
 			t.kill()
 

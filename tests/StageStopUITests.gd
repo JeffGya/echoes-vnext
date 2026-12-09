@@ -50,6 +50,12 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/no_svg_glyph_left", Callable(StageStopUITests, "_t_no_svg_glyph"))
 	runner.register_test("stage_stop_ui/glyph_rects_use_mipmap_filter", Callable(StageStopUITests, "_t_glyph_filter"))
 	runner.register_test("stage_stop_ui/six_glyphs_differ", Callable(StageStopUITests, "_t_glyphs_differ"))
+	runner.register_test("stage_stop_ui/ambush_helper_truth_table", Callable(StageStopUITests, "_t_ambush_truth"))
+	runner.register_test("stage_stop_ui/ambush_latch_one_dispatch_per_id", Callable(StageStopUITests, "_t_ambush_latch"))
+	runner.register_test("stage_stop_ui/ambush_engaged_by_screen_once_without_popup", Callable(StageStopUITests, "_t_ambush_engages"))
+	runner.register_test("stage_stop_ui/ambush_passed_or_normal_situation_gets_popup", Callable(StageStopUITests, "_t_ambush_popup"))
+	runner.register_test("stage_stop_ui/ambush_locks_input_and_cancel_restores", Callable(StageStopUITests, "_t_ambush_lock"))
+	runner.register_test("stage_stop_ui/ambush_reduced_motion_short_delay_no_fade", Callable(StageStopUITests, "_t_ambush_reduced"))
 
 
 static func _mount(scene: PackedScene, view_size := Vector2i(1280, 720)) -> Array:
@@ -1006,4 +1012,168 @@ static func _t_glyphs_differ() -> Dictionary:
 		if seen.has(h):
 			return { "ok": false, "error": "%s has the same image as %s" % [kind, seen[h]] }
 		seen[h] = kind
+	return { "ok": true }
+
+
+# ---- ambush hand-off (D-97, D-98) ----
+
+static func _ambush_snap(col: int, ambush: bool, passed: bool, pending: bool = true) -> Dictionary:
+	var snap := _explore_snap(col, "capacity_spent", "Kofi", 0)
+	var d: Dictionary = snap["data"]
+	d["situations"] = [{ "id": "ambush.0.1", "type": "combat", "pos": { "col": 3, "row": 1 }, "revealed": true, "resolved": false,
+		"is_objective": false, "passed": passed, "ambush": ambush }]
+	if pending:
+		d["situation_pending"] = { "situation_id": "ambush.0.1", "revealed": true, "type": "combat", "is_objective": false,
+			"intel_clues": [], "choices": [], "intel_quality": "", "enemy_estimate": "" }
+		snap["actions"]["cta.engage_situation"] = { "type": "stage.engage_situation", "situation_id": "ambush.0.1", "label": "Enter", "slot": "cta.engage_situation" }
+		snap["actions"]["cta.ignore_situation"] = { "type": "stage.ignore_situation", "situation_id": "ambush.0.1", "label": "Ignore", "slot": "cta.ignore_situation" }
+	return snap
+
+
+## Mounts the screen, sends a travel snapshot that ends on `snap`, and steps the walk until the hand-off or the popup starts.
+## Returns [viewport, screen, modals, actions].
+static func _arrive(snap: Dictionary) -> Array:
+	var m := _mount(StageScene)
+	var screen := m[1] as StageExploreScreen
+	var modals: Array = []
+	var acts: Array = []
+	screen.modal_requested.connect(func(id: StringName, _p: Dictionary) -> void: modals.append(id))
+	screen.action_requested.connect(func(a: Dictionary) -> void: acts.append(a))
+	screen.set_snapshot(_explore_snap(1, "capacity_spent", "Kofi", 0))
+	screen.set_snapshot(snap)
+	var walk := screen.get("_travel_tween") as Tween
+	for i in range(400):
+		if walk.is_valid() and walk.is_running():
+			walk.custom_step(0.01)
+	return [m[0], screen, modals, acts]
+
+
+## Hand-computed. Mutation: drop `not bool(sit.get("passed", false))` in StageAmbushHandoff -> the passed row is true -> red;
+## drop the `ambush` term -> the ambush-false row is true -> red.
+static func _t_ambush_truth() -> Dictionary:
+	var eng := { "cta.engage_situation": { "type": "stage.engage_situation" } }
+	var rows := [
+		["ambush, not passed, engage present", _ambush_snap(3, true, false)["data"], eng, true],
+		["passed", _ambush_snap(3, true, true)["data"], eng, false],
+		["not an ambush", _ambush_snap(3, false, false)["data"], eng, false],
+		["no pending", _ambush_snap(3, true, false, false)["data"], eng, false],
+		["engage action missing", _ambush_snap(3, true, false)["data"], {}, false],
+	]
+	for r in rows:
+		if StageAmbushHandoff.should_auto_engage(r[1], r[2]) != r[3]:
+			return { "ok": false, "error": "row '%s' must be %s" % [r[0], r[3]] }
+	return { "ok": true }
+
+
+## Hand-computed: a spent id is not claimable again, a new id is, an empty id never is.
+## Mutation: make is_claimable ignore latched_id -> the second row is true -> red.
+static func _t_ambush_latch() -> Dictionary:
+	if not StageAmbushHandoff.is_claimable("", "ambush.0.1"):
+		return { "ok": false, "error": "a fresh latch must allow the first claim" }
+	if StageAmbushHandoff.is_claimable("ambush.0.1", "ambush.0.1"):
+		return { "ok": false, "error": "the same id must not be claimed twice" }
+	if not StageAmbushHandoff.is_claimable("ambush.0.1", "ambush.0.2") or StageAmbushHandoff.is_claimable("", ""):
+		return { "ok": false, "error": "a new id is claimable, an empty id never" }
+	var t := _arrive(_ambush_snap(3, true, false))
+	var screen := t[1] as StageExploreScreen
+	(screen.get("_ambush_tween") as Tween).custom_step(5.0)
+	if screen.get("_ambush_latch") != "ambush.0.1":
+		return _fail(t, "the dispatch must latch the id")
+	screen.set_snapshot(_explore_snap(1, "capacity_spent", "Kofi", 0))
+	screen.set_snapshot(_ambush_snap(3, true, false))
+	if screen.get("_ambush_latch") != "":
+		return _fail(t, "a new travel snapshot (a new Advance) must clear the latch")
+	t[0].free()
+	return { "ok": true }
+
+
+## Hand-computed (hold 0.35 s, banner 0.8 s, fade 0.32 s): at 0.5 s of the delay nothing is sent; at 0.8 s one engage is sent and
+## no modal is asked. A rebuild with the same snapshot sends nothing more. The test steps the tween by hand, as the other motion tests do.
+## Mutation: drop the latch check in _ambush_to_handle -> the rebuild starts a second delay -> second dispatch -> red.
+## Mutation: emit modal_requested in the ambush branch -> modals not empty -> red.
+static func _t_ambush_engages() -> Dictionary:
+	var t := _arrive(_ambush_snap(3, true, false))
+	var screen := t[1] as StageExploreScreen
+	var tween := screen.get("_ambush_tween") as Tween
+	if tween == null or not tween.is_valid():
+		return _fail(t, "the hand-off must start when the walk ends")
+	var banner := screen.get_node("%TravelSnippetLabel") as Label
+	if not banner.visible or banner.text != StageWhyText.text("ambush", "banner") or banner.text.is_empty():
+		return _fail(t, "the banner must show: '%s'" % banner.text)
+	tween.custom_step(0.5)
+	if not t[3].is_empty():
+		return _fail(t, "nothing may be sent before the banner delay ends")
+	tween.custom_step(0.31)
+	if not t[2].is_empty():
+		return _fail(t, "the ambush must not ask for a popup: %s" % [t[2]])
+	if t[3].size() != 1 or str(t[3][0].get("type", "")) != "stage.engage_situation" or str(t[3][0].get("situation_id", "")) != "ambush.0.1":
+		return _fail(t, "one engage_situation for ambush.0.1 expected, got %s" % [t[3]])
+	screen.set_snapshot(_ambush_snap(3, true, false))
+	if t[3].size() != 1:
+		return _fail(t, "a rebuild must not dispatch again: %s" % [t[3]])
+	if t[2] != [&"realm.engagement"]:
+		return _fail(t, "a spent id falls back to the normal popup, never a loop: %s" % [t[2]])
+	t[0].free()
+	return { "ok": true }
+
+
+## Passed ambush and a plain situation both get the normal engagement popup and no engage dispatch.
+## Mutation: let ambush_id ignore `passed` -> the first case sends an engage and no popup -> red.
+static func _t_ambush_popup() -> Dictionary:
+	for case in [[true, true], [false, false]]:
+		var t := _arrive(_ambush_snap(3, case[0], case[1]))
+		var screen := t[1] as StageExploreScreen
+		if t[2] != [&"realm.engagement"] or not t[3].is_empty():
+			return _fail(t, "ambush %s passed %s: want one popup and no dispatch, got modals %s actions %s" % [case[0], case[1], t[2], t[3]])
+		if (screen.get("_ambush_tween") as Tween) != null:
+			return _fail(t, "no hand-off may start")
+		t[0].free()
+	return { "ok": true }
+
+
+## During the delay Advance and Return are disabled; a snapshot with no pending ambush cancels the wait and gives them back.
+## Mutation: drop `or _ambush_locked` from the Advance line in _on_input_ready -> Advance live at walk end -> red; from the line in
+## _enter_explore_mode -> Advance live after the rebuild -> red.
+static func _t_ambush_lock() -> Dictionary:
+	var t := _arrive(_ambush_snap(3, true, false))
+	var screen := t[1] as StageExploreScreen
+	var advance := screen.get_node("%AdvanceButton") as Button
+	var back := screen.get_node("%ReturnButton") as Button
+	if not advance.disabled or not back.disabled:
+		return _fail(t, "Advance %s and Return %s must be disabled during the delay (walk end already ran _on_input_ready)" % [advance.disabled, back.disabled])
+	var tween := screen.get("_ambush_tween") as Tween
+	screen.set_snapshot(_ambush_snap(3, true, false))
+	if not advance.disabled or not back.disabled or not tween.is_valid():
+		return _fail(t, "a rebuild during the delay must keep input locked and the wait running")
+	screen.set_snapshot(_ambush_snap(3, true, false, false))
+	if tween.is_valid() or advance.disabled or back.disabled or banner_visible(screen):
+		return _fail(t, "a snapshot without the ambush must stop the wait and restore input")
+	if not t[3].is_empty():
+		return _fail(t, "a cancelled hand-off must send nothing")
+	t[0].free()
+	return { "ok": true }
+
+
+static func banner_visible(screen: Control) -> bool:
+	return (screen.get_node("%TravelSnippetLabel") as Label).visible
+
+
+## Reduced motion: the banner is fully opaque at once and the delay is reduced_motion_fade_seconds (0.15 s in _pres_full).
+## Mutation: ignore StopMarkMotion.reduced in _begin_ambush_handoff -> alpha 0 and 0.8 s -> red.
+static func _t_ambush_reduced() -> Dictionary:
+	StopMarkMotion.reduced = true
+	var t := _arrive(_ambush_snap(3, true, false))
+	StopMarkMotion.reduced = false
+	var screen := t[1] as StageExploreScreen
+	var banner := screen.get_node("%TravelSnippetLabel") as Label
+	if banner.modulate.a != 1.0 or not banner.visible:
+		return _fail(t, "reduced motion shows the banner at once, alpha %f" % banner.modulate.a)
+	var tween := screen.get("_ambush_tween") as Tween
+	tween.custom_step(0.14)
+	if not t[3].is_empty():
+		return _fail(t, "the delay still happens in reduced motion")
+	tween.custom_step(0.02)
+	if t[3].size() != 1:
+		return _fail(t, "one engage after 0.15 s, got %s" % [t[3]])
+	t[0].free()
 	return { "ok": true }

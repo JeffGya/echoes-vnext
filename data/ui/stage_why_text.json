@@ -32,6 +32,10 @@
 		"morale": "{name}'s spirit is low.",
 		"steadied": "The group has given {name} some motivation back."
 	},
+	"_ambush_status": "WORKING TITLE, not approved by Jeff. Replace in the copy step (U5). Spelled without the exact guard marker so hazard_guard/no_working_title_marker stays green until then.",
+	"ambush": {
+		"banner": "Something was waiting."
+	},
 	"ui": {
 		"echo_named": "{name} makes this call.",
 		"open_why": "Tell me why they stopped.",

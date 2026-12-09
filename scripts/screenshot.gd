@@ -136,6 +136,23 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 				var tok := cam_board.local_to_map(cam_party.call("display_position") as Vector2)
 				print("CAM f=%d camera_cell=%s token_cell=%s hold=%s" % [Engine.get_frames_drawn(), cam_cell, tok, str(cam_screen.get("_cam_hold"))])
 				await process_frame
+		elif snap is String and (snap as String).begins_with("ambushlog:"):
+			# TEMPORARY V2-STAGE-010 U5: one line per frame while the ambush hand-off runs, plus every signal the screen sends.
+			var am_screen := harness.find_child("Board", true, false).owner
+			var am_board := harness.find_child("Board", true, false) as TileMapLayer
+			var am_cam := harness.find_child("BoardCamera", true, false) as Camera2D
+			var am_party := harness.find_child("PartyTokenLayer", true, false)
+			var am_banner := am_screen.get_node("%TravelSnippetLabel") as Label
+			var am_flash := am_screen.get("_transition_flash") as ColorRect
+			var am_adv := am_screen.get_node("%AdvanceButton") as Button
+			var am_ret := am_screen.get_node("%ReturnButton") as Button
+			am_screen.connect("action_requested", func(a: Dictionary) -> void: print("AMB f=%d SIGNAL action_requested %s" % [Engine.get_frames_drawn(), str(a.get("type", ""))]))
+			am_screen.connect("modal_requested", func(id: StringName, _p: Dictionary) -> void: print("AMB f=%d SIGNAL modal_requested %s" % [Engine.get_frames_drawn(), id]))
+			for _w in range(int((snap as String).substr(10))):
+				print("AMB f=%d camera_cell=%s token_cell=%s banner=%s a=%.2f flash_a=%.2f advance_disabled=%s return_disabled=%s" % [Engine.get_frames_drawn(),
+					Vector2(am_board.local_to_map(am_board.to_local(am_cam.position))), am_board.local_to_map(am_party.call("display_position") as Vector2),
+					am_banner.visible, am_banner.modulate.a, am_flash.modulate.a, am_adv.disabled, am_ret.disabled])
+				await process_frame
 		elif snap is String and (snap as String).begins_with("hzlog:"):
 			# TEMPORARY U4c: one line per frame, token position in board cells, hazard cell tile and slot 0 alphas.
 			var hz_board := harness.find_child("Board", true, false) as TileMapLayer
@@ -594,6 +611,17 @@ func _fixtures() -> Dictionary:
 		_stage_walk_path(push_known, [{ "type": "unstable", "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "", "trapped": false }], push_path, { "col": 2, "row": 1 }, "slipped"), "camlog:90"]
 	table["u4b_clip_push_trap"] = [_stage_hazards([], []), "wait:20", "clip_mark:u4b_clip_push_trap",
 		_stage_walk_path(push_known, [{ "type": "unstable", "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "", "trapped": true }], push_path, { "col": 2, "row": 1 }, "slipped"), "camlog:90"]
+	# TEMPORARY V2-STAGE-010 U5: the ambush hand-off. The trapped push from (3,1) to (2,1), then the banner, the flash and the engage.
+	# `passed` shows the normal popup for the same situation after a retreat.
+	for n in ["ambush", "ambush_passed"]:
+		var am := _stage_walk_path(push_known, [{ "type": "unstable", "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "", "trapped": true }], push_path, { "col": 2, "row": 1 }, "slipped")
+		am["data"]["situations"] = [{ "id": "ambush.0.1", "type": "combat", "pos": { "col": 2, "row": 1 }, "revealed": true, "resolved": false,
+			"is_objective": false, "passed": n == "ambush_passed", "ambush": true }]
+		am["data"]["situation_pending"] = { "situation_id": "ambush.0.1", "revealed": true, "type": "combat", "is_objective": false,
+			"intel_clues": [], "choices": [], "intel_quality": "", "enemy_estimate": "" }
+		am["actions"] = { "cta.advance_turn": {}, "cta.engage_situation": { "type": "stage.engage_situation", "situation_id": "ambush.0.1", "label": "Enter", "slot": "cta.engage_situation" },
+			"cta.ignore_situation": { "type": "stage.ignore_situation", "situation_id": "ambush.0.1", "label": "Ignore", "slot": "cta.ignore_situation" } }
+		table["u5_clip_" + n] = [_stage_hazards([], []), "wait:20", "clip_mark:u5_clip_" + n, am, "ambushlog:150"]
 	for n in ["binding", "burning"]:
 		table["u4b_clip_" + n] = [_stage_hazards([], []), "wait:20", "clip_mark:u4b_clip_" + n,
 			_stage_walk_path([{ "type": n, "col": 3, "row": 1, "triggered": true }], [{ "type": n, "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "" }],

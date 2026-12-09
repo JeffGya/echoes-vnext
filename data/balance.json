@@ -3378,7 +3378,9 @@
 					"hazard_approach_min_seconds": 0.3,
 					"hazard_reveal_lead_share": 0.5,
 					"hazard_reveal_min_seconds": 0.15,
-					"hazard_binding_tighten_delay_seconds": 0.1
+					"hazard_binding_tighten_delay_seconds": 0.1,
+					"_comment_ambush": "PROPOSED DEFAULT (V2-STAGE-010 U5, D-97, D-98): the ambush banner shows this long after the push and the camera catch-up, then the stage screen engages the ambush. 0.8 s is the builder's proposal from D-98 (3). Reduced motion uses reduced_motion_fade_seconds instead. Tune in play.",
+					"ambush_banner_seconds": 0.8
 				},
 
 			"_anansi_snippet_events_note": "V2-STAGE-004 P5 (playtest): Anansi travel snippets are event-driven, not cadence-based. Each key toggles whether Anansi may whisper at that narrative moment (deterministic line pick still applies). Set false to silence that moment.",
