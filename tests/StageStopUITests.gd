@@ -56,6 +56,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/ambush_passed_or_normal_situation_gets_popup", Callable(StageStopUITests, "_t_ambush_popup"))
 	runner.register_test("stage_stop_ui/ambush_locks_input_and_cancel_restores", Callable(StageStopUITests, "_t_ambush_lock"))
 	runner.register_test("stage_stop_ui/ambush_reduced_motion_short_delay_no_fade", Callable(StageStopUITests, "_t_ambush_reduced"))
+	runner.register_test("stage_stop_ui/ambush_banner_hidden_when_engage_stays_on_screen", Callable(StageStopUITests, "_t_ambush_banner_after_send"))
+	runner.register_test("stage_stop_ui/ambush_reduced_motion_sends_engage_without_flash", Callable(StageStopUITests, "_t_ambush_reduced_no_flash"))
 
 
 static func _mount(scene: PackedScene, view_size := Vector2i(1280, 720)) -> Array:
@@ -1176,4 +1178,45 @@ static func _t_ambush_reduced() -> Dictionary:
 	if t[3].size() != 1:
 		return _fail(t, "one engage after 0.15 s, got %s" % [t[3]])
 	t[0].free()
+	return { "ok": true }
+
+
+## After the engage is sent the banner shows. The first snapshot afterwards hides it: one without the ambush (refused engage) and one with
+## the same pending ambush (popup fallback, no second dispatch). Hand-computed: banner visible before, invisible after, lock cleared, 1 action.
+## Mutation: remove the `_ambush_sent` block in set_snapshot -> the banner stays visible -> red.
+static func _t_ambush_banner_after_send() -> Dictionary:
+	for same_ambush in [false, true]:
+		var t := _arrive(_ambush_snap(3, true, false))
+		var screen := t[1] as StageExploreScreen
+		var banner := screen.get_node("%TravelSnippetLabel") as Label
+		(screen.get("_ambush_tween") as Tween).custom_step(5.0)
+		if t[3].size() != 1 or not banner.visible:
+			return _fail(t, "fixture: one engage sent and the banner still shown, got %s, visible %s" % [t[3], banner.visible])
+		screen.set_snapshot(_ambush_snap(3, true, false, same_ambush))
+		if banner.visible:
+			return _fail(t, "same_ambush %s: the banner must be hidden after the first snapshot" % same_ambush)
+		if (screen.get_node("%AdvanceButton") as Button).disabled or (screen.get_node("%ReturnButton") as Button).disabled:
+			return _fail(t, "same_ambush %s: the lock must be cleared" % same_ambush)
+		if same_ambush and (t[2] != [&"realm.engagement"] or t[3].size() != 1):
+			return _fail(t, "the spent id must get the normal popup and no second dispatch: modals %s actions %s" % [t[2], t[3]])
+		t[0].free()
+	return { "ok": true }
+
+
+## Reduced motion sends the engage once and runs no flash. The flash resets the node alpha to 0 when it starts, so a pre-set alpha of 0.5
+## survives only when no flash runs. The normal path is checked first, so the probe is known to see a flash.
+## Mutation: drop the `not StopMarkMotion.reduced` guard -> alpha 0.0 -> red.
+static func _t_ambush_reduced_no_flash() -> Dictionary:
+	for reduced in [false, true]:
+		StopMarkMotion.reduced = reduced
+		var t := _arrive(_ambush_snap(3, true, false))
+		var screen := t[1] as StageExploreScreen
+		var flash := screen.get("_transition_flash") as ColorRect
+		flash.modulate = Color(1, 1, 1, 0.5)
+		(screen.get("_ambush_tween") as Tween).custom_step(5.0)
+		StopMarkMotion.reduced = false
+		var want := 0.5 if reduced else 0.0
+		if t[3].size() != 1 or not is_equal_approx(flash.modulate.a, want):
+			return _fail(t, "reduced %s: want one engage and flash alpha %f, got %d and %f" % [reduced, want, t[3].size(), flash.modulate.a])
+		t[0].free()
 	return { "ok": true }

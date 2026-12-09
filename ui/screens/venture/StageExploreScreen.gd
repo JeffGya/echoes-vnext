@@ -127,6 +127,7 @@ var _pending_sit_type: String = ""
 var _ambush_latch: String = ""
 var _ambush_tween: Tween = null
 var _ambush_locked: bool = false
+var _ambush_sent: bool = false
 # Combat-track situation types that warrant the pre-combat transition beat.
 const _COMBAT_TRACK_TYPES := {
 	"combat": true, "shrine": true, "recover": true, "protect": true,
@@ -378,6 +379,10 @@ func set_snapshot(snap: Dictionary) -> void:
 	var actions: Dictionary = snap.get("actions", {})
 	if _ambush_running() and StageAmbushHandoff.ambush_id(data, actions) != _ambush_latch:
 		_cancel_ambush_handoff()
+	if _ambush_sent:
+		# The engage did not leave this screen: the first snapshot after it removes the banner.
+		_ambush_sent = false
+		_travel_snippet_lbl.visible = false
 
 	match snap_type:
 		"flow.stage":
@@ -848,7 +853,9 @@ func _begin_ambush_handoff(data: Dictionary, actions: Dictionary) -> bool:
 
 
 func _send_ambush_engage(engage: Dictionary) -> void:
-	_play_transition_flash()
+	if not StopMarkMotion.reduced:
+		_play_transition_flash()
+	_ambush_sent = true
 	action_requested.emit(engage)
 
 

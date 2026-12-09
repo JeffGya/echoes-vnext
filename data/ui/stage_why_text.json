@@ -32,7 +32,7 @@
 		"morale": "{name}'s spirit is low.",
 		"steadied": "The group has given {name} some motivation back."
 	},
-	"_ambush_status": "WORKING TITLE, not approved by Jeff. Replace in the copy step (U5). Spelled without the exact guard marker so hazard_guard/no_working_title_marker stays green until then.",
+	"_ambush_status": "WORKING TITLE (not approved by Jeff). The ambush line is a placeholder. The copy step must replace it with one line in Anansi's voice (D-99): wry, knowing, never tactical, no names, no mechanical terms (see data/stages/anansi_travel_snippets.json _comment).",
 	"ambush": {
 		"banner": "Something was waiting."
 	},
