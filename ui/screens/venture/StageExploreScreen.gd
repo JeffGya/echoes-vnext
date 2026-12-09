@@ -38,9 +38,7 @@ signal stop_beat(beat: StringName)
 # ─── Tile constants ───────────────────────────────────────────────────────────
 const _TILE_SOURCE_ID:    int      = 0
 const _TILE_ATLAS_COORDS: Vector2i = Vector2i(0, 0)
-# The authored tile texture is 128×96 on a 128×64 isometric cell, with
-# texture_origin.y = -16. Relative to map_to_local()'s cell centre, its visible
-# footprint is therefore 64 left/right, 64 above, and 32 below.
+# Padding around map_to_local() cell centres for the preview rect. Not derived from the atlas cell size.
 const _TILE_VISUAL_LEFT := 64.0
 const _TILE_VISUAL_TOP := 64.0
 const _TILE_VISUAL_RIGHT := 64.0

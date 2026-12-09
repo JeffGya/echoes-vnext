@@ -91,7 +91,7 @@ const PursueExitCue := preload("res://ui/screens/combat/CombatPursueExitCue.gd")
 @onready var _speed_bar: HBoxContainer              = %SpeedBar
 @onready var _pickup_stage: PickupEventStage        = %PickupEventStage
 
-# Clay floor tile: source 0, atlas position (0, 0)
+# Base floor tile: source 0 of BoardTileSet, atlas position (0, 0)
 const _TILE_SOURCE_ID:    int       = 0
 const _TILE_ATLAS_COORDS: Vector2i  = Vector2i(0, 0)
 

@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://ddswlhwr2yiyy"]
 
 [ext_resource type="Script" uid="uid://t160frrrl5lf" path="res://ui/screens/venture/StageExploreScreen.gd" id="1_script"]
-[ext_resource type="Texture2D" uid="uid://bitpbc4p75ue7" path="res://assets/sanctum/tiles/floor/sanctum_tile_floor_clay_base_128x96.png" id="2_tile"]
+[ext_resource type="TileSet" path="res://ui/shared/BoardTileSet.tres" id="2_tileset"]
 [ext_resource type="Script" uid="uid://dc3crtsdxar0j" path="res://ui/screens/venture/PartyTokenLayer.gd" id="3_ptl"]
 [ext_resource type="PackedScene" uid="uid://bx8mqfn7s2vp4" path="res://ui/screens/venture/DirectiveSelectOverlay.tscn" id="4_directive_overlay"]
 [ext_resource type="Script" path="res://ui/screens/venture/StepProgressBar.gd" id="5_stepbar"]
@@ -10,24 +10,6 @@
 [ext_resource type="Script" uid="uid://culh5bvr1nyo7" path="res://ui/screens/venture/GhostFootprintLayer.gd" id="8_ghostlayer"]
 [ext_resource type="Script" uid="uid://cmas1ml5am5ou" path="res://ui/shared/BoardCamera.gd" id="9_board_camera"]
 [ext_resource type="PackedScene" path="res://ui/components/PartyPackButton.tscn" id="99_packhud"]
-
-[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_explore"]
-texture = ExtResource("2_tile")
-texture_region_size = Vector2i(128, 96)
-0:0/0 = 0
-0:0/0/texture_origin = Vector2i(0, -16)
-1:0/0 = 0
-1:0/0/texture_origin = Vector2i(0, -16)
-0:1/0 = 0
-0:1/0/texture_origin = Vector2i(0, -16)
-1:1/0 = 0
-1:1/0/texture_origin = Vector2i(0, -16)
-
-[sub_resource type="TileSet" id="TileSet_explore"]
-tile_shape = 1
-tile_layout = 4
-tile_size = Vector2i(128, 64)
-sources/0 = SubResource("TileSetAtlasSource_explore")
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hidden_circle"]
 bg_color = Color(0.35, 0.35, 0.45, 0.9)
@@ -133,12 +115,12 @@ unique_name_in_owner = true
 [node name="Board" type="TileMapLayer" parent="WorldLayer/BoardRoot" unique_id=2125377735]
 unique_name_in_owner = true
 y_sort_enabled = true
-tile_set = SubResource("TileSet_explore")
+tile_set = ExtResource("2_tileset")
 
 [node name="BridgeLayer" type="TileMapLayer" parent="WorldLayer/BoardRoot/Board" unique_id=2125377741]
 unique_name_in_owner = true
 y_sort_enabled = true
-tile_set = SubResource("TileSet_explore")
+tile_set = ExtResource("2_tileset")
 self_modulate = Color(0.87, 0.58, 0.24, 0.55)
 
 [node name="GhostFootprintLayer" type="Node2D" parent="WorldLayer/BoardRoot/Board" unique_id=2125377740]
@@ -148,7 +130,7 @@ script = ExtResource("8_ghostlayer")
 [node name="FogLayer" type="TileMapLayer" parent="WorldLayer/BoardRoot" unique_id=2125377736]
 unique_name_in_owner = true
 y_sort_enabled = true
-tile_set = SubResource("TileSet_explore")
+tile_set = ExtResource("2_tileset")
 self_modulate = Color(0, 0, 0, 0.65)
 
 [node name="SituationLayer" type="Node2D" parent="WorldLayer/BoardRoot" unique_id=478481283]
