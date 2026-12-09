@@ -531,6 +531,8 @@ func _fixtures() -> Dictionary:
 	table["stage_hazards_known"] = [_stage_hazards(hz, [])]
 	table["stage_hazards_hidden_control"] = [_stage_hazards([], hz)]
 	table["stage_floor_all_base_prob0"] = [_stage_hazards([], []), "floor_prob0", _with(_stage_hazards([], []), "meta", { "t": 2 })]
+	for n in ["stage_floor_var2_only", "stage_floor_var2_mixed"]:
+		table[n] = [_stage_hazards([], []), "floor_" + n.trim_prefix("stage_floor_"), _with(_stage_hazards([], []), "meta", { "t": 2 })]
 	table["combat_board_new_floor"] = [_combat(3, recover)]
 	return table
 
@@ -883,6 +885,12 @@ func _run_step(harness: Node, step: String) -> void:
 		var board := harness.find_child("Board", true, false) as TileMapLayer
 		board.tile_set = BoardTileSetTests.tweaked_set([55, 0, 0, 0], [true, true, true, true])
 		board.owner.set("_last_paint_key", "")
+	if parts[0] == "floor_var2_only" or parts[0] == "floor_var2_mixed":
+		# Temporary review step: no-repeat flags off, so the board shows variation 2 alone or variation 2 beside base.
+		var board2 := harness.find_child("Board", true, false) as TileMapLayer
+		var probs := [0, 0, 1, 0] if parts[0] == "floor_var2_only" else [1, 0, 1, 0]
+		board2.tile_set = BoardTileSetTests.tweaked_set(probs, [false, false, false, false])
+		board2.owner.set("_last_paint_key", "")
 	if parts[0] == "inv":
 		var panels := harness.find_child("InventoryPanels", true, false)
 		if panels == null:

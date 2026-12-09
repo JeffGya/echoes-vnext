@@ -1,7 +1,7 @@
 # res://tests/StageHazardTilesTests.gd
 # V2-STAGE-010 step U1: board floor and hazard atlases, tile origin, floor variant hash.
 # Suite: `hazard_tiles`. Filter: `tests =hazard_tiles`. Expected values are hand-computed from the art sizes
-# (D-38): floor slab 128 x 99.5 (stored 128 x 100; variation 2 is 128 x 99), hazard slab 128 x 97, grid tile 128 x 64.
+# (D-38): floor slab 128 x 99.5 (stored 128 x 100 for all four variations), hazard slab 128 x 97, grid tile 128 x 64.
 
 class_name StageHazardTilesTests
 extends RefCounted
@@ -12,7 +12,7 @@ const ARCH := "res://assets/ui/stage_stop_glyphs/stop_held_up.png"
 const HELPER := "res://ui/shared/BoardHazardTiles.gd"
 const GRID_TILE := Vector2i(128, 64)
 # Last opaque row per cell, in cell order (0,0) (1,0) (0,1) (1,1): slab height minus 1.
-const FLOOR_LAST_ROW := [99, 99, 98, 99]
+const FLOOR_LAST_ROW := [99, 99, 99, 99]
 const HAZARD_LAST_ROW := [96, 96, 96, 96]
 
 
@@ -48,6 +48,7 @@ static func _span(img: Image, cx: int, cy: int, x: int) -> Vector2i:
 
 
 # Mutation: setting CELL_SIZE.y to 96 (the old clay cell) makes the expected atlas 256 x 192, not the 256 x 200 on disk.
+# Mutation: a floor variation 2 cell of 96 rows moves its last opaque row from 99 to 95 and fails FLOOR_LAST_ROW.
 # Mutation: a hazard slab scaled to 128 x 100 moves the last opaque row from 96 to 99 and fails HAZARD_LAST_ROW.
 static func _t_atlas_size() -> Dictionary:
 	var cell := BoardHazardTiles.CELL_SIZE
