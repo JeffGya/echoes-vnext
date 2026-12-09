@@ -18,7 +18,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_snap/hazard_note_in_why", Callable(t, "_t_note"))
 	runner.register_test("hazard_snap/actions_slot_keyed_unchanged", Callable(t, "_t_actions"))
 	runner.register_test("hazard_snap/hidden_never_in_snapshot_json", Callable(t, "_t_hidden"))
-	runner.register_test("hazard_snap/stage_damage_never_in_snapshot", Callable(t, "_t_damage"))
+	runner.register_test("hazard_snap/stage_damage_counter_not_in_snapshot", Callable(t, "_t_damage"))
 	runner.register_test("hazard_snap/snapshot_pure_no_write", Callable(t, "_t_pure"))
 	runner.register_test("hazard_guard/no_leak_stage_overview_snapshot", Callable(t, "_t_overview_leak"))
 
