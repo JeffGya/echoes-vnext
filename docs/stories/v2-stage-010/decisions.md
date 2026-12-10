@@ -5,6 +5,8 @@ knowledge in combat). Project-wide decisions stay in `ANSWERS.md` (LESSONS #25).
 Each entry: the decision, who decided, the date, one reason.
 All numbers in this story are PROPOSED DEFAULTS until Jeff sets them (ANSWERS #83).
 
+Story close (2026-12-10): the files `build-plan.md`, `snapshot-contract.md`, `copy.md`, `screens/`, `mockups/v1` and `mockups/v2` were deleted. Rows below that name them point to git history before the cleanup commit. The key contract is now in `CONVENTIONS.md` (section "Stage hazards (V2-STAGE-010)"). The approved player lines are in `tests/fixtures/StageHazardApprovedCopy.json`.
+
 ## Decisions (Jeff, 2026-12-06)
 
 | # | Decision | Who | Date | Reason |

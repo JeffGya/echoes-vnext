@@ -353,7 +353,7 @@ static func test_sanctum_fingerprint() -> Dictionary:
 # V2-STAGE-010 step U1 token removed on 2026-12-09 by Jeff's decision: floor weights now live in BoardTileSet.tres.
 # The old hash 5645fd6c...9eb1 returned.
 # RE-RECORDED once at story end, V2-STAGE-010 UI PR. The chain of moves and the one move that has no author are in
-# docs/stories/v2-stage-010/snapshot-contract.md and handoff.md. D-127 and the debug removal moved nothing. CI confirms.
+# docs/stories/v2-stage-010/handoff.md. D-127 and the debug removal moved nothing. CI confirms.
 const STAGE_EXPLORE_FINGERPRINT_HASH := "5b3b9c16d455e8de6281d6dae4ffed03e1590285134dbc8ae016d5542920eb62"
 
 static func test_stage_explore_fingerprint() -> Dictionary:

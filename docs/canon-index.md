@@ -81,7 +81,7 @@ exhaust an agent's budget before it does any work. `~tok` below is the cost of o
 | `1388-1394` | 740 | &nbsp;&nbsp;&nbsp;&nbsp;Thread moments (D-55) |
 | `1395-1399` | 236 | &nbsp;&nbsp;&nbsp;&nbsp;Keeper intro Thread and approved Thread copy (V2-WEAVE-003, D-41d, S12) |
 | `1400-1411` | 818 | &nbsp;&nbsp;&nbsp;&nbsp;Pickup event (V2-ITEM-001b) |
-| `1412-1423` | 921 | &nbsp;&nbsp;&nbsp;&nbsp;Stage hazards (V2-STAGE-010) |
+| `1412-1426` | 1363 | &nbsp;&nbsp;&nbsp;&nbsp;Stage hazards (V2-STAGE-010) |
 
 ## docs/Echoes vNext Working GDD.md  (41,923 tokens total)
 
