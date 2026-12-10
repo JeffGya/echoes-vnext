@@ -388,16 +388,18 @@ static func _t_gate_radius() -> Dictionary:
 	return {"ok": true}
 
 
-## D-94. Same layout as the radius test: slip cell (14,6), situation at (16,8), Chebyshev max(2,2) = 2 <= R 2. The cell is explored
-## either way. HIDDEN (not revealed) -> does not block -> one ambush. REVEALED -> blocks -> plain slip.
-## Mutation: count `explored.has(cell)` as seen again in spring_trap -> the hidden case is blocked -> red (run 2026-12-09).
+## D-94 as changed by D-128. Same layout as the radius test: slip cell (14,6), situation at (16,8), Chebyshev max(2,2) = 2 <= R 2.
+## The end-of-Advance sweep reveals every situation on an explored cell, so an explored-cell situation counts as seen: it blocks
+## the ambush (plain slip), whether or not its `revealed` flag is set yet. A situation on an UNEXPLORED cell still does not block
+## (tested above). Mutation: drop the `explored` term from `seen` in spring_trap -> the hidden case ambushes -> red.
 static func _t_gate_revealed_only() -> Dictionary:
 	var hidden := SituationModel.make("sit.0", "loot", 16, 8, 1, false)
 	var w := _trap_walk({}, [[16, 8]], [hidden])
 	if not (w["em"]["explored_cells"] as Dictionary).has("16,8"):
 		return _fail("fixture: (16,8) must be explored")
-	if _ambushes(w["em"]).size() != 1:
-		return _fail("a hidden situation on an explored cell at 2 must not block, got %s" % [w["em"]["situations"]])
+	var e0 := _blocked_error(w)
+	if e0 != "":
+		return _fail("a situation on an explored cell at 2 must block (D-128): " + e0)
 	var shown := SituationModel.make("sit.0", "loot", 16, 8, 1, false)
 	shown["revealed"] = true
 	var e := _blocked_error(_trap_walk({}, [[16, 8]], [shown]))
