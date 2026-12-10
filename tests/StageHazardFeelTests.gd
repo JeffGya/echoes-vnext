@@ -108,6 +108,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_feel/weight_hp_bar_ease_out_with_recoil", Callable(t, "_t_weight_bar"))
 	runner.register_test("hazard_feel/weight_chip_pop_back_out", Callable(t, "_t_weight_chip"))
 	runner.register_test("hazard_feel/weight_reduced_motion_no_motion", Callable(t, "_t_weight_reduced"))
+	runner.register_test("hazard_feel/reduced_motion_card_squash_rests", Callable(t, "_t_squash_rests"))
 	runner.register_test("hazard_feel/weight_no_walk_time_added", Callable(t, "_t_weight_walk"))
 	runner.register_test("hazard_feel/shot_same_row_same_arc", Callable(t, "_t_shot_same"))
 	runner.register_test("hazard_feel/shot_different_rows_different_arcs", Callable(t, "_t_shot_differ"))
@@ -1522,6 +1523,22 @@ static func _t_weight_reduced() -> Dictionary:
 	StopMarkMotion.reduced = false
 	m[0].free()
 	return { "ok": ok, "error": "reduced motion must show the resolved state with no squash, kick or number" }
+
+
+# A hit under reduced motion leaves the card at rest: scale 1, x unchanged, no tween running.
+# Mutation: skip the reduced check in play_hit.
+static func _t_squash_rests() -> Dictionary:
+	var m := _hshell(1, [_row("e0", 10, 7)])
+	var card := _cards(m)[0] as EchoCardItem
+	var x := card.position.x
+	StopMarkMotion.reduced = true
+	card.play_hit(0, 1.0)
+	var tw := _hit_tween(card)
+	var ok := card.scale == Vector2.ONE and card.position.x == x and (tw == null or not tw.is_valid())
+	StopMarkMotion.reduced = false
+	var error := "reduced motion: card scale %s, x %f (was %f), tween running %s" % [str(card.scale), card.position.x, x, str(tw != null and tw.is_valid())]
+	m[0].free()
+	return { "ok": ok, "error": error }
 
 
 # The hit-stop lives in the cards only: the screens never read the card delay, and the shell handler returns at once.

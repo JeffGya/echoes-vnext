@@ -5,6 +5,7 @@ extends RefCounted
 
 const DEFAULTS := {
 	"hazard_hold_noticed_seconds": 0.4,
+	"hazard_hold_cap_seconds": 0.8,
 	"hazard_noticed_swap_delay_seconds": 0.1,
 	"hazard_swap_noticed_seconds": 0.2,
 	"hazard_swap_missed_seconds": 0.08,
@@ -57,6 +58,17 @@ static func hold_seconds(beats_at_step: Array, cfg: Dictionary) -> float:
 		if str((b as Dictionary).get("mode", "")) == "noticed":
 			return num(cfg, "hazard_hold_noticed_seconds")
 	return 0.0
+
+
+## Pause-fatigue guard (D-120): the noticed holds of one Advance add up to at most `cap`. Over the cap, every hold shrinks by
+## cap / sum. Entry beats have no hold, so they are never in `holds`.
+static func cap_holds(holds: Array, cap: float) -> Array:
+	var sum := 0.0
+	for h in holds:
+		sum += float(h)
+	if sum <= cap or sum <= 0.0:
+		return holds
+	return holds.map(func(h: Variant) -> float: return float(h) * cap / sum)
 
 
 ## True when the beat set of this turn has not played yet. hazard_beats persist until the next Advance (D-19).

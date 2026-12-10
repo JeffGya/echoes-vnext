@@ -1020,13 +1020,19 @@ func _beats_at(step: int, seg_total: int) -> Array:
 		return BoardHazardCue.release_step(int(b.get("step_index", 0)), seg_total) == step)
 
 
-## Step -> seconds the walk pauses there for a noticed beat.
+## Step -> seconds the walk pauses there for a noticed beat. The cap is the pause-fatigue guard (D-120).
 func _beat_holds(seg_total: int) -> Dictionary:
-	var out := {}
+	var steps: Array = []
+	var raw: Array = []
 	for step in range(seg_total + 1):
 		var hold := BoardHazardCue.hold_seconds(_beats_at(step, seg_total), _presentation)
 		if hold > 0.0:
-			out[step] = hold
+			steps.append(step)
+			raw.append(hold)
+	var capped := BoardHazardCue.cap_holds(raw, BoardHazardCue.num(_presentation, "hazard_hold_cap_seconds"))
+	var out := {}
+	for i in steps.size():
+		out[steps[i]] = capped[i]
 	return out
 
 

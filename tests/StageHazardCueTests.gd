@@ -46,6 +46,10 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_cue/known_triggered_binding_no_tighten_no_wait", Callable(t, "_t_known_triggered_binding"))
 	runner.register_test("hazard_cue/known_burning_unstable_lengthened_no_reveal", Callable(t, "_t_known_burning_unstable"))
 	runner.register_test("hazard_cue/known_and_missed_mixed_path", Callable(t, "_t_known_mixed"))
+	runner.register_test("hazard_cue/hold_cap_scales_noticed_holds", Callable(t, "_t_cap_scales"))
+	runner.register_test("hazard_cue/hold_cap_leaves_entry_beats", Callable(t, "_t_cap_entry"))
+	runner.register_test("hazard_cue/hold_cap_below_cap_unchanged", Callable(t, "_t_cap_below"))
+	runner.register_test("hazard_cue/hold_cap_snippet_timing_uses_capped_total", Callable(t, "_t_cap_snippet"))
 
 
 static func _fail(m: Array, error: String) -> Dictionary:
@@ -64,8 +68,10 @@ static func _parked() -> Array:
 	return m
 
 
-static func _walk(m: Array, known: Array, beats: Array, turn: int = 1, party := Vector2i(2, 1), note: String = "", path: Array = PATH) -> void:
+static func _walk(m: Array, known: Array, beats: Array, turn: int = 1, party := Vector2i(2, 1), note: String = "", path: Array = PATH, pres: Dictionary = {}) -> void:
 	var data := StageHazardUITests._data(known)
+	if not pres.is_empty():
+		data["presentation"] = pres
 	data["travel_why"] = { "hazard_note": note }
 	data["turn_count"] = turn
 	data["party_pos"] = { "col": party.x, "row": party.y }
@@ -195,11 +201,11 @@ static func _t_noticed_hold() -> Dictionary:
 
 
 ## [seconds the walk tween runs, ids of hazard_noticed].
-static func _walk_length(known: Array, beats: Array) -> Array:
+static func _walk_length(known: Array, beats: Array, pres: Dictionary = {}) -> Array:
 	var m := _parked()
 	var ids: Array = []
 	(m[1] as StageExploreScreen).hazard_noticed.connect(func(id: String) -> void: ids.append(id))
-	_walk(m, known, beats)
+	_walk(m, known, beats, 1, Vector2i(2, 1), "", PATH, pres)
 	var tw := _tween(m)
 	var n := 0
 	while n < 600 and tw.custom_step(0.01):
@@ -829,3 +835,76 @@ static func _t_known_mixed() -> Dictionary:
 	if not _near(total, 1.2467, 0.04):
 		e.append("walk %.2f s, want 1.25" % total)
 	return { "ok": e.is_empty(), "error": ", ".join(e) }
+
+
+# U7a (D-120). Every config value differs from the default, so a key read by a wrong name falls back and fails.
+const CAP_PRES := { "hazard_hold_noticed_seconds": 0.5, "hazard_hold_cap_seconds": 0.9 }
+const THREE_KNOWN := [{ "type": "burning", "col": 1, "row": 0, "triggered": false }, { "type": "burning", "col": 2, "row": 0, "triggered": false },
+	{ "type": "burning", "col": 2, "row": 1, "triggered": false }]
+
+
+static func _three_noticed() -> Array:
+	return [_beat("burning", 1, 0, 1, "noticed", "a"), _beat("burning", 2, 0, 2, "noticed", "b"), _beat("burning", 2, 1, 3, "noticed", "c")]
+
+
+## The holds the screen builds for the beats it has pending: step -> seconds.
+static func _holds(known: Array, beats: Array, pres: Dictionary) -> Dictionary:
+	var m := _parked()
+	_walk(m, known, beats, 1, Vector2i(2, 1), "", PATH, pres)
+	var out: Dictionary = (m[1] as StageExploreScreen).call("_beat_holds", 3)
+	m[0].free()
+	return out
+
+
+# Three noticed holds of 0.5 s add to 1.5 s; the cap is 0.9 s, so each shrinks to 0.3 s. The pure math: 1.2 s over a 0.8 s cap gives 0.2667 each.
+# Mutation: remove the clamp in cap_holds, or read the cap key by a wrong name (the 0.8 default gives 0.2667, not 0.3).
+static func _t_cap_scales() -> Dictionary:
+	var pure := BoardHazardCue.cap_holds([0.4, 0.4, 0.4], 0.8)
+	var holds := _holds(THREE_KNOWN, _three_noticed(), CAP_PRES)
+	var ok := pure.size() == 3 and pure.all(func(h: float) -> bool: return _near(h, 0.2667, 0.0005))
+	ok = ok and holds.size() == 3 and holds.values().all(func(h: float) -> bool: return _near(h, 0.3, 0.0005))
+	return { "ok": ok, "error": "pure %s, screen %s (want 0.2667 x3, 0.3 x3)" % [str(pure), str(holds)] }
+
+
+# Two noticed holds and one missed entry beat. The missed beat has no hold and is not in the sum. Two holds of 0.5 s are 1.0 s over
+# the 0.9 s cap, so each is 0.45 s. Entry beats keep their time: the walk grows by the capped holds only.
+# Mutation: put the entry beats into the cap (a hold for every beat), or leave the clamp out.
+static func _t_cap_entry() -> Dictionary:
+	var known := [THREE_KNOWN[0], THREE_KNOWN[1], { "type": "binding", "col": 2, "row": 1, "triggered": false }]
+	var beats := [_beat("burning", 1, 0, 1, "noticed", "a"), _beat("burning", 2, 0, 2, "noticed", "b"), _beat("binding", 2, 1, 3, "missed")]
+	var holds := _holds(known, beats, CAP_PRES)
+	var with_holds: float = _walk_length(known, beats, CAP_PRES)[0]
+	var entry_only: float = _walk_length([known[2]], [beats[2]], CAP_PRES)[0]
+	var ok := holds.size() == 2 and not holds.has(3) and holds.values().all(func(h: float) -> bool: return _near(h, 0.45, 0.0005))
+	ok = ok and absf((with_holds - entry_only) - 0.9) <= 0.02
+	return { "ok": ok, "error": "holds %s, walk %.2f vs entry only %.2f (want holds 0.45 x2 on steps 1 and 2, difference 0.9)" % [str(holds), with_holds, entry_only] }
+
+
+# One hold under the cap stays as it is. Mutation: scale every hold to the cap even when the sum is below it.
+static func _t_cap_below() -> Dictionary:
+	var pure := BoardHazardCue.cap_holds([0.4], 0.8)
+	var holds := _holds([THREE_KNOWN[0]], [_beat("burning", 1, 0, 1, "noticed", "a")], CAP_PRES)
+	var ok := pure == [0.4] and holds.size() == 1 and _near(float(holds[1]), 0.5, 0.0005)
+	return { "ok": ok, "error": "pure %s, screen %s (want [0.4], {1: 0.5})" % [str(pure), str(holds)] }
+
+
+# The ghost-text snippet starts after the walk and the capped holds: 0.5 + 0.9 = 1.4 s. The uncapped total would be 2.0 s.
+# Mutation: sum the holds before the cap.
+static func _t_cap_snippet() -> Dictionary:
+	var m := _parked()
+	var data := StageHazardUITests._data(THREE_KNOWN)
+	data["presentation"] = CAP_PRES
+	data["turn_count"] = 1
+	data["party_pos"] = { "col": 2, "row": 1 }
+	data["traveled_path"] = PATH
+	data["hazard_beats"] = _three_noticed()
+	data["travel_snippet"] = "Quiet road."
+	(m[1] as StageExploreScreen).set_snapshot({ "type": "flow.stage_explore", "data": data, "actions": {} })
+	var tw := (m[1] as StageExploreScreen).get("_snippet_tween") as Tween
+	var lbl := (m[1] as StageExploreScreen).get("_travel_snippet_lbl") as Label
+	tw.custom_step(1.3)
+	var before := lbl.modulate.a
+	tw.custom_step(0.3)
+	var after := lbl.modulate.a
+	m[0].free()
+	return { "ok": before == 0.0 and after > 0.0, "error": "snippet alpha %.3f at 1.3 s (want 0), %.3f at 1.6 s (want above 0)" % [before, after] }
