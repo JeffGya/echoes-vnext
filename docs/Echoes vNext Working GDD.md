@@ -1337,6 +1337,10 @@ Current pre-run readability direction:
 
 The pre-run autonomy-readiness ladder and the in-combat ping-response vocabulary are related but distinct. `aligned / strained / hesitant / refusing` is a hidden forecast of party coherence. `Align / Interpret / Hesitate / Object / Refuse` is an event-local, player-facing explanation of how one Echo fixed as a recipient when the ping is confirmed responds to that ping. A ping response is not a permanent personality label, a new emotion tier, or an obedience score.
 
+### Health
+
+An Echo has one health value that persists across stage, combat and Sanctum. Damage lowers it. Healing is free. It happens in the Sanctum, over time, during active play and offline. Offline healing is slower than active healing. No healing happens inside a stage, except one-time events and single-use items. Institutions can speed healing or raise an Echo's maximum health. A hurt Echo can fight; the Keeper chooses. An Echo that remembers an enemy kind that nearly killed it can lose morale or gain fear.
+
 ### Hidden maturity-expression layer
 
 The current build has implementation-facing behavior scaffolding that should be retained in concept, but re-framed in this GDD.
