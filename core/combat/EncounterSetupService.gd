@@ -277,7 +277,11 @@ func setup(t: int) -> void:
 			base_count += int(spawn_cfg.get("late_count_bonus", 1))
 		var enemy_count: int = mini(base_count, max_count)
 		if is_ambush_fight(flow_ctx):
-			enemy_count = ambush_enemy_count(enemy_count, ConfigService.get_stage_hazards_cfg(flow_ctx.config_service) if flow_ctx.config_service != null else {})
+			var amb_cfg: Dictionary = ConfigService.get_stage_hazards_cfg(flow_ctx.config_service) if flow_ctx.config_service != null else {}
+			var amb_count: int = ambush_enemy_count(enemy_count, amb_cfg)
+			if logger != null:
+				logger.info(t, "encounter.ambush_size", "Ambush enemy count applied" if amb_count != enemy_count or (amb_cfg.get("trap", {}) as Dictionary).has("ambush_size_share") else "Ambush fight without ambush_size_share", {"before": enemy_count, "after": amb_count})
+			enemy_count = amb_count
 
 		# Select spawn group and build enemy actors.
 		var actors_data: Dictionary = actors_json.get("data", {})

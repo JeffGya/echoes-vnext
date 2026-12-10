@@ -1273,7 +1273,8 @@ func _finish_hazard_beats() -> void:
 	_beat_lead.clear()
 	_known_steps.clear()
 	_party_layer.call("set_flash", 0.0)
-	camera.cancel_shake()
+	if camera != null:
+		camera.cancel_shake()
 	_cam_hold = false
 
 
@@ -2432,7 +2433,8 @@ func _cut_effects() -> void:
 	for t in [_stop_tween, _cross_tween]:
 		if t != null and t.is_valid():
 			t.kill()
-	camera.cancel_shake()
+	if camera != null:
+		camera.cancel_shake()
 	_step_progress_bar.call("show_crosses")
 	if _snippet_tween != null and _snippet_tween.is_valid():
 		_snippet_tween.kill()
@@ -2448,7 +2450,8 @@ func _exit_tree() -> void:
 	for t in [_travel_tween, _stop_tween, _cross_tween, _snippet_tween, _ambush_tween] + _fx_tweens:
 		if t != null and t.is_valid():
 			t.kill()
-	camera.cancel_shake()
+	if camera != null:
+		camera.cancel_shake()
 
 
 func _is_travelling() -> bool:

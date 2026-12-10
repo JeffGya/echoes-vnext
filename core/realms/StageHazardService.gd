@@ -235,7 +235,7 @@ static func trigger_entry(explore_map: Dictionary, entered: Dictionary, from_cel
 		var sit_cells: Dictionary = {}
 		for s_v in explore_map.get("situations", []):
 			var s: Dictionary = s_v
-			if not bool(s.get("resolved", false)) and not bool(s.get("passed", false)):
+			if not bool(s.get("resolved", false)) and not bool(s.get("passed", false)) and bool(s.get("revealed", false)):
 				sit_cells["%d,%d" % [int(s["pos"]["col"]), int(s["pos"]["row"])]] = true
 		out["slip"] = {} if fx.get("no_slip", false) else slip_side_cell(entered, from_cell, fx["walkable"], fx["bounds"],
 			CampaignSeed.get_rng_from(int(fx["realm_seed"]), stream), sit_cells,
@@ -291,7 +291,10 @@ static func spring_trap(explore_map: Dictionary, hazard_id: String, slip_cell: D
 		if bool(s.get("resolved", false)):
 			continue
 		var on_cell_blocks := d == 0 and not bool(s.get("passed", false))
-		if on_cell_blocks or (d > 0 and d <= radius and bool(s.get("revealed", false)) and not bool(s.get("passed", false))):
+		# The sweep at the end of the Advance reveals every situation on an explored cell, so count those as revealed now.
+		var sp: Dictionary = s["pos"]
+		var seen: bool = bool(s.get("revealed", false)) or (fx.get("explored", {}) as Dictionary).has("%d,%d" % [int(sp["col"]), int(sp["row"])])
+		if on_cell_blocks or (d > 0 and d <= radius and seen and not bool(s.get("passed", false))):
 			blocked = true
 	hazard["trapped"] = false
 	for k_v in explore_map.get("known_hazards", []):
