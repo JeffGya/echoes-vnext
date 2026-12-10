@@ -58,6 +58,8 @@ static func _all() -> Array:
 			"commands": [],
 		},
 		_commands("path_realm", PLACE_PATH, "Realm", ["realm show", "realm select realm.01", "realm select realm.02"]),
+		# TEMPORARY V2-STAGE-010 (remove with the debug.hazard.* commands, D-94). `hazard place` needs a cell, so it stays console only.
+		_commands("path_hazard", PLACE_PATH, "Hazards (stage only)", ["hazard reveal", "hazard reveal all", "hazard trap"]),
 		_commands("combat_force", PLACE_COMBAT, "Force a fight (path view only)", ["force_claimant_combat", "spawn_ally", "force_charge_pressure on", "force_charge_pressure off"]),
 		_commands("combat_guide", PLACE_COMBAT, "Guide and stop short", ["guide hold", "guide clear", "stopshort", "combat_objective show"]),
 	]

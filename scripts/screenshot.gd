@@ -506,6 +506,7 @@ func _fixtures() -> Dictionary:
 		"debugmenu_arm": ["dbg:open", "dbg:scenario:2", "dbg:press:SceneCheckButton"],
 		"debugmenu_tab_sanctum": ["dbg:open", "dbg:tab:sanctum"],
 		"debugmenu_tab_combat": ["dbg:open", "dbg:tab:combat"],
+		"debugmenu_hazard": ["dbg:open", "dbg:scenario:4"],  # TEMPORARY V2-STAGE-010 (D-94)
 		"pickup_host": [_pickup_host()],
 		"pickup_pack_empty": ["real_pickup:empty"],
 		"pickup_pack_near": ["real_pickup:near"],

@@ -340,7 +340,7 @@ After a new `class_name`, run `--import` first (400 s alarm). Register each new 
 - Action payloads: `{ "type": "debug.hazard.reveal", "all": bool }` and `{ "type": "debug.hazard.place", "hazard_type": String, "col": int, "row": int }`.
 - Log lines: `debug.hazard.reveal` (data `rows`, `added`), `debug.hazard.place` (data `id`), `debug.hazard.place.denied` and `debug.hazard.reveal.denied` (data `reason`: `no_active_stage`, `unknown_type`, `cell_not_walkable`, `cell_already_has_hazard`, `col_row_not_integer`).
 - A placed hazard stays hidden. Walk near it, or run `hazard reveal all`, to see it.
-- Remove: the two `match` labels in `FlowRuntime`, `handle_hazard_*` in `DebugController`, `debug_*` in `StageHazardService`, the two tests in `StageHazardRevealTests`, the console parser, and set `EXPECTED_ACTION_COUNT` back to 95.
+- Remove: the two `match` labels in `FlowRuntime`, `handle_hazard_*` in `DebugController`, `debug_*` in `StageHazardService`, the two tests in `StageHazardRevealTests`, the console parser, the `path_hazard` record in `DebugScenarios` (debug menu, Path tab), its form line in `PickupDebugMenuTests` (`_VALID_FORMS` and `_t_hazard_records`), the `debugmenu_hazard` fixture in `scripts/screenshot.gd`, and set `EXPECTED_ACTION_COUNT` back to 95.
 
 ### B5. Effects when stepped on
 - `StageHazardService.trigger_entry(...)`, called from the step loop when the entered cell holds a hidden or known hazard.
