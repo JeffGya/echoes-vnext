@@ -36,6 +36,11 @@ signal travel_started
 signal stop_beat(beat: StringName)
 ## A noticed hazard is released on the board. RealmShell pulses the card of the noticing Echo. The id is never shown.
 signal hazard_noticed(echo_id: String)
+## An unstable, binding or burning effect will fire in this walk. RealmShell holds every card's word from before.
+signal hazard_effect_planned
+## The effect fires now (push settled, or impact). RealmShell plays the dim pulse and the chip on every Echo card. It carries no
+## hazard type: the chip shows the card's own status word.
+signal hazard_effect_fired
 
 # ─── Tile constants ───────────────────────────────────────────────────────────
 const _TILE_SOURCE_ID:    int      = 0
@@ -179,6 +184,8 @@ var _fx_keys: Array = []
 # does not play it (replay, reduced motion) still treats the slip as a push, but jumps.
 var _token_plan: Dictionary = {}
 var _token_play := false
+# True from hazard_effect_planned until hazard_effect_fired, so the effect fires once per walk.
+var _fx_pending := false
 # While a push plays, the camera follows `_cam_focus` (board-local) instead of the token: it lingers on the hazard cell.
 var _cam_hold := false
 var _cam_focus := Vector2.ZERO
@@ -591,6 +598,7 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 		var why_hz_v: Variant = data.get("travel_why", {})
 		var hazard_note := str((why_hz_v as Dictionary).get("hazard_note", "")) if why_hz_v is Dictionary else ""
 		_token_plan = BoardHazardCue.token_plan(traveled_path, known_v if known_v is Array else [], hazard_note)
+		_plan_effect_feedback(why_hz_v if why_hz_v is Dictionary else {}, traveled_path, known_v if known_v is Array else [])
 		var holds := _beat_holds(seg_total)
 		var hold_total := 0.0
 		for h in holds.values():
@@ -1145,9 +1153,29 @@ func _add_token_impact(type: String, wait: float = 0.0) -> float:
 	var total := BoardHazardCue.impact_seconds(_presentation)
 	if wait > 0.0:
 		_travel_tween.tween_interval(wait)
+	_travel_tween.tween_callback(_fire_effect_feedback)
 	_travel_tween.tween_method(_apply_token_impact.bind(type), 0.0, total, total)
 	_travel_tween.tween_callback(Callable(_party_layer, "set_impact").bind(0.0, 0.0))
 	return wait + total
+
+
+## Announces the emotion feedback of this walk when an effect will fire and the walk plays its token reaction (not a replay,
+## not reduced motion). A slip with no side cell ("slipped") and an unstable hold with no side cell ("held" on an unstable end cell,
+## told apart by StageWhyText) have no push and no impact: the latch in _begin_stop_beats fires them. A "held" note from any
+## other cell does not plan.
+func _plan_effect_feedback(why: Dictionary, path: Array, known: Array) -> void:
+	_fx_pending = false
+	var note := str(StageWhyText.with_ground_note(why, path, known).get("hazard_note", ""))
+	if not _token_play or not (bool(_token_plan["push"]) or str(_token_plan["impact"]) != "" or note == "slipped" or note == "unstable_held"):
+		return
+	_fx_pending = true
+	hazard_effect_planned.emit()
+
+
+func _fire_effect_feedback() -> void:
+	if _fx_pending:
+		_fx_pending = false
+		hazard_effect_fired.emit()
 
 
 func _apply_token_impact(q: float, type: String) -> void:
@@ -1167,6 +1195,7 @@ func _add_push(slip_local: Vector2, trapped: bool) -> float:
 	_travel_tween.tween_interval(BoardHazardCue.push_stop_seconds(trapped, _presentation))
 	_travel_tween.tween_callback(_on_travel_segment.bind(slip_local, slide))
 	_travel_tween.tween_interval(slide + BoardHazardCue.num(_presentation, "hazard_push_settle_seconds"))
+	_travel_tween.tween_callback(_fire_effect_feedback)
 	return BoardHazardCue.push_total_seconds(trapped, _presentation)
 
 
@@ -2322,6 +2351,7 @@ func _build_stop_plan(data: Dictionary) -> Dictionary:
 
 ## The walk has ended. Advance is ready now; the stop beats never block a press (a press cuts them).
 func _begin_stop_beats() -> void:
+	_fire_effect_feedback()
 	_on_input_ready()
 	if _stop_plan.is_empty():
 		return

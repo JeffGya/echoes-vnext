@@ -3387,7 +3387,16 @@
 					"glyph_card_cap_px": 26.0,
 					"glyph_why_share": 0.04,
 					"glyph_why_floor_px": 28.0,
-					"glyph_why_cap_px": 40.0
+					"glyph_why_cap_px": 40.0,
+					"_comment_emotion_feedback": "PROPOSED DEFAULT (V2-STAGE-010 U6, D-23, D-89, D-113): emotion feedback after a hazard effect fires. Source: docs/stories/v2-stage-010/mockups/v3/index.html (emo: dim .55 over 0.5 s from 0.1 s, chip 0.8 s from 0.3 s, pop 1.08). dim = portrait dim pulse (delay, length, peak alpha). chip = status chip flash on every active Echo card (delay, length, scale peak). card_stagger = delay between cards (D-89). feedback_hold_fallback_seconds: a card that holds its before word settles to the real word after this long when no impact arrives. The builder proposed the fallback value. Tune in play.",
+					"emotion_dim_delay_seconds": 0.1,
+					"emotion_dim_seconds": 0.5,
+					"emotion_dim_peak": 0.55,
+					"emotion_chip_delay_seconds": 0.3,
+					"emotion_chip_seconds": 0.8,
+					"emotion_chip_scale_peak": 1.08,
+					"emotion_card_stagger_seconds": 0.06,
+					"feedback_hold_fallback_seconds": 2.0
 				},
 
 			"_anansi_snippet_events_note": "V2-STAGE-004 P5 (playtest): Anansi travel snippets are event-driven, not cadence-based. Each key toggles whether Anansi may whisper at that narrative moment (deterministic line pick still applies). Set false to silence that moment.",

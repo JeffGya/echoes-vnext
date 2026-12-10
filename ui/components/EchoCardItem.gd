@@ -2,7 +2,7 @@
 # UI-003: Echo status card for RealmShell bottom bar.
 # Handles two data shapes:
 #   Encounter/Resolve: { name, hp, max_hp, emotional_status, faction }
-#   Stage/StageMap:    { name, rank, calling_origin, emotional_status }
+#   Stage/StageMap:    { name, rank, calling_origin, emotional_status, hp, max_hp }
 # Data bind only — no colors. All styling via Godot theme.
 # V2-EMOTION-002: emotional_status is the sole player-facing feeling field.
 # V2-STAGE-004 P3c: an optional GUIDE_SPIRIT ally variant — same card, gold accent +
@@ -42,6 +42,8 @@ const _ALLY_PANEL_STYLE: StyleBox = preload("res://ui/components/EchoCardAllyAcc
 @onready var party_label: Label = %PartyLabel
 @onready var _token_disc: Panel = %TokenDisc
 @onready var _portrait: ColorRect = %PortraitPanel
+@onready var _dim: ColorRect = %PortraitDim
+@onready var _chip: EmotionChip = %FeedbackChip
 
 var _actor_id: String = ""
 var _is_party := false
@@ -58,6 +60,13 @@ var _pulse: Tween
 var _glyph_pressed := false
 ## The snapshot's presentation timings, set by RealmShell. Read for the press feedback.
 var presentation: Dictionary = {}
+# The status word the last snapshot gave (after any effect), and the word before it. The before word is only
+# valid in the frame that changed it: the shell holds it in that same call, or never.
+var _status := ""
+var _prev_status := ""
+var _prev_frame := -1
+var _feedback: Tween
+var _fallback: Tween
 
 func _ready() -> void:
 	focus_exited.connect(queue_redraw)
@@ -168,6 +177,86 @@ func stop_pulse() -> void:
 func stop_motion() -> void:
 	stop_pulse()
 	_motion.stop()
+	settle_feedback()
+
+
+## An effect is about to fire: the card keeps the word it had until the impact beat. A fallback timer releases the
+## hold when no impact arrives. Reduced motion holds nothing.
+func hold_before() -> void:
+	if StopMarkMotion.reduced:
+		return
+	if _prev_status != "" and Engine.get_process_frames() == _prev_frame:
+		_show_status(_prev_status)
+	_arm_fallback()
+
+
+## A noticed beat is not the impact yet: a hold that is active gets a fresh fallback time. No hold, no timer.
+func rearm_fallback() -> void:
+	if _fallback != null and _fallback.is_valid():
+		_arm_fallback()
+
+
+func _arm_fallback() -> void:
+	_kill(_fallback)
+	_fallback = create_tween()
+	_fallback.tween_interval(StopMarkMotion.pres(presentation, "feedback_hold_fallback_seconds", 2.0))
+	_fallback.tween_callback(settle_feedback)
+
+
+## The effect fired: a portrait dim pulse and a status chip with the real word, then the word swaps in the status row.
+## `order` is the card's place in the bar; each later card starts a little after the one before.
+func play_feedback(order: int = 0) -> void:
+	if StopMarkMotion.reduced or _status == "":
+		settle_feedback()
+		return
+	_kill(_fallback)
+	_kill(_feedback)
+	var p := presentation
+	var stagger := float(order) * StopMarkMotion.pres(p, "emotion_card_stagger_seconds", 0.06)
+	var dim_delay := stagger + StopMarkMotion.pres(p, "emotion_dim_delay_seconds", 0.1)
+	var dim_seconds := StopMarkMotion.pres(p, "emotion_dim_seconds", 0.5)
+	var chip_delay := stagger + StopMarkMotion.pres(p, "emotion_chip_delay_seconds", 0.3)
+	var chip_seconds := StopMarkMotion.pres(p, "emotion_chip_seconds", 0.8)
+	_chip.setup(_status, true)
+	_chip.pivot_offset = _chip.size * 0.5
+	_feedback = create_tween().set_parallel(true)
+	_feedback.tween_method(_set_dim, 0.0, 1.0, dim_seconds).set_delay(dim_delay)
+	_feedback.tween_callback(_show_status.bind(_status)).set_delay(chip_delay)
+	_feedback.tween_method(_set_chip, 0.0, 1.0, chip_seconds).set_delay(chip_delay)
+	_feedback.tween_callback(settle_feedback).set_delay(maxf(dim_delay + dim_seconds, chip_delay + chip_seconds))
+
+
+## Ends any feedback or hold at once and shows the real word. The one safe point: setup() and every press call it.
+func settle_feedback() -> void:
+	_kill(_fallback)
+	_kill(_feedback)
+	_dim.color.a = 0.0
+	_chip.visible = false
+	_chip.scale = Vector2.ONE
+	if _status != "":
+		_show_status(_status)
+
+
+func _show_status(status: String) -> void:
+	status_label.text = EmotionPresentation.display_name(status)
+	status_label.theme_type_variation = EmotionPresentation.text_theme(status)
+
+
+func _set_dim(q: float) -> void:
+	_dim.color.a = StopMarkMotion.pres(presentation, "emotion_dim_peak", 0.55) * sin(PI * q)
+
+
+## Fades in over the first 15 percent, holds, fades out over the last 30 percent; the scale pops once.
+func _set_chip(q: float) -> void:
+	_chip.visible = true
+	_chip.modulate.a = q / 0.15 if q < 0.15 else ((1.0 - q) / 0.3 if q > 0.7 else 1.0)
+	var peak := StopMarkMotion.pres(presentation, "emotion_chip_scale_peak", 1.08)
+	_chip.scale = Vector2.ONE * (1.0 + (peak - 1.0) * sin(PI * clampf(q * 1.6, 0.0, 1.0)))
+
+
+func _kill(t: Tween) -> void:
+	if t != null and t.is_valid():
+		t.kill()
 
 
 func _release_glyph() -> void:
@@ -249,8 +338,11 @@ func setup(actor: Dictionary) -> void:
 		hp_bar.visible = false
 
 	var status := EmotionPresentation.normalize(str(actor.get("emotional_status", "")))
-	status_label.text = EmotionPresentation.display_name(status)
-	status_label.theme_type_variation = EmotionPresentation.text_theme(status)
+	if status != _status:
+		_prev_status = _status
+		_prev_frame = Engine.get_process_frames()
+	_status = status
+	settle_feedback()
 
 	# Recruited-ally companion tag: a durable roster echo recruited via V2-STAGE-004 Phase 4
 	# (origin == "recruited_ally") is tagged in any list that uses this card. Distinct from the

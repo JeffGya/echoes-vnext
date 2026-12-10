@@ -169,6 +169,8 @@ func _update_echo_bar(snap: Dictionary) -> void:
 	# Cards live across snapshots and are updated in place. A card that took a press must still be
 	# there for its release, and the bar must not jump. Cards are matched by kind and actor id (by
 	# kind and position when the id is empty); new ones are added, gone ones removed.
+	var pres_v: Variant = data.get("presentation", {})
+	var pres: Dictionary = pres_v if pres_v is Dictionary else {}
 	var wanted: Array[Dictionary] = []
 	var empty_ids: Dictionary = {}
 	for actor in party:
@@ -204,6 +206,7 @@ func _update_echo_bar(snap: Dictionary) -> void:
 			_:
 				card.setup(entry["actor"])
 		_echo_bar.move_child(card, i)
+		card.presentation = pres
 	for gone in existing.values():
 		_echo_bar.remove_child(gone)
 		(gone as Node).queue_free()
@@ -397,8 +400,26 @@ func _on_stop_beat(beat: StringName) -> void:
 ## A noticed hazard is released on the board: the noticing Echo's portrait pulses (U4).
 func _on_hazard_noticed(echo_id: String) -> void:
 	for child in _echo_bar.get_children():
-		if child is EchoCardItem and (child as EchoCardItem).actor_id() == echo_id:
-			(child as EchoCardItem).pulse_portrait(_pres)
+		if child is EchoCardItem:
+			(child as EchoCardItem).rearm_fallback()
+			if (child as EchoCardItem).actor_id() == echo_id:
+				(child as EchoCardItem).pulse_portrait(_pres)
+
+
+## An unstable, binding or burning effect is about to fire: every Echo card keeps its word from before until the impact.
+func _on_hazard_effect_planned() -> void:
+	for child in _echo_bar.get_children():
+		if child is EchoCardItem:
+			(child as EchoCardItem).hold_before()
+
+
+## The effect fired: every active Echo card plays the dim pulse and the chip, one after the other.
+func _on_hazard_effect_fired() -> void:
+	var order := 0
+	for child in _echo_bar.get_children():
+		if child is EchoCardItem:
+			(child as EchoCardItem).play_feedback(order)
+			order += 1
 
 
 func _stop_motion_off() -> void:
@@ -557,6 +578,10 @@ func _show_overlay_for_type(snap_type: String, snap: Dictionary) -> void:
 		_active_overlay.connect("stop_beat", _on_stop_beat)
 	if _active_overlay != null and _active_overlay.has_signal("hazard_noticed"):
 		_active_overlay.connect("hazard_noticed", _on_hazard_noticed)
+	if _active_overlay != null and _active_overlay.has_signal("hazard_effect_planned"):
+		_active_overlay.connect("hazard_effect_planned", _on_hazard_effect_planned)
+	if _active_overlay != null and _active_overlay.has_signal("hazard_effect_fired"):
+		_active_overlay.connect("hazard_effect_fired", _on_hazard_effect_fired)
 	if _active_overlay != null and _active_overlay.has_signal("why_requested"):
 		_active_overlay.connect("why_requested", _on_why_requested)
 	if _active_overlay != null and _active_overlay.has_signal("modal_requested"):
