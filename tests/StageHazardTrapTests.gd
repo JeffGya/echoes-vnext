@@ -28,8 +28,6 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_effects/ambush_gate_counts_revealed_only", Callable(t, "_t_gate_revealed_only"))
 	runner.register_test("hazard_effects/ambush_fires_over_passed_situation_on_slip_cell", Callable(t, "_t_passed_on_slip_cell"))
 	runner.register_test("hazard_effects/ambush_fires_over_passed_situation_in_radius", Callable(t, "_t_passed_in_radius"))
-	runner.register_test("hazard_effects/debug_place_trap_next_to_party", Callable(t, "_t_debug_place_trap"))
-	runner.register_test("hazard_effects/debug_trap_command_gate_and_place", Callable(t, "_t_debug_trap_command"))
 	runner.register_test("hazard_effects/ambush_fight_is_smaller", Callable(t, "_t_ambush_size"))
 	runner.register_test("hazard_effects/slip_onto_situation_engages_visible_and_hidden", Callable(t, "_t_slip_onto_situation"))
 	runner.register_test("hazard_effects/trap_with_situation_on_slip_cell_engages_it_and_is_spent", Callable(t, "_t_trap_sit_on_cell"))
@@ -439,78 +437,6 @@ static func _t_passed_in_radius() -> Dictionary:
 	passed["passed"] = true
 	var amb := _ambushes(_trap_walk({}, [[16, 8]], [passed])["em"])
 	return {"ok": amb.size() == 1, "error": "a revealed PASSED situation at 2 must not block, ambushes %d" % amb.size()}
-
-
-# TEMPORARY (V2-STAGE-010, remove with the debug.hazard.* commands, D-94).
-## Row 5, cols 0..9, plus the pocket (5,6). Party (4,5). By hand, a cell needs a legal step and a legal side cell.
-## Heading east: heading cell (5,5), step direction (1,0), sides (5,6) walkable and (5,4) not -> qualifies. Id haz.0.
-## Heading west: heading cell (3,5), sides (3,4) and (3,6) both not walkable -> skipped. Next in (col,row) order: (5,5) qualifies.
-## No pocket: no cell has a side -> "no_free_cell" and no hazard added.
-## Mutation: drop the has_side check -> heading west places at (3,5), not (5,5) -> red.
-static func _t_debug_place_trap() -> Dictionary:
-	var cells: Array = [[5, 6]]
-	for c in 10:
-		cells.append([c, ROW])
-	var terrain := {"bounds": {"w": 10, "h": 8}, "plateaus": [{"col": 0, "row": 0, "w": 10, "h": 8, "cells": cells}], "bridges": [], "islands": []}
-	var cfg := {"placement": {"min_between_same": 0, "min_between_other": 0}}
-	for case: Array in [[3, 5, 5], [5, 3, 5]]:
-		var em := {"width": 10, "height": 8, "terrain": terrain.duplicate(true), "party_pos": {"col": 4, "row": ROW},
-			"last_traveled_origin": {"col": case[0], "row": ROW}, "hidden_hazards": [], "known_hazards": [], "situations": []}
-		var err: Array = []
-		var id := Hazards.debug_place_trap(em, cfg, err)
-		var h := _by_id(em["hidden_hazards"], id)
-		if id != "haz.0" or str(h.get("type", "")) != "unstable" or not bool(h.get("trapped", false)) or int(h["col"]) != case[2] or int(h["row"]) != ROW:
-			return _fail("origin col %d: want trapped unstable haz.0 at (%d,5), got %s %s %s" % [case[0], case[2], id, h, err])
-	# Heading cell and first qualifying neighbour differ. Pockets (5,6) and (3,6). Party (4,5), heading east (origin col 3).
-	# By hand: neighbours run (col,row) order. (3,5) comes first: step (-1,0), side (3,6) walkable -> qualifies. Heading cell
-	# (5,5): step (1,0), side (5,6) walkable -> qualifies. The heading cell is tried first -> (5,5). Inverted sign -> (3,5).
-	# Mutation: invert the heading sign in debug_place_trap -> (3,5) -> red.
-	var two := cells.duplicate()
-	two.append([3, 6])
-	var em2 := {"width": 10, "height": 8, "terrain": {"bounds": {"w": 10, "h": 8}, "plateaus": [{"col": 0, "row": 0, "w": 10, "h": 8, "cells": two}], "bridges": [], "islands": []},
-		"party_pos": {"col": 4, "row": ROW}, "last_traveled_origin": {"col": 3, "row": ROW}, "hidden_hazards": [], "known_hazards": [], "situations": []}
-	var h2 := _by_id(em2["hidden_hazards"], Hazards.debug_place_trap(em2, cfg, []))
-	if int(h2.get("col", -1)) != 5 or int(h2.get("row", -1)) != ROW:
-		return _fail("heading east with two qualifying cells: want the heading cell (5,5), got %s" % [h2])
-	var bare := {"width": 10, "height": 8, "terrain": {"bounds": {"w": 10, "h": 8}, "plateaus": [{"col": 0, "row": 0, "w": 10, "h": 8,
-		"cells": cells.slice(1)}], "bridges": [], "islands": []}, "party_pos": {"col": 4, "row": ROW}, "hidden_hazards": [], "known_hazards": [], "situations": []}
-	var err2: Array = []
-	if Hazards.debug_place_trap(bare, cfg, err2) != "" or err2 != ["no_free_cell"] or not (bare["hidden_hazards"] as Array).is_empty():
-		return _fail("a corridor with no side cell must refuse with no_free_cell: %s" % [err2])
-	if Hazards.ambush_allowed("realm.prologue", 1, 3) or Hazards.ambush_allowed("realm.01", 0, 0) \
-			or not Hazards.ambush_allowed("realm.01", 0, 1) or not Hazards.ambush_allowed("realm.01", 1, 0):
-		return _fail("ambush_allowed: prologue and (run 0, stage 0) gated, all else allowed")
-	return {"ok": true}
-
-
-# TEMPORARY (V2-STAGE-010, remove with the debug.hazard.* commands, D-94). Through FlowRuntime.dispatch, the real path.
-## Gated stage (run 0, stage 0): denied with reason ambush_gated and a message, nothing placed. Allowed stage: a trapped unstable
-## hazard appears next to the party at (14,6). By hand: (15,6) is the first qualifying cell (the other free neighbour (13,5) and (15,5)
-## have no legal side cell; (14,5) holds haz.0). Mutation: drop the ambush_allowed check in handle_hazard_trap -> placed -> red.
-static func _t_debug_trap_command() -> Dictionary:
-	for gated in [true, false]:
-		var w := _trap_walk({"run_index": 0 if gated else 1, "stage": 0}, [[15, ROW + 1]])
-		var rt: FlowRuntime = w["runtime"]
-		var em: Dictionary = w["em"]
-		var before := (em["hidden_hazards"] as Array).size()
-		rt.logger.set_level("info")
-		var from := rt.logger.get_logs().size()
-		rt.dispatch({"type": "debug.hazard.trap"})
-		var logs: Array = rt.logger.get_logs().slice(from)
-		var types: Array = logs.map(func(e: Dictionary) -> String: return str(e["type"]))
-		var now: Array = RealmService.selected_stage(rt.flow_ctx)["explore_map"]["hidden_hazards"]
-		if gated:
-			var denied: Array = logs.filter(func(e: Dictionary) -> bool: return str(e["type"]) == "debug.hazard.trap.denied")
-			if denied.size() != 1 or str(denied[0]["data"].get("reason", "")) != "ambush_gated" or str(denied[0]["data"].get("message", "")) == "" or now.size() != before:
-				return _fail("gated stage must deny with a message and place nothing: %s, hazards %d -> %d" % [types, before, now.size()])
-		else:
-			var placed := now.filter(func(h: Dictionary) -> bool: return h["id"] != "haz.0")
-			if not types.has("debug.hazard.trap") or placed.size() != 1 or not bool(placed[0]["trapped"]) or str(placed[0]["type"]) != "unstable":
-				return _fail("allowed stage must place one trapped unstable hazard: %s, %s" % [types, now])
-			var party: Dictionary = em["party_pos"]
-			if maxi(absi(int(placed[0]["col"]) - int(party["col"])), absi(int(placed[0]["row"]) - int(party["row"]))) != 1:
-				return _fail("the hazard must be adjacent to the party %s: %s" % [party, placed[0]])
-	return {"ok": true}
 
 
 ## Real setup through stage.engage_situation. Config: 3 enemies (base count 3, group vale_patrol_md has 3 spawns).

@@ -660,18 +660,6 @@ func dispatch(action: Dictionary) -> Dictionary:
 			"debug.thread.age":
 				_apply_action_outcome(_debug_controller().handle_thread_age(action, t), t)
 
-			# TEMPORARY (V2-STAGE-010 B4b, remove with the story)
-			"debug.hazard.reveal":
-				_apply_action_outcome(_debug_controller().handle_hazard_reveal(action, t), t)
-
-			# TEMPORARY (V2-STAGE-010 B4b, remove with the story)
-			"debug.hazard.place":
-				_apply_action_outcome(_debug_controller().handle_hazard_place(action, t), t)
-
-			# TEMPORARY (V2-STAGE-010, remove with the story)
-			"debug.hazard.trap":
-				_apply_action_outcome(_debug_controller().handle_hazard_trap(action, t), t)
-
 			# Pickup debug scenes: the check changes nothing; the apply needs `confirm: true`.
 			"debug.pickup.scene.check":
 				_apply_action_outcome(_debug_controller().handle_pickup_scene_check(action, t), t)

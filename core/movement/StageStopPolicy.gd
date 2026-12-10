@@ -1,6 +1,6 @@
 extends RefCounted
 ## Stage stop kinds and the journey "why" (V2-DIRECTIVE-002 design 3a, 8). Pure and static, no RNG.
-## The six player kinds live here, not in MovementResult.STOP_REASONS (shared with combat).
+## The seven player kinds live here, not in MovementResult.STOP_REASONS (shared with combat).
 ## spotted_ahead and paused_to_read both ride the result reason "interrupted".
 
 const ExposureScript := preload("res://core/movement/StageExposureMap.gd")

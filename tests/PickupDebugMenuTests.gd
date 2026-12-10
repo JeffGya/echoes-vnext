@@ -26,7 +26,6 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("pickup_ui/debug_menu_scenarios_every_record_has_the_required_keys", Callable(PickupDebugMenuTests, "_t_record_shape"))
 	runner.register_test("pickup_ui/debug_menu_scenarios_every_command_has_a_console_branch", Callable(PickupDebugMenuTests, "_t_command_heads"))
 	runner.register_test("pickup_ui/debug_menu_scenarios_place_of_snapshot_type", Callable(PickupDebugMenuTests, "_t_place_of"))
-	runner.register_test("pickup_ui/debug_menu_hazard_commands_sit_on_the_stage_place_and_the_console_accepts_them", Callable(PickupDebugMenuTests, "_t_hazard_records"))  # TEMPORARY V2-STAGE-010 (D-94)
 
 
 static func _result(m: Array) -> Dictionary:
@@ -424,7 +423,7 @@ static func _t_for_place() -> Dictionary:
 	var m: Array = []
 	var want := {
 		"sanctum": ["sanctum_summon", "sanctum_echoes"],
-		"path": ["event_now", "arm", "path_realm", "path_hazard"],
+		"path": ["event_now", "arm", "path_realm"],
 		"combat": ["combat_force", "combat_guide"],
 	}
 	for place in want:
@@ -515,8 +514,6 @@ const _VALID_FORMS: Dictionary = {
 	"stopshort": ["^stopshort( on| off)?$"],
 	"combat_objective": ["^combat_objective show$"],
 	"realm": ["^realm show$", "^realm select realm\\.0[12]$"],
-	# TEMPORARY V2-STAGE-010 (remove with the debug.hazard.* commands, D-94)
-	"hazard": ["^hazard reveal( all)?$", "^hazard trap$"],
 }
 
 
@@ -538,11 +535,10 @@ static func _command_form_ok(command: String) -> bool:
 static func _t_command_heads() -> Dictionary:
 	var m: Array = []
 	for bad in ["realm select realm.99", "realm.99", "force_recruit maybe", "guide hodl", "ase add x", "summon x", "institution unlock x",
-			"force_charge_pressure maybe", "combat_objective nothing", "rankup now", "realm select", "unknown_head",
-			"hazard reveal some", "hazard reveal  all", "hazard place burning 1 2", "hazard trapp"]:
+			"force_charge_pressure maybe", "combat_objective nothing", "rankup now", "realm select", "unknown_head"]:
 		if _command_form_ok(bad):
 			m.append("the form table accepts the bad command '%s'" % bad)
-	for good in ["realm select realm.01", "guide clear", "summon", "summon 3", "ase add 100", "hazard reveal", "hazard reveal all", "hazard trap"]:
+	for good in ["realm select realm.01", "guide clear", "summon", "summon 3", "ase add 100"]:
 		if not _command_form_ok(good):
 			m.append("the form table refuses the good command '%s'" % good)
 	var heads: Dictionary = {}
@@ -568,30 +564,6 @@ static func _t_command_heads() -> Dictionary:
 					m.append("'%s' is not a valid full form of its command" % command)
 	if count == 0:
 		m.append("no commands record was checked")
-	return _result(m)
-
-
-## TEMPORARY V2-STAGE-010 (remove with the debug.hazard.* commands, D-94).
-## Mutation: a typo in a command string, or the record in the wrong place, fails.
-static func _t_hazard_records() -> Dictionary:
-	var m: Array = []
-	var rec: Dictionary = {}
-	for place in DebugScenarios.PLACES:
-		for r_v in DebugScenarios.for_place(str(place)):
-			if str((r_v as Dictionary)["id"]) == "path_hazard":
-				if str(place) != DebugScenarios.place_of_snapshot_type(FlowStateIds.STAGE_EXPLORE):
-					m.append("path_hazard sits in place %s, not the place of the stage explore snapshot" % place)
-				rec = r_v
-	if rec.is_empty():
-		return _result(["path_hazard record is missing"])
-	if str(rec["commands"]) != str(["hazard reveal", "hazard reveal all", "hazard trap"]):
-		m.append("hazard commands: %s" % str(rec["commands"]))
-	if str(rec["kind"]) != DebugScenarios.KIND_COMMANDS:
-		m.append("path_hazard kind is %s" % rec["kind"])
-	for c_v in rec["commands"]:
-		var parsed: Dictionary = (load(_APP) as GDScript).parse_hazard_command(PackedStringArray(str(c_v).split(" ", false)))
-		if not bool(parsed["ok"]):
-			m.append("the console refuses '%s'" % c_v)
 	return _result(m)
 
 

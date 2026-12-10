@@ -13,7 +13,7 @@ from a different section defeats the point.
 **Never read `CONVENTIONS.md` or the Working GDD end to end** — ~43,000 tokens each. They will
 exhaust an agent's budget before it does any work. `~tok` below is the cost of one section alone.
 
-## CONVENTIONS.md  (45,351 tokens total)
+## CONVENTIONS.md  (47,787 tokens total)
 
 | lines | ~tok | section |
 |---|---|---|
@@ -32,51 +32,56 @@ exhaust an agent's budget before it does any work. `~tok` below is the cost of o
 | `102-113` | 139 | &nbsp;&nbsp;&nbsp;&nbsp;Slot-Keyed Actions (Feb 2026 — REQUIRED for all bespoke screens) |
 | `114-131` | 236 | &nbsp;&nbsp;&nbsp;&nbsp;Bespoke Screen Contract (UI-001) |
 | `132-151` | 282 | &nbsp;&nbsp;&nbsp;&nbsp;Shell Routing Model (INFRA-001) |
-| `152-268` | 1628 | &nbsp;&nbsp;&nbsp;&nbsp;Responsive UI, Safe Area, and Layer Contract |
-| `269-277` | 68 | &nbsp;&nbsp;&nbsp;&nbsp;State Machine Transition Logging (required for all SM transitions) |
-| `278-279` | 4 | &nbsp;&nbsp;System Contracts |
-| `280-285` | 102 | &nbsp;&nbsp;&nbsp;&nbsp;CampaignSeed (`core/CampaignSeed.gd`) |
-| `286-292` | 235 | &nbsp;&nbsp;&nbsp;&nbsp;FlowRuntime + FlowContext (`core/runtime/FlowRuntime.gd` + `core/state/flow/FlowContext.gd`) |
-| `293-320` | 446 | &nbsp;&nbsp;&nbsp;&nbsp;Actor Contract (`core/actors/`) |
-| `321-335` | 437 | &nbsp;&nbsp;&nbsp;&nbsp;BehaviorModule (`core/actors/BehaviorModule.gd`) |
-| `336-377` | 1152 | &nbsp;&nbsp;&nbsp;&nbsp;MaturityExpressionService — Hidden Autonomy Outputs + Divergence Contract (`core/actors/MaturityExpressionService.gd`, `core/actors/DivergenceDetector.gd`) — V2-PROG-012 |
-| `378-417` | 799 | &nbsp;&nbsp;&nbsp;&nbsp;EmotionService (`core/emotion/EmotionService.gd`) |
-| `418-438` | 485 | &nbsp;&nbsp;&nbsp;&nbsp;LeadershipEmotionService (`core/combat/LeadershipEmotionService.gd`) |
-| `439-441` | 148 | &nbsp;&nbsp;&nbsp;&nbsp;EmotionRecoveryService (`core/emotion/EmotionRecoveryService.gd`) |
-| `442-456` | 644 | &nbsp;&nbsp;&nbsp;&nbsp;GridService (`core/grid/GridService.gd`) |
-| `457-536` | 3997 | &nbsp;&nbsp;&nbsp;&nbsp;Combat resolution modes & boards (V2-STAGE-004 P3a) |
-| `537-598` | 3290 | &nbsp;&nbsp;&nbsp;&nbsp;V2-STAGE-004 Phase 4 — Conversation→Combat Seams, Earned Return Recruitment & Contribution Ledger (STORY NOW DONE) |
-| `599-623` | 682 | &nbsp;&nbsp;&nbsp;&nbsp;SanctumLayoutService (`core/sanctum/SanctumLayoutService.gd`) |
-| `624-676` | 860 | &nbsp;&nbsp;&nbsp;&nbsp;SocialGraphService (`core/sanctum/SocialGraphService.gd`) |
-| `677-709` | 1105 | &nbsp;&nbsp;&nbsp;&nbsp;VowService (`core/sanctum/VowService.gd`) |
-| `710-726` | 307 | &nbsp;&nbsp;&nbsp;&nbsp;ThreadService (`core/progression/ThreadService.gd`) |
-| `727-739` | 213 | &nbsp;&nbsp;&nbsp;&nbsp;WeavingRiteService (`core/progression/WeavingRiteService.gd`) |
-| `740-779` | 649 | &nbsp;&nbsp;&nbsp;&nbsp;CombatState (`core/combat/CombatState.gd`) |
-| `780-845` | 4803 | &nbsp;&nbsp;&nbsp;&nbsp;Shared Movement Contract, Pressure + Route-Arbitration Foundation (V2-COMBAT-002 Slices 1–5) |
-| `846-890` | 813 | &nbsp;&nbsp;&nbsp;&nbsp;Save Schema (`core/save/SaveSchema.gd` + `SaveService.gd`) |
-| `891-917` | 595 | &nbsp;&nbsp;&nbsp;&nbsp;ContinuityService (`core/sanctum/ContinuityService.gd`) — V2-CONTINUITY-001 |
-| `918-928` | 270 | &nbsp;&nbsp;&nbsp;&nbsp;Economy Settlement (`core/economy/EconomyService.gd` + `EconomyAccrualService.gd`) |
-| `929-958` | 720 | &nbsp;&nbsp;&nbsp;&nbsp;DirectiveService (`core/directives/DirectiveService.gd`) — V2 (V2-DIRECTIVE-001) |
-| `959-998` | 5179 | &nbsp;&nbsp;&nbsp;&nbsp;Stage Exploration — Terrain, Traversal & Fog-of-War (V2-STAGE-004 Phase 2 + 2.5 + 5) |
-| `999-1022` | 1988 | &nbsp;&nbsp;Per-Screen Snapshot Summaries |
-| `1023-1024` | 5 | &nbsp;&nbsp;Flow Architecture |
-| `1025-1031` | 42 | &nbsp;&nbsp;&nbsp;&nbsp;Macro Loop |
-| `1032-1034` | 44 | &nbsp;&nbsp;&nbsp;&nbsp;Save Triggers (no manual save in MVP) |
-| `1035-1043` | 75 | &nbsp;&nbsp;&nbsp;&nbsp;Encounter Resolution |
-| `1044-1124` | 2182 | &nbsp;&nbsp;Action Type Registry |
-| `1125-1146` | 342 | &nbsp;&nbsp;Log Event Type Registry |
-| `1147-1163` | 236 | &nbsp;&nbsp;Summoning Contract |
-| `1164-1165` | 7 | &nbsp;&nbsp;Decisions Made vs Deferred |
-| `1166-1222` | 5054 | &nbsp;&nbsp;&nbsp;&nbsp;Made (locked) |
-| `1223-1318` | 3395 | &nbsp;&nbsp;&nbsp;&nbsp;V2-STAGE-001 + V2-STAGE-002 — Stage Exploration + Objective Taxonomy |
-| `1319-1327` | 183 | &nbsp;&nbsp;&nbsp;&nbsp;Deferred |
-| `1328-1331` | 45 | &nbsp;&nbsp;Item Containers, Item Text and One-Shot Snapshot Fields (V2-ITEM-001a) |
-| `1332-1339` | 270 | &nbsp;&nbsp;&nbsp;&nbsp;Player-facing item text (ANSWERS #89, decisions D-49, D-51) |
-| `1340-1350` | 322 | &nbsp;&nbsp;&nbsp;&nbsp;Slot model of the item containers |
-| `1351-1359` | 269 | &nbsp;&nbsp;&nbsp;&nbsp;One-shot snapshot field pattern |
-| `1360-1366` | 211 | &nbsp;&nbsp;&nbsp;&nbsp;Panels are UI-local state, not flow states |
-| `1367-1378` | 910 | &nbsp;&nbsp;&nbsp;&nbsp;Recipe price records (`core/economy/RecipeCostService.gd`) |
-| `1379-1390` | 818 | &nbsp;&nbsp;&nbsp;&nbsp;Pickup event (V2-ITEM-001b) |
+| `152-269` | 1628 | &nbsp;&nbsp;&nbsp;&nbsp;Responsive UI, Safe Area, and Layer Contract |
+| `270-278` | 68 | &nbsp;&nbsp;&nbsp;&nbsp;State Machine Transition Logging (required for all SM transitions) |
+| `279-280` | 4 | &nbsp;&nbsp;System Contracts |
+| `281-286` | 102 | &nbsp;&nbsp;&nbsp;&nbsp;CampaignSeed (`core/CampaignSeed.gd`) |
+| `287-293` | 235 | &nbsp;&nbsp;&nbsp;&nbsp;FlowRuntime + FlowContext (`core/runtime/FlowRuntime.gd` + `core/state/flow/FlowContext.gd`) |
+| `294-321` | 446 | &nbsp;&nbsp;&nbsp;&nbsp;Actor Contract (`core/actors/`) |
+| `322-336` | 437 | &nbsp;&nbsp;&nbsp;&nbsp;BehaviorModule (`core/actors/BehaviorModule.gd`) |
+| `337-378` | 1152 | &nbsp;&nbsp;&nbsp;&nbsp;MaturityExpressionService — Hidden Autonomy Outputs + Divergence Contract (`core/actors/MaturityExpressionService.gd`, `core/actors/DivergenceDetector.gd`) — V2-PROG-012 |
+| `379-418` | 799 | &nbsp;&nbsp;&nbsp;&nbsp;EmotionService (`core/emotion/EmotionService.gd`) |
+| `419-439` | 485 | &nbsp;&nbsp;&nbsp;&nbsp;LeadershipEmotionService (`core/combat/LeadershipEmotionService.gd`) |
+| `440-442` | 148 | &nbsp;&nbsp;&nbsp;&nbsp;EmotionRecoveryService (`core/emotion/EmotionRecoveryService.gd`) |
+| `443-457` | 644 | &nbsp;&nbsp;&nbsp;&nbsp;GridService (`core/grid/GridService.gd`) |
+| `458-537` | 3997 | &nbsp;&nbsp;&nbsp;&nbsp;Combat resolution modes & boards (V2-STAGE-004 P3a) |
+| `538-599` | 3290 | &nbsp;&nbsp;&nbsp;&nbsp;V2-STAGE-004 Phase 4 — Conversation→Combat Seams, Earned Return Recruitment & Contribution Ledger (STORY NOW DONE) |
+| `600-624` | 682 | &nbsp;&nbsp;&nbsp;&nbsp;SanctumLayoutService (`core/sanctum/SanctumLayoutService.gd`) |
+| `625-677` | 860 | &nbsp;&nbsp;&nbsp;&nbsp;SocialGraphService (`core/sanctum/SocialGraphService.gd`) |
+| `678-710` | 1105 | &nbsp;&nbsp;&nbsp;&nbsp;VowService (`core/sanctum/VowService.gd`) |
+| `711-727` | 307 | &nbsp;&nbsp;&nbsp;&nbsp;ThreadService (`core/progression/ThreadService.gd`) |
+| `728-740` | 213 | &nbsp;&nbsp;&nbsp;&nbsp;WeavingRiteService (`core/progression/WeavingRiteService.gd`) |
+| `741-780` | 649 | &nbsp;&nbsp;&nbsp;&nbsp;CombatState (`core/combat/CombatState.gd`) |
+| `781-846` | 4803 | &nbsp;&nbsp;&nbsp;&nbsp;Shared Movement Contract, Pressure + Route-Arbitration Foundation (V2-COMBAT-002 Slices 1–5) |
+| `847-891` | 813 | &nbsp;&nbsp;&nbsp;&nbsp;Save Schema (`core/save/SaveSchema.gd` + `SaveService.gd`) |
+| `892-918` | 595 | &nbsp;&nbsp;&nbsp;&nbsp;ContinuityService (`core/sanctum/ContinuityService.gd`) — V2-CONTINUITY-001 |
+| `919-929` | 270 | &nbsp;&nbsp;&nbsp;&nbsp;Economy Settlement (`core/economy/EconomyService.gd` + `EconomyAccrualService.gd`) |
+| `930-959` | 720 | &nbsp;&nbsp;&nbsp;&nbsp;DirectiveService (`core/directives/DirectiveService.gd`) — V2 (V2-DIRECTIVE-001) |
+| `960-999` | 5179 | &nbsp;&nbsp;&nbsp;&nbsp;Stage Exploration — Terrain, Traversal & Fog-of-War (V2-STAGE-004 Phase 2 + 2.5 + 5) |
+| `1000-1023` | 1988 | &nbsp;&nbsp;Per-Screen Snapshot Summaries |
+| `1024-1025` | 5 | &nbsp;&nbsp;Flow Architecture |
+| `1026-1032` | 42 | &nbsp;&nbsp;&nbsp;&nbsp;Macro Loop |
+| `1033-1035` | 44 | &nbsp;&nbsp;&nbsp;&nbsp;Save Triggers (no manual save in MVP) |
+| `1036-1044` | 75 | &nbsp;&nbsp;&nbsp;&nbsp;Encounter Resolution |
+| `1045-1125` | 2182 | &nbsp;&nbsp;Action Type Registry |
+| `1126-1147` | 342 | &nbsp;&nbsp;Log Event Type Registry |
+| `1148-1164` | 236 | &nbsp;&nbsp;Summoning Contract |
+| `1165-1166` | 7 | &nbsp;&nbsp;Decisions Made vs Deferred |
+| `1167-1223` | 5054 | &nbsp;&nbsp;&nbsp;&nbsp;Made (locked) |
+| `1224-1319` | 3395 | &nbsp;&nbsp;&nbsp;&nbsp;V2-STAGE-001 + V2-STAGE-002 — Stage Exploration + Objective Taxonomy |
+| `1320-1328` | 183 | &nbsp;&nbsp;&nbsp;&nbsp;Deferred |
+| `1329-1332` | 45 | &nbsp;&nbsp;Item Containers, Item Text and One-Shot Snapshot Fields (V2-ITEM-001a) |
+| `1333-1340` | 270 | &nbsp;&nbsp;&nbsp;&nbsp;Player-facing item text (ANSWERS #89, decisions D-49, D-51) |
+| `1341-1351` | 322 | &nbsp;&nbsp;&nbsp;&nbsp;Slot model of the item containers |
+| `1352-1360` | 269 | &nbsp;&nbsp;&nbsp;&nbsp;One-shot snapshot field pattern |
+| `1361-1367` | 211 | &nbsp;&nbsp;&nbsp;&nbsp;Panels are UI-local state, not flow states |
+| `1368-1379` | 910 | &nbsp;&nbsp;&nbsp;&nbsp;Recipe price records (`core/economy/RecipeCostService.gd`) |
+| `1380-1384` | 273 | &nbsp;&nbsp;&nbsp;&nbsp;Thread rope lane (V2-WEAVE-003, D-53) |
+| `1385-1387` | 266 | &nbsp;&nbsp;&nbsp;&nbsp;Zoom cards (V2-WEAVE-003, D-54) |
+| `1388-1394` | 740 | &nbsp;&nbsp;&nbsp;&nbsp;Thread moments (D-55) |
+| `1395-1399` | 236 | &nbsp;&nbsp;&nbsp;&nbsp;Keeper intro Thread and approved Thread copy (V2-WEAVE-003, D-41d, S12) |
+| `1400-1411` | 818 | &nbsp;&nbsp;&nbsp;&nbsp;Pickup event (V2-ITEM-001b) |
+| `1412-1423` | 921 | &nbsp;&nbsp;&nbsp;&nbsp;Stage hazards (V2-STAGE-010) |
 
 ## docs/Echoes vNext Working GDD.md  (41,923 tokens total)
 

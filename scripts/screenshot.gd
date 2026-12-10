@@ -149,17 +149,6 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 		elif snap is String and (snap as String).begins_with("wait:"):
 			for _w in range(int((snap as String).substr(5))):
 				await process_frame
-		elif snap is String and (snap as String).begins_with("camlog:"):
-			# TEMPORARY U4b: one line per frame, camera and drawn token as board cells (x.xx is the part inside the cell).
-			var cam_screen := harness.find_child("Board", true, false).owner
-			var cam_board := harness.find_child("Board", true, false) as TileMapLayer
-			var cam := harness.find_child("BoardCamera", true, false) as Camera2D
-			var cam_party := harness.find_child("PartyTokenLayer", true, false)
-			for _w in range(int((snap as String).substr(7))):
-				var cam_cell := Vector2(cam_board.local_to_map(cam_board.to_local(cam.position)))
-				var tok := cam_board.local_to_map(cam_party.call("display_position") as Vector2)
-				print("CAM f=%d camera_cell=%s token_cell=%s hold=%s" % [Engine.get_frames_drawn(), cam_cell, tok, str(cam_screen.get("_cam_hold"))])
-				await process_frame
 		elif snap is String and (snap as String).begins_with("u5_banner:"):
 			# TEMPORARY V2-STAGE-010 U5: show banner line N on the real label, to check the fit.
 			var banner_screen := harness.find_child("Board", true, false).owner
@@ -168,12 +157,6 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 			banner_lbl.visible = true
 			banner_lbl.modulate = Color.WHITE
 			print("BANNER line=%s label_width=%.0f label_height=%.0f wrap=%d" % [banner_lbl.text, banner_lbl.size.x, banner_lbl.size.y, banner_lbl.autowrap_mode])
-		elif snap is String and (snap as String) == "u6b_sig":
-			# TEMPORARY V2-STAGE-010 U6b: print the engine frame of both effect signals.
-			var u6_screen := harness.find_child("Board", true, false).owner
-			u6_screen.connect("hazard_effect_planned", func() -> void: print("U6B f=%d SIGNAL hazard_effect_planned" % Engine.get_frames_drawn()))
-			u6_screen.connect("hazard_effect_fired", func() -> void: print("U6B f=%d SIGNAL hazard_effect_fired" % Engine.get_frames_drawn()))
-			print("U6B token_play_at_start=%s" % str(u6_screen.get("_token_play")))
 		elif snap is String and (snap as String) == "u5_mark_only":
 			shell.call("_on_stop_beat", &"mark")
 		elif snap is String and (snap as String).begins_with("u5_why_open"):
@@ -181,41 +164,6 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 			shell.call("_on_stop_beat", &"mark")
 			await process_frame
 			shell.call("_toggle_why", shell.get("_stop_holder"))
-		elif snap is String and (snap as String).begins_with("ambushlog:"):
-			# TEMPORARY V2-STAGE-010 U5: one line per frame while the ambush hand-off runs, plus every signal the screen sends.
-			var am_screen := harness.find_child("Board", true, false).owner
-			var am_board := harness.find_child("Board", true, false) as TileMapLayer
-			var am_cam := harness.find_child("BoardCamera", true, false) as Camera2D
-			var am_party := harness.find_child("PartyTokenLayer", true, false)
-			var am_banner := am_screen.get_node("%TravelSnippetLabel") as Label
-			var am_flash := am_screen.get("_transition_flash") as ColorRect
-			var am_adv := am_screen.get_node("%AdvanceButton") as Button
-			var am_ret := am_screen.get_node("%ReturnButton") as Button
-			am_screen.connect("action_requested", func(a: Dictionary) -> void: print("AMB f=%d SIGNAL action_requested %s" % [Engine.get_frames_drawn(), str(a.get("type", ""))]))
-			am_screen.connect("modal_requested", func(id: StringName, _p: Dictionary) -> void: print("AMB f=%d SIGNAL modal_requested %s" % [Engine.get_frames_drawn(), id]))
-			for _w in range(int((snap as String).substr(10))):
-				print("AMB f=%d camera_cell=%s token_cell=%s banner=%s a=%.2f flash_a=%.2f advance_disabled=%s return_disabled=%s" % [Engine.get_frames_drawn(),
-					Vector2(am_board.local_to_map(am_board.to_local(am_cam.position))), am_board.local_to_map(am_party.call("display_position") as Vector2),
-					am_banner.visible, am_banner.modulate.a, am_flash.modulate.a, am_adv.disabled, am_ret.disabled])
-				await process_frame
-		elif snap is String and (snap as String).begins_with("hzlog:"):
-			# TEMPORARY U4c: one line per frame, token position in board cells, hazard cell tile and slot 0 alphas.
-			var hz_board := harness.find_child("Board", true, false) as TileMapLayer
-			var hz_party := harness.find_child("PartyTokenLayer", true, false)
-			var hz_slot := harness.find_child("Slot0", true, false) as Node2D
-			var hz_cell := Vector2i(3, 1)
-			for _w in range(int((snap as String).substr(6))):
-				var tp := hz_party.call("display_position") as Vector2
-				var tc := hz_board.local_to_map(tp)
-				var cc := hz_board.map_to_local(Vector2i(3, 1))
-				print("HZ f=%d token_dy_from_hazard_cell=%.1f cell=%s board_src=%d coord=%s slot=%s old=%.2f tight=%.2f unst=%.2f burnA=%.2f burnB=%.2f" % [Engine.get_frames_drawn(),
-					tp.y - cc.y, tc, hz_board.get_cell_source_id(hz_cell), hz_board.get_cell_atlas_coords(hz_cell), hz_slot.visible,
-					(hz_slot.get_node("Old") as Sprite2D).modulate.a if (hz_slot.get_node("Old") as Sprite2D).visible else 0.0,
-					(hz_slot.get_node("Tight") as Sprite2D).modulate.a if (hz_slot.get_node("Tight") as Sprite2D).visible else 0.0,
-					(hz_slot.get_node("CueUnstable") as Sprite2D).modulate.a if (hz_slot.get_node("CueUnstable") as Sprite2D).visible else 0.0,
-					(hz_slot.get_node("CueBurnGouache") as Sprite2D).modulate.a if (hz_slot.get_node("CueBurnGouache") as Sprite2D).visible else 0.0,
-					(hz_slot.get_node("CueBurnPlain") as Sprite2D).modulate.a if (hz_slot.get_node("CueBurnPlain") as Sprite2D).visible else 0.0])
-				await process_frame
 		elif snap is String:
 			_run_step(harness, snap)
 		else:
@@ -506,7 +454,6 @@ func _fixtures() -> Dictionary:
 		"debugmenu_arm": ["dbg:open", "dbg:scenario:2", "dbg:press:SceneCheckButton"],
 		"debugmenu_tab_sanctum": ["dbg:open", "dbg:tab:sanctum"],
 		"debugmenu_tab_combat": ["dbg:open", "dbg:tab:combat"],
-		"debugmenu_hazard": ["dbg:open", "dbg:scenario:4"],  # TEMPORARY V2-STAGE-010 (D-94)
 		"pickup_host": [_pickup_host()],
 		"pickup_pack_empty": ["real_pickup:empty"],
 		"pickup_pack_near": ["real_pickup:near"],
@@ -701,9 +648,9 @@ func _fixtures() -> Dictionary:
 	var push_known := [{ "type": "unstable", "col": 3, "row": 1, "triggered": true }]
 	var push_path := [{ "col": 3, "row": 1 }, { "col": 2, "row": 1 }]
 	table["u4b_clip_push_plain"] = [_stage_hazards([], []), "wait:20", "clip_mark:u4b_clip_push_plain",
-		_stage_walk_path(push_known, [{ "type": "unstable", "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "", "trapped": false }], push_path, { "col": 2, "row": 1 }, "slipped"), "camlog:90"]
+		_stage_walk_path(push_known, [{ "type": "unstable", "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "", "trapped": false }], push_path, { "col": 2, "row": 1 }, "slipped"), "wait:90"]
 	table["u4b_clip_push_trap"] = [_stage_hazards([], []), "wait:20", "clip_mark:u4b_clip_push_trap",
-		_stage_walk_path(push_known, [{ "type": "unstable", "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "", "trapped": true }], push_path, { "col": 2, "row": 1 }, "slipped"), "camlog:90"]
+		_stage_walk_path(push_known, [{ "type": "unstable", "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "", "trapped": true }], push_path, { "col": 2, "row": 1 }, "slipped"), "wait:90"]
 	# TEMPORARY V2-STAGE-010 U5: the ambush hand-off. The trapped push from (3,1) to (2,1), then the banner, the flash and the engage.
 	# `passed` shows the normal popup for the same situation after a retreat.
 	for n in ["ambush", "ambush_passed"]:
@@ -714,11 +661,11 @@ func _fixtures() -> Dictionary:
 			"intel_clues": [], "choices": [], "intel_quality": "", "enemy_estimate": "" }
 		am["actions"] = { "cta.advance_turn": {}, "cta.engage_situation": { "type": "stage.engage_situation", "situation_id": "ambush.0.1", "label": "Enter", "slot": "cta.engage_situation" },
 			"cta.ignore_situation": { "type": "stage.ignore_situation", "situation_id": "ambush.0.1", "label": "Ignore", "slot": "cta.ignore_situation" } }
-		table["u5_clip_" + n] = [_stage_hazards([], []), "wait:20", "clip_mark:u5_clip_" + n, am, "ambushlog:150"]
+		table["u5_clip_" + n] = [_stage_hazards([], []), "wait:20", "clip_mark:u5_clip_" + n, am, "wait:150"]
 	for n in ["binding", "burning"]:
 		table["u4b_clip_" + n] = [_stage_hazards([], []), "wait:20", "clip_mark:u4b_clip_" + n,
 			_stage_walk_path([{ "type": n, "col": 3, "row": 1, "triggered": true }], [{ "type": n, "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "" }],
-				[{ "col": 3, "row": 1 }], { "col": 3, "row": 1 }, "held" if n == "binding" else "burned"), "camlog:60"]
+				[{ "col": 3, "row": 1 }], { "col": 3, "row": 1 }, "held" if n == "binding" else "burned"), "wait:60"]
 	# TEMPORARY V2-STAGE-010 U5: why card per hazard note, the party-card arch, and the glyph sheet.
 	for n in ["noticed", "missed", "slipped", "held", "burned", "unstable_held"]:
 		var wk := [{ "type": "binding" if n == "held" else ("burning" if n == "burned" else "unstable"), "col": 3, "row": 1, "triggered": n != "noticed" }]
@@ -776,14 +723,14 @@ func _fixtures() -> Dictionary:
 	table["u5_glyphs"] = []
 	for bi in range(3):
 		table["u5_banner_%d" % bi] = [_stage_hazards([], []), "wait:20", "u5_banner:%d" % bi, "wait:10"]
-	# TEMPORARY V2-STAGE-010 U4c fixtures: approach and reveal. The walk is (3,0) to the hazard cell (3,1), one step; hzlog prints every frame.
+	# TEMPORARY V2-STAGE-010 U4c fixtures: approach and reveal. The walk is (3,0) to the hazard cell (3,1), one step.
 	for n in ["unstable", "burning", "binding"]:
 		var ap_known := [{ "type": n, "col": 3, "row": 1, "triggered": true }]
 		var ap_beats := [{ "type": n, "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "" }]
 		var ap_path: Array = [{ "col": 3, "row": 1 }, { "col": 2, "row": 1 }] if n == "unstable" else [{ "col": 3, "row": 1 }]
 		var ap_party: Dictionary = { "col": 2, "row": 1 } if n == "unstable" else { "col": 3, "row": 1 }
 		table["u4c_clip_" + n] = [_stage_hazards([], []), "wait:20", "clip_mark:u4c_clip_" + n,
-			_stage_walk_path(ap_known, ap_beats, ap_path, ap_party, "slipped" if n == "unstable" else ("held" if n == "binding" else "burned")), "hzlog:70"]
+			_stage_walk_path(ap_known, ap_beats, ap_path, ap_party, "slipped" if n == "unstable" else ("held" if n == "binding" else "burned")), "wait:70"]
 	var nt_known := [{ "type": "unstable", "col": 3, "row": 1, "triggered": false }]
 	var nt_beats := [{ "type": "unstable", "col": 3, "row": 1, "step_index": 1, "mode": "noticed", "echo_id": "" }]
 	# Long walk: five steps of 0.1 s, the last one enters the hazard cell and is lengthened to the 0.30 s approach minimum.
@@ -795,7 +742,7 @@ func _fixtures() -> Dictionary:
 			lg_path.append({ "col": 2, "row": 1 })
 		table["u4c_clip_%s_long" % n] = [_stage_hazards([], []), "wait:20", "clip_mark:u4c_clip_%s_long" % n,
 			_stage_walk_path(lg_known, lg_beats, lg_path, { "col": 2, "row": 1 } if n == "unstable" else { "col": 3, "row": 1 },
-				"slipped" if n == "unstable" else ("held" if n == "binding" else "burned")), "hzlog:90"]
+				"slipped" if n == "unstable" else ("held" if n == "binding" else "burned")), "wait:90"]
 	# TEMPORARY U4c-2: a hazard known from an earlier Advance (no beat). The board shows it before the walk; binding starts relaxed.
 	for n in ["unstable", "burning", "binding"]:
 		var kn_path: Array = [{ "col": 2, "row": 0 }, { "col": 1, "row": 0 }, { "col": 1, "row": 1 }, { "col": 2, "row": 1 }, { "col": 3, "row": 1 }]
@@ -803,10 +750,10 @@ func _fixtures() -> Dictionary:
 			kn_path.append({ "col": 2, "row": 1 })
 		table["u4c_known_" + n] = [_stage_hazards([{ "type": n, "col": 3, "row": 1, "triggered": false }], []), "wait:20", "clip_mark:u4c_known_" + n,
 			_stage_walk_path([{ "type": n, "col": 3, "row": 1, "triggered": true }], [], kn_path, { "col": 2, "row": 1 } if n == "unstable" else { "col": 3, "row": 1 },
-				"slipped" if n == "unstable" else ("held" if n == "binding" else "burned")), "hzlog:90"]
-	table["u4c_clip_plain"] = [_stage_hazards([], []), "wait:20", "clip_mark:u4c_clip_plain", _stage_walk_path([], [], [{ "col": 3, "row": 1 }], { "col": 3, "row": 1 }, ""), "hzlog:60"]
+				"slipped" if n == "unstable" else ("held" if n == "binding" else "burned")), "wait:90"]
+	table["u4c_clip_plain"] = [_stage_hazards([], []), "wait:20", "clip_mark:u4c_clip_plain", _stage_walk_path([], [], [{ "col": 3, "row": 1 }], { "col": 3, "row": 1 }, ""), "wait:60"]
 	table["u4c_clip_noticed"] = [_stage_hazards([], []), "wait:20", "clip_mark:u4c_clip_noticed",
-		_stage_walk_path(nt_known, nt_beats, [{ "col": 3, "row": 1 }, { "col": 3, "row": 2 }], { "col": 3, "row": 2 }, ""), "hzlog:70"]
+		_stage_walk_path(nt_known, nt_beats, [{ "col": 3, "row": 1 }, { "col": 3, "row": 2 }], { "col": 3, "row": 2 }, ""), "wait:70"]
 	# TEMPORARY V2-STAGE-010 U6b: a burn on a party of 5 (hand-built snapshots with the keys the builder writes; presentation read from data/balance.json).
 	# A burn hurts every Echo: loss = max(1, ceil(max_hp x hp_share)), the core formula of StageHazardService.add_stage_damage.
 	# Even bar index (0, 2, 4) shoots right, odd (1, 3) shoots left. Statuses after: 0 and 3 "pressed", the others unchanged.
@@ -851,13 +798,13 @@ func _fixtures() -> Dictionary:
 		walk["data"]["stop"] = { "kind": "held_up", "col": 3, "row": 1, "echo_id": "" }
 		return [pre, walk, after_hp]
 	var u6_t1: Array = u6_turn.call(u6_before)
-	table["u6b_hazard_hit"] = [u6_t1[0], "wait:60", "u6b_sig", "clip_mark:u6b_hazard_hit", u6_t1[1], "wait:150"]
+	table["u6b_hazard_hit"] = [u6_t1[0], "wait:60", "clip_mark:u6b_hazard_hit", u6_t1[1], "wait:150"]
 	var u6_t2: Array = u6_turn.call(u6_t1[2])
 	# TEMPORARY U6b: a second burn on the same Echoes (different hp_before), so the shots differ from turn 1.
 	table["u6b_hazard_hit2"] = [u6_t1[0], "wait:60", "clip_mark:u6b_hazard_hit2", u6_t1[1], "wait:150", u6_t2[0], "wait:30", u6_t2[1], "wait:150"]
 	# TEMPORARY U6b: one lossless still while the numbers fly (colour check).
 	for u6_k in [12, 19, 26]:
-		table["u6b_still_%d" % u6_k] = [u6_t1[0], "wait:60", "u6b_sig", u6_t1[1], "u6b_after_fired:%d" % u6_k, "u6b_shot:still_%d" % u6_k]
+		table["u6b_still_%d" % u6_k] = [u6_t1[0], "wait:60", u6_t1[1], "u6b_after_fired:%d" % u6_k, "u6b_shot:still_%d" % u6_k]
 	return table
 
 

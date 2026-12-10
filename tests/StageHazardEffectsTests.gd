@@ -47,7 +47,6 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_effects/unstable_no_legal_cell_held", Callable(t, "_t_no_legal_cell"))
 	runner.register_test("hazard_effects/unstable_stop_names_no_echo_cause_terrain", Callable(t, "_t_unstable_no_echo"))
 	runner.register_test("hazard_effects/binding_ends_advance_reads_stage_key", Callable(t, "_t_binding_key"))
-	runner.register_test("hazard_effects/debug_place_refuses_close_cells", Callable(t, "_t_debug_place"))
 	runner.register_test("hazard_guard/single_resolver_grep", Callable(t, "_t_single_resolver"))
 	StageHazardTrapTests.register(runner)  # D-88, D-90 trap tests, in the suites above
 
@@ -568,8 +567,8 @@ static func _t_slip_distance() -> Dictionary:
 
 
 static func _t_no_action() -> Dictionary:
-	if FlowTransactionTests.EXPECTED_ACTION_COUNT != 97:
-		return _fail("dispatch action count moved to %d; B5 adds no action (97 with the two B4b debug commands)" % FlowTransactionTests.EXPECTED_ACTION_COUNT)
+	if FlowTransactionTests.EXPECTED_ACTION_COUNT != 95:
+		return _fail("dispatch action count moved to %d; B5 adds no action (95)" % FlowTransactionTests.EXPECTED_ACTION_COUNT)
 	return {"ok": true}
 
 
@@ -611,28 +610,6 @@ static func _t_binding_key() -> Dictionary:
 		return _fail("with binding_ends_advance false there is no stop but fear and morale still apply, got %s" % [out])
 	if not bool(ConfigService.get_stage_hazards_cfg(TraversalModelTests._make_runtime().config_service)["binding_ends_advance"]):
 		return _fail("data.stages.hazards.binding_ends_advance must ship true")
-	return {"ok": true}
-
-
-static func _t_debug_place() -> Dictionary:
-	var cfg: Dictionary = ConfigService.get_stage_hazards_cfg(TraversalModelTests._make_runtime().config_service)
-	var min_sit := int(cfg["placement"]["min_from_situation"])
-	var min_same := int(cfg["placement"]["min_between_same"])
-	var min_other := int(cfg["placement"]["min_between_other"])
-	if min_sit != 2 or min_same != 1 or min_other != 2:
-		return _fail("fixture: shipped minimums moved to %d, %d and %d" % [min_sit, min_same, min_other])
-	var m := {"width": 30, "height": 11, "party_pos": {"col": 5, "row": 5}, "situations": [{"pos": {"col": 10, "row": 5}}],
-		"hidden_hazards": [_hz("haz.0", "burning", 20, 5)], "known_hazards": []}
-	# (21,5) unstable is 1 from the burning hazard at (20,5): under min_between_other 2.
-	for bad: Array in [[5, 5, "burning", "party_cell"], [10, 5, "burning", "too_close_to_situation"], [11, 5, "burning", "too_close_to_situation"], [21, 5, "unstable", "too_close_to_hazard"]]:
-		var err: Array = []
-		if Hazards.debug_place(m, bad[2], bad[0], bad[1], err, cfg) != "" or err != [bad[3]]:
-			return _fail("must refuse %s at (%d,%d) with %s, got %s" % [bad[2], bad[0], bad[1], bad[3], err])
-	# (22,5) unstable is 2 from (20,5); (19,5) burning touches the burning (20,5) (same type, 1) and is 3 from (22,5).
-	for ok_cell: Array in [[12, 5, "burning"], [22, 5, "unstable"], [19, 5, "burning"]]:
-		var err2: Array = []
-		if Hazards.debug_place(m, ok_cell[2], ok_cell[0], ok_cell[1], err2, cfg) == "":
-			return _fail("must accept %s at (%d,%d), got %s" % [ok_cell[2], ok_cell[0], ok_cell[1], err2])
 	return {"ok": true}
 
 
