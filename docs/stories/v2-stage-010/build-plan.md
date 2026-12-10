@@ -174,8 +174,8 @@ Each row says what to grep. Every story's first subtask confirms contracts befor
 | `type_weights_by_virtue` | D-80 (Jeff, 2026-12-08): ten rows, each sums to 100, floor 10. See `decisions.md` D-80 for the numbers. Read by `StageHazardPlacement.type_weights(cfg, virtue, is_prologue)`. |
 | `counts.area_reference_cells` / `area_scale_max` | 250 / 3.0 (Jeff-set, D-72): the base count scales with the host region area; not in the prologue |
 | `placement.min_from_entry` / `min_from_situation` / `min_between_same` / `min_between_other` | 4 / 2 / 1 / 2 (D-71) |
-| `placement.depth_band_split` / `depth_band_weights` | [0.333, 0.667] / near 15, mid 35, deep 50 (PROPOSED, D-72). Replaces the D-70 crossing, fork quota, pair and approach band keys. |
-| `placement.patch_size_weights` / `cut_chance` | sizes 1: 60, 2: 20, 3: 12, 4: 8 / 0.10 (PROPOSED, D-72) |
+| `placement.depth_band_split` / `depth_band_weights` | [0.333, 0.667] / near 15, mid 35, deep 50 (PROPOSED, D-72) (D-127: now 30/40/30). Replaces the D-70 crossing, fork quota, pair and approach band keys. |
+| `placement.patch_size_weights` / `cut_chance` | sizes 1: 60, 2: 20, 3: 12, 4: 8 (D-127: now 85/10/4/1) / 0.10 (PROPOSED, D-72) |
 | `placement.cover_max_share` | SUPERSEDED: removed by D-71; D-72/D-73 have no cover cap. Was: 0.18 of host cells (footprint cover; PROPOSED, D-66; measured with probe P-A, tuned at B9) |
 | `conceal` | SUPERSEDED by D-74: unstable 0.80, binding 0.65, burning 0.45 (Set B, PROPOSED). Was: unstable 0.25, binding 0.20, burning 0.10 |
 | `look` | SUPERSEDED by D-74: `base` and `willingness_weight` removed; A = party_attention x (1 + `perception_buff` x stop_willingness); `perception_buff` 2.0 (PROPOSED), `max_notice_share` 0.80 (Jeff-set), `distance_step` 0.15, `jitter` 0.25 (Set B, PROPOSED). Was: `base` 0.10, `distance_step` 0.10, `jitter` 0.04, `willingness_weight` 0.25. Kept: `party_max_weight` 0.7, `party_mean_weight` 0.3, `attention` (observe 0.45, stat 0.35, lean 0.20), `stat` (int 0.6, agi 0.4, offset 10, span 30) |

@@ -1373,11 +1373,11 @@ static func _t_level_keys_config() -> Dictionary:
 	if split.size() != 2 or absf(float(split[0]) - 0.333) > 1e-9 or absf(float(split[1]) - 0.667) > 1e-9:
 		m.append("depth_band_split must ship [0.333, 0.667] (PROPOSED)")
 	var bw: Dictionary = pc.get("depth_band_weights", {})
-	if int(bw.get("near", -1)) != 15 or int(bw.get("mid", -1)) != 35 or int(bw.get("deep", -1)) != 50:
-		m.append("depth_band_weights must ship near 15, mid 35, deep 50 (PROPOSED)")
+	if int(bw.get("near", -1)) != 30 or int(bw.get("mid", -1)) != 40 or int(bw.get("deep", -1)) != 30:
+		m.append("depth_band_weights must ship near 30, mid 40, deep 30 (D-127)")
 	var sw: Dictionary = pc.get("patch_size_weights", {})
-	if int(sw.get("1", -1)) != 60 or int(sw.get("2", -1)) != 20 or int(sw.get("3", -1)) != 12 or int(sw.get("4", -1)) != 8 or sw.size() != 4:
-		m.append("patch_size_weights must ship 1: 60, 2: 20, 3: 12, 4: 8 (PROPOSED)")
+	if int(sw.get("1", -1)) != 85 or int(sw.get("2", -1)) != 10 or int(sw.get("3", -1)) != 4 or int(sw.get("4", -1)) != 1 or sw.size() != 4:
+		m.append("patch_size_weights must ship 1: 85, 2: 10, 3: 4, 4: 1 (D-127)")
 	if absf(float(pc.get("cut_chance", -1.0)) - 0.1) > 1e-9:
 		m.append("cut_chance must ship 0.10 (PROPOSED)")
 	if int(pc.get("final_scan_cap", -1)) != 400:
@@ -1742,6 +1742,7 @@ static func _t_cut_two_sits() -> Dictionary:
 	cfg["type_weights"] = { "burning": 1 }
 	cfg["placement"]["patch_size_weights"] = { "1": 1 }
 	cfg["placement"]["cut_chance"] = 1.0
+	cfg["placement"]["depth_band_weights"] = { "near": 0, "mid": 35, "deep": 50 }
 	var bounds := { "w": 19, "h": 9 }
 	var mid_first := 0
 	for s in range(1, 13):
@@ -1776,6 +1777,7 @@ static func _t_scan_cap() -> Dictionary:
 	cfg["type_weights"] = { "burning": 1 }
 	cfg["placement"]["patch_size_weights"] = { "1": 1 }
 	cfg["placement"]["cut_chance"] = 0.0
+	cfg["placement"]["depth_band_weights"] = { "near": 0, "mid": 35, "deep": 50 }
 	cfg["retry"]["max_attempts"] = 1
 	var cap0: Dictionary = cfg.duplicate(true)
 	cap0["placement"]["final_scan_cap"] = 0
