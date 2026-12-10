@@ -257,7 +257,8 @@ static func _t_not_in_config() -> Dictionary:
 	if pres.is_empty():
 		return _fail("presentation block is missing, so the check proves nothing")
 	for k in pres:
-		if str(k).contains("floor"):
+		# Narrow on purpose: U5 added `glyph_card_floor_px` (a size floor, not a tile floor). Only floor variant keys are banned.
+		if str(k).contains("floor_variant"):
 			return _fail("presentation still holds key %s" % str(k))
 	if FileAccess.get_file_as_string("res://data/balance.json").contains("floor_variant_weights"):
 		return _fail("balance.json still names floor_variant_weights")
