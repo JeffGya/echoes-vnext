@@ -457,6 +457,7 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 			"effective_steps":         int(explore_map.get("last_effective_steps", _step_budget_snap)),
 			"commitment_depth":        _commitment_depth(explore_map, _step_budget_snap),
 			"presentation":            ConfigService.get_stage_presentation_cfg(flow_ctx.config_service),
+			"camera_shake_cfg":        ConfigService.get_camera_shake_cfg(flow_ctx.config_service),
 			# What the party has gathered and has not yet settled: { ase, ekwan, overcome, total,
 			# nothing_new, gathered: { ase, ekwan, rows, has_fight_rows, has_found_rows } }. No odds. Read only.
 			"carry_home_preview":      _carry_preview(flow_ctx),

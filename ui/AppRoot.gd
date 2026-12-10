@@ -672,6 +672,7 @@ func _run_tests(parts: Array) -> void:
 	CombatCameraSelectTests.register(runner)  # follow-up #15: combat selection-lock camera
 	BoardCameraPointerTests.register(runner)  # Story 3 phase C: Sanctum tap versus drag
 	StageCameraSelectTests.register(runner)  # Story 3 phase D: Stage Exploration camera
+	BoardCameraShakeTests.register(runner)  # V2-STAGE-010 U7: generic camera shake (D-119)
 	BoardPointerTrackerTests.register(runner)  # Story 3 phase A: shared board pointer tracker
 	ContinuityTests.register(runner)     # V2-CONTINUITY-001
 	SkillUnlockTests.register(runner)    # V2-PROG-009

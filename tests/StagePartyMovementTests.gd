@@ -78,7 +78,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("movement/stage_party/frontier_diagonal_not_deprioritised_by_manhattan", Callable(StagePartyMovementTests, "_t_frontier_diagonal_not_deprioritised_by_manhattan"))
 
 	# V2-DIRECTIVE-002 B+C slice S0: config getters and the missing-entry rule.
-	for n in ["party_stance_covers_every_directive", "party_stance_missing_entry_is_neutral", "party_stance_bounds_under_half_gap", "party_stance_reason_classes_count", "stage_presentation_keys_numeric", "contact_cfg_getters_match_shipped_values", "stance_cfg_getters_null_service_empty"]:
+	for n in ["party_stance_covers_every_directive", "party_stance_missing_entry_is_neutral", "party_stance_bounds_under_half_gap", "party_stance_reason_classes_count", "stage_presentation_keys_numeric", "contact_cfg_getters_match_shipped_values", "stance_cfg_getters_null_service_empty", "camera_shake_cfg_getter_reads_test_config", "camera_shake_cfg_shipped_block_valid", "camera_shake_validator_refuses_bad_blocks", "camera_shake_load_balance_aborts_on_bad_block"]:
 		runner.register_test("movement/stage_party/" + n, Callable(StagePartyMovementTests, "_t_" + n))
 
 	# V2-DIRECTIVE-002 B+C slice S1b: exposure map and route price.
@@ -1817,6 +1817,101 @@ static func _t_contact_cfg_getters_match_shipped_values() -> Dictionary:
 		return _fail("contact.emotional_fit_modifiers does not read back the shipped values")
 	if ConfigService.get_contact_max_voices_per_turn(cs, 99) != 3:
 		return _fail("contact.max_voices_per_turn must read 3")
+	return _pass()
+
+
+const _SHAKE_TEST := { "amplitude_share": 0.031, "amplitude_floor_px": 4.5, "amplitude_cap_px": 27.0, "jitter_amplitude_share": 0.17, "jitter_angle_degrees": 23.0 }
+
+
+static func _t_camera_shake_cfg_getter_reads_test_config() -> Dictionary:
+	var cs := ConfigService.new()
+	var block: Dictionary = _SHAKE_TEST.duplicate()
+	block["_comment"] = "dropped"
+	cs._balance = { "data": { "ui": { "camera_shake": block } } }
+	var got: Dictionary = ConfigService.get_camera_shake_cfg(cs)
+	if got != _SHAKE_TEST:
+		return _fail("getter must return the five test values and no _comment key, got %s" % got)
+	if not ConfigService.get_camera_shake_cfg(null).is_empty() or not ConfigService.get_camera_shake_cfg(ConfigService.new()).is_empty():
+		return _fail("a null or empty service must give {}")
+	return _pass()
+
+
+static func _t_camera_shake_cfg_shipped_block_valid() -> Dictionary:
+	var cs := _real_config()
+	if cs == null:
+		return _fail("could not load production balance.json")
+	var got: Dictionary = ConfigService.get_camera_shake_cfg(cs)
+	var problems := ConfigValidator.validate_camera_shake(got)
+	if not problems.is_empty() or got.size() != ConfigValidator.CAMERA_SHAKE_KEYS.size():
+		return _fail("shipped data.ui.camera_shake invalid: %s %s" % [problems, got])
+	return _pass()
+
+
+static func _t_camera_shake_validator_refuses_bad_blocks() -> Dictionary:
+	if not ConfigValidator.validate_camera_shake(_SHAKE_TEST).is_empty():
+		return _fail("a valid block was refused")
+	for key: String in ConfigValidator.CAMERA_SHAKE_KEYS:
+		var gone: Dictionary = _SHAKE_TEST.duplicate()
+		gone.erase(key)
+		var zero: Dictionary = _SHAKE_TEST.duplicate()
+		zero[key] = 0
+		var text: Dictionary = _SHAKE_TEST.duplicate()
+		text[key] = "1.0"
+		for bad: Dictionary in [gone, zero, text]:
+			if ConfigValidator.validate_camera_shake(bad).size() != 1:
+				return _fail("%s: exactly one problem expected for %s" % [key, bad])
+	if ConfigValidator.validate_camera_shake([]).is_empty():
+		return _fail("a non-Dictionary block was accepted")
+	return _pass()
+
+
+static func _t_camera_shake_load_balance_aborts_on_bad_block() -> Dictionary:
+	var text := FileAccess.get_file_as_string(ConfigService.PATH_BALANCE)
+	if not JSON.parse_string(text) is Dictionary:
+		return _fail("could not read the shipped balance.json")
+	var dir := OS.get_cache_dir().path_join("echoes_shake_cfg_test")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var path := dir.path_join("balance.json")
+	var cases: Array = []
+	var zero: Dictionary = _SHAKE_TEST.duplicate()
+	zero["jitter_angle_degrees"] = 0
+	cases.append(["zero value", zero, false])
+	cases.append(["empty array", [], false])
+	cases.append(["valid non-default", _SHAKE_TEST.duplicate(), true])
+	cases.append(["block erased", null, true])
+	var failure := ""
+	for c: Array in cases:
+		var root: Dictionary = (JSON.parse_string(text) as Dictionary)
+		var ui: Dictionary = root["data"]["ui"]
+		if c[1] == null:
+			ui.erase("camera_shake")
+		else:
+			ui["camera_shake"] = c[1]
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string(JSON.stringify(root))
+		f.close()
+		var cs := ConfigService.new()
+		var ok := cs.load_balance(null, -1, path)
+		var got: Dictionary = ConfigService.get_camera_shake_cfg(cs)
+		if ok != c[2]:
+			failure = "%s: load_balance returned %s, expected %s" % [c[0], ok, c[2]]
+		elif c[0] == "valid non-default" and got != _SHAKE_TEST:
+			failure = "valid non-default: getter did not return the file's values, got %s" % got
+		elif c[0] == "block erased" and not got.is_empty():
+			failure = "block erased: getter must return {}, got %s" % got
+		elif not c[2] and not cs.get_balance().is_empty():
+			failure = "%s: a refused load must not keep the balance" % c[0]
+		if failure != "":
+			break
+	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(dir)
+	if failure != "":
+		return _fail(failure)
+	var real := ConfigService.new()
+	if not real.load_balance():
+		return _fail("shipped balance.json no longer loads")
+	if ConfigService.get_camera_shake_cfg(real).size() != ConfigValidator.CAMERA_SHAKE_KEYS.size():
+		return _fail("shipped camera_shake block missing after load")
 	return _pass()
 
 

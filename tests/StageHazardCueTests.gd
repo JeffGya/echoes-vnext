@@ -25,6 +25,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_cue/missed_abrupt_swap", Callable(t, "_t_missed_swap"))
 	runner.register_test("hazard_cue/noticed_hold", Callable(t, "_t_noticed_hold"))
 	runner.register_test("hazard_cue/cue_nodes_authored_in_tscn", Callable(t, "_t_nodes_authored"))
+	runner.register_test("hazard_cue/fallback_defaults_match_balance_presentation", Callable(t, "_t_defaults_match_balance"))
 	runner.register_test("hazard_cue/binding_cue_ends_tightened", Callable(t, "_t_binding_tightened"))
 	runner.register_test("hazard_cue/reduced_motion_resolved", Callable(t, "_t_reduced"))
 	runner.register_test("hazard_cue/cue_curves", Callable(t, "_t_curves"))
@@ -50,6 +51,13 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_cue/hold_cap_leaves_entry_beats", Callable(t, "_t_cap_entry"))
 	runner.register_test("hazard_cue/hold_cap_below_cap_unchanged", Callable(t, "_t_cap_below"))
 	runner.register_test("hazard_cue/hold_cap_snippet_timing_uses_capped_total", Callable(t, "_t_cap_snippet"))
+	runner.register_test("hazard_cue/shake_kind_direction_and_strength", Callable(t, "_t_shake_kinds"))
+	runner.register_test("hazard_cue/push_shakes_along_the_push", Callable(t, "_t_shake_push"))
+	runner.register_test("hazard_cue/unstable_without_side_cell_shakes_down_at_walk_end", Callable(t, "_t_shake_end_unstable"))
+	runner.register_test("hazard_cue/shake_moves_no_board_token_or_ui_node", Callable(t, "_t_shake_moves_no_node"))
+	runner.register_test("hazard_cue/shake_reset_on_cut_finish_hide_exit", Callable(t, "_t_shake_reset"))
+	runner.register_test("hazard_cue/shake_cfg_from_snapshot_changes_amplitude", Callable(t, "_t_shake_cfg_snapshot"))
+	runner.register_test("hazard_cue/shake_cfg_missing_falls_back_to_defaults", Callable(t, "_t_shake_cfg_fallback"))
 
 
 static func _fail(m: Array, error: String) -> Dictionary:
@@ -212,6 +220,22 @@ static func _walk_length(known: Array, beats: Array, pres: Dictionary = {}) -> A
 		n += 1
 	m[0].free()
 	return [n * 0.01, ids]
+
+
+## DEFAULTS is only the fallback for a snapshot without the key. Every key it shares with data.stages.presentation must be equal.
+static func _t_defaults_match_balance() -> Dictionary:
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/balance.json"))
+	var pres: Dictionary = raw["data"]["stages"]["presentation"]
+	var drift: Array[String] = []
+	var shared := 0
+	for key in BoardHazardCue.DEFAULTS:
+		if pres.has(key):
+			shared += 1
+			if not is_equal_approx(float(pres[key]), float(BoardHazardCue.DEFAULTS[key])):
+				drift.append("%s: balance %s, DEFAULTS %s" % [key, pres[key], BoardHazardCue.DEFAULTS[key]])
+	if shared == 0:
+		drift.append("no shared key: the test reads the wrong block")
+	return { "ok": drift.is_empty(), "error": "; ".join(drift) }
 
 
 # HazardFx and every pooled sprite are nodes of the .tscn (owner is the scene root). The cue textures are set there.
@@ -395,21 +419,37 @@ static func _t_token_plan() -> Dictionary:
 	return { "ok": e.is_empty(), "error": ", ".join(e) }
 
 
-## Defaults: stop 0.10, slide 0.14, settle 0.10, telegraph 0.10, hit-stop 0.06, shake 0.20, 3 swings, share 0.08, 4 to 12 px, flash 0.85.
-## Mutation check: change the `* (1.0 - x)` decay in shake_offset to `* 1.0` and the q=0.11 value no longer matches.
+## Defaults: stop 0.10, slide 0.14, settle 0.10, telegraph 0.10, hit-stop 0.06, flash 0.85 falling over 0.20 s.
+## The shake kinds are read from a NON-default table, so a mistyped key reads its default and fails.
 static func _t_token_timing() -> Dictionary:
 	var e: Array[String] = []
 	if not (_near(BoardHazardCue.push_total_seconds(false, {}), 0.34) and _near(BoardHazardCue.push_total_seconds(true, {}), 0.44)):
 		e.append("push totals 0.34 and 0.44")
 	if not (_near(BoardHazardCue.camera_extra_seconds({}), 0.5) and BoardHazardCue.label_dark(0.31, {}) and not BoardHazardCue.label_dark(0.3, {})):
 		e.append("camera extra 0.5 (rest 0.20 + catch-up 0.30); label flips above 0.3 only")
-	if not _near(BoardHazardCue.impact_seconds({}), 0.26):
-		e.append("impact total 0.26")
-	if not (_near(BoardHazardCue.shake_offset(0.11, 128.0, {}), -7.68) and _near(BoardHazardCue.shake_offset(0.11, 1000.0, {}), -9.0) \
-			and _near(BoardHazardCue.shake_offset(0.11, 10.0, {}), -3.0)):
-		e.append("shake amplitude: share, cap 12, floor 4 (want -7.68, -9, -3)")
-	if not (BoardHazardCue.shake_offset(0.05, 128.0, {}) == 0.0 and BoardHazardCue.shake_offset(0.26, 128.0, {}) == 0.0):
-		e.append("no shake in the hit-stop or after it ends")
+	if not (_near(BoardHazardCue.impact_seconds({}), 0.26) and _near(BoardHazardCue.impact_seconds({ "hazard_token_flash_seconds": 0.5 }), 0.56)):
+		e.append("impact total = hit-stop + hazard_token_flash_seconds (0.26; 0.56 with a 0.5 s flash)")
+	if not _near(BoardHazardCue.flash_alpha("burning", 0.31, { "hazard_token_flash_seconds": 0.5 }), 0.425):
+		e.append("the flash falls over hazard_token_flash_seconds")
+	var cfg := {}
+	var want := {}
+	var i := 0
+	for kind in ["unstable", "binding", "burning", "readiness"]:
+		var p := "readiness_shake_" if kind == "readiness" else "hazard_shake_%s_" % kind
+		i += 1
+		cfg[p + "strength"] = 0.11 * i
+		cfg[p + "seconds"] = 0.13 * i
+		cfg[p + "cycles"] = 1.7 * i
+		cfg[p + "decay"] = 2.3 * i
+		want[kind] = [0.11 * i, 0.13 * i, 1.7 * i, 2.3 * i]
+	cfg["hazard_token_hitstop_seconds"] = 0.09
+	for kind in want:
+		var mo := BoardHazardCue.shake_motion(kind, cfg)
+		var w: Array = want[kind]
+		var delay := 0.0 if kind == "readiness" else 0.09
+		if not (_near(BoardHazardCue.shake_strength(kind, cfg), w[0]) and _near(mo["seconds"], w[1]) and _near(mo["cycles"], w[2]) \
+				and _near(mo["decay"], w[3]) and _near(mo["delay"], delay)):
+			e.append("%s shake reads its own keys and delay %.2f: %s" % [kind, delay, str(mo)])
 	if not (_near(BoardHazardCue.flash_alpha("burning", 0.0, {}), 0.85) and _near(BoardHazardCue.flash_alpha("burning", 0.06, {}), 0.85) \
 			and _near(BoardHazardCue.flash_alpha("burning", 0.16, {}), 0.425) and _near(BoardHazardCue.flash_alpha("burning", 0.26, {}), 0.0)):
 		e.append("burning flash holds 0.85 through the hit-stop then falls to 0 over 0.20")
@@ -502,20 +542,29 @@ static func _t_trap_telegraph() -> Dictionary:
 	return { "ok": ok, "error": "plain %.2f (want 1.39), trapped %.2f (want +0.10), trapped on the slip cell %.2f (want +0.00)" % [plain, trapped, on_slip] }
 
 
-## F2 (1). The shake moves the drawn token only: display_position() and the camera focus stay on the cell.
-## Mutation check: add `Vector2(_impact_offset, 0.0)` to the result of PartyTokenLayer.display_position().
+## F2 (1), U7 D-119. A shake moves the camera offset only: the token, its display_position(), the follow focus and the camera
+## position all stay where they are. Mutation check: write the shake into `position` instead of `offset`.
 static func _t_camera_unshaken() -> Dictionary:
 	var m := _parked()
 	var s := m[1] as StageExploreScreen
 	var layer := s.get("_party_layer") as Node2D
 	var board := _board(m)
-	layer.call("set_impact", 9.0, 0.6, true)
+	var cam := s.camera
+	cam.follow_party()
+	s.call("_push_camera_follow_target")
+	var cam_pos := cam.position
+	var layer_pos := layer.position
+	cam.shake({ "seconds": 0.3, "cycles": 2.0, "decay": 4.0, "delay": 0.0 }, "k", 1.0, Vector2.RIGHT)
+	cam._process(0.04)
+	var shook := cam.offset.length() > 0.5
 	var want := board.map_to_local(Vector2i(0, 0))
 	var got := layer.call("display_position") as Vector2
 	var focus := s.call("_party_token_world") as Vector2
-	var ok := got.is_equal_approx(want) and focus.is_equal_approx(board.to_global(want))
+	# The follow lerps toward the token: with the camera already on it, a shake must not move it.
+	var ok := shook and got.is_equal_approx(want) and focus.is_equal_approx(board.to_global(want)) and layer.position == layer_pos \
+		and cam.position.is_equal_approx(cam_pos)
 	m[0].free()
-	return { "ok": ok, "error": "display_position %s and camera focus %s must stay on the cell centre %s" % [str(got), str(focus), str(want)] }
+	return { "ok": ok, "error": "shook %s; display_position %s, focus %s (want %s); camera %s (was %s)" % [shook, got, focus, want, cam.position if is_instance_valid(cam) else Vector2.ZERO, cam_pos] }
 
 
 ## F2 (3) and F4. The burning flash plays on the screen path, and only when core says the burn fired (note "burned").
@@ -682,14 +731,15 @@ static func _t_reveal_curve() -> Dictionary:
 static func _t_binding_after_entry() -> Dictionary:
 	var m := _parked()
 	_walk(m, [{ "type": "binding", "col": 1, "row": 0, "triggered": true }], [_beat("binding", 1, 0, 1, "missed")], 1, Vector2i(1, 0), "held", [{ "col": 1, "row": 0 }])
-	var layer := (m[1] as StageExploreScreen).get("_party_layer") as Node2D
+	var cam := (m[1] as StageExploreScreen).camera
 	var tw := _tween(m)
 	var start := -1.0
 	var n := 0
 	while n < 300 and start < 0.0:
 		tw.custom_step(0.01)
+		cam._process(0.01)
 		n += 1
-		if absf(float(layer.get("_impact_offset"))) > 0.0:
+		if cam.offset.length() > 0.0:
 			start = n * 0.01
 	m[0].free()
 	var tight_done := 0.5 + BoardHazardCue.total_seconds("binding", "missed", true, {}, 0.25) - 0.25
@@ -908,3 +958,204 @@ static func _t_cap_snippet() -> Dictionary:
 	var after := lbl.modulate.a
 	m[0].free()
 	return { "ok": before == 0.0 and after > 0.0, "error": "snippet alpha %.3f at 1.3 s (want 0), %.3f at 1.6 s (want above 0)" % [before, after] }
+
+
+# ─── U7 camera shake (D-119, D-120) ───────────────────────────────────────────
+
+const _SHAKE_PRES := {
+	"hazard_token_hitstop_seconds": 0.07,
+	"hazard_shake_unstable_strength": 0.9, "hazard_shake_unstable_seconds": 0.3, "hazard_shake_unstable_cycles": 2.2, "hazard_shake_unstable_decay": 4.5,
+	"hazard_shake_binding_strength": 0.55, "hazard_shake_binding_seconds": 0.26, "hazard_shake_binding_cycles": 1.8, "hazard_shake_binding_decay": 5.5,
+	"hazard_shake_burning_strength": 0.75, "hazard_shake_burning_seconds": 0.38, "hazard_shake_burning_cycles": 3.0, "hazard_shake_burning_decay": 5.8,
+	"readiness_shake_strength": 0.45, "readiness_shake_seconds": 0.2, "readiness_shake_cycles": 2.4, "readiness_shake_decay": 4.8,
+}
+
+
+## Angle (radians) between the shake vector of the camera and `dir`, and its length over the expected length for `key`.
+static func _shake_read(cam: BoardCameraController, dir: Vector2, key: String, strength: float) -> Vector2:
+	var vec: Vector2 = cam.get("_shake_vec")
+	var j := ImpactShake.jitter(key, {})
+	var base := ImpactShake.amplitude_px(cam.get_viewport_rect().size.y, 0.016, 6.0, 18.0)
+	return Vector2(absf(vec.angle_to(dir)), vec.length() / minf(base * strength * j.x, 18.0))
+
+
+## Each kind shakes in its own direction with its own strength and motion (a non-default table, so a mistyped key fails).
+## Burning and readiness go sideways, the side from the hash of the key. Mutation checks: swap a direction in _shake_camera.
+static func _t_shake_kinds() -> Dictionary:
+	var m := _parked()
+	var s := m[1] as StageExploreScreen
+	s.set("_presentation", _SHAKE_PRES)
+	s.set("_beats_turn", 7)
+	var cam := s.camera
+	var out: Array[String] = []
+	var push := Vector2(0.6, 0.8)
+	for c in [["unstable", push, push], ["unstable", Vector2.ZERO, Vector2.DOWN], ["binding", Vector2.ZERO, Vector2.DOWN], ["burning", Vector2.ZERO, null], ["readiness", Vector2.ZERO, null]]:
+		cam.cancel_shake()
+		var kind: String = c[0]
+		s.call("_shake_camera", kind, Vector2i(3, 1), 2, c[1])
+		var key := "%s|3|1|7|2" % kind
+		var dir: Vector2 = c[2] if c[2] != null else Vector2(ImpactShake.side(key), 0.0)
+		var r := _shake_read(cam, dir, key, BoardHazardCue.shake_strength(kind, _SHAKE_PRES))
+		var motion: Dictionary = cam.get("_shake_motion")
+		if not (cam.is_shaking() and r.x <= deg_to_rad(10.0) + 0.001 and _near(r.y, 1.0)):
+			out.append("%s: angle %.1f deg (max 10) and strength ratio %.3f (want 1)" % [kind, rad_to_deg(r.x), r.y])
+		if motion != BoardHazardCue.shake_motion(kind, _SHAKE_PRES):
+			out.append("%s: motion %s" % [kind, str(motion)])
+	m[0].free()
+	return { "ok": out.is_empty(), "error": ", ".join(out) }
+
+
+## The unstable push shakes along the push, from the hazard cell to the slip cell, when the push starts (walk 0.55 s).
+## Mutation check: pass Vector2.ZERO as the push direction in _add_push.
+static func _t_shake_push() -> Dictionary:
+	var m := _parked()
+	var s := m[1] as StageExploreScreen
+	var board := _board(m)
+	_walk(m, [_unstable_a()], [_beat("unstable", 2, 0, 2, "missed")])
+	_tween(m).custom_step(0.54)
+	var before := s.camera.is_shaking()
+	_tween(m).custom_step(0.02)
+	var dir := (board.map_to_local(Vector2i(2, 1)) - board.map_to_local(Vector2i(2, 0))).normalized()
+	var r := _shake_read(s.camera, dir, "unstable|2|0|1|2", 1.0)
+	m[0].free()
+	var ok := not before and r.x <= deg_to_rad(10.0) + 0.001 and _near(r.y, 1.0)
+	return { "ok": ok, "error": "push shake: started early %s, angle %.1f deg, strength ratio %.3f" % [before, rad_to_deg(r.x), r.y] }
+
+
+## An unstable end cell with no side cell ("held" read as unstable_held) shakes down when the walk ends, not before.
+## Mutation check: drop the _end_shake call in _begin_stop_beats.
+static func _t_shake_end_unstable() -> Dictionary:
+	var m := _parked()
+	var s := m[1] as StageExploreScreen
+	_walk(m, [{ "type": "unstable", "col": 2, "row": 1, "triggered": true }], [], 1, Vector2i(2, 1), "held")
+	var during := false
+	for i in 120:
+		_tween(m).custom_step(0.01)
+		if s.camera.is_shaking() and not (s.get("_end_shake") as Array).is_empty():
+			during = true
+	var r := _shake_read(s.camera, Vector2.DOWN, "unstable|2|1|1|3", 1.0)
+	var shaking := s.camera.is_shaking()
+	m[0].free()
+	var ok := shaking and not during and r.x <= deg_to_rad(10.0) + 0.001 and _near(r.y, 1.0)
+	return { "ok": ok, "error": "end shake: shaking %s, early %s, angle %.1f deg, ratio %.3f" % [shaking, during, rad_to_deg(r.x), r.y] }
+
+
+static func _node_positions(s: StageExploreScreen) -> Array:
+	var out: Array = []
+	for n in [s.get("_world_layer"), s.get("_board_root"), s.get("_board"), s.get("_party_layer"), s.get("_step_progress_bar"),
+			(s.get("_step_progress_bar") as Node).get_parent(), s.get("_action_bar"), s.get_node("%AdvanceButton")]:
+		if n is CanvasLayer:
+			out.append((n as CanvasLayer).offset)
+		elif n is Node2D:
+			out.append([(n as Node2D).position, (n as Node2D).scale])
+		else:
+			out.append([(n as Control).position, (n as Control).scale])
+	return out
+
+
+## Mid-shake, no board, token or UI node of the screen has moved: only the camera offset has (D-119). Burn impact on (2,1),
+## plus the readiness shake. Mutation check: write the old token draw offset or the party layer x again.
+static func _t_shake_moves_no_node() -> Dictionary:
+	var m := _parked()
+	var s := m[1] as StageExploreScreen
+	var rest := _node_positions(s)
+	var layer := s.get("_party_layer") as Node2D
+	_walk(m, [{ "type": "burning", "col": 2, "row": 1, "triggered": true }], [], 1, Vector2i(2, 1), "burned")
+	var moved: Array[String] = []
+	var peak := 0.0
+	for i in 90:
+		_tween(m).custom_step(0.01)
+		s.camera._process(0.01)
+		peak = maxf(peak, s.camera.offset.length())
+		var now := _node_positions(s)
+		if now != rest:
+			moved.append("t=%.2f %s" % [i * 0.01, str(now)])
+			break
+		if layer.get("_impact_offset") != null:
+			moved.append("the token still has a draw offset")
+			break
+	s.call("_shake_camera", "readiness", Vector2i(2, 1), 0)
+	s.camera._process(0.03)
+	var ready_peak := s.camera.offset.length()
+	var ok := moved.is_empty() and peak > 1.0 and ready_peak > 0.5 and _node_positions(s) == rest
+	m[0].free()
+	return { "ok": ok, "error": "camera peak %.2f, readiness %.2f; moved: %s" % [peak, ready_peak, ", ".join(moved)] }
+
+
+## The offset is exactly zero after _cut_effects, _finish_hazard_beats, a hide and _exit_tree.
+## Mutation checks: drop camera.cancel_shake() from any one of the four.
+static func _t_shake_reset() -> Dictionary:
+	var m := _parked()
+	var s := m[1] as StageExploreScreen
+	var cam := s.camera
+	var out: Array[String] = []
+	var motion := { "seconds": 0.5, "cycles": 2.0, "decay": 3.0, "delay": 0.0 }
+	for path in ["_cut_effects", "_finish_hazard_beats", "hide", "exit"]:
+		s.visible = true
+		cam.shake(motion, path, 1.0, Vector2.RIGHT)
+		cam._process(0.05)
+		if cam.offset == Vector2.ZERO:
+			out.append("%s: no offset to reset" % path)
+		if path == "hide":
+			s.visible = false
+		elif path == "exit":
+			var parent := s.get_parent()
+			parent.remove_child(s)
+			var zero := cam.offset == Vector2.ZERO and not cam.is_shaking()
+			parent.add_child(s)
+			if not zero:
+				out.append("exit: offset %s" % str(cam.offset))
+			continue
+		else:
+			s.call(path)
+		if cam.offset != Vector2.ZERO or cam.is_shaking():
+			out.append("%s: offset %s" % [path, str(cam.offset)])
+	m[0].free()
+	return { "ok": out.is_empty(), "error": ", ".join(out) }
+
+
+static func _shake_len(s: StageExploreScreen, key: String) -> float:
+	s.camera.cancel_shake()
+	s.camera.shake({ "seconds": 0.3, "cycles": 2.0, "decay": 4.0, "delay": 0.0 }, key, 1.0, Vector2.RIGHT)
+	return (s.camera.get("_shake_vec") as Vector2).length()
+
+
+## A snapshot block with non-default values reaches the camera: the amplitude follows it, not DEFAULTS.
+static func _t_shake_cfg_snapshot() -> Dictionary:
+	var m := _parked()
+	var s := m[1] as StageExploreScreen
+	var cfg := { "amplitude_share": 0.04, "amplitude_floor_px": 2.0, "amplitude_cap_px": 60.0, "jitter_amplitude_share": 0.0, "jitter_angle_degrees": 0.0 }
+	var d := StageHazardUITests._data([])
+	d["camera_shake_cfg"] = cfg
+	s.set_snapshot({ "type": "flow.stage_explore", "data": d, "actions": {} })
+	var h := s.camera.get_viewport_rect().size.y
+	var got := _shake_len(s, "cfg")
+	var want := ImpactShake.amplitude_px(h, 0.04, 2.0, 60.0)
+	var dflt := ImpactShake.amplitude_px(h, ImpactShake.DEFAULTS["amplitude_share"], ImpactShake.DEFAULTS["amplitude_floor_px"], ImpactShake.DEFAULTS["amplitude_cap_px"])
+	var ok := absf(got - want) < 0.001 and absf(got - dflt) > 0.5
+	m[0].free()
+	return { "ok": ok, "error": "peak %.3f px, want %.3f (default track %.3f)" % [got, want, dflt] }
+
+
+## No block, a null block or a block with missing keys: no error, the camera uses DEFAULTS.
+static func _t_shake_cfg_fallback() -> Dictionary:
+	var m := _parked()
+	var s := m[1] as StageExploreScreen
+	var h := s.camera.get_viewport_rect().size.y
+	var out: Array[String] = []
+	var variants: Array = [{}, { "camera_shake_cfg": null }, { "camera_shake_cfg": {} }]
+	for extra: Dictionary in variants:
+		# A non-default block first, so a snapshot that fails to reset the camera cannot pass by luck.
+		var odd := StageHazardUITests._data([])
+		odd["camera_shake_cfg"] = { "amplitude_share": 0.04, "amplitude_floor_px": 2.0, "amplitude_cap_px": 60.0 }
+		s.set_snapshot({ "type": "flow.stage_explore", "data": odd, "actions": {} })
+		var d := StageHazardUITests._data([])
+		d.merge(extra, true)
+		s.set_snapshot({ "type": "flow.stage_explore", "data": d, "actions": {} })
+		var j := ImpactShake.jitter("fb", {})
+		var want := minf(ImpactShake.amplitude_px(h, ImpactShake.DEFAULTS["amplitude_share"], ImpactShake.DEFAULTS["amplitude_floor_px"], ImpactShake.DEFAULTS["amplitude_cap_px"]) * j.x, ImpactShake.DEFAULTS["amplitude_cap_px"])
+		var got := _shake_len(s, "fb")
+		if absf(got - want) > 0.001:
+			out.append("%s: peak %.3f, want %.3f" % [str(extra), got, want])
+	m[0].free()
+	return { "ok": out.is_empty(), "error": ", ".join(out) }

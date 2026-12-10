@@ -26,12 +26,24 @@ const DEFAULTS := {
 	"hazard_push_settle_seconds": 0.1,
 	"hazard_push_telegraph_seconds": 0.1,
 	"hazard_token_hitstop_seconds": 0.06,
-	"hazard_token_shake_seconds": 0.2,
-	"hazard_token_shake_oscillations": 3.0,
-	"hazard_token_shake_tile_share": 0.08,
-	"hazard_token_shake_floor_px": 4.0,
-	"hazard_token_shake_cap_px": 12.0,
+	"hazard_token_flash_seconds": 0.2,
 	"hazard_token_flash_strength": 0.85,
+	"hazard_shake_unstable_strength": 1.0,
+	"hazard_shake_unstable_seconds": 0.32,
+	"hazard_shake_unstable_cycles": 2.5,
+	"hazard_shake_unstable_decay": 5.0,
+	"hazard_shake_binding_strength": 0.6,
+	"hazard_shake_binding_seconds": 0.28,
+	"hazard_shake_binding_cycles": 2.0,
+	"hazard_shake_binding_decay": 6.0,
+	"hazard_shake_burning_strength": 0.8,
+	"hazard_shake_burning_seconds": 0.4,
+	"hazard_shake_burning_cycles": 3.18,
+	"hazard_shake_burning_decay": 6.0,
+	"readiness_shake_strength": 0.5,
+	"readiness_shake_seconds": 0.22,
+	"readiness_shake_cycles": 2.5,
+	"readiness_shake_decay": 5.0,
 	"hazard_push_camera_linger_seconds": 0.3,
 	"hazard_push_camera_catchup_seconds": 0.3,
 	"hazard_token_label_flip_alpha": 0.3,
@@ -297,26 +309,29 @@ static func label_dark(flash: float, cfg: Dictionary) -> bool:
 	return flash > num(cfg, "hazard_token_label_flip_alpha")
 
 
-## Hit-stop, then the shake.
+## Hit-stop, then the flash. The camera shake runs on after it: the walk does not wait for the shake.
 static func impact_seconds(cfg: Dictionary) -> float:
-	return num(cfg, "hazard_token_hitstop_seconds") + num(cfg, "hazard_token_shake_seconds")
+	return num(cfg, "hazard_token_hitstop_seconds") + num(cfg, "hazard_token_flash_seconds")
 
 
-## Horizontal token offset in board pixels, `q` seconds after the impact. Zero during the hit-stop; then a decaying sine.
-static func shake_offset(q: float, tile_width: float, cfg: Dictionary) -> float:
-	var stop := num(cfg, "hazard_token_hitstop_seconds")
-	var dur := num(cfg, "hazard_token_shake_seconds")
-	if q <= stop or q >= stop + dur or dur <= 0.0:
-		return 0.0
-	var amp := clampf(tile_width * num(cfg, "hazard_token_shake_tile_share"), num(cfg, "hazard_token_shake_floor_px"), num(cfg, "hazard_token_shake_cap_px"))
-	var x := (q - stop) / dur
-	return amp * sin(TAU * num(cfg, "hazard_token_shake_oscillations") * x) * (1.0 - x)
-
-
-## Alpha of the light overlay on the token. Burning only: full strength through the hit-stop, then it falls over the shake.
+## Alpha of the light overlay on the token. Burning only: full strength through the hit-stop, then it falls over the flash.
 static func flash_alpha(type: String, q: float, cfg: Dictionary) -> float:
 	if type != "burning":
 		return 0.0
 	var stop := num(cfg, "hazard_token_hitstop_seconds")
-	var dur := maxf(num(cfg, "hazard_token_shake_seconds"), 0.001)
+	var dur := maxf(num(cfg, "hazard_token_flash_seconds"), 0.001)
 	return num(cfg, "hazard_token_flash_strength") * (1.0 - clampf((q - stop) / dur, 0.0, 1.0))
+
+
+## The camera shake of one kind (unstable, binding, burning, readiness): the `motion` of BoardCameraController.shake() and
+## its strength. A hazard shake waits out the hit-stop; the readiness shake has no hit.
+static func shake_motion(kind: String, cfg: Dictionary) -> Dictionary:
+	var p := "readiness_shake_" if kind == "readiness" else "hazard_shake_%s_" % kind
+	return {
+		"seconds": num(cfg, p + "seconds"), "cycles": num(cfg, p + "cycles"), "decay": num(cfg, p + "decay"),
+		"delay": 0.0 if kind == "readiness" else num(cfg, "hazard_token_hitstop_seconds"),
+	}
+
+
+static func shake_strength(kind: String, cfg: Dictionary) -> float:
+	return num(cfg, "readiness_shake_strength" if kind == "readiness" else "hazard_shake_%s_strength" % kind)

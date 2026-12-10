@@ -10,8 +10,8 @@ var _balance: Dictionary = {}
 var _actors: Dictionary = {}
 var _realms: Dictionary = {}
 
-func load_balance(logger: StructuredLogger= null, t: int = -1) -> bool:
-	var root := JsonFileLoader.load_dict(PATH_BALANCE, logger, t)
+func load_balance(logger: StructuredLogger= null, t: int = -1, path: String = PATH_BALANCE) -> bool:
+	var root := JsonFileLoader.load_dict(path, logger, t)
 	if root.is_empty():
 		return false
 	if not ConfigValidator.validate_balance(root, logger, t):
@@ -35,6 +35,10 @@ func load_balance(logger: StructuredLogger= null, t: int = -1) -> bool:
 	# IdentityIntegrity.validate()'s doc comment). Warns only; does not fail the load.
 	IdentityIntegrity.validate(bal_data, logger, t)
 	EncounterSetupService.validate_stretch_fill_config(bal_data, logger, t)
+	var ui_cfg_v: Variant = bal_data.get("ui", {})
+	var shake_v: Variant = (ui_cfg_v as Dictionary).get("camera_shake", null) if ui_cfg_v is Dictionary else null
+	if shake_v != null and not ConfigValidator.validate_camera_shake(shake_v, logger, t).is_empty():
+		return false
 	_balance = root
 	return true
 
@@ -192,6 +196,17 @@ static func get_escape_base_threshold(config_service: ConfigService, fallback: i
 static func get_stage_presentation_cfg(config_service: ConfigService) -> Dictionary:
 	var out: Dictionary = {}
 	var cfg := _data_subtree(config_service, ["stages", "presentation"])
+	for key in cfg:
+		if not str(key).begins_with("_comment"):
+			out[key] = cfg[key]
+	return out
+
+
+## data.ui.camera_shake — the shared camera shake tokens (D-122); {} when absent. `_comment*` keys are dropped:
+## the dict rides the snapshot as-is. A block that is present is checked at load (ConfigValidator.validate_camera_shake).
+static func get_camera_shake_cfg(config_service: ConfigService) -> Dictionary:
+	var out: Dictionary = {}
+	var cfg := _data_subtree(config_service, ["ui", "camera_shake"])
 	for key in cfg:
 		if not str(key).begins_with("_comment"):
 			out[key] = cfg[key]

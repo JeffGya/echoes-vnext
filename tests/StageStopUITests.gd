@@ -609,9 +609,9 @@ static func _t_step_row_lost() -> Dictionary:
 	screen.set_snapshot({ "type": "flow.stage_explore", "data": data, "actions": {} })
 	var bar := screen.get_node("%StepProgressBar")
 	var ok: bool = int(bar.get("_budget")) == 5 and int(bar.get("_lost")) == 2 \
-		and bar.get_parent().name == "StepBarShake" and not (bar.get_parent() is Container)
+		and bar.get_parent() == screen.get_node("%StepBudgetRow") and not screen.has_node("%StepBarShake")
 	m[0].free()
-	return { "ok": ok, "error": "bar must hold 5 diamonds with 2 lost, inside a plain Control" }
+	return { "ok": ok, "error": "bar must hold 5 diamonds with 2 lost, directly in the step row" }
 
 
 static func _t_fraction_label_gone() -> Dictionary:
@@ -653,7 +653,7 @@ static func _pres_full() -> Dictionary:
 		"stop_rest_seconds": 0.2, "beat_gap_seconds": 0.1, "glyph_fade_seconds": 0.2, "glyph_settle_seconds": 0.4,
 		"glyph_settle_from_scale": 0.9, "glyph_settle_overshoot_scale": 1.2, "chip_settle_seconds": 0.3, "glyph_press_seconds": 0.08,
 		"why_open_seconds": 0.15, "why_close_seconds": 0.1, "portrait_pulse_seconds": 0.6, "portrait_pulse_peak": 1.5,
-		"shaken_shake_seconds": 0.25, "shaken_shake_offsets_px": [4, 4, 2, 2], "cross_stagger_seconds": 0.1, "cross_in_seconds": 0.2,
+		"readiness_shake_seconds": 0.25, "readiness_shake_strength": 0.7, "readiness_shake_cycles": 2.0, "readiness_shake_decay": 4.0, "cross_stagger_seconds": 0.1, "cross_in_seconds": 0.2,
 		"reduced_motion_fade_seconds": 0.15, "overlay_hold_seconds": 0.35 }
 
 
@@ -686,8 +686,7 @@ static func _t_motion_calm() -> Dictionary:
 	var t := _travel("capacity_spent", "Kofi", 0)
 	var screen := t[1] as StageExploreScreen
 	var plan: Dictionary = screen.get("_stop_plan")
-	var ok: bool = _near(plan["mark_at"], 0.2) and _near(plan["ready_at"], 0.6) and _near(plan["pulse_at"], 0.7) and _near(plan["snippet_at"], 0.7) \
-		and float(plan["shake_at"]) < 0.0
+	var ok: bool = _near(plan["mark_at"], 0.2) and _near(plan["ready_at"], 0.6) and _near(plan["pulse_at"], 0.7) and _near(plan["snippet_at"], 0.7)
 	if not ok:
 		return _fail(t, "calm plan wrong: %s" % str(plan))
 	var walk := screen.get("_travel_tween") as Tween
@@ -745,27 +744,34 @@ static func _t_motion_shaken() -> Dictionary:
 	var screen := t[1] as StageExploreScreen
 	var plan: Dictionary = screen.get("_stop_plan")
 	# shake 0.25 vs crosses 0.1 + 0.2 = 0.3: the longer one sets the beat; the mark follows after the gap.
-	if not (_near(plan["shake_at"], 0.2) and _near(plan["mark_at"], 0.6) and float(plan["pulse_at"]) < 0.0):
+	if not (_near(plan["cross_at"], 0.2) and _near(plan["mark_at"], 0.6) and float(plan["pulse_at"]) < 0.0):
 		return _fail(t, "shaken plan wrong: %s" % str(plan))
 	var bar := screen.get_node("%StepProgressBar")
 	var layer := screen.get_node("%PartyTokenLayer") as Node2D
-	var cam := screen.get_node("%BoardCamera") as Camera2D
+	var cam := screen.camera
 	cam.zoom = Vector2(2, 2)
 	(screen.get("_travel_tween") as Tween).custom_step(0.5001)
 	var stop := screen.get("_stop_tween") as Tween
+	if cam.is_shaking():
+		return _fail(t, "the readiness shake must wait for its beat")
 	stop.custom_step(0.201)
 	var cross := screen.get("_cross_tween") as Tween
-	var shake := screen.get("_shake_tween") as Tween
-	if cross == null or shake == null or not cross.is_valid():
-		return _fail(t, "shake beat must start both tweens")
+	if cross == null or not cross.is_valid() or not cam.is_shaking():
+		return _fail(t, "the beat must start the crosses and the camera shake")
 	if (bar.get("_cross_alpha") as Array).any(func(a: float) -> bool: return a > 0.0):
 		return _fail(t, "crosses must be hidden before the beat")
-	shake.custom_step(0.025)
-	if not (_near((bar as Control).position.x, 2.0) and _near(layer.position.x, 1.0)):
-		return _fail(t, "shake is 4 px on the bar and 4 / zoom on the token: bar %f token %f" % [(bar as Control).position.x, layer.position.x])
-	shake.custom_step(0.3)
-	if layer.position.x != 0.0 or (bar as Control).position.x != 0.0:
-		return _fail(t, "shake must end at rest, token %f bar %f" % [layer.position.x, (bar as Control).position.x])
+	cam._process(0.025)
+	# U7 D-119: readiness shakes the camera sideways (strength 0.7 of the table above), never the bar or the token.
+	# Screen px = 0.016 x 720 x 0.7 x jitter (0.9 to 1.1) x pose(0.025 of 0.25 s, decay 4, 2 cycles) = 0.637; offset = px / zoom 2.
+	var px := cam.offset.x * 2.0
+	var lo := 11.52 * 0.7 * 0.9 * 0.637 * cos(deg_to_rad(10.0)) - 0.01
+	if not (absf(px) >= lo and absf(px) <= 11.52 * 0.7 * 1.1 * 0.637 + 0.01 and absf(cam.offset.y) <= absf(cam.offset.x) * tan(deg_to_rad(10.0)) + 0.001):
+		return _fail(t, "readiness shake: camera offset %s at zoom 2 (screen px x %.2f, want %.2f..%.2f sideways)" % [cam.offset, px, lo, 11.52 * 0.7 * 1.1 * 0.637])
+	if layer.position != Vector2.ZERO or (bar as Control).position.x != 0.0:
+		return _fail(t, "the shake must not move the token or the bar: token %s bar %f" % [layer.position, (bar as Control).position.x])
+	cam._process(0.3)
+	if cam.offset != Vector2.ZERO or cam.is_shaking():
+		return _fail(t, "shake must end at offset zero, got %s" % str(cam.offset))
 	cross.custom_step(0.31)
 	if (bar.get("_cross_alpha") as Array).any(func(a: float) -> bool: return not _near(a, 1.0)):
 		return _fail(t, "all crosses must be in after the stagger")
@@ -803,8 +809,8 @@ static func _t_motion_cut() -> Dictionary:
 	(screen.get("_travel_tween") as Tween).custom_step(0.5001)
 	var stop := screen.get("_stop_tween") as Tween
 	stop.custom_step(0.201)
-	var shake := screen.get("_shake_tween") as Tween
-	shake.custom_step(0.06)
+	var cam := screen.camera
+	cam._process(0.06)
 	stop.custom_step(0.9 - 0.201 + 0.01)
 	if btn.disabled:
 		return _fail(t, "Advance must be ready when the mark has settled")
@@ -816,7 +822,7 @@ static func _t_motion_cut() -> Dictionary:
 	screen.call("_on_advance_pressed")
 	var layer := screen.get_node("%PartyTokenLayer") as Node2D
 	var bar := screen.get_node("%StepProgressBar")
-	var dead := not shake.is_valid() and not stop.is_valid() and not (screen.get("_cross_tween") as Tween).is_valid()
+	var dead := not cam.is_shaking() and cam.offset == Vector2.ZERO and not stop.is_valid() and not (screen.get("_cross_tween") as Tween).is_valid()
 	var ok: bool = dead and started[0] == 1 and layer.position.x == 0.0 and (bar as Control).position.x == 0.0 \
 		and not (bar.get("_cross_alpha") as Array).any(func(a: float) -> bool: return a < 1.0)
 	t[0].free()
@@ -857,13 +863,14 @@ static func _t_press_in_beats() -> Dictionary:
 	(screen.get("_travel_tween") as Tween).custom_step(0.5001)
 	var stop := screen.get("_stop_tween") as Tween
 	stop.custom_step(0.21)
-	var shake := screen.get("_shake_tween") as Tween
-	shake.custom_step(0.05)
+	var cam := screen.camera
+	cam._process(0.05)
+	var was_shaking := cam.offset != Vector2.ZERO
 	screen.call("_on_advance_pressed")
 	screen.call("_on_advance_pressed")
 	var bar := screen.get_node("%StepProgressBar")
 	var layer := screen.get_node("%PartyTokenLayer") as Node2D
-	var dead := not stop.is_valid() and not shake.is_valid() and not (screen.get("_cross_tween") as Tween).is_valid()
+	var dead := was_shaking and not stop.is_valid() and not cam.is_shaking() and cam.offset == Vector2.ZERO and not (screen.get("_cross_tween") as Tween).is_valid()
 	var reset: bool = layer.position.x == 0.0 and (bar as Control).position.x == 0.0 \
 		and not (bar.get("_cross_alpha") as Array).any(func(a: float) -> bool: return a < 1.0)
 	var ok: bool = dead and reset and started[0] == 1 and bool(screen.get("_advance_pending"))
@@ -885,7 +892,7 @@ static func _t_step_row_depth() -> Dictionary:
 		var bar := screen.get_node("%StepProgressBar")
 		var plan: Dictionary = screen.call("_build_stop_plan", data)
 		var ok: bool = int(bar.get("_budget")) == c[0] and int(bar.get("_lost")) == c[3] and int(plan["crossed"]) == c[3] and int(plan["lost"]) == c[4] \
-			and (float(plan["shake_at"]) >= 0.0) == (c[4] > 0) and (float(plan["cross_at"]) >= 0.0) == (c[3] > 0)
+			and (float(plan["cross_at"]) >= 0.0) == (c[3] > 0)
 		m[0].free()
 		if not ok:
 			return { "ok": false, "error": "case %s: crossed %d lost %d plan %s" % [str(c), int(bar.get("_lost")), c[4], str(plan)] }
@@ -899,9 +906,10 @@ static func _t_motion_reduced() -> Dictionary:
 	var plan: Dictionary = screen.get("_stop_plan")
 	(screen.get("_travel_tween") as Tween).custom_step(0.5001)
 	(screen.get("_stop_tween") as Tween).custom_step(0.001)
-	var no_shake: bool = screen.get("_shake_tween") == null
+	screen.camera._process(0.05)
+	var no_shake: bool = not screen.camera.is_shaking() and screen.camera.offset == Vector2.ZERO
 	var crosses := screen.get("_cross_tween") as Tween
-	var plan_ok: bool = _near(plan["shake_at"], 0.0) and _near(plan["mark_at"], 0.15 + 0.1) and float(plan["pulse_at"]) < 0.0
+	var plan_ok: bool = _near(plan["cross_at"], 0.0) and _near(plan["mark_at"], 0.15 + 0.1) and float(plan["pulse_at"]) < 0.0
 	StopMarkMotion.reduced = false
 	t[0].free()
 	var m := _mount(RealmShellScene)
@@ -1007,7 +1015,7 @@ static func _t_motion_no_leak() -> Dictionary:
 	(screen.get("_travel_tween") as Tween).custom_step(0.5001)
 	(screen.get("_stop_tween") as Tween).custom_step(0.25)
 	var tweens: Array = []
-	for name in ["_travel_tween", "_stop_tween", "_shake_tween", "_cross_tween", "_snippet_tween"]:
+	for name in ["_travel_tween", "_stop_tween", "_cross_tween", "_snippet_tween"]:
 		tweens.append(screen.get(name))
 	if tweens.any(func(x: Variant) -> bool: return x == null or not (x as Tween).is_valid()):
 		return _fail(m, "every effect tween must run before the exit")

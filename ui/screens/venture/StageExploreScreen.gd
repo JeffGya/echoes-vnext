@@ -144,7 +144,6 @@ var _last_party_col:          int        = -1
 var _last_party_row:          int        = -1
 var _travel_tween:            Tween      = null
 var _stop_tween:              Tween      = null
-var _shake_tween:             Tween      = null
 var _cross_tween:             Tween      = null
 # Beat times in seconds from the end of the walk; built per travel snapshot by _build_stop_plan().
 var _stop_plan:               Dictionary = {}
@@ -186,6 +185,8 @@ var _token_plan: Dictionary = {}
 var _token_play := false
 # True from hazard_effect_planned until hazard_effect_fired, so the effect fires once per walk.
 var _fx_pending := false
+# [cell, step] of an unstable hit with no side cell: its camera shake plays when the walk ends. Empty when none.
+var _end_shake: Array = []
 # While a push plays, the camera follows `_cam_focus` (board-local) instead of the token: it lingers on the hazard cell.
 var _cam_hold := false
 var _cam_focus := Vector2.ZERO
@@ -382,6 +383,9 @@ func set_snapshot(snap: Dictionary) -> void:
 	var data: Dictionary    = snap.get("data", {})
 	var pres_v: Variant = data.get("presentation", {})
 	_presentation = pres_v if pres_v is Dictionary else {}
+	var shake_v: Variant = data.get("camera_shake_cfg", {})
+	if camera != null:
+		camera.shake_cfg = shake_v if shake_v is Dictionary else {}
 	_advance_pending = false
 	var actions: Dictionary = snap.get("actions", {})
 	if _ambush_running() and StageAmbushHandoff.ambush_id(data, actions) != _ambush_latch:
@@ -635,7 +639,7 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 				var vacated_local: Vector2 = _board.map_to_local(vacated_cell)
 				if is_push and _seg_i == seg_count - 1:
 					var hz_beats_v: Variant = data.get("hazard_beats", [])
-					token_seconds += _add_push(step_local, BoardHazardCue.is_trapped(hz_beats_v if hz_beats_v is Array else [], _token_plan["from"]))
+					token_seconds += _add_push(step_local, BoardHazardCue.is_trapped(hz_beats_v if hz_beats_v is Array else [], _token_plan["from"]), _seg_i)
 				else:
 					_travel_tween.tween_callback(_on_travel_segment.bind(step_local, seg_dur))
 					if entering[_seg_i]:
@@ -649,7 +653,7 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 					token_seconds += _add_camera_catchup(step_local)
 				if _token_play and _seg_i + 1 == int(_token_plan.get("impact_step", -1)):
 					var wait := BoardHazardCue.binding_shake_wait(_presentation) if _token_plan["impact"] == "binding" and (_beat_lead.has("%d,%d" % [int(step.get("col", 0)), int(step.get("row", 0))]) or _relaxed.has("%d,%d" % [int(step.get("col", 0)), int(step.get("row", 0))])) else 0.0
-					token_seconds += _add_token_impact(str(_token_plan["impact"]), wait)
+					token_seconds += _add_token_impact(str(_token_plan["impact"]), wait, Vector2i(int(step.get("col", 0)), int(step.get("row", 0))), _seg_i + 1)
 		else:
 			# Fallback: one straight segment (no path data or single-cell move).
 			_travel_tween.tween_callback(_on_travel_segment.bind(party_local, walk_seconds))
@@ -1153,16 +1157,29 @@ func _end_fx(slot: int) -> void:
 		_paint_final(key)
 
 
-## Adds the token reaction of the last cell (stop and shake, plus a flash for burning) to the walk tween, after `wait` seconds.
-## Returns its seconds.
-func _add_token_impact(type: String, wait: float = 0.0) -> float:
+## Adds the hit of the last cell (hit-stop, camera shake, plus a token flash for burning) to the walk tween, after `wait`
+## seconds. Returns its seconds.
+func _add_token_impact(type: String, wait: float, cell: Vector2i, step: int) -> float:
 	var total := BoardHazardCue.impact_seconds(_presentation)
 	if wait > 0.0:
 		_travel_tween.tween_interval(wait)
 	_travel_tween.tween_callback(_fire_effect_feedback)
+	_travel_tween.tween_callback(_shake_camera.bind(type, cell, step))
 	_travel_tween.tween_method(_apply_token_impact.bind(type), 0.0, total, total)
-	_travel_tween.tween_callback(Callable(_party_layer, "set_impact").bind(0.0, 0.0))
+	_travel_tween.tween_callback(Callable(_party_layer, "set_flash").bind(0.0))
 	return wait + total
+
+
+## The camera shake of one hazard hit, or of a readiness loss (D-119, D-120). The jitter key is kind, cell, turn and step.
+## Unstable shakes along the push (down when there is no side cell), binding down, burning and readiness sideways.
+func _shake_camera(kind: String, cell: Vector2i, step: int, push_dir := Vector2.ZERO) -> void:
+	var key := "%s|%d|%d|%d|%d" % [kind, cell.x, cell.y, _beats_turn, step]
+	var dir := push_dir
+	if kind == "burning" or kind == "readiness":
+		dir = Vector2(ImpactShake.side(key), 0.0)
+	elif dir == Vector2.ZERO:
+		dir = Vector2.DOWN
+	camera.shake(BoardHazardCue.shake_motion(kind, _presentation), key, BoardHazardCue.shake_strength(kind, _presentation), dir)
 
 
 ## Announces the emotion feedback of this walk when an effect will fire and the walk plays its token reaction (not a replay,
@@ -1171,9 +1188,12 @@ func _add_token_impact(type: String, wait: float = 0.0) -> float:
 ## other cell does not plan.
 func _plan_effect_feedback(why: Dictionary, path: Array, known: Array) -> void:
 	_fx_pending = false
+	_end_shake = []
 	var note := str(StageWhyText.with_ground_note(why, path, known).get("hazard_note", ""))
 	if not _token_play or not (bool(_token_plan["push"]) or str(_token_plan["impact"]) != "" or note == "slipped" or note == "unstable_held"):
 		return
+	if not bool(_token_plan["push"]) and (note == "slipped" or note == "unstable_held") and path.back() is Dictionary:
+		_end_shake = [Vector2i(int(path.back().get("col", 0)), int(path.back().get("row", 0))), path.size()]
 	_fx_pending = true
 	hazard_effect_planned.emit()
 
@@ -1186,18 +1206,19 @@ func _fire_effect_feedback() -> void:
 
 func _apply_token_impact(q: float, type: String) -> void:
 	var flash := BoardHazardCue.flash_alpha(type, q, _presentation)
-	_party_layer.call("set_impact", BoardHazardCue.shake_offset(q, float(_board.tile_set.tile_size.x), _presentation),
-		flash, BoardHazardCue.label_dark(flash, _presentation))
+	_party_layer.call("set_flash", flash, BoardHazardCue.label_dark(flash, _presentation))
 
 
 ## Adds the push to the slip cell: the party stops, slides, settles. A walk that does not play it jumps. The push is not a
-## step, so it spends no step diamond. Returns its seconds.
-func _add_push(slip_local: Vector2, trapped: bool) -> float:
+## step, so it spends no step diamond. `step` is the walk step of the hazard cell. Returns its seconds.
+func _add_push(slip_local: Vector2, trapped: bool, step: int) -> float:
 	if not _token_play:
 		_travel_tween.tween_callback(Callable(_party_layer, "init_position").bind(slip_local))
 		return 0.0
 	var slide := BoardHazardCue.num(_presentation, "hazard_push_slide_seconds")
 	_travel_tween.tween_callback(_hold_camera)
+	var from: Vector2i = _token_plan["from"]
+	_travel_tween.tween_callback(_shake_camera.bind("unstable", from, step, (slip_local - _board.map_to_local(from)).normalized()))
 	_travel_tween.tween_interval(BoardHazardCue.push_stop_seconds(trapped, _presentation))
 	_travel_tween.tween_callback(_on_travel_segment.bind(slip_local, slide))
 	_travel_tween.tween_interval(slide + BoardHazardCue.num(_presentation, "hazard_push_settle_seconds"))
@@ -1251,7 +1272,8 @@ func _finish_hazard_beats() -> void:
 	_pending_beats.clear()
 	_beat_lead.clear()
 	_known_steps.clear()
-	_party_layer.call("set_impact", 0.0, 0.0)
+	_party_layer.call("set_flash", 0.0)
+	camera.cancel_shake()
 	_cam_hold = false
 
 
@@ -2215,6 +2237,8 @@ func _sync_world_visibility() -> void:
 		camera.enabled = shown and _current_mode == &"explore"
 	if not shown:
 		_pointer.reset()
+		if camera != null:
+			camera.cancel_shake()
 
 
 # A release lost to a focus change would leave a finger counted or a drag owned. Both notifications
@@ -2332,14 +2356,12 @@ func _build_stop_plan(data: Dictionary) -> Dictionary:
 	var lost: int = steps[1]
 	var crossed: int = steps[2]
 	var t := 0.0 if reduced else _pres("stop_rest_seconds", 0.1)
-	var plan := { "lost": lost, "crossed": crossed, "named": named, "cross_at": -1.0, "shake_at": -1.0, "mark_at": -1.0, "pulse_at": -1.0 }
+	var plan := { "lost": lost, "crossed": crossed, "named": named, "cross_at": -1.0, "mark_at": -1.0, "pulse_at": -1.0 }
 	var any_beat := false
 	if crossed > 0:
 		plan["cross_at"] = t
-		if lost > 0:
-			plan["shake_at"] = t
 		var crosses := float(crossed - 1) * _pres("cross_stagger_seconds", 0.06) + _pres("cross_in_seconds", 0.12)
-		var shake := _pres("shaken_shake_seconds", 0.22) if lost > 0 else 0.0
+		var shake := BoardHazardCue.num(_presentation, "readiness_shake_seconds") if lost > 0 else 0.0
 		t += fade if reduced else maxf(shake, crosses)
 		any_beat = true
 		if has_mark:
@@ -2357,6 +2379,9 @@ func _build_stop_plan(data: Dictionary) -> Dictionary:
 
 ## The walk has ended. Advance is ready now; the stop beats never block a press (a press cuts them).
 func _begin_stop_beats() -> void:
+	if _fx_pending and not _end_shake.is_empty():
+		_shake_camera("unstable", _end_shake[0], _end_shake[1])
+	_end_shake = []
 	_fire_effect_feedback()
 	_on_input_ready()
 	if _stop_plan.is_empty():
@@ -2382,7 +2407,7 @@ func _emit_beat(beat: StringName) -> void:
 	stop_beat.emit(beat)
 
 
-## Crosses every step the Advance cannot use. Only readiness (lost > 0) also shakes the party.
+## Crosses every step the Advance cannot use. Only readiness (lost > 0) also shakes the camera.
 func _play_cross_beat() -> void:
 	var reduced := StopMarkMotion.reduced
 	_cross_tween = create_tween().set_parallel(true)
@@ -2393,25 +2418,7 @@ func _play_cross_beat() -> void:
 			.set_delay(delay).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	if reduced or int(_stop_plan["lost"]) == 0:
 		return
-	var offsets_v: Variant = _presentation.get("shaken_shake_offsets_px", [3, 3, 2, 2])
-	var offsets: Array = offsets_v if offsets_v is Array and not (offsets_v as Array).is_empty() else [3, 3, 2, 2]
-	var step := _pres("shaken_shake_seconds", 0.22) / float(offsets.size() + 1)
-	_shake_tween = create_tween()
-	var from := 0.0
-	var side := 1.0
-	for off in offsets:
-		var to := side * float(off)
-		_shake_tween.tween_method(_set_shake, from, to, step)
-		from = to
-		side = -side
-	_shake_tween.tween_method(_set_shake, from, 0.0, step)
-
-
-## `px` is in screen pixels at the 1280x720 base. The token sits in the zoomed world, so it divides.
-func _set_shake(px: float) -> void:
-	var zoom := maxf(camera.zoom.x, 0.0001) if camera != null else 1.0
-	_party_layer.position.x = px / zoom
-	_step_progress_bar.position.x = px
+	_shake_camera("readiness", Vector2i(_last_party_col, _last_party_row), 0)
 
 
 func _on_input_ready() -> void:
@@ -2422,10 +2429,10 @@ func _on_input_ready() -> void:
 
 ## Stops every stop effect and puts the board back to rest. The snippet fades out fast.
 func _cut_effects() -> void:
-	for t in [_stop_tween, _shake_tween, _cross_tween]:
+	for t in [_stop_tween, _cross_tween]:
 		if t != null and t.is_valid():
 			t.kill()
-	_set_shake(0.0)
+	camera.cancel_shake()
 	_step_progress_bar.call("show_crosses")
 	if _snippet_tween != null and _snippet_tween.is_valid():
 		_snippet_tween.kill()
@@ -2438,9 +2445,10 @@ func _cut_effects() -> void:
 
 
 func _exit_tree() -> void:
-	for t in [_travel_tween, _stop_tween, _shake_tween, _cross_tween, _snippet_tween, _ambush_tween] + _fx_tweens:
+	for t in [_travel_tween, _stop_tween, _cross_tween, _snippet_tween, _ambush_tween] + _fx_tweens:
 		if t != null and t.is_valid():
 			t.kill()
+	camera.cancel_shake()
 
 
 func _is_travelling() -> bool:

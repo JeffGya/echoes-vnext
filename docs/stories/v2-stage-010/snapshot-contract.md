@@ -67,3 +67,5 @@ Later moves (D-91, D-93): the burn keys `hazard_damage` and `party_preview.hp` /
 - A10: a missed-then-triggered hazard writes the effect note. Jeff confirmed it at Gate 3 (D-54).
 - Resolved: the card pulse of mockup v2 needs the noticing Echo. D-30 added `echo_id` to `hazard_beats`. D-39 added `triggered` to `known_hazards` entries (the tightened binding tile, D-35).
 - Combat footprint key in the encounter snapshot: NOT here. COMBAT-004D owns it (D-17). No `approach.stage_hazards` or translated-hazard contract exists: removed by D-78 (stage and combat hazards are separate).
+
+`flow.stage_explore` `data.camera_shake_cfg` (D-122, always present): copy of `data.ui.camera_shake` (`ConfigService.get_camera_shake_cfg`, no `_comment*` keys); five positive numbers `amplitude_share`, `amplitude_floor_px`, `amplitude_cap_px`, `jitter_amplitude_share`, `jitter_angle_degrees`; `{}` when the block is absent. A present block that fails `ConfigValidator.validate_camera_shake` stops the balance load.

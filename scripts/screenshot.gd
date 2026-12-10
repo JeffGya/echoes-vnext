@@ -208,14 +208,13 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 				var tp := hz_party.call("display_position") as Vector2
 				var tc := hz_board.local_to_map(tp)
 				var cc := hz_board.map_to_local(Vector2i(3, 1))
-				print("HZ f=%d token_dy_from_hazard_cell=%.1f cell=%s board_src=%d coord=%s slot=%s old=%.2f tight=%.2f unst=%.2f burnA=%.2f burnB=%.2f shake=%.1f" % [Engine.get_frames_drawn(),
+				print("HZ f=%d token_dy_from_hazard_cell=%.1f cell=%s board_src=%d coord=%s slot=%s old=%.2f tight=%.2f unst=%.2f burnA=%.2f burnB=%.2f" % [Engine.get_frames_drawn(),
 					tp.y - cc.y, tc, hz_board.get_cell_source_id(hz_cell), hz_board.get_cell_atlas_coords(hz_cell), hz_slot.visible,
 					(hz_slot.get_node("Old") as Sprite2D).modulate.a if (hz_slot.get_node("Old") as Sprite2D).visible else 0.0,
 					(hz_slot.get_node("Tight") as Sprite2D).modulate.a if (hz_slot.get_node("Tight") as Sprite2D).visible else 0.0,
 					(hz_slot.get_node("CueUnstable") as Sprite2D).modulate.a if (hz_slot.get_node("CueUnstable") as Sprite2D).visible else 0.0,
 					(hz_slot.get_node("CueBurnGouache") as Sprite2D).modulate.a if (hz_slot.get_node("CueBurnGouache") as Sprite2D).visible else 0.0,
-					(hz_slot.get_node("CueBurnPlain") as Sprite2D).modulate.a if (hz_slot.get_node("CueBurnPlain") as Sprite2D).visible else 0.0,
-					float(hz_party.get("_impact_offset"))])
+					(hz_slot.get_node("CueBurnPlain") as Sprite2D).modulate.a if (hz_slot.get_node("CueBurnPlain") as Sprite2D).visible else 0.0])
 				await process_frame
 		elif snap is String:
 			_run_step(harness, snap)
