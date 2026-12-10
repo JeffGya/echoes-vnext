@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/components/FloatingNumber.gd" id="1_num"]
+
+[node name="FloatingNumber" type="Label"]
+visible = false
+mouse_filter = 2
+theme_type_variation = &"StageDamageNumber"
+text = "−0"
+script = ExtResource("1_num")

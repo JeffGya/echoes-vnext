@@ -18,6 +18,18 @@ corner_radius_top_right = 17
 corner_radius_bottom_right = 17
 corner_radius_bottom_left = 17
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hpfill"]
+resource_local_to_scene = true
+content_margin_left = 2.0
+content_margin_top = 2.0
+content_margin_right = 2.0
+content_margin_bottom = 2.0
+bg_color = Color(1, 1, 1, 0.4)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
 [node name="EchoCardItem" type="PanelContainer" unique_id=470777062]
 custom_minimum_size = Vector2(280, 0)
 offset_right = 130.0
@@ -114,6 +126,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 20)
 layout_mode = 2
 mouse_filter = 2
+theme_override_styles/fill = SubResource("StyleBoxFlat_hpfill")
 value = 100.0
 fill_mode = 1
 show_percentage = false

@@ -2495,3 +2495,8 @@ PickupControlButton/styles/pressed = SubResource("StyleBoxEmpty_sanctum_back")
 PickupControlButton/styles/hover_pressed = SubResource("StyleBoxEmpty_sanctum_back")
 PickupControlButton/styles/disabled = SubResource("StyleBoxEmpty_sanctum_back")
 PickupControlButton/styles/focus = SubResource("StyleBoxFlat_item_tile_selected_dark")
+
+StageDamageNumber/base_type = &"Label"
+StageDamageNumber/colors/font_color = Color(1, 0.5529412, 0.4745098, 1)
+StageDamageNumber/colors/font_outline_color = Color(0.16862746, 0.12156863, 0.10980392, 1)
+StageDamageNumber/fonts/font = ExtResource("1_0ml50")

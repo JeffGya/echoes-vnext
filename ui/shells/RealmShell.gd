@@ -40,6 +40,7 @@ var _scene_by_flow_type: Dictionary = {}
 @onready var _echo_bar:     HBoxContainer = %EchoBar
 @onready var _why_card: StageWhyCard = %StageWhyCard
 @onready var _inventory_panels: Control = %InventoryPanels
+@onready var _feedback_layer: Control = %FeedbackLayer
 
 # The last stop mark: the snapshot's travel_why for the why card, and the control that holds the glyph.
 var _stop_why: Dictionary = {}
@@ -52,6 +53,8 @@ var _mark_hidden := false
 # A press outside the card closed it; the tap that follows on release must not reopen it.
 var _press_closed_card := false
 var _pres: Dictionary = {}
+# Health the last snapshot's burns took, one entry per Echo id: { before, amount }. Empty when nothing burned.
+var _burn_by_echo: Dictionary = {}
 
 func _ready() -> void:
 	_scene_by_flow_type = {
@@ -171,6 +174,7 @@ func _update_echo_bar(snap: Dictionary) -> void:
 	# kind and position when the id is empty); new ones are added, gone ones removed.
 	var pres_v: Variant = data.get("presentation", {})
 	var pres: Dictionary = pres_v if pres_v is Dictionary else {}
+	_burn_by_echo = _sum_burns(data.get("hazard_damage", []) if _bar_is_stage else [])
 	var wanted: Array[Dictionary] = []
 	var empty_ids: Dictionary = {}
 	for actor in party:
@@ -222,6 +226,30 @@ func _fit_echo_scroll() -> void:
 	if _party_card.visible:
 		left_of_cards = _party_card.custom_minimum_size.x + _echo_bar_frame.get_theme_constant("separation")
 	_echo_bar_scroll.custom_minimum_size.x = minf(_echo_bar.get_combined_minimum_size().x, maxf(0.0, _frame_width - left_of_cards))
+
+
+## One entry per Echo that lost health: the health before its first burn and the sum of its burns.
+static func _sum_burns(rows: Variant) -> Dictionary:
+	var out: Dictionary = {}
+	for row_v in (rows if rows is Array else []):
+		if not (row_v is Dictionary):
+			continue
+		var row: Dictionary = row_v
+		var id := str(row.get("echo_id", ""))
+		var amount := int(row.get("amount", 0))
+		if id.is_empty() or amount <= 0:
+			continue
+		var step := int(row.get("step_index", 0))
+		var before := int(row.get("hp_before", 0))
+		var key := "%s|%d|%d|%d|%d|%d" % [id, before, amount, int(row.get("col", 0)), int(row.get("row", 0)), step]
+		var entry: Dictionary = out.get(id, { "before": before, "amount": 0, "step": step, "key": key })
+		if step < int(entry["step"]):
+			entry["before"] = before
+			entry["step"] = step
+			entry["key"] = key
+		entry["amount"] = int(entry["amount"]) + amount
+		out[id] = entry
+	return out
 
 
 static func _card_key(kind: String, actor_id: String, empty_ids: Dictionary) -> String:
@@ -410,15 +438,32 @@ func _on_hazard_noticed(echo_id: String) -> void:
 func _on_hazard_effect_planned() -> void:
 	for child in _echo_bar.get_children():
 		if child is EchoCardItem:
-			(child as EchoCardItem).hold_before()
+			var card := child as EchoCardItem
+			card.hold_before(int((_burn_by_echo.get(card.actor_id(), {}) as Dictionary).get("before", -1)))
 
 
-## The effect fired: every active Echo card plays the dim pulse and the chip, one after the other.
+## The effect fired: every active Echo card plays the dim pulse and the chip, one after the other. An Echo that lost
+## health also squashes and kicks, drops its bar and shoots one number out of the top of its card, all after the hit-stop.
 func _on_hazard_effect_fired() -> void:
 	var order := 0
+	var numbers := _feedback_layer.get_children()
+	var used := 0
+	var size_v: Variant = _layout.get("logical_size", Vector2(1280, 720))
+	var height := (size_v as Vector2).y if size_v is Vector2 else 720.0
+	var layer_origin := _feedback_layer.get_global_rect().position
 	for child in _echo_bar.get_children():
 		if child is EchoCardItem:
-			(child as EchoCardItem).play_feedback(order)
+			var card := child as EchoCardItem
+			card.play_feedback(order)
+			if _burn_by_echo.has(card.actor_id()):
+				var burn: Dictionary = _burn_by_echo[card.actor_id()]
+				card.play_hp_drop(int(burn["before"]), order)
+				card.play_hit(order)
+				if not StopMarkMotion.reduced and used < numbers.size():
+					var top := card.get_global_rect()
+					(numbers[used] as FloatingNumber).play(int(burn["amount"]), Vector2(top.position.x + top.size.x * 0.5, top.position.y) - layer_origin,
+						EchoCardItem.reaction_delay(_pres, order), _pres, height, EchoCardItem.side_for(order), str(burn["key"]), top.size.x)
+					used += 1
 			order += 1
 
 
@@ -427,6 +472,8 @@ func _stop_motion_off() -> void:
 		if child is EchoCardItem:
 			(child as EchoCardItem).stop_motion()
 	_party_card.stop_motion()
+	for number in _feedback_layer.get_children():
+		(number as FloatingNumber).stop()
 
 
 func _exit_tree() -> void:

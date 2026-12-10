@@ -125,6 +125,27 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 				if res_parts[1] == "frozen" and (res_event["lost"] as Array).is_empty():
 					push_error("real_resolve:frozen: the chooser did not freeze, so this still is NOT a frozen card")
 				shell.call("set_snapshot", res_snap)
+		elif snap is String and (snap as String).begins_with("u6b_after_fired:"):
+			# TEMPORARY U6b: wait for the real hazard_effect_fired signal, then the given frames, so the shot always catches the numbers.
+			var u6_wait_screen := harness.find_child("Board", true, false).owner
+			var u6_fired := [false]
+			u6_wait_screen.connect("hazard_effect_fired", func() -> void: u6_fired[0] = true, CONNECT_ONE_SHOT)
+			var u6_guard := 0
+			while not u6_fired[0] and u6_guard < 600:
+				await process_frame
+				u6_guard += 1
+			for _w in range(int((snap as String).substr(16))):
+				await process_frame
+		elif snap is String and (snap as String).begins_with("u6b_shot:"):
+			# TEMPORARY U6b: one lossless frame mid-flight.
+			root.get_texture().get_image().save_png(out_dir.path_join((snap as String).substr(9) + ".png"))
+			var u6_fl := harness.find_child("FeedbackLayer", true, false)
+			var u6_vis := 0
+			for u6_n in u6_fl.get_children():
+				if (u6_n as Control).visible:
+					u6_vis += 1
+					print("U6B number %s at %s alpha %.2f" % [(u6_n as Label).text, str((u6_n as Control).global_position), (u6_n as Control).modulate.a])
+			print("U6B visible numbers %d of pool %d" % [u6_vis, u6_fl.get_child_count()])
 		elif snap is String and (snap as String).begins_with("wait:"):
 			for _w in range(int((snap as String).substr(5))):
 				await process_frame
@@ -147,6 +168,12 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 			banner_lbl.visible = true
 			banner_lbl.modulate = Color.WHITE
 			print("BANNER line=%s label_width=%.0f label_height=%.0f wrap=%d" % [banner_lbl.text, banner_lbl.size.x, banner_lbl.size.y, banner_lbl.autowrap_mode])
+		elif snap is String and (snap as String) == "u6b_sig":
+			# TEMPORARY V2-STAGE-010 U6b: print the engine frame of both effect signals.
+			var u6_screen := harness.find_child("Board", true, false).owner
+			u6_screen.connect("hazard_effect_planned", func() -> void: print("U6B f=%d SIGNAL hazard_effect_planned" % Engine.get_frames_drawn()))
+			u6_screen.connect("hazard_effect_fired", func() -> void: print("U6B f=%d SIGNAL hazard_effect_fired" % Engine.get_frames_drawn()))
+			print("U6B token_play_at_start=%s" % str(u6_screen.get("_token_play")))
 		elif snap is String and (snap as String) == "u5_mark_only":
 			shell.call("_on_stop_beat", &"mark")
 		elif snap is String and (snap as String).begins_with("u5_why_open"):
@@ -780,6 +807,57 @@ func _fixtures() -> Dictionary:
 	table["u4c_clip_plain"] = [_stage_hazards([], []), "wait:20", "clip_mark:u4c_clip_plain", _stage_walk_path([], [], [{ "col": 3, "row": 1 }], { "col": 3, "row": 1 }, ""), "hzlog:60"]
 	table["u4c_clip_noticed"] = [_stage_hazards([], []), "wait:20", "clip_mark:u4c_clip_noticed",
 		_stage_walk_path(nt_known, nt_beats, [{ "col": 3, "row": 1 }, { "col": 3, "row": 2 }], { "col": 3, "row": 2 }, ""), "hzlog:70"]
+	# TEMPORARY V2-STAGE-010 U6b: a burn on a party of 5 (hand-built snapshots with the keys the builder writes; presentation read from data/balance.json).
+	# A burn hurts every Echo: loss = max(1, ceil(max_hp x hp_share)), the core formula of StageHazardService.add_stage_damage.
+	# Even bar index (0, 2, 4) shoots right, odd (1, 3) shoots left. Statuses after: 0 and 3 "pressed", the others unchanged.
+	var u6_ids := ["u6_e0", "u6_e1", "u6_e2", "u6_e3", "u6_e4"]
+	var u6_names := ["Ama", "Kofi", "Yaa", "Kwame", "Efua"]
+	var u6_max := [80, 64, 72, 100, 90]
+	var u6_before := [80, 52, 72, 60, 90]
+	var u6_after_status := ["pressed", "grounded", "grounded", "pressed", "grounded"]
+	var u6_pres: Dictionary = {}
+	var u6_share := 0.05
+	var u6_cfg: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/balance.json"))
+	if u6_cfg is Dictionary:
+		var u6_stages: Dictionary = ((u6_cfg as Dictionary).get("data", {}) as Dictionary).get("stages", {})
+		var u6_p: Dictionary = u6_stages.get("presentation", {})
+		for k in u6_p:
+			if not str(k).begins_with("_comment"):
+				u6_pres[k] = u6_p[k]
+		u6_share = float((((u6_stages.get("hazards", {}) as Dictionary).get("effects", {}) as Dictionary).get("burning", {}) as Dictionary).get("hp_share", u6_share))
+	# One burn turn: returns [snapshot before, snapshot after, hp after per Echo]. The amount per Echo is the core formula.
+	var u6_turn := func(before_hp: Array) -> Array:
+		var pre := _stage_hazards([{ "type": "burning", "col": 3, "row": 1, "triggered": false }], [])
+		var walk := _stage_walk_path([{ "type": "burning", "col": 3, "row": 1, "triggered": true }],
+			[{ "type": "burning", "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "" }], [{ "col": 3, "row": 1 }], { "col": 3, "row": 1 }, "burned")
+		var pre_party: Array = []
+		var post_party: Array = []
+		var rows: Array = []
+		var after_hp: Array = []
+		for i in range(5):
+			var loss := maxi(1, int(ceil(float(u6_max[i]) * u6_share - 0.000001)))
+			var after: int = before_hp[i] - loss
+			after_hp.append(after)
+			print("U6B fixture %s max_hp=%d hp_share=%s loss=%d hp %d -> %d" % [u6_names[i], u6_max[i], str(u6_share), loss, before_hp[i], after])
+			pre_party.append({ "id": u6_ids[i], "name": u6_names[i], "rank": 1, "calling_origin": "x", "emotional_status": "grounded", "hp": before_hp[i], "max_hp": u6_max[i] })
+			post_party.append({ "id": u6_ids[i], "name": u6_names[i], "rank": 1, "calling_origin": "x", "emotional_status": u6_after_status[i], "hp": after, "max_hp": u6_max[i] })
+			rows.append({ "col": 3, "row": 1, "step_index": 1, "echo_id": u6_ids[i], "amount": loss, "hp_before": before_hp[i], "hp_after": after, "max_hp": u6_max[i] })
+		pre["data"]["party_preview"] = pre_party
+		pre["data"]["presentation"] = u6_pres
+		walk["data"]["party_preview"] = post_party
+		walk["data"]["presentation"] = u6_pres
+		walk["data"]["hazard_damage"] = rows
+		walk["data"]["travel_why"]["hazard_log"] = "missed_burning"
+		walk["data"]["stop"] = { "kind": "held_up", "col": 3, "row": 1, "echo_id": "" }
+		return [pre, walk, after_hp]
+	var u6_t1: Array = u6_turn.call(u6_before)
+	table["u6b_hazard_hit"] = [u6_t1[0], "wait:60", "u6b_sig", "clip_mark:u6b_hazard_hit", u6_t1[1], "wait:150"]
+	var u6_t2: Array = u6_turn.call(u6_t1[2])
+	# TEMPORARY U6b: a second burn on the same Echoes (different hp_before), so the shots differ from turn 1.
+	table["u6b_hazard_hit2"] = [u6_t1[0], "wait:60", "clip_mark:u6b_hazard_hit2", u6_t1[1], "wait:150", u6_t2[0], "wait:30", u6_t2[1], "wait:150"]
+	# TEMPORARY U6b: one lossless still while the numbers fly (colour check).
+	for u6_k in [12, 19, 26]:
+		table["u6b_still_%d" % u6_k] = [u6_t1[0], "wait:60", "u6b_sig", u6_t1[1], "u6b_after_fired:%d" % u6_k, "u6b_shot:still_%d" % u6_k]
 	return table
 
 

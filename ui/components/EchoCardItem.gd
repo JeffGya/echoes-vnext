@@ -31,6 +31,7 @@ const _ALLY_PANEL_STYLE: StyleBox = preload("res://ui/components/EchoCardAllyAcc
 
 @onready var hp_bar: ProgressBar     = %HpBar
 @onready var hp_label: Label         = %HpLabel
+@onready var _fill: StyleBoxFlat     = hp_bar.get_theme_stylebox("fill") as StyleBoxFlat
 @onready var portrait_label: Label   = %PortraitLabel
 @onready var name_label: Label       = %NameLabel
 @onready var status_label: Label     = %StatusLabel
@@ -67,6 +68,23 @@ var _prev_status := ""
 var _prev_frame := -1
 var _feedback: Tween
 var _fallback: Tween
+# The health the last snapshot gave (after any effect). The bar and label show it again at every settle.
+var _hp := 0
+var _max_hp := 1
+var _has_hp := false
+var _hp_tween: Tween
+# Weight pass: the card squash and kick. The kick sits on a base x. A container sort during the squash writes another x; that x becomes the new base and is never overwritten at the end.
+var _hit_tween: Tween
+var _hit_on := false
+var _hit_base_x := 0.0
+var _hit_last_x := 0.0
+var _hit_side := 1.0
+var _hit_strength := 1.0
+var _hp_start := 0.0
+var _hp_low := 0.0
+var _hp_power := 3.0
+# The fill alpha the scene authors (white at 40 percent). Settle returns to it exactly.
+@onready var _fill_rest: float = _fill.bg_color.a
 
 func _ready() -> void:
 	focus_exited.connect(queue_redraw)
@@ -180,11 +198,14 @@ func stop_motion() -> void:
 	settle_feedback()
 
 
-## An effect is about to fire: the card keeps the word it had until the impact beat. A fallback timer releases the
-## hold when no impact arrives. Reduced motion holds nothing.
-func hold_before() -> void:
+## An effect is about to fire: the card keeps the word it had, and the health from before when `hp_before` is given
+## (more than the real health), until the impact beat. A fallback timer releases the hold when no impact arrives.
+## Reduced motion holds nothing.
+func hold_before(hp_before: int = -1) -> void:
 	if StopMarkMotion.reduced:
 		return
+	if _has_hp and hp_before > _hp:
+		_show_hp(hp_before)
 	if _prev_status != "" and Engine.get_process_frames() == _prev_frame:
 		_show_status(_prev_status)
 	_arm_fallback()
@@ -226,6 +247,109 @@ func play_feedback(order: int = 0) -> void:
 	_feedback.tween_callback(settle_feedback).set_delay(maxf(dim_delay + dim_seconds, chip_delay + chip_seconds))
 
 
+## Seconds from the impact beat to the start of this card's reaction: the hit-stop, then the stagger of its place in the bar.
+static func reaction_delay(p: Dictionary, order: int) -> float:
+	return StopMarkMotion.pres(p, "hazard_token_hitstop_seconds", 0.06) \
+		+ float(order) * StopMarkMotion.pres(p, "damage_number_stagger_seconds", 0.06)
+
+
+## Which way a hurt card sends its number: even place in the bar right (+1), odd left (-1). The card kicks the other way.
+static func side_for(order: int) -> float:
+	return 1.0 if order % 2 == 0 else -1.0
+
+
+## The squash and kick `t` seconds after the reaction starts: x is the scale on x, y the scale on y, z the kick factor
+## (multiply by the card width share and the side). One decaying oscillation: it starts squashed at once, bounces, rests.
+static func hit_pose(p: Dictionary, t: float) -> Vector3:
+	var start := StopMarkMotion.pres(p, "hit_squash_start_seconds", 0.1)
+	var end := maxf(start + 0.001, StopMarkMotion.pres(p, "hit_squash_end_seconds", 0.5))
+	var q := clampf((t - start) / (end - start), 0.0, 1.0)
+	var sq := exp(-StopMarkMotion.pres(p, "hit_squash_decay", 5.0) * q) * cos(StopMarkMotion.pres(p, "hit_squash_frequency", 22.0) * q)
+	var kick := exp(-StopMarkMotion.pres(p, "hit_kick_decay", 6.0) * q) * sin(StopMarkMotion.pres(p, "hit_kick_frequency", 20.0) * q)
+	return Vector3(
+		1.0 + StopMarkMotion.pres(p, "hit_squash_x_widen", 0.05) * maxf(0.0, -sq),
+		1.0 - StopMarkMotion.pres(p, "hit_squash_y_down", 0.14) * maxf(0.0, sq) + StopMarkMotion.pres(p, "hit_squash_y_up", 0.06) * minf(0.0, sq),
+		kick)
+
+
+## The one entry point for the hurt reaction of the card: a squash and a sideways kick, card-local, transform only (layout stays).
+## `order` is the card's place in the bar. `strength` scales the whole motion, so the camera shake pass can merge or scale it.
+## Reduced motion shows the card at rest.
+func play_hit(order: int = 0, strength: float = 1.0) -> void:
+	_kill(_hit_tween)
+	if StopMarkMotion.reduced:
+		_settle_hit()
+		return
+	_hit_side = side_for(order)
+	_hit_strength = strength
+	var end := StopMarkMotion.pres(presentation, "hit_squash_end_seconds", 0.5)
+	_hit_tween = create_tween()
+	_hit_tween.tween_method(_set_hit, 0.0, end, end).set_delay(reaction_delay(presentation, order))
+	_hit_tween.tween_callback(_settle_hit)
+
+
+func _set_hit(t: float) -> void:
+	if not _hit_on:
+		_hit_on = true
+		_hit_last_x = NAN
+		pivot_offset = Vector2(size.x * 0.5, size.y)
+	var pose := hit_pose(presentation, t)
+	scale = Vector2(1.0 + (pose.x - 1.0) * _hit_strength, 1.0 + (pose.y - 1.0) * _hit_strength)
+	var share := StopMarkMotion.pres(presentation, "hit_kick_card_width_share", 0.018)
+	var kick := -_hit_side * share * size.x * pose.z * _hit_strength
+	if position.x != _hit_last_x:
+		_hit_base_x = position.x
+	position.x = _hit_base_x + kick
+	_hit_last_x = position.x
+
+
+## Scale 1 and the old position again, exactly. Touches the transform only when a squash ran.
+func _settle_hit() -> void:
+	_kill(_hit_tween)
+	if _hit_on:
+		_hit_on = false
+		scale = Vector2.ONE
+		if position.x == _hit_last_x:
+			position.x = _hit_base_x
+		pivot_offset = Vector2.ZERO
+
+
+## The effect hurt this Echo: the bar drops from `hp_before` fast then slower (ease-out power curve) to a little below the real health,
+## then recoils back to it, with one white-fill pulse (alpha up, same hue). The label shows the new health when the drop starts.
+## The drop starts after the hit-stop and the stagger. Reduced motion shows the real health at once.
+func play_hp_drop(hp_before: int, order: int = 0) -> void:
+	if StopMarkMotion.reduced or not _has_hp or hp_before <= _hp:
+		_settle_hp()
+		return
+	_kill(_fallback)
+	_kill(_hp_tween)
+	var p := presentation
+	var delay := reaction_delay(p, order)
+	var drop := StopMarkMotion.pres(p, "hp_drop_seconds", 0.35)
+	var flash_half := StopMarkMotion.pres(p, "hp_flash_seconds", 0.2) * 0.5
+	var peak := StopMarkMotion.pres(p, "hp_flash_alpha_peak", 0.75)
+	var rest := StopMarkMotion.pres(p, "hp_flash_alpha_rest", 0.4)
+	_hp_power = maxf(1.0, StopMarkMotion.pres(p, "hp_drop_ease_power", 3.0))
+	_hp_start = float(hp_before)
+	_hp_low = float(_hp) - StopMarkMotion.pres(p, "hp_drop_recoil_share", 0.03) * float(_max_hp)
+	_show_hp(hp_before)
+	_hp_tween = create_tween().set_parallel(true)
+	_hp_tween.tween_callback(_set_hp_label.bind(_hp)).set_delay(delay)
+	_hp_tween.tween_method(_set_hp_drop, 0.0, 1.0, drop).set_delay(delay)
+	_hp_tween.tween_method(_set_hp_recoil, 0.0, 1.0, StopMarkMotion.pres(p, "hp_drop_recoil_seconds", 0.2)).set_delay(delay + drop)
+	_hp_tween.tween_property(_fill, "bg_color:a", peak, flash_half).set_delay(delay)
+	_hp_tween.tween_property(_fill, "bg_color:a", rest, flash_half).set_delay(delay + flash_half)
+	_hp_tween.chain().tween_callback(_settle_hp)
+
+
+func _set_hp_drop(t: float) -> void:
+	hp_bar.value = lerpf(_hp_start, _hp_low, 1.0 - pow(1.0 - t, _hp_power))
+
+
+func _set_hp_recoil(t: float) -> void:
+	hp_bar.value = lerpf(_hp_low, float(_hp), 1.0 - pow(1.0 - t, _hp_power))
+
+
 ## Ends any feedback or hold at once and shows the real word. The one safe point: setup() and every press call it.
 func settle_feedback() -> void:
 	_kill(_fallback)
@@ -233,8 +357,26 @@ func settle_feedback() -> void:
 	_dim.color.a = 0.0
 	_chip.visible = false
 	_chip.scale = Vector2.ONE
+	_settle_hit()
+	_settle_hp()
 	if _status != "":
 		_show_status(_status)
+
+
+func _settle_hp() -> void:
+	_kill(_hp_tween)
+	_fill.bg_color.a = _fill_rest
+	if _has_hp:
+		_show_hp(_hp)
+
+
+func _show_hp(hp: int) -> void:
+	hp_bar.value = clampi(hp, 0, _max_hp)
+	_set_hp_label(hp)
+
+
+func _set_hp_label(hp: int) -> void:
+	hp_label.text = "HP %d/%d" % [hp, _max_hp]
 
 
 func _show_status(status: String) -> void:
@@ -246,12 +388,14 @@ func _set_dim(q: float) -> void:
 	_dim.color.a = StopMarkMotion.pres(presentation, "emotion_dim_peak", 0.55) * sin(PI * q)
 
 
-## Fades in over the first 15 percent, holds, fades out over the last 30 percent; the scale pops once.
+## Fades in over the first 15 percent, holds, fades out over the last 30 percent. The scale pops over the fade-in with a
+## back-out overshoot from 1 to the peak.
 func _set_chip(q: float) -> void:
 	_chip.visible = true
 	_chip.modulate.a = q / 0.15 if q < 0.15 else ((1.0 - q) / 0.3 if q > 0.7 else 1.0)
 	var peak := StopMarkMotion.pres(presentation, "emotion_chip_scale_peak", 1.08)
-	_chip.scale = Vector2.ONE * (1.0 + (peak - 1.0) * sin(PI * clampf(q * 1.6, 0.0, 1.0)))
+	var pop := StopMarkMotion.back_out(clampf(q / 0.15, 0.0, 1.0), StopMarkMotion.pres(presentation, "emotion_chip_pop_overshoot", 2.2))
+	_chip.scale = Vector2.ONE * (1.0 + (peak - 1.0) * pop)
 
 
 func _kill(t: Tween) -> void:
@@ -334,8 +478,12 @@ func setup(actor: Dictionary) -> void:
 		hp_bar.value     = clampi(hp, 0, max_hp)
 		hp_label.text    = "HP %d/%d" % [hp, max_hp]
 		hp_bar.visible   = true
+		_hp = hp
+		_max_hp = max_hp
+		_has_hp = true
 	else:
 		hp_bar.visible = false
+		_has_hp = false
 
 	var status := EmotionPresentation.normalize(str(actor.get("emotional_status", "")))
 	if status != _status:
