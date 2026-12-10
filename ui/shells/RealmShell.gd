@@ -92,6 +92,7 @@ func set_snapshot(snap: Dictionary) -> void:
 func set_layout(layout: Dictionary) -> void:
 	_layout = layout.duplicate(true)
 	_apply_shell_layout()
+	_apply_glyph_sizes()
 	if _active_overlay != null and _active_overlay.has_method("set_layout"):
 		_active_overlay.call("set_layout", _layout)
 	if _resolve_overlay != null and _resolve_overlay.has_method("set_layout"):
@@ -241,11 +242,18 @@ func _update_stop_mark(snap: Dictionary) -> void:
 	var stop: Dictionary = stop_v if stop_v is Dictionary else {}
 	var why_v: Variant = data.get("travel_why", {})
 	_stop_why = why_v if why_v is Dictionary else {}
+	var path_v: Variant = data.get("traveled_path", [])
+	var known_v: Variant = data.get("known_hazards", [])
+	_stop_why = StageWhyText.with_ground_note(_stop_why, path_v if path_v is Array else [], known_v if known_v is Array else [])
+	var beats_v: Variant = data.get("hazard_beats", [])
+	var preview_v: Variant = data.get("party_preview", [])
+	_stop_why = StageWhyText.with_beats(_stop_why, beats_v if beats_v is Array else [], preview_v if preview_v is Array else [])
 	var pres_v: Variant = data.get("presentation", {})
 	_pres = pres_v if pres_v is Dictionary else {}
 	_why_card.open_seconds = StopMarkMotion.pres(_pres, "why_open_seconds", 0.15)
 	_why_card.close_seconds = StopMarkMotion.pres(_pres, "why_close_seconds", 0.1)
 	_party_card.presentation = _pres
+	_apply_glyph_sizes()
 	var kind := str(stop.get("kind", "")) if str(snap.get("type", "")) == "flow.stage_explore" else ""
 	if StopGlyphs.texture(kind) == null:
 		kind = ""
@@ -295,6 +303,20 @@ func _update_stop_mark(snap: Dictionary) -> void:
 		_place_why_card()
 
 
+## Stop glyph sides: a share of the logical height, with a floor and a cap (config `glyph_card_*`, `glyph_why_*`).
+func _apply_glyph_sizes() -> void:
+	if _party_card == null or _why_card == null:
+		return
+	var size_v: Variant = _layout.get("logical_size", Vector2(1280, 720))
+	var height := (size_v as Vector2).y if size_v is Vector2 else 720.0
+	var card_px := StopGlyphs.size_px(_pres, "glyph_card", height)
+	_party_card.set_stop_glyph_px(card_px)
+	for child in _echo_bar.get_children():
+		if child is EchoCardItem:
+			(child as EchoCardItem).set_stop_glyph_px(card_px)
+	_why_card.set_glyph_px(StopGlyphs.size_px(_pres, "glyph_why", height))
+
+
 func _toggle_why(opener: Control) -> void:
 	if _mark_hidden:
 		return
@@ -306,9 +328,9 @@ func _toggle_why(opener: Control) -> void:
 		_place_why_card()
 
 
-## The last journey entry: travel_why with at least one non-empty slot.
+## The last journey entry: travel_why with at least one non-empty slot or a true flag.
 func _has_journey_entry() -> bool:
-	return _stop_why.values().any(func(v: Variant) -> bool: return str(v) != "")
+	return StageWhyText.has_entry(_stop_why)
 
 
 ## The party token is an alias for the party card: the mark, else the last journey entry. Its tap fires on release; a press that just closed the

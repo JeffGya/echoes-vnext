@@ -450,7 +450,7 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 			"travel_bark":             FlowStageExploreState._project_travel_bark(explore_map),
 			"travel_snippet":          str(explore_map.get("travel_snippet", "")),
 			"stop":                    _project_stop(explore_map, party_pos),
-			"travel_why":              StageStopPolicyScript.sanitise_why(_dict(explore_map.get("travel_why", {}))),
+			"travel_why":              _hazard_log_why(explore_map, party_pos),
 			"known_hazards":           _project_known_hazards(explore_map),
 			"hazard_beats":            _project_hazard_beats(explore_map),
 			"hazard_damage":           _project_hazard_damage(explore_map),
@@ -510,6 +510,19 @@ static func _project_known_hazards(explore_map: Dictionary) -> Array:
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a["col"]) < int(b["col"]) if int(a["col"]) != int(b["col"]) else int(a["row"]) < int(b["row"]))
 	return out
+
+
+## The sanitised why plus `hazard_log`, `known_slowing` and `hazard_log_echo_id`. All three are derived here and never written to `explore_map`,
+## so they stay out of WHY_SLOTS (the turn service saves its sanitise_why result).
+static func _hazard_log_why(explore_map: Dictionary, party_pos: Dictionary) -> Dictionary:
+	var why := StageStopPolicyScript.sanitise_why(_dict(explore_map.get("travel_why", {})))
+	var note: String = why["hazard_note"]
+	var beats := _project_hazard_beats(explore_map)
+	var path := FlowStageExploreState._project_traveled_path(explore_map)
+	why["hazard_log"] = StageStopPolicyScript.hazard_log(beats, path, note, _project_hazard_damage(explore_map))
+	why["known_slowing"] = _project_stop(explore_map, party_pos)["kind"] == "held_up" and note == ""
+	why["hazard_log_echo_id"] = str(StageStopPolicyScript.avoided_beat(beats, path).get("echo_id", "")) if why["hazard_log"] == "noticed_avoided" else ""
+	return why
 
 
 ## Latest Advance's discoveries, kept in step order. `echo_id` is for the card pulse and is never shown.

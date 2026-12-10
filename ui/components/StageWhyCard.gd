@@ -1,6 +1,6 @@
 class_name StageWhyCard
 extends PanelContainer
-## The journey entry of the last Advance, shown on demand (D-32). Parchment card, at most four rows.
+## The journey entry of the last Advance, shown on demand (D-32). Parchment card, at most six rows.
 ## RealmShell opens and closes it. open() and close() are the only places that show or hide it.
 
 signal closed
@@ -14,7 +14,7 @@ var close_seconds := 0.1
 var _tween: Tween
 var _closing := false
 
-@onready var _rows: Array[Label] = [%RowCause, %RowPurpose, %RowRoute, %RowEcho]
+@onready var _rows: Array[Label] = [%RowCause, %RowPurpose, %RowRoute, %RowHazard, %RowLog, %RowSlowing, %RowEcho]
 
 
 func _ready() -> void:
@@ -40,6 +40,10 @@ func open(why: Dictionary) -> void:
 	visible = true
 	_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	_tween.tween_property(self, "modulate:a", 1.0, open_seconds)
+
+
+func set_glyph_px(px: float) -> void:
+	_glyph.custom_minimum_size = Vector2(px, px)
 
 
 ## True from the tap that opens it to the tap that closes it, also while it fades out.

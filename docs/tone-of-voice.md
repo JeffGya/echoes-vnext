@@ -220,7 +220,7 @@ Not found: no earlier tone document; no Jeff edit of an Anansi line before 2026-
 | Stop title `held_up` | "They are held up." |
 | Known and slowing | "The ground looks wrong. They slow down." |
 | Log, noticed and avoided | "{name} spotted bad ground. They went around it." |
-| Log, missed and triggered | "Nobody saw it in time. The ground gave way under {name}." |
+| Log, missed and triggered | "Nobody saw it in time. The ground gave way under them." |
 | Why card, unstable ground, no side cell | "The ground shifts. It holds." |
 | Log, missed binding | "Nobody saw it in time. Something held on to them." |
 | Log, missed burning | "Nobody saw it in time. The ground burned them." |

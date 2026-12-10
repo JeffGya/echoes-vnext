@@ -13,7 +13,7 @@ const PARTY: Array[String] = ["Ama", "Kofi", "Yaa"]
 
 static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/scenes_load", Callable(StageStopUITests, "_t_scenes_load"))
-	runner.register_test("stage_stop_ui/glyph_on_named_card_for_all_six_kinds", Callable(StageStopUITests, "_t_glyph_per_kind"))
+	runner.register_test("stage_stop_ui/glyph_on_named_card_for_all_seven_kinds", Callable(StageStopUITests, "_t_glyph_per_kind"))
 	runner.register_test("stage_stop_ui/glyph_matches_by_id_when_names_repeat", Callable(StageStopUITests, "_t_glyph_by_id"))
 	runner.register_test("stage_stop_ui/glyph_on_party_card_when_no_echo_named", Callable(StageStopUITests, "_t_party_glyph_alone"))
 	runner.register_test("stage_stop_ui/no_mark_without_a_stop_kind", Callable(StageStopUITests, "_t_no_mark_without_kind"))
@@ -31,7 +31,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/motion_press_and_pulse_values", Callable(StageStopUITests, "_t_motion_press_pulse"))
 	runner.register_test("stage_stop_ui/motion_leaves_snapshot_untouched_and_frees_tweens", Callable(StageStopUITests, "_t_motion_no_leak"))
 	runner.register_test("stage_stop_ui/party_card_first_pinned_gap_32_echo_cards_scroll", Callable(StageStopUITests, "_t_party_pinned"))
-	runner.register_test("stage_stop_ui/glyph_on_exactly_one_card_six_kinds_both_cases", Callable(StageStopUITests, "_t_glyph_one_card"))
+	runner.register_test("stage_stop_ui/glyph_on_exactly_one_card_seven_kinds_both_cases", Callable(StageStopUITests, "_t_glyph_one_card"))
 	runner.register_test("stage_stop_ui/party_card_tap_rules", Callable(StageStopUITests, "_t_party_tap"))
 	runner.register_test("stage_stop_ui/cards_never_shift_when_glyph_shows_or_hides", Callable(StageStopUITests, "_t_no_shift"))
 	runner.register_test("stage_stop_ui/combat_echo_bar_has_no_party_card", Callable(StageStopUITests, "_t_combat_bar"))
@@ -49,7 +49,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/glyph_textures_are_256_rgba", Callable(StageStopUITests, "_t_glyph_textures"))
 	runner.register_test("stage_stop_ui/no_svg_glyph_left", Callable(StageStopUITests, "_t_no_svg_glyph"))
 	runner.register_test("stage_stop_ui/glyph_rects_use_mipmap_filter", Callable(StageStopUITests, "_t_glyph_filter"))
-	runner.register_test("stage_stop_ui/six_glyphs_differ", Callable(StageStopUITests, "_t_glyphs_differ"))
+	runner.register_test("stage_stop_ui/all_glyphs_differ", Callable(StageStopUITests, "_t_glyphs_differ"))
 	runner.register_test("stage_stop_ui/ambush_helper_truth_table", Callable(StageStopUITests, "_t_ambush_truth"))
 	runner.register_test("stage_stop_ui/ambush_latch_one_dispatch_per_id", Callable(StageStopUITests, "_t_ambush_latch"))
 	runner.register_test("stage_stop_ui/ambush_engaged_by_screen_once_without_popup", Callable(StageStopUITests, "_t_ambush_engages"))
@@ -60,6 +60,28 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/ambush_banner_set_equals_approved_copy", Callable(StageStopUITests, "_t_banner_approved"))
 	runner.register_test("stage_stop_ui/ambush_banner_pick_is_stable_per_id", Callable(StageStopUITests, "_t_banner_pick"))
 	runner.register_test("stage_stop_ui/ambush_reduced_motion_sends_engage_without_flash", Callable(StageStopUITests, "_t_ambush_reduced_no_flash"))
+	runner.register_test("stage_stop_ui/card_glyph_share_of_height", Callable(StageStopUITests, "_t_card_glyph_share"))
+	runner.register_test("stage_stop_ui/why_glyph_share_of_height", Callable(StageStopUITests, "_t_why_glyph_share"))
+	runner.register_test("stage_stop_ui/glyph_size_follows_snapshot_config_and_fallback", Callable(StageStopUITests, "_t_glyph_config_read"))
+	runner.register_test("stage_stop_ui/glyph_tokens_in_config", Callable(StageStopUITests, "_t_glyph_tokens_config"))
+	runner.register_test("stage_stop_ui/hazard_lines_equal_approved_copy", Callable(StageStopUITests, "_t_hazard_approved"))
+	runner.register_test("stage_stop_ui/why_card_hazard_row_by_note", Callable(StageStopUITests, "_t_why_hazard_row"))
+	runner.register_test("stage_stop_ui/log_row_by_token", Callable(StageStopUITests, "_t_log_row_by_token"))
+	runner.register_test("stage_stop_ui/log_row_needs_the_noticing_name", Callable(StageStopUITests, "_t_log_row_name"))
+	runner.register_test("stage_stop_ui/known_slowing_row_on_and_off", Callable(StageStopUITests, "_t_known_slowing"))
+	runner.register_test("stage_stop_ui/derived_noticed_and_missed_rows", Callable(StageStopUITests, "_t_derived_rows"))
+	runner.register_test("stage_stop_ui/effect_note_wins_over_derived_rows", Callable(StageStopUITests, "_t_effect_wins"))
+	runner.register_test("stage_stop_ui/log_row_replaces_derived_row", Callable(StageStopUITests, "_t_log_beats_derived"))
+	runner.register_test("stage_stop_ui/slowing_row_never_beside_effect_row", Callable(StageStopUITests, "_t_slowing_vs_effect"))
+	runner.register_test("stage_stop_ui/worst_case_is_six_rows", Callable(StageStopUITests, "_t_worst_case_rows"))
+	runner.register_test("stage_stop_ui/avoided_name_from_snapshot_key", Callable(StageStopUITests, "_t_avoided_name_from_key"))
+	runner.register_test("stage_stop_ui/unstable_hold_hides_log_row", Callable(StageStopUITests, "_t_unstable_hold_hides_log"))
+	runner.register_test("stage_stop_ui/beats_name_comes_from_party_preview", Callable(StageStopUITests, "_t_beats_names"))
+	runner.register_test("stage_stop_ui/wired_rows_equal_fixture", Callable(StageStopUITests, "_t_rows_equal_fixture"))
+	runner.register_test("stage_stop_ui/journey_entry_ignores_false_flag", Callable(StageStopUITests, "_t_has_entry"))
+	runner.register_test("stage_stop_ui/unstable_hold_gets_its_own_line", Callable(StageStopUITests, "_t_unstable_hold"))
+	runner.register_test("stage_stop_ui/held_up_mark_on_party_card", Callable(StageStopUITests, "_t_held_up_party"))
+	runner.register_test("stage_stop_ui/pick_ignores_underscore_tokens", Callable(StageStopUITests, "_t_pick_underscore"))
 
 
 static func _mount(scene: PackedScene, view_size := Vector2i(1280, 720)) -> Array:
@@ -356,7 +378,7 @@ static func _t_glyph_corner() -> Dictionary:
 		var portrait := (holder.get_node("%PortraitPanel") as Control).get_global_rect()
 		var name_left := portrait.end.x
 		if glyph.size.x != 24.0 or glyph.size.y != 24.0:
-			error = "glyph must be 24 px, got %s" % str(glyph.size)
+			error = "glyph must be 24 px at 1280x720 (3 percent is 21.6, floor 24), got %s" % str(glyph.size)
 		elif glyph.get_center().distance_to(portrait.position) > 14.0 or glyph.get_center().x > portrait.get_center().x:
 			error = "glyph centre %s must sit near the top-left portrait corner %s" % [str(glyph.get_center()), str(portrait.position)]
 		elif not holder.get_global_rect().encloses(glyph):
@@ -531,6 +553,9 @@ static func _visible_texts(root: Node) -> Array[String]:
 	return out
 
 
+const _WHY_ROWS: Array[String] = ["%RowCause", "%RowPurpose", "%RowRoute", "%RowHazard", "%RowLog", "%RowSlowing", "%RowEcho"]
+
+
 static func _t_why_card_clean() -> Dictionary:
 	var m := _mount(WhyCardScene)
 	var card := m[1] as StageWhyCard
@@ -544,11 +569,25 @@ static func _t_why_card_clean() -> Dictionary:
 					return _fail(m, "digit in why card text: " + text)
 			if text.contains("internal_echo_id"):
 				return _fail(m, "id in why card text")
-		for row in ["%RowCause", "%RowPurpose", "%RowRoute", "%RowEcho"]:
-			if (card.get_node(row) as Label).visible:
+		for row in _WHY_ROWS:
+			var label := card.get_node(row) as Label
+			if label.visible:
 				shown += 1
+				if label.text.is_empty():
+					return _fail(m, "empty row visible: " + row)
 		if shown > 4 or shown == 0:
 			return _fail(m, "rows shown: %d" % shown)
+	card.open({ "cause": "echo", "purpose_family": "advance", "route_character": "direct", "named_echo_name": "Ama", "echo_reason_class": "fear",
+		"hazard_note": "burned", "hazard_log": "missed_burning", "known_slowing": true })
+	var worst := 0
+	for row in _WHY_ROWS:
+		var label := card.get_node(row) as Label
+		if label.visible:
+			worst += 1
+			if label.text.is_empty():
+				return _fail(m, "empty row visible: " + row)
+	if worst > 6:
+		return _fail(m, "worst case shows %d rows, the rules give 6" % worst)
 	m[0].free()
 	return { "ok": true }
 
@@ -1250,3 +1289,429 @@ static func _t_banner_pick() -> Dictionary:
 			if got != lines[expect[id]]:
 				return { "ok": false, "error": "id %s gave '%s', wanted line %d" % [id, got, expect[id]] }
 	return { "ok": true }
+
+
+# ---- hazard stop text and glyph size (V2-STAGE-010 U5) ----
+
+const _GLYPH_TOKENS := { "glyph_card_share": 0.03, "glyph_card_floor_px": 24.0, "glyph_card_cap_px": 26.0,
+	"glyph_why_share": 0.04, "glyph_why_floor_px": 28.0, "glyph_why_cap_px": 40.0 }
+
+
+## Hand-computed round(share x height), then floor and cap. Card: 540 -> 16.2 floor 24; 720 -> 21.6 floor 24; 864 -> 25.92 -> 26;
+## 1080 -> 32.4 -> 26 (cap 26; 32.4 is above it). Mutation: drop the floor clamp in StopGlyphs.size_px -> 540 gives 16 -> red.
+static func _t_card_glyph_share() -> Dictionary:
+	var want := { 540: 24.0, 720: 24.0, 864: 26.0, 1080: 26.0, 1500: 26.0 }
+	for h in want:
+		var m := _mount(RealmShellScene)
+		var shell := m[1] as RealmShell
+		shell.set_layout({ "profile": &"standard", "logical_size": Vector2(1280, h), "safe_insets": Vector4.ZERO })
+		var snap := _party_snap("held_up", "", 3)
+		snap["data"]["presentation"] = _GLYPH_TOKENS.duplicate()
+		_feed(shell, snap)
+		_settle_layout(shell)
+		var got := (shell.get_node("%PartyCard") as EchoCardItem).stop_glyph_rect().size
+		var echo_got: Vector2 = (_cards(shell)[0] as EchoCardItem).get_node("%StopGlyph").custom_minimum_size
+		m[0].free()
+		if got != Vector2(want[h], want[h]) or echo_got != Vector2(want[h], want[h]):
+			return { "ok": false, "error": "height %d: party glyph %s, Echo glyph %s, wanted %s" % [h, str(got), str(echo_got), str(want[h])] }
+	return { "ok": true }
+
+
+## Why card: 540 -> 21.6 floor 28; 720 -> 28.8 -> 29; 864 -> 34.56 -> 35; 1080 -> 43.2 cap 40.
+## Mutation: swap the why floor and cap keys in StopGlyphs.size_px -> 1080 gives 43 -> red.
+static func _t_why_glyph_share() -> Dictionary:
+	var want := { 540: 28.0, 720: 29.0, 864: 35.0, 1080: 40.0, 1500: 40.0 }
+	for h in want:
+		var m := _mount(RealmShellScene)
+		var shell := m[1] as RealmShell
+		shell.set_layout({ "profile": &"standard", "logical_size": Vector2(1280, h), "safe_insets": Vector4.ZERO })
+		var snap := _party_snap("held_up", "", 3)
+		snap["data"]["presentation"] = _GLYPH_TOKENS.duplicate()
+		_feed(shell, snap)
+		var got := (shell.get_node("%StageWhyCard/Margin/Column/Header/HeaderGlyph") as Control).custom_minimum_size
+		m[0].free()
+		if got != Vector2(want[h], want[h]):
+			return { "ok": false, "error": "height %d: why glyph %s, wanted %s" % [h, str(got), str(want[h])] }
+	return { "ok": true }
+
+
+## Other values than the shipped ones, so a shell that ignores the snapshot config is seen. Hand values, floor and cap applied.
+## Card at 720: share 0.04 + cap 40 -> 28.8 -> 29; share 0.04 alone -> default cap 26 (not tested); share 0.05 -> 36 -> default cap 26; share 0.05 + cap 40 -> 36.
+## Why at 720: share 0.05 -> 36; share 0.06 -> 43.2 -> 43 -> default cap 40; share 0.06 + cap 50 -> 43.
+## Keys missing: at 720 card 21.6 -> floor 24, why 28.8 -> 29; at 1500 card 45 -> cap 26, why 60 -> cap 40.
+## Untouched side keeps its fallback (card 24, why 29 at 720).
+## Mutations: shell calls size_px({}, ...) -> first case red; fallback cap 26 changed to 99 -> the 1500 case red.
+static func _t_glyph_config_read() -> Dictionary:
+	var cases: Array = [
+		[720, { "glyph_card_share": 0.04, "glyph_card_cap_px": 40.0 }, 29.0, 29.0],
+		[720, { "glyph_card_share": 0.05 }, 26.0, 29.0],
+		[720, { "glyph_card_share": 0.05, "glyph_card_cap_px": 40.0 }, 36.0, 29.0],
+		[720, { "glyph_why_share": 0.05 }, 24.0, 36.0],
+		[720, { "glyph_why_share": 0.06 }, 24.0, 40.0],
+		[720, { "glyph_why_share": 0.06, "glyph_why_cap_px": 50.0 }, 24.0, 43.0],
+		[720, {}, 24.0, 29.0],
+		[1500, {}, 26.0, 40.0],
+	]
+	for c in cases:
+		var m := _mount(RealmShellScene)
+		var shell := m[1] as RealmShell
+		shell.set_layout({ "profile": &"standard", "logical_size": Vector2(1280, c[0]), "safe_insets": Vector4.ZERO })
+		var snap := _party_snap("held_up", "", 3)
+		snap["data"]["presentation"] = (c[1] as Dictionary).duplicate()
+		_feed(shell, snap)
+		var card_got: Vector2 = (shell.get_node("%PartyCard") as EchoCardItem).get_node("%StopGlyph").custom_minimum_size
+		var why_got: Vector2 = (shell.get_node("%StageWhyCard/Margin/Column/Header/HeaderGlyph") as Control).custom_minimum_size
+		m[0].free()
+		if card_got != Vector2(c[2], c[2]) or why_got != Vector2(c[3], c[3]):
+			return { "ok": false, "error": "height %d config %s: card glyph %s wanted %s, why glyph %s wanted %s" % [c[0], str(c[1]), str(card_got), str(c[2]), str(why_got), str(c[3])] }
+	return { "ok": true }
+
+
+## The six keys sit in the presentation block with the proposed defaults, and the cap is not below the floor.
+static func _t_glyph_tokens_config() -> Dictionary:
+	var cfg: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/balance.json"))
+	var pres: Variant = (((cfg as Dictionary).get("data", {}) as Dictionary).get("stages", {}) as Dictionary).get("presentation", null) \
+		if cfg is Dictionary else null
+	if not (pres is Dictionary):
+		return { "ok": false, "error": "presentation block not found at data.stages.presentation" }
+	for key in _GLYPH_TOKENS:
+		if not (pres as Dictionary).has(key) or float((pres as Dictionary)[key]) != float(_GLYPH_TOKENS[key]):
+			return { "ok": false, "error": "key %s is %s, wanted %s" % [key, str((pres as Dictionary).get(key)), str(_GLYPH_TOKENS[key])] }
+	return { "ok": true }
+
+
+## ANSWERS #89: one hand-written expected text per fixture key. The expected strings are NOT read from the fixture;
+## the fixture is read only to prove it still holds the same words. Mutation: change one letter in data/ui/stage_why_text.json.
+static func _t_hazard_approved() -> Dictionary:
+	var fx: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/StageHazardApprovedCopy.json"))
+	if not (fx is Dictionary):
+		return { "ok": false, "error": "the approved-copy fixture does not parse" }
+	var live := {
+		"why_noticed": StageWhyText.text("hazard", "noticed"),
+		"why_missed": StageWhyText.text("hazard", "missed"),
+		"why_slipped": StageWhyText.text("hazard", "slipped"),
+		"why_held": StageWhyText.text("hazard", "held"),
+		"why_burned": StageWhyText.text("hazard", "burned"),
+		"why_unstable_no_side_cell": StageWhyText.text("hazard", "unstable_held"),
+		"stop_title_held_up": StageWhyText.text("stop", "held_up"),
+		"known_slowing": StageWhyText.text("known", "slowing"),
+		"log_noticed_avoided": StageWhyText.text("log", "noticed_avoided"),
+		"log_missed_triggered": StageWhyText.text("log", "missed_triggered"),
+		"log_missed_binding": StageWhyText.text("log", "missed_binding"),
+		"log_missed_burning": StageWhyText.text("log", "missed_burning"),
+	}
+	var expected := {
+		"why_noticed": "{name} spots bad ground ahead.",
+		"why_missed": "Nobody saw it in time.",
+		"why_slipped": "The ground has given way.",
+		"why_held": "The ground restricts. They can't move.",
+		"why_burned": "The ground burns!",
+		"why_unstable_no_side_cell": "The ground shifts. It holds.",
+		"stop_title_held_up": "They are held up.",
+		"known_slowing": "The ground looks wrong. They slow down.",
+		"log_noticed_avoided": "{name} spotted bad ground. They went around it.",
+		"log_missed_triggered": "Nobody saw it in time. The ground gave way under them.",
+		"log_missed_binding": "Nobody saw it in time. Something held on to them.",
+		"log_missed_burning": "Nobody saw it in time. The ground burned them.",
+	}
+	for key in expected:
+		if (fx as Dictionary).get(key, null) != expected[key]:
+			return { "ok": false, "error": "fixture key %s changed: %s" % [key, str((fx as Dictionary).get(key))] }
+		if live[key] != expected[key]:
+			return { "ok": false, "error": "wired line %s is '%s', approved '%s'" % [key, live[key], expected[key]] }
+	return { "ok": true }
+
+
+## The text of the one row that holds a hazard line, or "<hidden>". The rows are positional, so the label is not the test.
+static func _hazard_row(note: String, named: String) -> String:
+	var m := _mount(WhyCardScene)
+	var card := m[1] as StageWhyCard
+	card.open({ "cause": "terrain", "purpose_family": "advance", "route_character": "direct", "stop_kind": "held_up",
+		"named_echo_name": named, "echo_reason_class": "", "hazard_note": note })
+	var all := ["spots bad ground", "Nobody saw", "given way", "restricts", "burns", "shifts"]
+	var out := "<hidden>"
+	for text in _visible_texts(card):
+		for part in all:
+			if text.contains(part):
+				out = text
+	m[0].free()
+	return out
+
+
+## Each note shows its approved line in the hazard row; {name} is the noticing Echo; an unknown note shows no row.
+## Mutation: map "held" to the "burned" key in the JSON -> red.
+static func _t_why_hazard_row() -> Dictionary:
+	var want := { "noticed": "Kofi spots bad ground ahead.", "missed": "Nobody saw it in time.", "slipped": "The ground has given way.",
+		"held": "The ground restricts. They can't move.", "burned": "The ground burns!", "": "<hidden>", "_status": "<hidden>", "nope": "<hidden>" }
+	for note in want:
+		var got := _hazard_row(note, "Kofi")
+		if got != want[note]:
+			return { "ok": false, "error": "note '%s' shows '%s', wanted '%s'" % [note, got, want[note]] }
+	if _hazard_row("noticed", "") != "<hidden>":
+		return { "ok": false, "error": "a noticed line with no Echo name must not show a bare {name}" }
+	return { "ok": true }
+
+
+## Core writes "held" for binding and for unstable with no side cell. Only the end cell tells them apart.
+static func _t_unstable_hold() -> Dictionary:
+	var why := { "hazard_note": "held" }
+	var path := [{ "col": 1, "row": 1 }, { "col": 2, "row": 1 }]
+	var unstable := [{ "type": "unstable", "col": 2, "row": 1, "triggered": true }]
+	var binding := [{ "type": "binding", "col": 2, "row": 1, "triggered": true }]
+	var elsewhere := [{ "type": "unstable", "col": 1, "row": 1, "triggered": true }]
+	var a := StageWhyText.with_ground_note(why, path, unstable)
+	var b := StageWhyText.with_ground_note(why, path, binding)
+	var c := StageWhyText.with_ground_note(why, path, elsewhere)
+	var d := StageWhyText.with_ground_note({ "hazard_note": "slipped" }, path, unstable)
+	var e := StageWhyText.with_ground_note(why, [], unstable)
+	if a["hazard_note"] != "unstable_held" or b["hazard_note"] != "held" or c["hazard_note"] != "held" or d["hazard_note"] != "slipped" or e["hazard_note"] != "held":
+		return { "ok": false, "error": "notes: %s %s %s %s %s" % [a["hazard_note"], b["hazard_note"], c["hazard_note"], d["hazard_note"], e["hazard_note"]] }
+	if why["hazard_note"] != "held":
+		return { "ok": false, "error": "the input dictionary was changed" }
+	if StageWhyText.compose(a)["rows"].back() != "The ground shifts. It holds.":
+		return { "ok": false, "error": "unstable hold row is not the approved line" }
+	return { "ok": true }
+
+
+static func _t_held_up_party() -> Dictionary:
+	if not StopGlyphs.KINDS.has("held_up") or StopGlyphs.KINDS.size() != 7 or StopGlyphs.texture("held_up") == null:
+		return { "ok": false, "error": "held_up must be the seventh kind with a texture" }
+	var m := _mount(RealmShellScene)
+	var shell := m[1] as RealmShell
+	_feed(shell, _party_snap("held_up", "", 3))
+	_settle_layout(shell)
+	var party := shell.get_node("%PartyCard") as EchoCardItem
+	var ok: bool = party.has_stop_glyph() and party.get_node("%StopGlyph").texture == StopGlyphs.texture("held_up") \
+		and StageWhyText.compose({ "stop_kind": "held_up" })["title"] == "They are held up."
+	m[0].free()
+	return { "ok": ok, "error": "the party card must carry the held_up arch and the why title must be 'They are held up.'" }
+
+
+## The pick guard matches text(): a note key never reaches a player. Mutation: remove the begins_with("_") guard in pick -> red.
+## The cache is filled by hand, then emptied so the next reader loads the real file.
+static func _t_pick_underscore() -> Dictionary:
+	StageWhyText._data = { "g": { "_note": "secret", "_list": ["secret"], "ok": ["fine"] } }
+	var note := StageWhyText.pick("g", "_note", "k")
+	var list := StageWhyText.pick("g", "_list", "k")
+	var fine := StageWhyText.pick("g", "ok", "k")
+	StageWhyText._data = {}
+	return { "ok": note.is_empty() and list.is_empty() and fine == "fine", "error": "pick returned '%s' '%s' '%s'" % [note, list, fine] }
+
+
+# ---- U5 log row, slowing row, derived rows (D-101, D-102, D-104, D-107). Expected strings are written by hand. ----
+
+const _SLOW_LINE := "The ground looks wrong. They slow down."
+const _PREVIEW: Array = [{ "id": "e_a", "name": "Ama" }, { "id": "e_k", "name": "Kofi" }]
+
+
+## The visible, non-empty row texts of a why card opened on `why` (the close mark is not a row).
+static func _rows_of(why: Dictionary) -> Array[String]:
+	var m := _mount(WhyCardScene)
+	var card := m[1] as StageWhyCard
+	card.open(why)
+	var out: Array[String] = []
+	for t in _visible_texts(card):
+		if not t.is_empty() and t != "\u2715":
+			out.append(t)
+	m[0].free()
+	return out
+
+
+static func _beat(mode: String, echo_id: String, col := 3, row := 1) -> Dictionary:
+	return { "type": "unstable", "col": col, "row": row, "step_index": 1, "mode": mode, "echo_id": echo_id }
+
+
+## `why` as the shell builds it: the beats and the preview fold in. `log_echo` is the snapshot key `hazard_log_echo_id` (D-109).
+static func _with(why: Dictionary, beats: Array, log_echo := "") -> Dictionary:
+	var w := why.duplicate()
+	w["hazard_log_echo_id"] = log_echo
+	return StageWhyText.with_beats(w, beats, _PREVIEW)
+
+
+static func _expect_rows(got: Array[String], want: Array, label: String) -> Dictionary:
+	if got != want:
+		return { "ok": false, "error": "%s: rows %s, wanted %s" % [label, str(got), str(want)] }
+	return { "ok": true }
+
+
+## Mutation: map missed_binding to the "missed_burning" text key in compose -> red.
+static func _t_log_row_by_token() -> Dictionary:
+	var beats := [_beat("noticed", "e_k", 5, 5)]
+	# The noticed beat is there for every token. With no log line, the derived noticed row shows instead.
+	var derived := ["Kofi spots bad ground ahead."]
+	var want := {
+		"noticed_avoided": ["Kofi spotted bad ground. They went around it."],
+		"missed_binding": ["Nobody saw it in time. Something held on to them."],
+		"missed_burning": ["Nobody saw it in time. The ground burned them."],
+		"missed_triggered": ["Nobody saw it in time. The ground gave way under them."],
+		"": derived, "nope": derived, "_status": derived,
+	}
+	for token in want:
+		var r := _expect_rows(_rows_of(_with({ "hazard_log": token }, beats, "e_k")), want[token], "token '%s'" % token)
+		if not r["ok"]:
+			return r
+	return { "ok": true }
+
+
+## Mutation: let log_line() fall back to "" -> "{name}" replace with an empty name -> red.
+static func _t_log_row_name() -> Dictionary:
+	var bad := [
+		[[_beat("noticed", "e_k", 5, 5)], "e_unknown"],
+		[[_beat("noticed", "e_k", 5, 5)], ""],
+		[[], ""],
+	]
+	for c in bad:
+		var beats: Array = c[0]
+		var got := _rows_of(_with({ "hazard_log": "noticed_avoided" }, beats, c[1]))
+		for t in got:
+			if t.contains("went around") or t.contains("{") or t.contains("e_k") or t.contains("noticed_avoided"):
+				return { "ok": false, "error": "no avoiding Echo name must give no log row, got '%s' for %s" % [t, str(beats)] }
+	return { "ok": true }
+
+
+## Mutation: test `known_slowing` with str() != "" instead of == true -> red on the false case.
+static func _t_known_slowing() -> Dictionary:
+	var cases := [[true, [_SLOW_LINE]], [false, []], ["true", []], [null, []]]
+	for c in cases:
+		var r := _expect_rows(_rows_of({ "known_slowing": c[0] }), c[1], "known_slowing %s" % str(c[0]))
+		if not r["ok"]:
+			return r
+	return { "ok": true }
+
+
+## Mutation: swap the missed and noticed branches in compose -> red.
+static func _t_derived_rows() -> Dictionary:
+	var r := _expect_rows(_rows_of(_with({}, [_beat("noticed", "e_k")])), ["Kofi spots bad ground ahead."], "noticed")
+	if not r["ok"]:
+		return r
+	r = _expect_rows(_rows_of(_with({}, [_beat("missed", "")])), ["Nobody saw it in time."], "missed")
+	if not r["ok"]:
+		return r
+	r = _expect_rows(_rows_of(_with({}, [_beat("noticed", "e_a"), _beat("missed", "")])), ["Nobody saw it in time."], "both: missed wins")
+	if not r["ok"]:
+		return r
+	r = _expect_rows(_rows_of(_with({}, [_beat("missed", ""), _beat("noticed", "e_a")])), ["Nobody saw it in time."], "both, other order")
+	if not r["ok"]:
+		return r
+	return _expect_rows(_rows_of(_with({}, [_beat("noticed", "e_unknown")])), [], "noticed with no name shows no row")
+
+
+## Mutation: drop the `hazard_note` is-empty test in compose -> red.
+static func _t_effect_wins() -> Dictionary:
+	var beats := [_beat("noticed", "e_k"), _beat("missed", "")]
+	return _expect_rows(_rows_of(_with({ "hazard_note": "burned" }, beats)), ["The ground burns!"], "effect note")
+
+
+## Mutation: remove `log_text.is_empty()` from the derived-row test -> red.
+static func _t_log_beats_derived() -> Dictionary:
+	var r := _expect_rows(_rows_of(_with({ "hazard_log": "missed_binding" }, [_beat("missed", "")])),
+		["Nobody saw it in time. Something held on to them."], "missed beat + binding log")
+	if not r["ok"]:
+		return r
+	r = _expect_rows(_rows_of(_with({ "hazard_log": "noticed_avoided" }, [_beat("noticed", "e_k", 5, 5)], "e_k")),
+		["Kofi spotted bad ground. They went around it."], "noticed beat + avoided log")
+	if not r["ok"]:
+		return r
+	# A missed unstable hazard: effect note and log row show together, no derived row, no slowing row.
+	for note in [["slipped", "The ground has given way."], ["held", "The ground restricts. They can't move."]]:
+		r = _expect_rows(_rows_of(_with({ "hazard_note": note[0], "hazard_log": "missed_triggered", "known_slowing": true }, [_beat("missed", "")])),
+			[note[1], "Nobody saw it in time. The ground gave way under them."], "missed unstable, note %s" % note[0])
+		if not r["ok"]:
+			return r
+	return r
+
+
+## Mutation: remove `not effect_shown` from the slowing test -> red.
+static func _t_slowing_vs_effect() -> Dictionary:
+	return _expect_rows(_rows_of({ "hazard_note": "held", "known_slowing": true }), ["The ground restricts. They can't move."], "effect + slowing")
+
+
+## Every slot full at once. The rules give six rows, never seven. Mutation: remove the slowing rule -> seven rows, red.
+static func _t_worst_case_rows() -> Dictionary:
+	var why := { "cause": "echo", "purpose_family": "advance", "route_character": "direct", "named_echo_name": "Ama", "echo_reason_class": "fear",
+		"hazard_note": "burned", "hazard_log": "missed_burning", "known_slowing": true }
+	var rows := _rows_of(why)
+	var want := ["They are leading the way.", "They keep moving forward.", "No hesitation. They go straight at it.", "The ground burns!",
+		"Nobody saw it in time. The ground burned them.", "Ama's nerves are on edge."]
+	var r := _expect_rows(rows, want, "worst case")
+	if not r["ok"]:
+		return r
+	var m := _mount(WhyCardScene)
+	var count: int = (m[1] as StageWhyCard).get("_rows").size()
+	m[0].free()
+	return { "ok": count == 7, "error": "the card needs 7 row labels for 6 rows plus the dropped slot, has %d" % count }
+
+
+## Names are found by id in party_preview. The noticing Echo comes from the last noticed beat; the avoiding Echo comes from the key
+## `hazard_log_echo_id`. An id that is not there, or an empty id, gives no name. Mutation: match on an empty echo_id -> red.
+static func _t_beats_names() -> Dictionary:
+	var a := _with({}, [_beat("noticed", "e_a", 1, 1), _beat("noticed", "e_k", 9, 9)], "e_a")
+	if a["noticing_name"] != "Kofi" or a["avoided_name"] != "Ama" or not a["beat_noticed"] or a["beat_missed"]:
+		return { "ok": false, "error": "noticing is the last noticed beat (Kofi), avoided is the key (Ama): %s" % str(a) }
+	var b := _with({}, [_beat("noticed", "e_a", 1, 1)])
+	if b["noticing_name"] != "Ama" or b["avoided_name"] != "":
+		return { "ok": false, "error": "no key gives no avoided name: %s" % str(b) }
+	var c := StageWhyText.with_beats({ "hazard_log_echo_id": "" }, [_beat("noticed", "", 1, 1)], [{ "name": "Nobody-with-no-id" }])
+	if c["noticing_name"] != "" or c["avoided_name"] != "":
+		return { "ok": false, "error": "an empty echo_id must not match a preview row without id: %s" % str(c) }
+	return { "ok": true }
+
+
+## D-109: the card names the Echo of `hazard_log_echo_id`, even when a later noticed beat belongs to another Echo.
+## Mutation: take the last noticed beat in with_beats for avoided_name -> red.
+static func _t_avoided_name_from_key() -> Dictionary:
+	var beats := [_beat("noticed", "e_a", 5, 5), _beat("noticed", "e_k", 9, 9)]
+	var got := _with({ "hazard_log": "noticed_avoided" }, beats, "e_a")
+	if got["avoided_name"] != "Ama" or got["noticing_name"] != "Kofi":
+		return { "ok": false, "error": "key names Ama, last noticed beat is Kofi: %s" % str(got) }
+	return _expect_rows(_rows_of(got), ["Ama spotted bad ground. They went around it."], "row names the key's Echo")
+
+
+## D-111/D-112: the unstable-hold line hides the log row only for missed_triggered. noticed_avoided and a binding hold keep it.
+## Mutations: no hide -> missed_triggered case red; hide for any token -> noticed_avoided case red.
+static func _t_unstable_hold_hides_log() -> Dictionary:
+	var path := [{ "col": 1, "row": 1 }, { "col": 2, "row": 1 }]
+	var why := { "hazard_note": "held", "hazard_log": "missed_triggered" }
+	var beats := [_beat("missed", "")]
+	var unstable := StageWhyText.with_beats(StageWhyText.with_ground_note(why, path, [{ "type": "unstable", "col": 2, "row": 1, "triggered": true }]), beats, _PREVIEW)
+	var r := _expect_rows(_rows_of(unstable), ["The ground shifts. It holds."], "unstable hold, no log row")
+	if not r["ok"]:
+		return r
+	var passed := { "hazard_note": "held", "hazard_log": "noticed_avoided" }
+	var kept := StageWhyText.with_beats(StageWhyText.with_ground_note(passed, path, [{ "type": "unstable", "col": 2, "row": 1, "triggered": true }]), [], _PREVIEW)
+	kept["hazard_log_echo_id"] = "e_a"
+	kept = StageWhyText.with_beats(kept, [], _PREVIEW)
+	r = _expect_rows(_rows_of(kept), ["The ground shifts. It holds.", "Ama spotted bad ground. They went around it."], "passed hazard keeps the log row")
+	if not r["ok"]:
+		return r
+	var binding := StageWhyText.with_beats(StageWhyText.with_ground_note(why, path, [{ "type": "binding", "col": 2, "row": 1, "triggered": true }]), beats, _PREVIEW)
+	return _expect_rows(_rows_of(binding), ["The ground restricts. They can't move.", "Nobody saw it in time. The ground gave way under them."], "other hold keeps the log row")
+
+
+## Each wired row equals the approved fixture line, with {name} filled. The fixture is read for the words only.
+static func _t_rows_equal_fixture() -> Dictionary:
+	var fx: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/StageHazardApprovedCopy.json"))
+	if not (fx is Dictionary):
+		return { "ok": false, "error": "fixture does not parse" }
+	var f: Dictionary = fx
+	var cases := [
+		[_with({ "hazard_log": "noticed_avoided" }, [_beat("noticed", "e_k", 5, 5)], "e_k"), str(f["log_noticed_avoided"]).replace("{name}", "Kofi")],
+		[_with({ "hazard_log": "missed_triggered" }, []), str(f["log_missed_triggered"])],
+		[_with({ "hazard_log": "missed_binding" }, []), str(f["log_missed_binding"])],
+		[_with({ "hazard_log": "missed_burning" }, []), str(f["log_missed_burning"])],
+		[{ "known_slowing": true }, str(f["known_slowing"])],
+		[_with({}, [_beat("noticed", "e_k")]), str(f["why_noticed"]).replace("{name}", "Kofi")],
+		[_with({}, [_beat("missed", "")]), str(f["why_missed"])],
+	]
+	for c in cases:
+		var r := _expect_rows(_rows_of(c[0]), [c[1]], "fixture")
+		if not r["ok"]:
+			return r
+	return { "ok": true }
+
+
+## A false flag is not a journey entry. Mutation: use str(v) != "" in has_entry -> red.
+static func _t_has_entry() -> Dictionary:
+	var ok := not StageWhyText.has_entry({ "cause": "", "known_slowing": false, "hazard_log": "", "beat_missed": true, "noticing_name": "Ama", "hazard_log_echo_id": "e_k" }) \
+		and StageWhyText.has_entry({ "known_slowing": true }) and StageWhyText.has_entry({ "hazard_log": "missed_binding" })
+	return { "ok": ok, "error": "has_entry must ignore false flags and the derived beat keys" }

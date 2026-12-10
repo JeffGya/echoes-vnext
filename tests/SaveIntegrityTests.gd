@@ -527,7 +527,7 @@ static func _test_journey_cleared_on_new_entry() -> Dictionary:
 	if str(d["stop"]["kind"]) != "" or str(d["stop"]["echo_id"]) != "" or d["effective_steps"] != d["step_budget"] or d["commitment_depth"] != d["step_budget"]:
 		return {"ok": false, "error": "entry after return home kept the journey: %s %s %s" % [d["stop"], d["effective_steps"], d["commitment_depth"]]}
 	for slot in d["travel_why"]:
-		if str(d["travel_why"][slot]) != "":
+		if str(d["travel_why"][slot]) != ("false" if slot == "known_slowing" else ""):
 			return {"ok": false, "error": "entry after return home kept why slot %s" % slot}
 	return {"ok": true}
 

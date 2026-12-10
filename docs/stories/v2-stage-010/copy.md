@@ -1,6 +1,6 @@
 # V2-STAGE-010 copy for review (for Jeff)
 
-Status: **The 12 hazard lines and the 3 ambush banner lines below are APPROVED (Jeff 2026-12-09, ANSWERS #89).** The approved text is in `tests/fixtures/StageHazardApprovedCopy.json`. The ambush banner is wired (`data/ui/stage_why_text.json`). The other hazard lines are NOT wired yet: the U5 UI build wires them. The 12 Calling barks stay silent (no text, no placeholder).
+Status: **The 12 hazard lines and the 3 ambush banner lines below are APPROVED (Jeff 2026-12-09, ANSWERS #89).** The approved text is in `tests/fixtures/StageHazardApprovedCopy.json`. The ambush banner is wired (`data/ui/stage_why_text.json`). All 12 hazard lines are wired (U5). The 12 Calling barks stay silent (no text, no placeholder).
 
 Resolved gaps (Jeff 2026-12-09):
 
@@ -29,11 +29,11 @@ ANSWERS #86 check per line: the line must not contain "stage" or "home". Result 
 | Slot | Line | Status | #86 check |
 |---|---|---|---|
 | log, noticed and avoided | "{name} spotted bad ground. They went around it." | APPROVED (Jeff 2026-12-09) | pass |
-| log, missed and triggered | "Nobody saw it in time. The ground gave way under {name}." | APPROVED (Jeff 2026-12-09) | pass |
+| log, missed and triggered | "Nobody saw it in time. The ground gave way under them." | APPROVED (Jeff 2026-12-09, D-104) | pass |
 | log, missed, binding | "Nobody saw it in time. Something held on to them." | APPROVED (Jeff 2026-12-09) | pass |
 | log, missed, burning | "Nobody saw it in time. The ground burned them." | APPROVED (Jeff 2026-12-09) | pass |
 
-The game fills in the real Echo name for `{name}`. No id is shown.
+The game fills in the real Echo name for `{name}` in the lines that have it. No id is shown. The triggered line has no `{name}`: the party moves as one token (D-104).
 
 ## Ambush banner (Anansi)
 

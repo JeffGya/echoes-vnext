@@ -74,6 +74,9 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 	if fixture_name.begins_with("copy_"):
 		await _render_copy_part(fixture_name, out_dir, profile, layout)
 		return
+	if fixture_name == "u5_glyphs":
+		await _render_u5_glyphs(out_dir, profile, layout)
+		return
 	if fixture_name.begins_with("keeper_thread_"):
 		await _render_keeper_intro(fixture_name, snapshots, out_dir, profile, layout)
 		return
@@ -136,6 +139,21 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 				var tok := cam_board.local_to_map(cam_party.call("display_position") as Vector2)
 				print("CAM f=%d camera_cell=%s token_cell=%s hold=%s" % [Engine.get_frames_drawn(), cam_cell, tok, str(cam_screen.get("_cam_hold"))])
 				await process_frame
+		elif snap is String and (snap as String).begins_with("u5_banner:"):
+			# TEMPORARY V2-STAGE-010 U5: show banner line N on the real label, to check the fit.
+			var banner_screen := harness.find_child("Board", true, false).owner
+			var banner_lbl := banner_screen.get("_travel_snippet_lbl") as Label
+			banner_lbl.text = str(StageWhyText._data["ambush"]["banner"][int((snap as String).substr(10))])
+			banner_lbl.visible = true
+			banner_lbl.modulate = Color.WHITE
+			print("BANNER line=%s label_width=%.0f label_height=%.0f wrap=%d" % [banner_lbl.text, banner_lbl.size.x, banner_lbl.size.y, banner_lbl.autowrap_mode])
+		elif snap is String and (snap as String) == "u5_mark_only":
+			shell.call("_on_stop_beat", &"mark")
+		elif snap is String and (snap as String).begins_with("u5_why_open"):
+			# TEMPORARY V2-STAGE-010 U5: play the stop beat, then open the why card on the mark holder as a tap would.
+			shell.call("_on_stop_beat", &"mark")
+			await process_frame
+			shell.call("_toggle_why", shell.get("_stop_holder"))
 		elif snap is String and (snap as String).begins_with("ambushlog:"):
 			# TEMPORARY V2-STAGE-010 U5: one line per frame while the ambush hand-off runs, plus every signal the screen sends.
 			var am_screen := harness.find_child("Board", true, false).owner
@@ -263,6 +281,54 @@ func _render_keeper_intro(fixture_name: String, snapshots: Array, out_dir: Strin
 	var err := root.get_texture().get_image().save_png(path)
 	print("SHOT %s -> %s (err=%d)" % [fixture_name, ProjectSettings.globalize_path(path), err])
 	screen.queue_free()
+	await process_frame
+
+
+## TEMPORARY V2-STAGE-010 U5: the seven stop glyphs at the card size and at the why-card size of this layout, on a dark
+## and a parchment plate. Also writes a greyscale copy for the lightness check.
+func _render_u5_glyphs(out_dir: String, profile: String, layout: Dictionary) -> void:
+	var cfg: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/balance.json"))
+	var pres: Dictionary = (((cfg as Dictionary)["data"] as Dictionary)["stages"] as Dictionary)["presentation"]
+	var logical: Vector2 = layout.get("logical_size", Vector2(1280, 720))
+	var back := ColorRect.new()
+	back.color = Color(0.239, 0.353, 0.278)
+	back.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(back)
+	var y := 24.0
+	for token in ["glyph_card", "glyph_why"]:
+		var px := StopGlyphs.size_px(pres, token, logical.y)
+		for plate in [Color("#2B2A33"), Color("#F3E7D3")]:
+			var row := HBoxContainer.new()
+			row.position = Vector2(24, y)
+			row.add_theme_constant_override("separation", 12)
+			back.add_child(row)
+			var label := Label.new()
+			label.text = "%s %d px at %d high" % [token, int(px), int(logical.y)]
+			label.custom_minimum_size = Vector2(260, 0)
+			row.add_child(label)
+			for kind in StopGlyphs.KINDS:
+				var holder := ColorRect.new()
+				holder.color = plate
+				holder.custom_minimum_size = Vector2(px + 16, px + 16)
+				row.add_child(holder)
+				var tr := TextureRect.new()
+				tr.texture = StopGlyphs.texture(kind)
+				tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+				tr.position = Vector2(8, 8)
+				tr.size = Vector2(px, px)
+				holder.add_child(tr)
+			y += px + 28.0
+	for _i in range(SETTLE_FRAMES):
+		await process_frame
+	var file_name := "u5_glyphs" if profile.is_empty() else "u5_glyphs_%s" % profile
+	var img := root.get_texture().get_image()
+	img.save_png(out_dir.path_join(file_name + ".png"))
+	img.convert(Image.FORMAT_L8)
+	img.save_png(out_dir.path_join(file_name + "_grey.png"))
+	print("SHOT %s -> %s" % [file_name, ProjectSettings.globalize_path(out_dir)])
+	back.queue_free()
 	await process_frame
 
 
@@ -626,6 +692,63 @@ func _fixtures() -> Dictionary:
 		table["u4b_clip_" + n] = [_stage_hazards([], []), "wait:20", "clip_mark:u4b_clip_" + n,
 			_stage_walk_path([{ "type": n, "col": 3, "row": 1, "triggered": true }], [{ "type": n, "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "" }],
 				[{ "col": 3, "row": 1 }], { "col": 3, "row": 1 }, "held" if n == "binding" else "burned"), "camlog:60"]
+	# TEMPORARY V2-STAGE-010 U5: why card per hazard note, the party-card arch, and the glyph sheet.
+	for n in ["noticed", "missed", "slipped", "held", "burned", "unstable_held"]:
+		var wk := [{ "type": "binding" if n == "held" else ("burning" if n == "burned" else "unstable"), "col": 3, "row": 1, "triggered": n != "noticed" }]
+		var ws := _stage_walk_path(wk, [], [{ "col": 3, "row": 1 }], { "col": 3, "row": 1 }, "held" if n == "unstable_held" else n)
+		if n == "unstable_held":
+			wk[0]["type"] = "unstable"
+		ws["data"]["party_preview"] = [{ "name": "Ama", "rank": 1, "calling_origin": "x", "emotional_status": "grounded" },
+			{ "name": "Kofi", "rank": 1, "calling_origin": "x", "emotional_status": "grounded" }, { "name": "Yaa", "rank": 1, "calling_origin": "x", "emotional_status": "grounded" }]
+		ws["data"]["stop"] = { "kind": "held_up", "col": 3, "row": 1, "echo_id": "" }
+		ws["data"]["travel_why"] = { "cause": "terrain", "purpose_family": "advance", "route_character": "direct", "stop_kind": "held_up",
+			"named_echo_name": "Kofi" if n == "noticed" else "", "echo_reason_class": "", "hazard_note": "held" if n == "unstable_held" else n }
+		table["u5_why_" + n] = [_stage_hazards([], []), "wait:20", ws, "wait:20", "u5_why_open", "wait:70"]
+		if n == "held":
+			table["u5_party_mark"] = [_stage_hazards([], []), "wait:20", ws, "wait:20", "u5_mark_only"]
+		if n == "noticed":
+			# TEMPORARY V2-STAGE-010 U5: the mark on a named Echo card (Kofi), for the cap-size check.
+			var named_ws: Dictionary = ws.duplicate(true)
+			named_ws["data"]["stop"]["kind"] = "capacity_spent"
+			named_ws["data"]["stop"]["echo_id"] = "u5_kofi"
+			table["u5_echo_mark"] = [_stage_hazards([], []), "wait:20", named_ws, "wait:20", "u5_mark_only"]
+	# TEMPORARY V2-STAGE-010 U5: why card with the log row, the slowing row and the derived rows. Kofi (id u5_kofi) is the noticing Echo.
+	# Production-shaped states: known hazard, beats and path agree; known_slowing is false whenever a hazard row or an effect shows.
+	var wl_path := [{ "col": 3, "row": 1 }]
+	var wl_pass := [{ "col": 4, "row": 4 }, { "col": 7, "row": 7 }]
+	var wl_off := { "type": "unstable", "col": 5, "row": 5, "step_index": 1, "mode": "noticed", "echo_id": "u5_kofi" }
+	var wl_on := { "type": "unstable", "col": 3, "row": 1, "step_index": 1, "mode": "noticed", "echo_id": "u5_kofi" }
+	var wl_miss := { "type": "binding", "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "" }
+	var wl_miss_u := { "type": "unstable", "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "" }
+	var wl_miss_f := { "type": "burning", "col": 3, "row": 1, "step_index": 1, "mode": "missed", "echo_id": "" }
+	# [beats, note, log, slowing, reason, known type, triggered, path]
+	var wl_cases := {
+		"log_missed_binding": [[wl_miss], "held", "missed_binding", false, "", "binding", true, wl_path],
+		"log_missed_burning": [[wl_miss_f], "burned", "missed_burning", false, "", "burning", true, wl_path],
+		"log_missed_triggered": [[wl_miss_u], "slipped", "missed_triggered", false, "", "unstable", true, wl_path],
+		"log_missed_triggered_held": [[wl_miss_u], "held", "missed_triggered", false, "", "unstable", true, wl_path],
+		"log_noticed_avoided": [[wl_off], "", "noticed_avoided", false, "", "unstable", false, wl_pass],
+		"known_slowing": [[], "", "", true, "", "binding", true, wl_path],
+		"derived_noticed": [[wl_on], "", "", false, "", "unstable", false, wl_path],
+		"derived_missed": [[wl_miss], "", "", false, "", "binding", true, wl_path],
+		"worst_case": [[wl_miss_u], "slipped", "missed_triggered", false, "fear", "unstable", true, wl_path],
+	}
+	for n in wl_cases:
+		var wlc: Array = wl_cases[n]
+		var wl_end: Dictionary = (wlc[7] as Array).back()
+		var wl_cell: Dictionary = wl_off if n == "log_noticed_avoided" else { "col": 3, "row": 1 }
+		var wlw := _stage_walk_path([{ "type": wlc[5], "col": wl_cell["col"], "row": wl_cell["row"], "triggered": wlc[6] }], wlc[0], wlc[7], wl_end, wlc[1])
+		wlw["data"]["party_preview"] = [{ "id": "u5_ama", "name": "Ama", "rank": 1, "calling_origin": "x", "emotional_status": "grounded" },
+			{ "id": "u5_kofi", "name": "Kofi", "rank": 1, "calling_origin": "x", "emotional_status": "grounded" },
+			{ "id": "u5_yaa", "name": "Yaa", "rank": 1, "calling_origin": "x", "emotional_status": "grounded" }]
+		wlw["data"]["stop"] = { "kind": "held_up", "col": wl_end["col"], "row": wl_end["row"], "echo_id": "" }
+		wlw["data"]["travel_why"] = { "cause": "terrain", "purpose_family": "advance", "route_character": "direct", "stop_kind": "held_up",
+			"named_echo_name": "Kofi" if wlc[4] != "" else "", "echo_reason_class": wlc[4], "hazard_note": wlc[1], "hazard_log": wlc[2], "known_slowing": wlc[3],
+			"hazard_log_echo_id": "u5_kofi" if wlc[2] == "noticed_avoided" else "" }
+		table["u5_why_" + n] = [_stage_hazards([], []), "wait:20", wlw, "wait:20", "u5_why_open", "wait:70"]
+	table["u5_glyphs"] = []
+	for bi in range(3):
+		table["u5_banner_%d" % bi] = [_stage_hazards([], []), "wait:20", "u5_banner:%d" % bi, "wait:10"]
 	# TEMPORARY V2-STAGE-010 U4c fixtures: approach and reveal. The walk is (3,0) to the hazard cell (3,1), one step; hzlog prints every frame.
 	for n in ["unstable", "burning", "binding"]:
 		var ap_known := [{ "type": n, "col": 3, "row": 1, "triggered": true }]

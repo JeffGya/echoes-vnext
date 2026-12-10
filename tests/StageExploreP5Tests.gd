@@ -824,7 +824,7 @@ static func _t_stop_fields_typed_before_and_after_advance() -> Dictionary:
 		var kind := str((stop as Dictionary).get("kind", "?"))
 		if not (stop as Dictionary).get("col") is int or not (stop as Dictionary).get("row") is int or not (kind == "" or _StopPolicyP5.KINDS.has(kind)):
 			return { "ok": false, "error": "%s: bad stop %s" % [phase, stop] }
-		if (why as Dictionary).keys() != _StopPolicyP5.WHY_SLOTS:
+		if (why as Dictionary).keys() != _StopPolicyP5.WHY_SLOTS + ["hazard_log", "known_slowing", "hazard_log_echo_id"]:
 			return { "ok": false, "error": "%s: travel_why slots %s" % [phase, (why as Dictionary).keys()] }
 		if int(d["effective_steps"]) < 1 or int(d["effective_steps"]) > int(d["step_budget"]):
 			return { "ok": false, "error": "%s: effective_steps %s outside 1..step_budget" % [phase, d["effective_steps"]] }

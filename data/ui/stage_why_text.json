@@ -6,7 +6,8 @@
 		"interrupted": "Something has stopped them.",
 		"spotted_ahead": "They notice something curious.",
 		"paused_to_read": "They see something worth pausing for.",
-		"no_route": "There is no way on from here."
+		"no_route": "There is no way on from here.",
+		"held_up": "They are held up."
 	},
 	"cause": {
 		"echo": "They are leading the way.",
@@ -31,6 +32,24 @@
 		"fear": "{name}'s nerves are on edge.",
 		"morale": "{name}'s spirit is low.",
 		"steadied": "The group has given {name} some motivation back."
+	},
+	"_hazard_status": "APPROVED (Jeff 2026-12-09, ANSWERS #89). The hazard row of the why card, picked by hazard_note. `unstable_held` is the held note when the ground is unstable and has no side cell. `stop.held_up`, `known.slowing` and `log` are approved in the same pass. Copy fixture: tests/fixtures/StageHazardApprovedCopy.json.",
+	"hazard": {
+		"noticed": "{name} spots bad ground ahead.",
+		"missed": "Nobody saw it in time.",
+		"slipped": "The ground has given way.",
+		"held": "The ground restricts. They can't move.",
+		"burned": "The ground burns!",
+		"unstable_held": "The ground shifts. It holds."
+	},
+	"known": {
+		"slowing": "The ground looks wrong. They slow down."
+	},
+	"log": {
+		"noticed_avoided": "{name} spotted bad ground. They went around it.",
+		"missed_triggered": "Nobody saw it in time. The ground gave way under them.",
+		"missed_binding": "Nobody saw it in time. Something held on to them.",
+		"missed_burning": "Nobody saw it in time. The ground burned them."
 	},
 	"_ambush_status": "APPROVED (Jeff 2026-12-09). The banner is a set of 3 lines in Anansi's voice. The screen picks one from a stable hash of the ambush id. Copy fixture: tests/fixtures/StageHazardApprovedCopy.json.",
 	"ambush": {

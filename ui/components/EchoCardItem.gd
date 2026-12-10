@@ -68,6 +68,13 @@ func _ready() -> void:
 	mouse_exited.connect(_release_glyph)
 	_motion = StopMarkMotion.new(_stop_glyph, self)
 
+## Side of the stop glyph in px. The glyph keeps its 1 px inset from the card corner.
+func set_stop_glyph_px(px: float) -> void:
+	_stop_glyph.custom_minimum_size = Vector2(px, px)
+	_stop_glyph.offset_right = _stop_glyph.offset_left + px
+	_stop_glyph.offset_bottom = _stop_glyph.offset_top + px
+
+
 ## Shows the stop glyph for `kind`, or hides it for "" or an unknown kind. Only a card that holds a
 ## glyph takes keyboard focus; its tap opens the why card.
 func set_stop_glyph(kind: String, accessible_name: String = "") -> void:
