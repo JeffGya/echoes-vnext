@@ -78,6 +78,27 @@ layout_mode = 2
 theme_type_variation = &"RealmExploreHudMeta"
 autowrap_mode = 3
 
+[node name="RowHazard" type="Label" parent="Margin/Column/Rows"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 2
+theme_type_variation = &"RealmExploreHudMeta"
+autowrap_mode = 3
+
+[node name="RowLog" type="Label" parent="Margin/Column/Rows"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 2
+theme_type_variation = &"RealmExploreHudMeta"
+autowrap_mode = 3
+
+[node name="RowSlowing" type="Label" parent="Margin/Column/Rows"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 2
+theme_type_variation = &"RealmExploreHudMeta"
+autowrap_mode = 3
+
 [node name="RowEcho" type="Label" parent="Margin/Column/Rows"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(320, 0)

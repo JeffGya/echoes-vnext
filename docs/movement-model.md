@@ -1472,6 +1472,18 @@ It does not reveal hidden targets or guarantee an exact path. Decision-critical 
 
 *Note 2026-10-13: D-12 narrows the preview to the stop mark after the Advance; no pre-commit route preview.*
 
+### 11.13 Stage hazards (V2-STAGE-010)
+
+*Note 2026-12-10. Code checked at HEAD `77cbd388`. Records: `docs/stories/v2-stage-010/decisions.md`.*
+
+Stage hazards (`unstable`, `binding`, `burning`) are separate from the combat hazards of section 12. They follow three rules.
+
+1. **Slow-down.** The party slows down before a KNOWN hazard. The trigger is a next cell with hazard exposure above 0: the hazard cell or a ring cell (radius 1). The party tolerance and stop willingness must also reach `data.stages.hazards.stop.pause_trigger`. Then the Advance ends with stop kind `held_up`. This fires once per hazard (guard set `stop_events_seen`). It never fires on the first step (`StageExploreTurnService.gd:376-391`, `StageStopPolicy.hazard_stop`, D-18). Known hazards also raise the route price (`StageExposureMap.hazard_exposure`).
+2. **Reveal.** A hidden hazard is found by a seeded look during the walk (`StageHazardService.reveal_step`, `StageHazardPerception.look`). A hazard the party steps on without finding it is revealed on entry as a `missed` beat. The hidden list stays hidden. Only found hazards reach the snapshot.
+3. **Trigger.** Stepping on a hazard cell triggers it once per entry (`StageHazardService.trigger_entry`). An `unstable` hazard slips the party to a side cell (`slipped`). It holds the party when no side cell exists (`held`). A missed unstable trap may add an ambush. A `binding` or `burning` hazard ends the Advance (`binding_ends_advance`, `burning_ends_advance`, D-83). A `burning` hazard also adds stage damage: 5 percent of max health per Echo (`effects.burning.hp_share`). A hazard that fired stays dangerous (D-124).
+
+The party moves as one token. No rule here changes combat movement.
+
 ---
 
 ## 12. Combat Movement

@@ -65,7 +65,6 @@ class_name DebugController
 extends RefCounted
 
 const ContactModelScript          := preload("res://core/realms/ContactModel.gd")
-const StageHazardServiceScript    := preload("res://core/realms/StageHazardService.gd")
 const FlowEchoPartyStateScript     := preload("res://core/state/flow/states/sanctum/FlowEchoPartyState.gd")
 const SanctumSnapshotBuilderScript := preload("res://core/state/flow/states/sanctum/SanctumSnapshotBuilder.gd")
 
@@ -406,57 +405,6 @@ func handle_stop_short_set(action: Dictionary, t: int) -> FlowActionOutcome:
 	flow_ctx.dev_stop_short = mode
 	logger.info(t, "debug.stop_short.set", "Dev stop-short override set for the next encounter", { "mode": mode })
 	return FlowActionOutcome.snapshot_outcome(flow_ctx.last_snapshot)
-
-
-## TEMPORARY (V2-STAGE-010 B4b, remove with the story). Rebuilds the stage screen so new known hazards show.
-func _hazard_saved_outcome(reason: String) -> FlowActionOutcome:
-	var outcome := FlowActionOutcome.handled_outcome()
-	if str(flow_ctx.last_snapshot.get("type", "")) == FlowStateIds.STAGE_EXPLORE:
-		outcome = FlowActionOutcome.reenter_outcome()
-	return outcome.with_save_reason(reason)
-
-
-## TEMPORARY (V2-STAGE-010 B4b, remove with the story). debug.hazard.reveal — payload { all?: bool }.
-## Logs one row per placed hazard of the selected stage. With all=true, copies hidden hazards to known_hazards.
-func handle_hazard_reveal(action: Dictionary, t: int) -> FlowActionOutcome:
-	var stage: Dictionary = RealmService.selected_stage(flow_ctx)
-	if stage.is_empty():
-		logger.info(t, "debug.hazard.reveal.denied", "No active stage", { "reason": "no_active_stage" })
-		return FlowActionOutcome.handled_outcome()
-	var explore_map: Dictionary = stage.get("explore_map", {})
-	var added := 0
-	if bool(action.get("all", false)):
-		added = StageHazardServiceScript.debug_reveal_all(explore_map)
-		stage["explore_map"] = explore_map
-		RealmService.write_stage_back(flow_ctx, stage)
-	logger.info(t, "debug.hazard.reveal", "Dev hazard list", { "rows": StageHazardServiceScript.debug_list(explore_map), "added": added })
-	return _hazard_saved_outcome("debug.hazard.reveal") if added > 0 else FlowActionOutcome.handled_outcome()
-
-
-## TEMPORARY (V2-STAGE-010 B4b, remove with the story). debug.hazard.place — payload { hazard_type, col, row }.
-## Adds a hidden hazard to the selected stage. Refuses an unknown type, a non-walkable cell, an occupied cell, the party cell, and a cell too close to a situation or a hazard.
-func handle_hazard_place(action: Dictionary, t: int) -> FlowActionOutcome:
-	var stage: Dictionary = RealmService.selected_stage(flow_ctx)
-	var err: Array = []
-	var id := ""
-	var req := { "hazard_type": str(action.get("hazard_type", "")), "col": action.get("col", null), "row": action.get("row", null) }
-	if stage.is_empty():
-		err.append("no_active_stage")
-	elif not (req["col"] is int and req["row"] is int):
-		err.append("col_row_not_integer")
-	else:
-		var explore_map: Dictionary = stage.get("explore_map", {})
-		id = StageHazardServiceScript.debug_place(explore_map, req["hazard_type"], req["col"], req["row"], err, ConfigService.get_stage_hazards_cfg(config_service))
-		if id != "":
-			stage["explore_map"] = explore_map
-			RealmService.write_stage_back(flow_ctx, stage)
-	if id == "":
-		req["reason"] = err[0]
-		logger.info(t, "debug.hazard.place.denied", "Dev hazard place denied", req)
-		return FlowActionOutcome.handled_outcome()
-	req["id"] = id
-	logger.info(t, "debug.hazard.place", "Dev hazard placed (hidden)", req)
-	return _hazard_saved_outcome("debug.hazard.place")
 
 
 ## debug.progression.force_rank_up — verification aid for the progress.rank_up bark rewrite:

@@ -19,6 +19,12 @@ static func pres(p: Dictionary, key: String, fallback: float) -> float:
 	return float(v) if v is int or v is float else fallback
 
 
+## Back-out curve: 0 at x = 0, passes 1 a little before x = 1 and settles on 1. `c` is the overshoot strength.
+static func back_out(x: float, c: float) -> float:
+	var y := x - 1.0
+	return 1.0 + (c + 1.0) * y * y * y + c * y * y
+
+
 ## How long the mark takes to appear. The screen builds the timeline from this, the mark plays it.
 static func settle_seconds(p: Dictionary, named: bool) -> float:
 	if reduced:

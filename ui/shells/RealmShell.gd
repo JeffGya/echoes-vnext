@@ -40,6 +40,7 @@ var _scene_by_flow_type: Dictionary = {}
 @onready var _echo_bar:     HBoxContainer = %EchoBar
 @onready var _why_card: StageWhyCard = %StageWhyCard
 @onready var _inventory_panels: Control = %InventoryPanels
+@onready var _feedback_layer: Control = %FeedbackLayer
 
 # The last stop mark: the snapshot's travel_why for the why card, and the control that holds the glyph.
 var _stop_why: Dictionary = {}
@@ -52,6 +53,8 @@ var _mark_hidden := false
 # A press outside the card closed it; the tap that follows on release must not reopen it.
 var _press_closed_card := false
 var _pres: Dictionary = {}
+# Health the last snapshot's burns took, one entry per Echo id: { before, amount }. Empty when nothing burned.
+var _burn_by_echo: Dictionary = {}
 
 func _ready() -> void:
 	_scene_by_flow_type = {
@@ -92,6 +95,7 @@ func set_snapshot(snap: Dictionary) -> void:
 func set_layout(layout: Dictionary) -> void:
 	_layout = layout.duplicate(true)
 	_apply_shell_layout()
+	_apply_glyph_sizes()
 	if _active_overlay != null and _active_overlay.has_method("set_layout"):
 		_active_overlay.call("set_layout", _layout)
 	if _resolve_overlay != null and _resolve_overlay.has_method("set_layout"):
@@ -168,6 +172,9 @@ func _update_echo_bar(snap: Dictionary) -> void:
 	# Cards live across snapshots and are updated in place. A card that took a press must still be
 	# there for its release, and the bar must not jump. Cards are matched by kind and actor id (by
 	# kind and position when the id is empty); new ones are added, gone ones removed.
+	var pres_v: Variant = data.get("presentation", {})
+	var pres: Dictionary = pres_v if pres_v is Dictionary else {}
+	_burn_by_echo = _sum_burns(data.get("hazard_damage", []) if _bar_is_stage else [])
 	var wanted: Array[Dictionary] = []
 	var empty_ids: Dictionary = {}
 	for actor in party:
@@ -203,6 +210,7 @@ func _update_echo_bar(snap: Dictionary) -> void:
 			_:
 				card.setup(entry["actor"])
 		_echo_bar.move_child(card, i)
+		card.presentation = pres
 	for gone in existing.values():
 		_echo_bar.remove_child(gone)
 		(gone as Node).queue_free()
@@ -218,6 +226,30 @@ func _fit_echo_scroll() -> void:
 	if _party_card.visible:
 		left_of_cards = _party_card.custom_minimum_size.x + _echo_bar_frame.get_theme_constant("separation")
 	_echo_bar_scroll.custom_minimum_size.x = minf(_echo_bar.get_combined_minimum_size().x, maxf(0.0, _frame_width - left_of_cards))
+
+
+## One entry per Echo that lost health: the health before its first burn and the sum of its burns.
+static func _sum_burns(rows: Variant) -> Dictionary:
+	var out: Dictionary = {}
+	for row_v in (rows if rows is Array else []):
+		if not (row_v is Dictionary):
+			continue
+		var row: Dictionary = row_v
+		var id := str(row.get("echo_id", ""))
+		var amount := int(row.get("amount", 0))
+		if id.is_empty() or amount <= 0:
+			continue
+		var step := int(row.get("step_index", 0))
+		var before := int(row.get("hp_before", 0))
+		var key := "%s|%d|%d|%d|%d|%d" % [id, before, amount, int(row.get("col", 0)), int(row.get("row", 0)), step]
+		var entry: Dictionary = out.get(id, { "before": before, "amount": 0, "step": step, "key": key })
+		if step < int(entry["step"]):
+			entry["before"] = before
+			entry["step"] = step
+			entry["key"] = key
+		entry["amount"] = int(entry["amount"]) + amount
+		out[id] = entry
+	return out
 
 
 static func _card_key(kind: String, actor_id: String, empty_ids: Dictionary) -> String:
@@ -241,11 +273,18 @@ func _update_stop_mark(snap: Dictionary) -> void:
 	var stop: Dictionary = stop_v if stop_v is Dictionary else {}
 	var why_v: Variant = data.get("travel_why", {})
 	_stop_why = why_v if why_v is Dictionary else {}
+	var path_v: Variant = data.get("traveled_path", [])
+	var known_v: Variant = data.get("known_hazards", [])
+	_stop_why = StageWhyText.with_ground_note(_stop_why, path_v if path_v is Array else [], known_v if known_v is Array else [])
+	var beats_v: Variant = data.get("hazard_beats", [])
+	var preview_v: Variant = data.get("party_preview", [])
+	_stop_why = StageWhyText.with_beats(_stop_why, beats_v if beats_v is Array else [], preview_v if preview_v is Array else [])
 	var pres_v: Variant = data.get("presentation", {})
 	_pres = pres_v if pres_v is Dictionary else {}
 	_why_card.open_seconds = StopMarkMotion.pres(_pres, "why_open_seconds", 0.15)
 	_why_card.close_seconds = StopMarkMotion.pres(_pres, "why_close_seconds", 0.1)
 	_party_card.presentation = _pres
+	_apply_glyph_sizes()
 	var kind := str(stop.get("kind", "")) if str(snap.get("type", "")) == "flow.stage_explore" else ""
 	if StopGlyphs.texture(kind) == null:
 		kind = ""
@@ -295,6 +334,20 @@ func _update_stop_mark(snap: Dictionary) -> void:
 		_place_why_card()
 
 
+## Stop glyph sides: a share of the logical height, with a floor and a cap (config `glyph_card_*`, `glyph_why_*`).
+func _apply_glyph_sizes() -> void:
+	if _party_card == null or _why_card == null:
+		return
+	var size_v: Variant = _layout.get("logical_size", Vector2(1280, 720))
+	var height := (size_v as Vector2).y if size_v is Vector2 else 720.0
+	var card_px := StopGlyphs.size_px(_pres, "glyph_card", height)
+	_party_card.set_stop_glyph_px(card_px)
+	for child in _echo_bar.get_children():
+		if child is EchoCardItem:
+			(child as EchoCardItem).set_stop_glyph_px(card_px)
+	_why_card.set_glyph_px(StopGlyphs.size_px(_pres, "glyph_why", height))
+
+
 func _toggle_why(opener: Control) -> void:
 	if _mark_hidden:
 		return
@@ -306,9 +359,9 @@ func _toggle_why(opener: Control) -> void:
 		_place_why_card()
 
 
-## The last journey entry: travel_why with at least one non-empty slot.
+## The last journey entry: travel_why with at least one non-empty slot or a true flag.
 func _has_journey_entry() -> bool:
-	return _stop_why.values().any(func(v: Variant) -> bool: return str(v) != "")
+	return StageWhyText.has_entry(_stop_why)
 
 
 ## The party token is an alias for the party card: the mark, else the last journey entry. Its tap fires on release; a press that just closed the
@@ -372,11 +425,55 @@ func _on_stop_beat(beat: StringName) -> void:
 				(_stop_holder as EchoCardItem).pulse_portrait(_pres)
 
 
+## A noticed hazard is released on the board: the noticing Echo's portrait pulses (U4).
+func _on_hazard_noticed(echo_id: String) -> void:
+	for child in _echo_bar.get_children():
+		if child is EchoCardItem:
+			(child as EchoCardItem).rearm_fallback()
+			if (child as EchoCardItem).actor_id() == echo_id:
+				(child as EchoCardItem).pulse_portrait(_pres)
+
+
+## An unstable, binding or burning effect is about to fire: every Echo card keeps its word from before until the impact.
+func _on_hazard_effect_planned() -> void:
+	for child in _echo_bar.get_children():
+		if child is EchoCardItem:
+			var card := child as EchoCardItem
+			card.hold_before(int((_burn_by_echo.get(card.actor_id(), {}) as Dictionary).get("before", -1)))
+
+
+## The effect fired: every active Echo card plays the dim pulse and the chip, one after the other. An Echo that lost
+## health also squashes and kicks, drops its bar and shoots one number out of the top of its card, all after the hit-stop.
+func _on_hazard_effect_fired() -> void:
+	var order := 0
+	var numbers := _feedback_layer.get_children()
+	var used := 0
+	var size_v: Variant = _layout.get("logical_size", Vector2(1280, 720))
+	var height := (size_v as Vector2).y if size_v is Vector2 else 720.0
+	var layer_origin := _feedback_layer.get_global_rect().position
+	for child in _echo_bar.get_children():
+		if child is EchoCardItem:
+			var card := child as EchoCardItem
+			card.play_feedback(order)
+			if _burn_by_echo.has(card.actor_id()):
+				var burn: Dictionary = _burn_by_echo[card.actor_id()]
+				card.play_hp_drop(int(burn["before"]), order)
+				card.play_hit(order)
+				if not StopMarkMotion.reduced and used < numbers.size():
+					var top := card.get_global_rect()
+					(numbers[used] as FloatingNumber).play(int(burn["amount"]), Vector2(top.position.x + top.size.x * 0.5, top.position.y) - layer_origin,
+						EchoCardItem.reaction_delay(_pres, order), _pres, height, EchoCardItem.side_for(order), str(burn["key"]), top.size.x)
+					used += 1
+			order += 1
+
+
 func _stop_motion_off() -> void:
 	for child in _echo_bar.get_children():
 		if child is EchoCardItem:
 			(child as EchoCardItem).stop_motion()
 	_party_card.stop_motion()
+	for number in _feedback_layer.get_children():
+		(number as FloatingNumber).stop()
 
 
 func _exit_tree() -> void:
@@ -526,6 +623,12 @@ func _show_overlay_for_type(snap_type: String, snap: Dictionary) -> void:
 		_active_overlay.connect("travel_started", _on_travel_started)
 	if _active_overlay != null and _active_overlay.has_signal("stop_beat"):
 		_active_overlay.connect("stop_beat", _on_stop_beat)
+	if _active_overlay != null and _active_overlay.has_signal("hazard_noticed"):
+		_active_overlay.connect("hazard_noticed", _on_hazard_noticed)
+	if _active_overlay != null and _active_overlay.has_signal("hazard_effect_planned"):
+		_active_overlay.connect("hazard_effect_planned", _on_hazard_effect_planned)
+	if _active_overlay != null and _active_overlay.has_signal("hazard_effect_fired"):
+		_active_overlay.connect("hazard_effect_fired", _on_hazard_effect_fired)
 	if _active_overlay != null and _active_overlay.has_signal("why_requested"):
 		_active_overlay.connect("why_requested", _on_why_requested)
 	if _active_overlay != null and _active_overlay.has_signal("modal_requested"):

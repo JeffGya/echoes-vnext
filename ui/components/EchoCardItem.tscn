@@ -4,6 +4,7 @@
 [ext_resource type="FontFile" uid="uid://blbbegiykfr3v" path="res://assets/fonts/MadimiOne-Regular.ttf" id="2_gnycu"]
 [ext_resource type="FontFile" uid="uid://chwi6asl8nb0w" path="res://assets/fonts/IosevkaCharon-Regular.ttf" id="3_5bj6p"]
 [ext_resource type="FontFile" uid="uid://duxvkgd0jcs8h" path="res://assets/fonts/Spectral-SemiBoldItalic.ttf" id="4_qal5b"]
+[ext_resource type="PackedScene" uid="uid://dahk08c2p4mgn" path="res://ui/components/EmotionChip.tscn" id="5_chip"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_token"]
 bg_color = Color(0.2, 0.45, 0.9, 1)
@@ -16,6 +17,18 @@ corner_radius_top_left = 17
 corner_radius_top_right = 17
 corner_radius_bottom_right = 17
 corner_radius_bottom_left = 17
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hpfill"]
+resource_local_to_scene = true
+content_margin_left = 2.0
+content_margin_top = 2.0
+content_margin_right = 2.0
+content_margin_bottom = 2.0
+bg_color = Color(1, 1, 1, 0.4)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
 
 [node name="EchoCardItem" type="PanelContainer" unique_id=470777062]
 custom_minimum_size = Vector2(280, 0)
@@ -92,6 +105,17 @@ text = "P"
 horizontal_alignment = 1
 vertical_alignment = 1
 
+[node name="PortraitDim" type="ColorRect" parent="VBoxContainer/BodyMargin/BodyRow/PortraitPanel"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.07058824, 0.05490196, 0.047058824, 0)
+
 [node name="InfoCol" type="VBoxContainer" parent="VBoxContainer/BodyMargin/BodyRow" unique_id=1491086745]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -102,6 +126,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 20)
 layout_mode = 2
 mouse_filter = 2
+theme_override_styles/fill = SubResource("StyleBoxFlat_hpfill")
 value = 100.0
 fill_mode = 1
 show_percentage = false
@@ -205,3 +230,24 @@ mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
 texture_filter = 4
+
+[node name="FeedbackOverlay" type="Control" parent="."]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="FeedbackChip" parent="FeedbackOverlay" instance=ExtResource("5_chip")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -92.0
+offset_top = -37.0
+offset_right = -8.0
+offset_bottom = -6.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2

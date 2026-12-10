@@ -47,6 +47,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("explore_p5/party_preview_emotional_status_valid_tier",  Callable(StageExploreP5Tests, "_t_party_preview_emotional_status_valid_tier"))
 	runner.register_test("explore_p5/party_preview_emotional_status_matches_service", Callable(StageExploreP5Tests, "_t_party_preview_emotional_status_matches_service"))
 	runner.register_test("explore_p5/party_preview_carries_roster_id_for_same_name", Callable(StageExploreP5Tests, "_t_party_preview_carries_roster_id_for_same_name"))
+	runner.register_test("explore_p5/snapshot_camera_shake_cfg_matches_config", Callable(StageExploreP5Tests, "_t_snapshot_camera_shake_cfg_matches_config"))
 	runner.register_test("explore_p5/stage_preview_presentation_matches_config", Callable(StageExploreP5Tests, "_t_stage_preview_presentation_matches_config"))
 	runner.register_test("explore_p5/situation_pending_choices_obstacle_nonempty", Callable(StageExploreP5Tests, "_t_situation_pending_choices_obstacle_nonempty"))
 	runner.register_test("explore_p5/situation_pending_choices_structure_nonempty", Callable(StageExploreP5Tests, "_t_situation_pending_choices_structure_nonempty"))
@@ -810,6 +811,17 @@ static func _snap(runtime: FlowRuntime) -> Dictionary:
 	return (StageExploreSnapshotBuilder.build(runtime.flow_ctx, 1) as Dictionary)["data"]
 
 
+static func _t_snapshot_camera_shake_cfg_matches_config() -> Dictionary:
+	var runtime := TraversalModelTests._stance_runtime("directive.scout_carefully", 0, 70)
+	var test_block := { "amplitude_share": 0.031, "amplitude_floor_px": 4.5, "amplitude_cap_px": 27.0, "jitter_amplitude_share": 0.17, "jitter_angle_degrees": 23.0 }
+	runtime.config_service._balance["data"]["ui"] = { "camera_shake": test_block.duplicate() }
+	runtime.flow_ctx.config_service = runtime.config_service
+	var got: Variant = _snap(runtime).get("camera_shake_cfg")
+	if not got is Dictionary or got != test_block:
+		return { "ok": false, "error": "data.camera_shake_cfg must carry the test block, got %s" % str(got) }
+	return { "ok": true }
+
+
 static func _t_stop_fields_typed_before_and_after_advance() -> Dictionary:
 	var runtime := TraversalModelTests._stance_runtime("directive.scout_carefully", 0, 70)
 	runtime.flow_ctx.config_service = runtime.config_service
@@ -824,7 +836,7 @@ static func _t_stop_fields_typed_before_and_after_advance() -> Dictionary:
 		var kind := str((stop as Dictionary).get("kind", "?"))
 		if not (stop as Dictionary).get("col") is int or not (stop as Dictionary).get("row") is int or not (kind == "" or _StopPolicyP5.KINDS.has(kind)):
 			return { "ok": false, "error": "%s: bad stop %s" % [phase, stop] }
-		if (why as Dictionary).keys() != _StopPolicyP5.WHY_SLOTS:
+		if (why as Dictionary).keys() != _StopPolicyP5.WHY_SLOTS + ["hazard_log", "known_slowing", "hazard_log_echo_id"]:
 			return { "ok": false, "error": "%s: travel_why slots %s" % [phase, (why as Dictionary).keys()] }
 		if int(d["effective_steps"]) < 1 or int(d["effective_steps"]) > int(d["step_budget"]):
 			return { "ok": false, "error": "%s: effective_steps %s outside 1..step_budget" % [phase, d["effective_steps"]] }
@@ -849,9 +861,6 @@ static func _t_presentation_has_no_comment_keys() -> Dictionary:
 			return { "ok": false, "error": "presentation key %s %s" % [key, "leaked" if is_comment else "missing"] }
 		if not is_comment and not _is_positive_number_or_list(pres[key]):
 			return { "ok": false, "error": "presentation.%s is not a positive number or list of them" % key }
-	var offsets: Variant = pres.get("shaken_shake_offsets_px")
-	if not offsets is Array or (offsets as Array).size() != 4 or not _is_positive_number_or_list(offsets):
-		return { "ok": false, "error": "shaken_shake_offsets_px must be an Array of 4 positive numbers: %s" % [offsets] }
 	return { "ok": true }
 
 

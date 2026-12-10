@@ -73,6 +73,22 @@ static func validate_actors(root: Dictionary, logger: StructuredLogger = null, t
 static func validate_realms(root: Dictionary, logger: StructuredLogger = null, t: int = -1) -> bool:
 	return validate_root(root, 1, "realms", logger, t)
 
+# data.ui.camera_shake: all five keys, each a finite number above 0. Returns one problem per broken rule; [] = valid.
+# ConfigService.load_balance refuses a balance file whose block is present and invalid.
+const CAMERA_SHAKE_KEYS := ["amplitude_share", "amplitude_floor_px", "amplitude_cap_px", "jitter_amplitude_share", "jitter_angle_degrees"]
+static func validate_camera_shake(block: Variant, logger: StructuredLogger = null, t: int = -1) -> Array:
+	var out: Array = []
+	if not block is Dictionary:
+		out.append("ui.camera_shake is not a Dictionary")
+	else:
+		for key in CAMERA_SHAKE_KEYS:
+			var v: Variant = (block as Dictionary).get(key, null)
+			if not _is_finite_num(v) or float(v) <= 0.0:
+				out.append("ui.camera_shake.%s is missing or not a number above 0" % key)
+	for p in out:
+		_fail(logger, t, "balance.ui.camera_shake", p)
+	return out
+
 # data.inventory finds keys (FindsRules). Returns one problem string per broken rule; [] = valid.
 # Each problem is also logged through _fail under context "balance.inventory".
 static func validate_finds(inv_cfg: Dictionary, logger: StructuredLogger = null, t: int = -1) -> Array:

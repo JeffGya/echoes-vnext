@@ -13,7 +13,7 @@
 # This node draws its diamonds via _draw() only (canvas drawing — permitted in script per
 # Lesson 5; no child nodes are constructed here). No count text is shown (D-43). A lost step
 # (shaken party) is a dim diamond with a red slash cross: a shape cue, not colour alone.
-# Its parent is a plain Control (StepBarShake) so a shake can move this node; it sizes the parent.
+# It is a direct child of the HBox StepBudgetRow and sizes itself through custom_minimum_size.
 #
 # Graceful degradation: budget defaults to 0. When step_budget is absent from the snapshot
 # the screen simply never calls set_budget()/set_spent() with meaningful values, the node
@@ -82,9 +82,6 @@ func _update_min_width() -> void:
 	var seg_span: float = (_DIAMOND_W * 2.0) + _GAP
 	var total_w: float  = 0.0 if _budget <= 0 else seg_span * float(_budget) - _GAP
 	custom_minimum_size = Vector2(total_w, (_DIAMOND_H * 2.0) + 6.0)
-	var host := get_parent() as Control
-	if host != null:
-		host.custom_minimum_size = custom_minimum_size
 
 
 func _draw() -> void:

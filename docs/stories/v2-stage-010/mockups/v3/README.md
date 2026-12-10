@@ -1,8 +1,8 @@
 # V2-STAGE-010 mockup v3 (round 3): real art
 
 Status: round 3. Gate 2 (art) is open. This is a MOCKUP only. No game file is changed.
-Every player line is a WORKING LABEL, AGENT-WRITTEN, not approved. v1 and v2 are unchanged.
-Only the ART changed from v2.1. All states, controls, timings and texts of v2.1 stay (see `../v2/README.md`).
+Every player line is a WORKING LABEL, AGENT-WRITTEN, not approved. v1 and v2 were deleted at story close (2026-12-10); they stay in git history.
+Only the ART changed from v2.1. All states, controls, timings and texts of v2.1 stay (the v2 README was deleted at story close; see git history).
 
 ## Open it
 

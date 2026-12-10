@@ -37,8 +37,6 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_reveal/walk_noticed_hazard_changes_price", Callable(t, "_t_walk_price"))
 	runner.register_test("hazard_reveal/precise_intel_bias_not_used", Callable(t, "_t_no_bias"))
 	runner.register_test("hazard_reveal/with_without_hazard_bc_equal", Callable(t, "_t_bc_equal"))
-	runner.register_test("hazard_reveal/debug_reveal_all_copies_hidden_untriggered", Callable(t, "_t_debug_reveal"))
-	runner.register_test("hazard_reveal/debug_place_next_id_and_refusals", Callable(t, "_t_debug_place"))
 	runner.register_test("hazard_reveal/d74_buff_multiplies_attention", Callable(t, "_t_d74_formula"))
 	runner.register_test("hazard_reveal/d74_zero_attention_notices_nothing", Callable(t, "_t_d74_zero"))
 	runner.register_test("hazard_reveal/d74_stealth_roll_caps_notice", Callable(t, "_t_d74_stealth"))
@@ -459,30 +457,6 @@ static func _t_bc_equal() -> Dictionary:
 		if not (_em(armed)["known_hazards"] as Array).is_empty():
 			return _fail("%s: the far hazard must stay unknown" % d)
 	return {"ok": true}
-
-
-# TEMPORARY (V2-STAGE-010 B4b, remove with the debug.hazard.* commands).
-static func _t_debug_reveal() -> Dictionary:
-	var m := {"hidden_hazards": [_hz("haz.1", "binding", 3, 3), _hz("haz.0", "burning", 1, 1)], "known_hazards": []}
-	if HazardService.debug_reveal_all(m) != 2 or HazardService.debug_reveal_all(m) != 0:
-		return _fail("reveal all must add 2 once, then 0")
-	var known: Array = m["known_hazards"]
-	if known[0]["id"] != "haz.0" or known[1]["id"] != "haz.1" or known[0]["triggered"] != false:
-		return _fail("known list must be sorted with triggered false: %s" % str(known))
-	var rows := HazardService.debug_list(m)
-	return {"ok": true} if rows.size() == 2 and rows[0]["known"] == true else _fail("debug_list rows wrong: %s" % str(rows))
-
-
-static func _t_debug_place() -> Dictionary:
-	var m := {"width": 8, "height": 8, "hidden_hazards": [_hz("haz.4", "binding", 3, 3)], "known_hazards": []}
-	var err: Array = []
-	if HazardService.debug_place(m, "burning", 2, 2, err) != "haz.5":
-		return _fail("next free id must be haz.5")
-	for bad: Array in [["fire", 1, 1], ["burning", 99, 99], ["burning", 3, 3]]:
-		var e: Array = []
-		if HazardService.debug_place(m, bad[0], bad[1], bad[2], e) != "" or e.is_empty():
-			return _fail("must refuse %s" % str(bad))
-	return {"ok": true} if (m["hidden_hazards"] as Array).size() == 2 else _fail("refusals must not add a hazard")
 
 
 # D-74 Set B numbers, pinned here so tuning balance.json never moves the hand arithmetic below.

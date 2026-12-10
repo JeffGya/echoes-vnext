@@ -350,7 +350,11 @@ static func test_sanctum_fingerprint() -> Dictionary:
 # RE-RECORDED, V2-STAGE-010 step B6 (Jeff approved 2026-12-07): three new always-present keys, data.known_hazards,
 # data.hazard_beats and data.travel_why.hazard_note. Attributed by removing the three keys: the old hash
 # fe7d8a0e...79c4 came back (2 of 2 passed). Nothing else moved.
-const STAGE_EXPLORE_FINGERPRINT_HASH := "5645fd6c243ba76d4233e82a4367a0f992c0741e7252cc61e66f2777784c9eb1"
+# V2-STAGE-010 step U1 token removed on 2026-12-09 by Jeff's decision: floor weights now live in BoardTileSet.tres.
+# The old hash 5645fd6c...9eb1 returned.
+# RE-RECORDED once at story end, V2-STAGE-010 UI PR. The chain of moves and the one move that has no author are in
+# docs/stories/v2-stage-010/handoff.md. D-127 and the debug removal moved nothing. CI confirms.
+const STAGE_EXPLORE_FINGERPRINT_HASH := "5b3b9c16d455e8de6281d6dae4ffed03e1590285134dbc8ae016d5542920eb62"
 
 static func test_stage_explore_fingerprint() -> Dictionary:
 	var env := _setup_stage_explore_env("fp_stage_explore")

@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" uid="uid://cfpuypq3we4w1" path="res://ui/components/EchoCardItem.tscn" id="2_card"]
 [ext_resource type="PackedScene" path="res://ui/components/StageWhyCard.tscn" id="3_why"]
 [ext_resource type="PackedScene" path="res://ui/components/InventoryPanels.tscn" id="4_invpanels"]
+[ext_resource type="PackedScene" path="res://ui/components/FloatingNumber.tscn" id="5_number"]
 
 [node name="RealmShell" type="Control" unique_id=257620160]
 layout_mode = 3
@@ -69,6 +70,34 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 16
 alignment = 1
+
+[node name="FeedbackLayer" type="Control" parent="ChromeLayer/ChromeRoot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="FloatingNumber1" parent="ChromeLayer/ChromeRoot/FeedbackLayer" instance=ExtResource("5_number")]
+layout_mode = 0
+
+[node name="FloatingNumber2" parent="ChromeLayer/ChromeRoot/FeedbackLayer" instance=ExtResource("5_number")]
+layout_mode = 0
+
+[node name="FloatingNumber3" parent="ChromeLayer/ChromeRoot/FeedbackLayer" instance=ExtResource("5_number")]
+layout_mode = 0
+
+[node name="FloatingNumber4" parent="ChromeLayer/ChromeRoot/FeedbackLayer" instance=ExtResource("5_number")]
+layout_mode = 0
+
+[node name="FloatingNumber5" parent="ChromeLayer/ChromeRoot/FeedbackLayer" instance=ExtResource("5_number")]
+layout_mode = 0
+
+[node name="FloatingNumber6" parent="ChromeLayer/ChromeRoot/FeedbackLayer" instance=ExtResource("5_number")]
+layout_mode = 0
 
 [node name="StageWhyCard" parent="ChromeLayer/ChromeRoot" instance=ExtResource("3_why")]
 unique_name_in_owner = true

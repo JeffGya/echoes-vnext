@@ -1,0 +1,44 @@
+[gd_resource type="TileSet" format=3]
+
+[ext_resource type="Texture2D" uid="uid://dwvh7dhih20wh" path="res://assets/sanctum/tiles/floor/board_tile_floor_gouache_atlas_128x96.png" id="1_floor"]
+[ext_resource type="Texture2D" uid="uid://dp7cs0gmsvcjv" path="res://assets/sanctum/tiles/hazard/board_tile_hazard_gouache_atlas_128x96.png" id="2_hazard"]
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_floor"]
+texture = ExtResource("1_floor")
+texture_region_size = Vector2i(128, 96)
+0:0/0 = 0
+0:0/0/texture_origin = Vector2i(0, -16)
+0:0/0/probability = 55.0
+1:0/0 = 0
+1:0/0/texture_origin = Vector2i(0, -16)
+1:0/0/probability = 15.0
+1:0/0/custom_data_0 = true
+0:1/0 = 0
+0:1/0/texture_origin = Vector2i(0, -16)
+0:1/0/probability = 15.0
+0:1/0/custom_data_0 = true
+1:1/0 = 0
+1:1/0/texture_origin = Vector2i(0, -16)
+1:1/0/probability = 15.0
+1:1/0/custom_data_0 = true
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_hazard"]
+texture = ExtResource("2_hazard")
+texture_region_size = Vector2i(128, 96)
+0:0/0 = 0
+0:0/0/texture_origin = Vector2i(0, -16)
+1:0/0 = 0
+1:0/0/texture_origin = Vector2i(0, -16)
+0:1/0 = 0
+0:1/0/texture_origin = Vector2i(0, -16)
+1:1/0 = 0
+1:1/0/texture_origin = Vector2i(0, -16)
+
+[resource]
+tile_shape = 1
+tile_layout = 4
+tile_size = Vector2i(128, 64)
+custom_data_layer_0/name = "no_repeat_neighbour"
+custom_data_layer_0/type = 1
+sources/0 = SubResource("TileSetAtlasSource_floor")
+sources/1 = SubResource("TileSetAtlasSource_hazard")

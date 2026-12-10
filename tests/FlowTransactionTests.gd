@@ -27,7 +27,7 @@ class_name FlowTransactionTests
 extends RefCounted
 
 const DISPATCH_SOURCE_PATH := "res://core/runtime/FlowRuntime.gd"
-const EXPECTED_ACTION_COUNT := 97  # 95 + 2 for V2-STAGE-010 B4b temporary debug commands (remove with them)
+const EXPECTED_ACTION_COUNT := 95
 
 
 static func register(runner) -> void:

@@ -397,7 +397,10 @@ static func _t_win_no_finds_pinned() -> Dictionary:
 		"stage": _hash(stage), "inventory": _hash(save["inventory"]), "pending_result": _hash(PendingResultService.read(save)),
 	}
 	# V2-STAGE-010: "stage" moved fb98e3b8604d9f01 -> ecbbb39c1334bfde. Cause: four new explore_map keys (hidden_hazards, known_hazards, stop_events_seen, stage_damage). Proof: with those four keys erased the old hash returns.
-	var want := { "snapshot_data": "242608323b62fc1a", "snapshot_meta_t": 63, "stage": "ecbbb39c1334bfde",
+	# V2-STAGE-010 D-127 (set B hazard spread): "stage" moved ecbbb39c1334bfde -> f38a594b3913407a. Cause: the saved stage holds
+	# `hidden_hazards`, and the new patch size and depth band weights place them on other cells. Proof: with the old two
+	# tables (60/20/12/8 and 15/35/50) put back, the old hash ecbbb39c1334bfde returned (11 of 11 passed). Nothing else moved.
+	var want := { "snapshot_data": "242608323b62fc1a", "snapshot_meta_t": 63, "stage": "f38a594b3913407a",
 		"inventory": "3d73c8662138083f", "pending_result": "5aad8910d61b2cc1" }
 	if str(got) != str(want):
 		m.append("hashes %s, expected %s" % [str(got), str(want)])

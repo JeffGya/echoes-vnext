@@ -21,8 +21,9 @@ static func color(status: String) -> Color:
 	return LIVING_TREE_THEME.get_color(&"font_color", text_theme(status))
 
 
-static func chip_theme(status: String) -> StringName:
-	return StringName("EmotionChip%s" % display_name(status))
+## `neutral_border` picks the flash variation: the same fill and label, a neutral grey border instead of the word's own.
+static func chip_theme(status: String, neutral_border: bool = false) -> StringName:
+	return StringName(("EmotionChipFlash%s" if neutral_border else "EmotionChip%s") % display_name(status))
 
 
 static func chip_label_theme(status: String) -> StringName:

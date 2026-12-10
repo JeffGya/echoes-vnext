@@ -68,11 +68,20 @@ var _zoom_target := 0.0
 var _zoom_anchor := Vector2.ZERO
 const _ZOOM_EASE_SPEED := 12.0
 
+## Shared shake tokens (ImpactShake.DEFAULTS keys). Empty reads the defaults.
+var shake_cfg: Dictionary = {}
+# The shake writes `offset` only, never `position`: follow, drag, zoom and clamp keep working under it.
+var _shake_t := 0.0
+var _shake_motion: Dictionary = {}
+var _shake_vec := Vector2.ZERO
+var _shaking := false
+
 
 func _process(delta: float) -> void:
 	# The zoom ease (wheel, Z, step_zoom_level) runs on every screen. The follow lerp runs only
 	# when a screen pushes a target (Combat; Sanctum never calls set_follow_target_local()).
 	# A screen tween holds both off through begin_screen_animation().
+	_step_shake(delta)
 	if _zoom_target > 0.0:
 		_step_zoom_ease(delta)
 	if _follow_hold_left > 0.0:
@@ -82,6 +91,61 @@ func _process(delta: float) -> void:
 		return
 	position = position.lerp(_follow_target_local, clampf(_FOLLOW_LERP_SPEED * delta, 0.0, 1.0))
 	_clamp_to_bounds()
+
+
+## Starts a shake of the view. `motion`: seconds, cycles, decay, delay (the hit-stop before the first swing). `key` seeds
+## the jitter. `direction` is the screen direction of the hit; the first swing moves the view against it. Offsets are
+## screen pixels, so they are divided by the zoom. A new shake replaces a running one only when its amplitude is at least
+## the running one's remaining envelope; shakes never add up. Reduced motion: no shake.
+func shake(motion: Dictionary, key: String, strength: float, direction: Vector2) -> void:
+	if StopMarkMotion.reduced or strength <= 0.0 or direction == Vector2.ZERO:
+		return
+	var j := ImpactShake.jitter(key, shake_cfg)
+	var cap := ImpactShake.num(shake_cfg, "amplitude_cap_px")
+	var base := ImpactShake.amplitude_px(get_viewport_rect().size.y, ImpactShake.num(shake_cfg, "amplitude_share"),
+		ImpactShake.num(shake_cfg, "amplitude_floor_px"), cap)
+	var amp := minf(base * strength * j.x, cap)
+	if _shaking and amp < _remaining_amplitude():
+		return
+	_shake_motion = motion.duplicate()
+	_shake_vec = direction.normalized().rotated(j.y) * amp
+	_shake_t = 0.0
+	_shaking = true
+	_apply_shake()
+
+
+func cancel_shake() -> void:
+	_shaking = false
+	_shake_t = 0.0
+	offset = Vector2.ZERO
+
+
+func is_shaking() -> bool:
+	return _shaking
+
+
+func _shake_num(key: String) -> float:
+	var v: Variant = _shake_motion.get(key, 0.0)
+	return float(v) if v is int or v is float else 0.0
+
+
+func _remaining_amplitude() -> float:
+	var tau := clampf((_shake_t - _shake_num("delay")) / maxf(_shake_num("seconds"), 0.001), 0.0, 1.0)
+	return _shake_vec.length() * exp(-_shake_num("decay") * tau)
+
+
+func _step_shake(delta: float) -> void:
+	if _shaking:
+		_shake_t += delta
+		_apply_shake()
+
+
+func _apply_shake() -> void:
+	if _shake_t >= _shake_num("delay") + _shake_num("seconds"):
+		cancel_shake()
+		return
+	var s := ImpactShake.pose(_shake_t, _shake_num("seconds"), _shake_num("delay"), _shake_num("decay"), _shake_num("cycles"))
+	offset = -_shake_vec * s / maxf(zoom.x, 0.001)
 
 
 func configure_bounds(content_size_px: Vector2, pad_px: float = 0.0) -> void:

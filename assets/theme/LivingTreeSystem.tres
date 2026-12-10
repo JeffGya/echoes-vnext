@@ -97,6 +97,90 @@ corner_radius_top_right = 14
 corner_radius_bottom_right = 14
 corner_radius_bottom_left = 14
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_emotion_broken_flash"]
+bg_color = Color(0.8745098, 0.84313726, 0.83137256, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.43529412, 0.44313726, 0.5019608, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_emotion_inspired_flash"]
+bg_color = Color(0.87058824, 0.92941177, 0.8901961, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.43529412, 0.44313726, 0.5019608, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_emotion_ready_flash"]
+bg_color = Color(0.8627451, 0.80784315, 0.70980394, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.43529412, 0.44313726, 0.5019608, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_emotion_uncertain_flash"]
+bg_color = Color(0.8627451, 0.89411765, 0.87058824, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.43529412, 0.44313726, 0.5019608, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_emotion_hesitant_flash"]
+bg_color = Color(0.8901961, 0.8784314, 0.9019608, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.43529412, 0.44313726, 0.5019608, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_emotion_shaken_flash"]
+bg_color = Color(0.9647059, 0.8627451, 0.79607844, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.43529412, 0.44313726, 0.5019608, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_emotion_steady_flash"]
+bg_color = Color(0.93333334, 0.8980392, 0.8392157, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.43529412, 0.44313726, 0.5019608, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
 [sub_resource type="DPITexture" id="DPITexture_r5n68"]
 _source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><path fill=\"#fff\" fill-opacity=\".75\" d=\"m1 3 2-2 5 5 5-5 2 2-5 5 5 5-2 2-5-5-5 5-2-2 5-5z\"/></svg>
 "
@@ -1563,6 +1647,26 @@ EmotionChipFraying/base_type = &"PanelContainer"
 EmotionChipFraying/styles/panel = SubResource("StyleBoxFlat_emotion_broken")
 EmotionChipHollow/base_type = &"PanelContainer"
 EmotionChipHollow/styles/panel = SubResource("StyleBoxFlat_emotion_broken")
+EmotionChipFlashRadiant/base_type = &"PanelContainer"
+EmotionChipFlashRadiant/styles/panel = SubResource("StyleBoxFlat_emotion_inspired_flash")
+EmotionChipFlashWhole/base_type = &"PanelContainer"
+EmotionChipFlashWhole/styles/panel = SubResource("StyleBoxFlat_emotion_inspired_flash")
+EmotionChipFlashGrounded/base_type = &"PanelContainer"
+EmotionChipFlashGrounded/styles/panel = SubResource("StyleBoxFlat_emotion_steady_flash")
+EmotionChipFlashUncertain/base_type = &"PanelContainer"
+EmotionChipFlashUncertain/styles/panel = SubResource("StyleBoxFlat_emotion_uncertain_flash")
+EmotionChipFlashHesitant/base_type = &"PanelContainer"
+EmotionChipFlashHesitant/styles/panel = SubResource("StyleBoxFlat_emotion_hesitant_flash")
+EmotionChipFlashBurdened/base_type = &"PanelContainer"
+EmotionChipFlashBurdened/styles/panel = SubResource("StyleBoxFlat_emotion_ready_flash")
+EmotionChipFlashPressed/base_type = &"PanelContainer"
+EmotionChipFlashPressed/styles/panel = SubResource("StyleBoxFlat_emotion_shaken_flash")
+EmotionChipFlashStrained/base_type = &"PanelContainer"
+EmotionChipFlashStrained/styles/panel = SubResource("StyleBoxFlat_emotion_shaken_flash")
+EmotionChipFlashFraying/base_type = &"PanelContainer"
+EmotionChipFlashFraying/styles/panel = SubResource("StyleBoxFlat_emotion_broken_flash")
+EmotionChipFlashHollow/base_type = &"PanelContainer"
+EmotionChipFlashHollow/styles/panel = SubResource("StyleBoxFlat_emotion_broken_flash")
 EmotionChipLabelRadiant/base_type = &"Label"
 EmotionChipLabelRadiant/colors/font_color = Color(0.55, 0.38, 0.05, 1)
 EmotionChipLabelRadiant/font_sizes/font_size = 14
@@ -2391,3 +2495,8 @@ PickupControlButton/styles/pressed = SubResource("StyleBoxEmpty_sanctum_back")
 PickupControlButton/styles/hover_pressed = SubResource("StyleBoxEmpty_sanctum_back")
 PickupControlButton/styles/disabled = SubResource("StyleBoxEmpty_sanctum_back")
 PickupControlButton/styles/focus = SubResource("StyleBoxFlat_item_tile_selected_dark")
+
+StageDamageNumber/base_type = &"Label"
+StageDamageNumber/colors/font_color = Color(1, 0.5529412, 0.4745098, 1)
+StageDamageNumber/colors/font_outline_color = Color(0.16862746, 0.12156863, 0.10980392, 1)
+StageDamageNumber/fonts/font = ExtResource("1_0ml50")

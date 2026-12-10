@@ -13,7 +13,7 @@ const PARTY: Array[String] = ["Ama", "Kofi", "Yaa"]
 
 static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/scenes_load", Callable(StageStopUITests, "_t_scenes_load"))
-	runner.register_test("stage_stop_ui/glyph_on_named_card_for_all_six_kinds", Callable(StageStopUITests, "_t_glyph_per_kind"))
+	runner.register_test("stage_stop_ui/glyph_on_named_card_for_all_seven_kinds", Callable(StageStopUITests, "_t_glyph_per_kind"))
 	runner.register_test("stage_stop_ui/glyph_matches_by_id_when_names_repeat", Callable(StageStopUITests, "_t_glyph_by_id"))
 	runner.register_test("stage_stop_ui/glyph_on_party_card_when_no_echo_named", Callable(StageStopUITests, "_t_party_glyph_alone"))
 	runner.register_test("stage_stop_ui/no_mark_without_a_stop_kind", Callable(StageStopUITests, "_t_no_mark_without_kind"))
@@ -31,7 +31,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/motion_press_and_pulse_values", Callable(StageStopUITests, "_t_motion_press_pulse"))
 	runner.register_test("stage_stop_ui/motion_leaves_snapshot_untouched_and_frees_tweens", Callable(StageStopUITests, "_t_motion_no_leak"))
 	runner.register_test("stage_stop_ui/party_card_first_pinned_gap_32_echo_cards_scroll", Callable(StageStopUITests, "_t_party_pinned"))
-	runner.register_test("stage_stop_ui/glyph_on_exactly_one_card_six_kinds_both_cases", Callable(StageStopUITests, "_t_glyph_one_card"))
+	runner.register_test("stage_stop_ui/glyph_on_exactly_one_card_seven_kinds_both_cases", Callable(StageStopUITests, "_t_glyph_one_card"))
 	runner.register_test("stage_stop_ui/party_card_tap_rules", Callable(StageStopUITests, "_t_party_tap"))
 	runner.register_test("stage_stop_ui/cards_never_shift_when_glyph_shows_or_hides", Callable(StageStopUITests, "_t_no_shift"))
 	runner.register_test("stage_stop_ui/combat_echo_bar_has_no_party_card", Callable(StageStopUITests, "_t_combat_bar"))
@@ -49,7 +49,39 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/glyph_textures_are_256_rgba", Callable(StageStopUITests, "_t_glyph_textures"))
 	runner.register_test("stage_stop_ui/no_svg_glyph_left", Callable(StageStopUITests, "_t_no_svg_glyph"))
 	runner.register_test("stage_stop_ui/glyph_rects_use_mipmap_filter", Callable(StageStopUITests, "_t_glyph_filter"))
-	runner.register_test("stage_stop_ui/six_glyphs_differ", Callable(StageStopUITests, "_t_glyphs_differ"))
+	runner.register_test("stage_stop_ui/all_glyphs_differ", Callable(StageStopUITests, "_t_glyphs_differ"))
+	runner.register_test("stage_stop_ui/ambush_helper_truth_table", Callable(StageStopUITests, "_t_ambush_truth"))
+	runner.register_test("stage_stop_ui/ambush_latch_one_dispatch_per_id", Callable(StageStopUITests, "_t_ambush_latch"))
+	runner.register_test("stage_stop_ui/ambush_engaged_by_screen_once_without_popup", Callable(StageStopUITests, "_t_ambush_engages"))
+	runner.register_test("stage_stop_ui/ambush_passed_or_normal_situation_gets_popup", Callable(StageStopUITests, "_t_ambush_popup"))
+	runner.register_test("stage_stop_ui/ambush_locks_input_and_cancel_restores", Callable(StageStopUITests, "_t_ambush_lock"))
+	runner.register_test("stage_stop_ui/ambush_reduced_motion_short_delay_no_fade", Callable(StageStopUITests, "_t_ambush_reduced"))
+	runner.register_test("stage_stop_ui/ambush_banner_hidden_when_engage_stays_on_screen", Callable(StageStopUITests, "_t_ambush_banner_after_send"))
+	runner.register_test("stage_stop_ui/ambush_banner_set_equals_approved_copy", Callable(StageStopUITests, "_t_banner_approved"))
+	runner.register_test("stage_stop_ui/ambush_banner_pick_is_stable_per_id", Callable(StageStopUITests, "_t_banner_pick"))
+	runner.register_test("stage_stop_ui/ambush_reduced_motion_sends_engage_without_flash", Callable(StageStopUITests, "_t_ambush_reduced_no_flash"))
+	runner.register_test("stage_stop_ui/card_glyph_share_of_height", Callable(StageStopUITests, "_t_card_glyph_share"))
+	runner.register_test("stage_stop_ui/why_glyph_share_of_height", Callable(StageStopUITests, "_t_why_glyph_share"))
+	runner.register_test("stage_stop_ui/glyph_size_follows_snapshot_config_and_fallback", Callable(StageStopUITests, "_t_glyph_config_read"))
+	runner.register_test("stage_stop_ui/glyph_tokens_in_config", Callable(StageStopUITests, "_t_glyph_tokens_config"))
+	runner.register_test("stage_stop_ui/hazard_lines_equal_approved_copy", Callable(StageStopUITests, "_t_hazard_approved"))
+	runner.register_test("stage_stop_ui/why_card_hazard_row_by_note", Callable(StageStopUITests, "_t_why_hazard_row"))
+	runner.register_test("stage_stop_ui/log_row_by_token", Callable(StageStopUITests, "_t_log_row_by_token"))
+	runner.register_test("stage_stop_ui/log_row_needs_the_noticing_name", Callable(StageStopUITests, "_t_log_row_name"))
+	runner.register_test("stage_stop_ui/known_slowing_row_on_and_off", Callable(StageStopUITests, "_t_known_slowing"))
+	runner.register_test("stage_stop_ui/derived_noticed_and_missed_rows", Callable(StageStopUITests, "_t_derived_rows"))
+	runner.register_test("stage_stop_ui/effect_note_wins_over_derived_rows", Callable(StageStopUITests, "_t_effect_wins"))
+	runner.register_test("stage_stop_ui/log_row_replaces_derived_row", Callable(StageStopUITests, "_t_log_beats_derived"))
+	runner.register_test("stage_stop_ui/slowing_row_never_beside_effect_row", Callable(StageStopUITests, "_t_slowing_vs_effect"))
+	runner.register_test("stage_stop_ui/worst_case_is_six_rows", Callable(StageStopUITests, "_t_worst_case_rows"))
+	runner.register_test("stage_stop_ui/avoided_name_from_snapshot_key", Callable(StageStopUITests, "_t_avoided_name_from_key"))
+	runner.register_test("stage_stop_ui/unstable_hold_hides_log_row", Callable(StageStopUITests, "_t_unstable_hold_hides_log"))
+	runner.register_test("stage_stop_ui/beats_name_comes_from_party_preview", Callable(StageStopUITests, "_t_beats_names"))
+	runner.register_test("stage_stop_ui/wired_rows_equal_fixture", Callable(StageStopUITests, "_t_rows_equal_fixture"))
+	runner.register_test("stage_stop_ui/journey_entry_ignores_false_flag", Callable(StageStopUITests, "_t_has_entry"))
+	runner.register_test("stage_stop_ui/unstable_hold_gets_its_own_line", Callable(StageStopUITests, "_t_unstable_hold"))
+	runner.register_test("stage_stop_ui/held_up_mark_on_party_card", Callable(StageStopUITests, "_t_held_up_party"))
+	runner.register_test("stage_stop_ui/pick_ignores_underscore_tokens", Callable(StageStopUITests, "_t_pick_underscore"))
 
 
 static func _mount(scene: PackedScene, view_size := Vector2i(1280, 720)) -> Array:
@@ -346,7 +378,7 @@ static func _t_glyph_corner() -> Dictionary:
 		var portrait := (holder.get_node("%PortraitPanel") as Control).get_global_rect()
 		var name_left := portrait.end.x
 		if glyph.size.x != 24.0 or glyph.size.y != 24.0:
-			error = "glyph must be 24 px, got %s" % str(glyph.size)
+			error = "glyph must be 24 px at 1280x720 (3 percent is 21.6, floor 24), got %s" % str(glyph.size)
 		elif glyph.get_center().distance_to(portrait.position) > 14.0 or glyph.get_center().x > portrait.get_center().x:
 			error = "glyph centre %s must sit near the top-left portrait corner %s" % [str(glyph.get_center()), str(portrait.position)]
 		elif not holder.get_global_rect().encloses(glyph):
@@ -521,6 +553,9 @@ static func _visible_texts(root: Node) -> Array[String]:
 	return out
 
 
+const _WHY_ROWS: Array[String] = ["%RowCause", "%RowPurpose", "%RowRoute", "%RowHazard", "%RowLog", "%RowSlowing", "%RowEcho"]
+
+
 static func _t_why_card_clean() -> Dictionary:
 	var m := _mount(WhyCardScene)
 	var card := m[1] as StageWhyCard
@@ -534,11 +569,25 @@ static func _t_why_card_clean() -> Dictionary:
 					return _fail(m, "digit in why card text: " + text)
 			if text.contains("internal_echo_id"):
 				return _fail(m, "id in why card text")
-		for row in ["%RowCause", "%RowPurpose", "%RowRoute", "%RowEcho"]:
-			if (card.get_node(row) as Label).visible:
+		for row in _WHY_ROWS:
+			var label := card.get_node(row) as Label
+			if label.visible:
 				shown += 1
+				if label.text.is_empty():
+					return _fail(m, "empty row visible: " + row)
 		if shown > 4 or shown == 0:
 			return _fail(m, "rows shown: %d" % shown)
+	card.open({ "cause": "echo", "purpose_family": "advance", "route_character": "direct", "named_echo_name": "Ama", "echo_reason_class": "fear",
+		"hazard_note": "burned", "hazard_log": "missed_burning", "known_slowing": true })
+	var worst := 0
+	for row in _WHY_ROWS:
+		var label := card.get_node(row) as Label
+		if label.visible:
+			worst += 1
+			if label.text.is_empty():
+				return _fail(m, "empty row visible: " + row)
+	if worst > 6:
+		return _fail(m, "worst case shows %d rows, the rules give 6" % worst)
 	m[0].free()
 	return { "ok": true }
 
@@ -560,9 +609,9 @@ static func _t_step_row_lost() -> Dictionary:
 	screen.set_snapshot({ "type": "flow.stage_explore", "data": data, "actions": {} })
 	var bar := screen.get_node("%StepProgressBar")
 	var ok: bool = int(bar.get("_budget")) == 5 and int(bar.get("_lost")) == 2 \
-		and bar.get_parent().name == "StepBarShake" and not (bar.get_parent() is Container)
+		and bar.get_parent() == screen.get_node("%StepBudgetRow") and not screen.has_node("%StepBarShake")
 	m[0].free()
-	return { "ok": ok, "error": "bar must hold 5 diamonds with 2 lost, inside a plain Control" }
+	return { "ok": ok, "error": "bar must hold 5 diamonds with 2 lost, directly in the step row" }
 
 
 static func _t_fraction_label_gone() -> Dictionary:
@@ -604,7 +653,7 @@ static func _pres_full() -> Dictionary:
 		"stop_rest_seconds": 0.2, "beat_gap_seconds": 0.1, "glyph_fade_seconds": 0.2, "glyph_settle_seconds": 0.4,
 		"glyph_settle_from_scale": 0.9, "glyph_settle_overshoot_scale": 1.2, "chip_settle_seconds": 0.3, "glyph_press_seconds": 0.08,
 		"why_open_seconds": 0.15, "why_close_seconds": 0.1, "portrait_pulse_seconds": 0.6, "portrait_pulse_peak": 1.5,
-		"shaken_shake_seconds": 0.25, "shaken_shake_offsets_px": [4, 4, 2, 2], "cross_stagger_seconds": 0.1, "cross_in_seconds": 0.2,
+		"readiness_shake_seconds": 0.25, "readiness_shake_strength": 0.7, "readiness_shake_cycles": 2.0, "readiness_shake_decay": 4.0, "cross_stagger_seconds": 0.1, "cross_in_seconds": 0.2,
 		"reduced_motion_fade_seconds": 0.15, "overlay_hold_seconds": 0.35 }
 
 
@@ -637,8 +686,7 @@ static func _t_motion_calm() -> Dictionary:
 	var t := _travel("capacity_spent", "Kofi", 0)
 	var screen := t[1] as StageExploreScreen
 	var plan: Dictionary = screen.get("_stop_plan")
-	var ok: bool = _near(plan["mark_at"], 0.2) and _near(plan["ready_at"], 0.6) and _near(plan["pulse_at"], 0.7) and _near(plan["snippet_at"], 0.7) \
-		and float(plan["shake_at"]) < 0.0
+	var ok: bool = _near(plan["mark_at"], 0.2) and _near(plan["ready_at"], 0.6) and _near(plan["pulse_at"], 0.7) and _near(plan["snippet_at"], 0.7)
 	if not ok:
 		return _fail(t, "calm plan wrong: %s" % str(plan))
 	var walk := screen.get("_travel_tween") as Tween
@@ -696,27 +744,34 @@ static func _t_motion_shaken() -> Dictionary:
 	var screen := t[1] as StageExploreScreen
 	var plan: Dictionary = screen.get("_stop_plan")
 	# shake 0.25 vs crosses 0.1 + 0.2 = 0.3: the longer one sets the beat; the mark follows after the gap.
-	if not (_near(plan["shake_at"], 0.2) and _near(plan["mark_at"], 0.6) and float(plan["pulse_at"]) < 0.0):
+	if not (_near(plan["cross_at"], 0.2) and _near(plan["mark_at"], 0.6) and float(plan["pulse_at"]) < 0.0):
 		return _fail(t, "shaken plan wrong: %s" % str(plan))
 	var bar := screen.get_node("%StepProgressBar")
 	var layer := screen.get_node("%PartyTokenLayer") as Node2D
-	var cam := screen.get_node("%BoardCamera") as Camera2D
+	var cam := screen.camera
 	cam.zoom = Vector2(2, 2)
 	(screen.get("_travel_tween") as Tween).custom_step(0.5001)
 	var stop := screen.get("_stop_tween") as Tween
+	if cam.is_shaking():
+		return _fail(t, "the readiness shake must wait for its beat")
 	stop.custom_step(0.201)
 	var cross := screen.get("_cross_tween") as Tween
-	var shake := screen.get("_shake_tween") as Tween
-	if cross == null or shake == null or not cross.is_valid():
-		return _fail(t, "shake beat must start both tweens")
+	if cross == null or not cross.is_valid() or not cam.is_shaking():
+		return _fail(t, "the beat must start the crosses and the camera shake")
 	if (bar.get("_cross_alpha") as Array).any(func(a: float) -> bool: return a > 0.0):
 		return _fail(t, "crosses must be hidden before the beat")
-	shake.custom_step(0.025)
-	if not (_near((bar as Control).position.x, 2.0) and _near(layer.position.x, 1.0)):
-		return _fail(t, "shake is 4 px on the bar and 4 / zoom on the token: bar %f token %f" % [(bar as Control).position.x, layer.position.x])
-	shake.custom_step(0.3)
-	if layer.position.x != 0.0 or (bar as Control).position.x != 0.0:
-		return _fail(t, "shake must end at rest, token %f bar %f" % [layer.position.x, (bar as Control).position.x])
+	cam._process(0.025)
+	# U7 D-119: readiness shakes the camera sideways (strength 0.7 of the table above), never the bar or the token.
+	# Screen px = 0.016 x 720 x 0.7 x jitter (0.9 to 1.1) x pose(0.025 of 0.25 s, decay 4, 2 cycles) = 0.637; offset = px / zoom 2.
+	var px := cam.offset.x * 2.0
+	var lo := 11.52 * 0.7 * 0.9 * 0.637 * cos(deg_to_rad(10.0)) - 0.01
+	if not (absf(px) >= lo and absf(px) <= 11.52 * 0.7 * 1.1 * 0.637 + 0.01 and absf(cam.offset.y) <= absf(cam.offset.x) * tan(deg_to_rad(10.0)) + 0.001):
+		return _fail(t, "readiness shake: camera offset %s at zoom 2 (screen px x %.2f, want %.2f..%.2f sideways)" % [cam.offset, px, lo, 11.52 * 0.7 * 1.1 * 0.637])
+	if layer.position != Vector2.ZERO or (bar as Control).position.x != 0.0:
+		return _fail(t, "the shake must not move the token or the bar: token %s bar %f" % [layer.position, (bar as Control).position.x])
+	cam._process(0.3)
+	if cam.offset != Vector2.ZERO or cam.is_shaking():
+		return _fail(t, "shake must end at offset zero, got %s" % str(cam.offset))
 	cross.custom_step(0.31)
 	if (bar.get("_cross_alpha") as Array).any(func(a: float) -> bool: return not _near(a, 1.0)):
 		return _fail(t, "all crosses must be in after the stagger")
@@ -754,8 +809,8 @@ static func _t_motion_cut() -> Dictionary:
 	(screen.get("_travel_tween") as Tween).custom_step(0.5001)
 	var stop := screen.get("_stop_tween") as Tween
 	stop.custom_step(0.201)
-	var shake := screen.get("_shake_tween") as Tween
-	shake.custom_step(0.06)
+	var cam := screen.camera
+	cam._process(0.06)
 	stop.custom_step(0.9 - 0.201 + 0.01)
 	if btn.disabled:
 		return _fail(t, "Advance must be ready when the mark has settled")
@@ -767,7 +822,7 @@ static func _t_motion_cut() -> Dictionary:
 	screen.call("_on_advance_pressed")
 	var layer := screen.get_node("%PartyTokenLayer") as Node2D
 	var bar := screen.get_node("%StepProgressBar")
-	var dead := not shake.is_valid() and not stop.is_valid() and not (screen.get("_cross_tween") as Tween).is_valid()
+	var dead := not cam.is_shaking() and cam.offset == Vector2.ZERO and not stop.is_valid() and not (screen.get("_cross_tween") as Tween).is_valid()
 	var ok: bool = dead and started[0] == 1 and layer.position.x == 0.0 and (bar as Control).position.x == 0.0 \
 		and not (bar.get("_cross_alpha") as Array).any(func(a: float) -> bool: return a < 1.0)
 	t[0].free()
@@ -808,13 +863,14 @@ static func _t_press_in_beats() -> Dictionary:
 	(screen.get("_travel_tween") as Tween).custom_step(0.5001)
 	var stop := screen.get("_stop_tween") as Tween
 	stop.custom_step(0.21)
-	var shake := screen.get("_shake_tween") as Tween
-	shake.custom_step(0.05)
+	var cam := screen.camera
+	cam._process(0.05)
+	var was_shaking := cam.offset != Vector2.ZERO
 	screen.call("_on_advance_pressed")
 	screen.call("_on_advance_pressed")
 	var bar := screen.get_node("%StepProgressBar")
 	var layer := screen.get_node("%PartyTokenLayer") as Node2D
-	var dead := not stop.is_valid() and not shake.is_valid() and not (screen.get("_cross_tween") as Tween).is_valid()
+	var dead := was_shaking and not stop.is_valid() and not cam.is_shaking() and cam.offset == Vector2.ZERO and not (screen.get("_cross_tween") as Tween).is_valid()
 	var reset: bool = layer.position.x == 0.0 and (bar as Control).position.x == 0.0 \
 		and not (bar.get("_cross_alpha") as Array).any(func(a: float) -> bool: return a < 1.0)
 	var ok: bool = dead and reset and started[0] == 1 and bool(screen.get("_advance_pending"))
@@ -836,7 +892,7 @@ static func _t_step_row_depth() -> Dictionary:
 		var bar := screen.get_node("%StepProgressBar")
 		var plan: Dictionary = screen.call("_build_stop_plan", data)
 		var ok: bool = int(bar.get("_budget")) == c[0] and int(bar.get("_lost")) == c[3] and int(plan["crossed"]) == c[3] and int(plan["lost"]) == c[4] \
-			and (float(plan["shake_at"]) >= 0.0) == (c[4] > 0) and (float(plan["cross_at"]) >= 0.0) == (c[3] > 0)
+			and (float(plan["cross_at"]) >= 0.0) == (c[3] > 0)
 		m[0].free()
 		if not ok:
 			return { "ok": false, "error": "case %s: crossed %d lost %d plan %s" % [str(c), int(bar.get("_lost")), c[4], str(plan)] }
@@ -850,9 +906,10 @@ static func _t_motion_reduced() -> Dictionary:
 	var plan: Dictionary = screen.get("_stop_plan")
 	(screen.get("_travel_tween") as Tween).custom_step(0.5001)
 	(screen.get("_stop_tween") as Tween).custom_step(0.001)
-	var no_shake: bool = screen.get("_shake_tween") == null
+	screen.camera._process(0.05)
+	var no_shake: bool = not screen.camera.is_shaking() and screen.camera.offset == Vector2.ZERO
 	var crosses := screen.get("_cross_tween") as Tween
-	var plan_ok: bool = _near(plan["shake_at"], 0.0) and _near(plan["mark_at"], 0.15 + 0.1) and float(plan["pulse_at"]) < 0.0
+	var plan_ok: bool = _near(plan["cross_at"], 0.0) and _near(plan["mark_at"], 0.15 + 0.1) and float(plan["pulse_at"]) < 0.0
 	StopMarkMotion.reduced = false
 	t[0].free()
 	var m := _mount(RealmShellScene)
@@ -958,7 +1015,7 @@ static func _t_motion_no_leak() -> Dictionary:
 	(screen.get("_travel_tween") as Tween).custom_step(0.5001)
 	(screen.get("_stop_tween") as Tween).custom_step(0.25)
 	var tweens: Array = []
-	for name in ["_travel_tween", "_stop_tween", "_shake_tween", "_cross_tween", "_snippet_tween"]:
+	for name in ["_travel_tween", "_stop_tween", "_cross_tween", "_snippet_tween"]:
 		tweens.append(screen.get(name))
 	if tweens.any(func(x: Variant) -> bool: return x == null or not (x as Tween).is_valid()):
 		return _fail(m, "every effect tween must run before the exit")
@@ -1007,3 +1064,662 @@ static func _t_glyphs_differ() -> Dictionary:
 			return { "ok": false, "error": "%s has the same image as %s" % [kind, seen[h]] }
 		seen[h] = kind
 	return { "ok": true }
+
+
+# ---- ambush hand-off (D-97, D-98) ----
+
+static func _ambush_snap(col: int, ambush: bool, passed: bool, pending: bool = true) -> Dictionary:
+	var snap := _explore_snap(col, "capacity_spent", "Kofi", 0)
+	var d: Dictionary = snap["data"]
+	d["situations"] = [{ "id": "ambush.0.1", "type": "combat", "pos": { "col": 3, "row": 1 }, "revealed": true, "resolved": false,
+		"is_objective": false, "passed": passed, "ambush": ambush }]
+	if pending:
+		d["situation_pending"] = { "situation_id": "ambush.0.1", "revealed": true, "type": "combat", "is_objective": false,
+			"intel_clues": [], "choices": [], "intel_quality": "", "enemy_estimate": "" }
+		snap["actions"]["cta.engage_situation"] = { "type": "stage.engage_situation", "situation_id": "ambush.0.1", "label": "Enter", "slot": "cta.engage_situation" }
+		snap["actions"]["cta.ignore_situation"] = { "type": "stage.ignore_situation", "situation_id": "ambush.0.1", "label": "Ignore", "slot": "cta.ignore_situation" }
+	return snap
+
+
+## Mounts the screen, sends a travel snapshot that ends on `snap`, and steps the walk until the hand-off or the popup starts.
+## Returns [viewport, screen, modals, actions].
+static func _arrive(snap: Dictionary) -> Array:
+	var m := _mount(StageScene)
+	var screen := m[1] as StageExploreScreen
+	var modals: Array = []
+	var acts: Array = []
+	screen.modal_requested.connect(func(id: StringName, _p: Dictionary) -> void: modals.append(id))
+	screen.action_requested.connect(func(a: Dictionary) -> void: acts.append(a))
+	screen.set_snapshot(_explore_snap(1, "capacity_spent", "Kofi", 0))
+	screen.set_snapshot(snap)
+	var walk := screen.get("_travel_tween") as Tween
+	for i in range(400):
+		if walk.is_valid() and walk.is_running():
+			walk.custom_step(0.01)
+	return [m[0], screen, modals, acts]
+
+
+## Hand-computed. Mutation: drop `not bool(sit.get("passed", false))` in StageAmbushHandoff -> the passed row is true -> red;
+## drop the `ambush` term -> the ambush-false row is true -> red.
+static func _t_ambush_truth() -> Dictionary:
+	var eng := { "cta.engage_situation": { "type": "stage.engage_situation" } }
+	var rows := [
+		["ambush, not passed, engage present", _ambush_snap(3, true, false)["data"], eng, true],
+		["passed", _ambush_snap(3, true, true)["data"], eng, false],
+		["not an ambush", _ambush_snap(3, false, false)["data"], eng, false],
+		["no pending", _ambush_snap(3, true, false, false)["data"], eng, false],
+		["engage action missing", _ambush_snap(3, true, false)["data"], {}, false],
+	]
+	for r in rows:
+		if StageAmbushHandoff.should_auto_engage(r[1], r[2]) != r[3]:
+			return { "ok": false, "error": "row '%s' must be %s" % [r[0], r[3]] }
+	return { "ok": true }
+
+
+## Hand-computed: a spent id is not claimable again, a new id is, an empty id never is.
+## Mutation: make is_claimable ignore latched_id -> the second row is true -> red.
+static func _t_ambush_latch() -> Dictionary:
+	if not StageAmbushHandoff.is_claimable("", "ambush.0.1"):
+		return { "ok": false, "error": "a fresh latch must allow the first claim" }
+	if StageAmbushHandoff.is_claimable("ambush.0.1", "ambush.0.1"):
+		return { "ok": false, "error": "the same id must not be claimed twice" }
+	if not StageAmbushHandoff.is_claimable("ambush.0.1", "ambush.0.2") or StageAmbushHandoff.is_claimable("", ""):
+		return { "ok": false, "error": "a new id is claimable, an empty id never" }
+	var t := _arrive(_ambush_snap(3, true, false))
+	var screen := t[1] as StageExploreScreen
+	(screen.get("_ambush_tween") as Tween).custom_step(5.0)
+	if screen.get("_ambush_latch") != "ambush.0.1":
+		return _fail(t, "the dispatch must latch the id")
+	screen.set_snapshot(_explore_snap(1, "capacity_spent", "Kofi", 0))
+	screen.set_snapshot(_ambush_snap(3, true, false))
+	if screen.get("_ambush_latch") != "":
+		return _fail(t, "a new travel snapshot (a new Advance) must clear the latch")
+	t[0].free()
+	return { "ok": true }
+
+
+## Hand-computed (hold 0.35 s, banner 0.8 s, fade 0.32 s): at 0.5 s of the delay nothing is sent; at 0.8 s one engage is sent and
+## no modal is asked. A rebuild with the same snapshot sends nothing more. The test steps the tween by hand, as the other motion tests do.
+## Mutation: drop the latch check in _ambush_to_handle -> the rebuild starts a second delay -> second dispatch -> red.
+## Mutation: emit modal_requested in the ambush branch -> modals not empty -> red.
+static func _t_ambush_engages() -> Dictionary:
+	var t := _arrive(_ambush_snap(3, true, false))
+	var screen := t[1] as StageExploreScreen
+	var tween := screen.get("_ambush_tween") as Tween
+	if tween == null or not tween.is_valid():
+		return _fail(t, "the hand-off must start when the walk ends")
+	var banner := screen.get_node("%TravelSnippetLabel") as Label
+	if not banner.visible or banner.text != StageWhyText.pick("ambush", "banner", "ambush.0.1") or banner.text.is_empty():
+		return _fail(t, "the banner must show: '%s'" % banner.text)
+	tween.custom_step(0.5)
+	if not t[3].is_empty():
+		return _fail(t, "nothing may be sent before the banner delay ends")
+	tween.custom_step(0.31)
+	if not t[2].is_empty():
+		return _fail(t, "the ambush must not ask for a popup: %s" % [t[2]])
+	if t[3].size() != 1 or str(t[3][0].get("type", "")) != "stage.engage_situation" or str(t[3][0].get("situation_id", "")) != "ambush.0.1":
+		return _fail(t, "one engage_situation for ambush.0.1 expected, got %s" % [t[3]])
+	screen.set_snapshot(_ambush_snap(3, true, false))
+	if t[3].size() != 1:
+		return _fail(t, "a rebuild must not dispatch again: %s" % [t[3]])
+	if t[2] != [&"realm.engagement"]:
+		return _fail(t, "a spent id falls back to the normal popup, never a loop: %s" % [t[2]])
+	t[0].free()
+	return { "ok": true }
+
+
+## Passed ambush and a plain situation both get the normal engagement popup and no engage dispatch.
+## Mutation: let ambush_id ignore `passed` -> the first case sends an engage and no popup -> red.
+static func _t_ambush_popup() -> Dictionary:
+	for case in [[true, true], [false, false]]:
+		var t := _arrive(_ambush_snap(3, case[0], case[1]))
+		var screen := t[1] as StageExploreScreen
+		if t[2] != [&"realm.engagement"] or not t[3].is_empty():
+			return _fail(t, "ambush %s passed %s: want one popup and no dispatch, got modals %s actions %s" % [case[0], case[1], t[2], t[3]])
+		if (screen.get("_ambush_tween") as Tween) != null:
+			return _fail(t, "no hand-off may start")
+		t[0].free()
+	return { "ok": true }
+
+
+## During the delay Advance and Return are disabled; a snapshot with no pending ambush cancels the wait and gives them back.
+## Mutation: drop `or _ambush_locked` from the Advance line in _on_input_ready -> Advance live at walk end -> red; from the line in
+## _enter_explore_mode -> Advance live after the rebuild -> red.
+static func _t_ambush_lock() -> Dictionary:
+	var t := _arrive(_ambush_snap(3, true, false))
+	var screen := t[1] as StageExploreScreen
+	var advance := screen.get_node("%AdvanceButton") as Button
+	var back := screen.get_node("%ReturnButton") as Button
+	if not advance.disabled or not back.disabled:
+		return _fail(t, "Advance %s and Return %s must be disabled during the delay (walk end already ran _on_input_ready)" % [advance.disabled, back.disabled])
+	var tween := screen.get("_ambush_tween") as Tween
+	screen.set_snapshot(_ambush_snap(3, true, false))
+	if not advance.disabled or not back.disabled or not tween.is_valid():
+		return _fail(t, "a rebuild during the delay must keep input locked and the wait running")
+	screen.set_snapshot(_ambush_snap(3, true, false, false))
+	if tween.is_valid() or advance.disabled or back.disabled or banner_visible(screen):
+		return _fail(t, "a snapshot without the ambush must stop the wait and restore input")
+	if not t[3].is_empty():
+		return _fail(t, "a cancelled hand-off must send nothing")
+	t[0].free()
+	return { "ok": true }
+
+
+static func banner_visible(screen: Control) -> bool:
+	return (screen.get_node("%TravelSnippetLabel") as Label).visible
+
+
+## Reduced motion: the banner is fully opaque at once and the delay is reduced_motion_fade_seconds (0.15 s in _pres_full).
+## Mutation: ignore StopMarkMotion.reduced in _begin_ambush_handoff -> alpha 0 and 0.8 s -> red.
+static func _t_ambush_reduced() -> Dictionary:
+	StopMarkMotion.reduced = true
+	var t := _arrive(_ambush_snap(3, true, false))
+	StopMarkMotion.reduced = false
+	var screen := t[1] as StageExploreScreen
+	var banner := screen.get_node("%TravelSnippetLabel") as Label
+	if banner.modulate.a != 1.0 or not banner.visible:
+		return _fail(t, "reduced motion shows the banner at once, alpha %f" % banner.modulate.a)
+	var tween := screen.get("_ambush_tween") as Tween
+	tween.custom_step(0.14)
+	if not t[3].is_empty():
+		return _fail(t, "the delay still happens in reduced motion")
+	tween.custom_step(0.02)
+	if t[3].size() != 1:
+		return _fail(t, "one engage after 0.15 s, got %s" % [t[3]])
+	t[0].free()
+	return { "ok": true }
+
+
+## After the engage is sent the banner shows. The first snapshot afterwards hides it: one without the ambush (refused engage) and one with
+## the same pending ambush (popup fallback, no second dispatch). Hand-computed: banner visible before, invisible after, lock cleared, 1 action.
+## Mutation: remove the `_ambush_sent` block in set_snapshot -> the banner stays visible -> red.
+static func _t_ambush_banner_after_send() -> Dictionary:
+	for same_ambush in [false, true]:
+		var t := _arrive(_ambush_snap(3, true, false))
+		var screen := t[1] as StageExploreScreen
+		var banner := screen.get_node("%TravelSnippetLabel") as Label
+		(screen.get("_ambush_tween") as Tween).custom_step(5.0)
+		if t[3].size() != 1 or not banner.visible:
+			return _fail(t, "fixture: one engage sent and the banner still shown, got %s, visible %s" % [t[3], banner.visible])
+		screen.set_snapshot(_ambush_snap(3, true, false, same_ambush))
+		if banner.visible:
+			return _fail(t, "same_ambush %s: the banner must be hidden after the first snapshot" % same_ambush)
+		if (screen.get_node("%AdvanceButton") as Button).disabled or (screen.get_node("%ReturnButton") as Button).disabled:
+			return _fail(t, "same_ambush %s: the lock must be cleared" % same_ambush)
+		if same_ambush and (t[2] != [&"realm.engagement"] or t[3].size() != 1):
+			return _fail(t, "the spent id must get the normal popup and no second dispatch: modals %s actions %s" % [t[2], t[3]])
+		t[0].free()
+	return { "ok": true }
+
+
+## Reduced motion sends the engage once and runs no flash. The flash resets the node alpha to 0 when it starts, so a pre-set alpha of 0.5
+## survives only when no flash runs. The normal path is checked first, so the probe is known to see a flash.
+## Mutation: drop the `not StopMarkMotion.reduced` guard -> alpha 0.0 -> red.
+static func _t_ambush_reduced_no_flash() -> Dictionary:
+	for reduced in [false, true]:
+		StopMarkMotion.reduced = reduced
+		var t := _arrive(_ambush_snap(3, true, false))
+		var screen := t[1] as StageExploreScreen
+		var flash := screen.get("_transition_flash") as ColorRect
+		flash.modulate = Color(1, 1, 1, 0.5)
+		(screen.get("_ambush_tween") as Tween).custom_step(5.0)
+		StopMarkMotion.reduced = false
+		var want := 0.5 if reduced else 0.0
+		if t[3].size() != 1 or not is_equal_approx(flash.modulate.a, want):
+			return _fail(t, "reduced %s: want one engage and flash alpha %f, got %d and %f" % [reduced, want, t[3].size(), flash.modulate.a])
+		t[0].free()
+	return { "ok": true }
+
+
+## ANSWERS #89: the banner set in the data file equals the approved set in the fixture, in order.
+## Mutation: change one word in data/ui/stage_why_text.json ambush.banner -> red.
+static func _t_banner_approved() -> Dictionary:
+	var fx: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/StageHazardApprovedCopy.json"))
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/ui/stage_why_text.json"))
+	if not (fx is Dictionary) or not (data is Dictionary):
+		return { "ok": false, "error": "fixture or data file does not parse" }
+	var live: Variant = ((data as Dictionary).get("ambush", {}) as Dictionary).get("banner", null)
+	var want: Variant = (fx as Dictionary).get("ambush_banner", null)
+	if not (live is Array) or not (want is Array) or (want as Array).size() != 3 or live != want:
+		return { "ok": false, "error": "banner set %s differs from the approved set %s" % [live, want] }
+	return { "ok": true }
+
+
+## Hand-computed: "ambush.0.1".hash() is 166821122, and the next id ends one character higher, so its hash is one higher.
+## 166821122 mod 3 = 2, 166821123 mod 3 = 0, 166821124 mod 3 = 1. Each id always gives the same line; all 3 lines are reached.
+## Mutation: pick by `key.length()` instead of `key.hash()` -> the three ids give one line -> red.
+static func _t_banner_pick() -> Dictionary:
+	var lines: Array = (JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/StageHazardApprovedCopy.json")) as Dictionary)["ambush_banner"]
+	var expect := { "ambush.0.1": 2, "ambush.0.2": 0, "ambush.0.3": 1 }
+	for id in expect:
+		for _round in 2:
+			var got := StageWhyText.pick("ambush", "banner", id)
+			if got != lines[expect[id]]:
+				return { "ok": false, "error": "id %s gave '%s', wanted line %d" % [id, got, expect[id]] }
+	return { "ok": true }
+
+
+# ---- hazard stop text and glyph size (V2-STAGE-010 U5) ----
+
+const _GLYPH_TOKENS := { "glyph_card_share": 0.03, "glyph_card_floor_px": 24.0, "glyph_card_cap_px": 26.0,
+	"glyph_why_share": 0.04, "glyph_why_floor_px": 28.0, "glyph_why_cap_px": 40.0 }
+
+
+## Hand-computed round(share x height), then floor and cap. Card: 540 -> 16.2 floor 24; 720 -> 21.6 floor 24; 864 -> 25.92 -> 26;
+## 1080 -> 32.4 -> 26 (cap 26; 32.4 is above it). Mutation: drop the floor clamp in StopGlyphs.size_px -> 540 gives 16 -> red.
+static func _t_card_glyph_share() -> Dictionary:
+	var want := { 540: 24.0, 720: 24.0, 864: 26.0, 1080: 26.0, 1500: 26.0 }
+	for h in want:
+		var m := _mount(RealmShellScene)
+		var shell := m[1] as RealmShell
+		shell.set_layout({ "profile": &"standard", "logical_size": Vector2(1280, h), "safe_insets": Vector4.ZERO })
+		var snap := _party_snap("held_up", "", 3)
+		snap["data"]["presentation"] = _GLYPH_TOKENS.duplicate()
+		_feed(shell, snap)
+		_settle_layout(shell)
+		var got := (shell.get_node("%PartyCard") as EchoCardItem).stop_glyph_rect().size
+		var echo_got: Vector2 = (_cards(shell)[0] as EchoCardItem).get_node("%StopGlyph").custom_minimum_size
+		m[0].free()
+		if got != Vector2(want[h], want[h]) or echo_got != Vector2(want[h], want[h]):
+			return { "ok": false, "error": "height %d: party glyph %s, Echo glyph %s, wanted %s" % [h, str(got), str(echo_got), str(want[h])] }
+	return { "ok": true }
+
+
+## Why card: 540 -> 21.6 floor 28; 720 -> 28.8 -> 29; 864 -> 34.56 -> 35; 1080 -> 43.2 cap 40.
+## Mutation: swap the why floor and cap keys in StopGlyphs.size_px -> 1080 gives 43 -> red.
+static func _t_why_glyph_share() -> Dictionary:
+	var want := { 540: 28.0, 720: 29.0, 864: 35.0, 1080: 40.0, 1500: 40.0 }
+	for h in want:
+		var m := _mount(RealmShellScene)
+		var shell := m[1] as RealmShell
+		shell.set_layout({ "profile": &"standard", "logical_size": Vector2(1280, h), "safe_insets": Vector4.ZERO })
+		var snap := _party_snap("held_up", "", 3)
+		snap["data"]["presentation"] = _GLYPH_TOKENS.duplicate()
+		_feed(shell, snap)
+		var got := (shell.get_node("%StageWhyCard/Margin/Column/Header/HeaderGlyph") as Control).custom_minimum_size
+		m[0].free()
+		if got != Vector2(want[h], want[h]):
+			return { "ok": false, "error": "height %d: why glyph %s, wanted %s" % [h, str(got), str(want[h])] }
+	return { "ok": true }
+
+
+## Other values than the shipped ones, so a shell that ignores the snapshot config is seen. Hand values, floor and cap applied.
+## Card at 720: share 0.04 + cap 40 -> 28.8 -> 29; share 0.04 alone -> default cap 26 (not tested); share 0.05 -> 36 -> default cap 26; share 0.05 + cap 40 -> 36.
+## Why at 720: share 0.05 -> 36; share 0.06 -> 43.2 -> 43 -> default cap 40; share 0.06 + cap 50 -> 43.
+## Keys missing: at 720 card 21.6 -> floor 24, why 28.8 -> 29; at 1500 card 45 -> cap 26, why 60 -> cap 40.
+## Untouched side keeps its fallback (card 24, why 29 at 720).
+## Mutations: shell calls size_px({}, ...) -> first case red; fallback cap 26 changed to 99 -> the 1500 case red.
+static func _t_glyph_config_read() -> Dictionary:
+	var cases: Array = [
+		[720, { "glyph_card_share": 0.04, "glyph_card_cap_px": 40.0 }, 29.0, 29.0],
+		[720, { "glyph_card_share": 0.05 }, 26.0, 29.0],
+		[720, { "glyph_card_share": 0.05, "glyph_card_cap_px": 40.0 }, 36.0, 29.0],
+		[720, { "glyph_why_share": 0.05 }, 24.0, 36.0],
+		[720, { "glyph_why_share": 0.06 }, 24.0, 40.0],
+		[720, { "glyph_why_share": 0.06, "glyph_why_cap_px": 50.0 }, 24.0, 43.0],
+		[720, {}, 24.0, 29.0],
+		[1500, {}, 26.0, 40.0],
+	]
+	for c in cases:
+		var m := _mount(RealmShellScene)
+		var shell := m[1] as RealmShell
+		shell.set_layout({ "profile": &"standard", "logical_size": Vector2(1280, c[0]), "safe_insets": Vector4.ZERO })
+		var snap := _party_snap("held_up", "", 3)
+		snap["data"]["presentation"] = (c[1] as Dictionary).duplicate()
+		_feed(shell, snap)
+		var card_got: Vector2 = (shell.get_node("%PartyCard") as EchoCardItem).get_node("%StopGlyph").custom_minimum_size
+		var why_got: Vector2 = (shell.get_node("%StageWhyCard/Margin/Column/Header/HeaderGlyph") as Control).custom_minimum_size
+		m[0].free()
+		if card_got != Vector2(c[2], c[2]) or why_got != Vector2(c[3], c[3]):
+			return { "ok": false, "error": "height %d config %s: card glyph %s wanted %s, why glyph %s wanted %s" % [c[0], str(c[1]), str(card_got), str(c[2]), str(why_got), str(c[3])] }
+	return { "ok": true }
+
+
+## The six keys sit in the presentation block with the proposed defaults, and the cap is not below the floor.
+static func _t_glyph_tokens_config() -> Dictionary:
+	var cfg: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/balance.json"))
+	var pres: Variant = (((cfg as Dictionary).get("data", {}) as Dictionary).get("stages", {}) as Dictionary).get("presentation", null) \
+		if cfg is Dictionary else null
+	if not (pres is Dictionary):
+		return { "ok": false, "error": "presentation block not found at data.stages.presentation" }
+	for key in _GLYPH_TOKENS:
+		if not (pres as Dictionary).has(key) or float((pres as Dictionary)[key]) != float(_GLYPH_TOKENS[key]):
+			return { "ok": false, "error": "key %s is %s, wanted %s" % [key, str((pres as Dictionary).get(key)), str(_GLYPH_TOKENS[key])] }
+	return { "ok": true }
+
+
+## ANSWERS #89: one hand-written expected text per fixture key. The expected strings are NOT read from the fixture;
+## the fixture is read only to prove it still holds the same words. Mutation: change one letter in data/ui/stage_why_text.json.
+static func _t_hazard_approved() -> Dictionary:
+	var fx: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/StageHazardApprovedCopy.json"))
+	if not (fx is Dictionary):
+		return { "ok": false, "error": "the approved-copy fixture does not parse" }
+	var live := {
+		"why_noticed": StageWhyText.text("hazard", "noticed"),
+		"why_missed": StageWhyText.text("hazard", "missed"),
+		"why_slipped": StageWhyText.text("hazard", "slipped"),
+		"why_held": StageWhyText.text("hazard", "held"),
+		"why_burned": StageWhyText.text("hazard", "burned"),
+		"why_unstable_no_side_cell": StageWhyText.text("hazard", "unstable_held"),
+		"stop_title_held_up": StageWhyText.text("stop", "held_up"),
+		"known_slowing": StageWhyText.text("known", "slowing"),
+		"log_noticed_avoided": StageWhyText.text("log", "noticed_avoided"),
+		"log_missed_triggered": StageWhyText.text("log", "missed_triggered"),
+		"log_missed_binding": StageWhyText.text("log", "missed_binding"),
+		"log_missed_burning": StageWhyText.text("log", "missed_burning"),
+	}
+	var expected := {
+		"why_noticed": "{name} spots bad ground ahead.",
+		"why_missed": "Nobody saw it in time.",
+		"why_slipped": "The ground has given way.",
+		"why_held": "The ground restricts. They can't move.",
+		"why_burned": "The ground burns!",
+		"why_unstable_no_side_cell": "The ground shifts. It holds.",
+		"stop_title_held_up": "They are held up.",
+		"known_slowing": "The ground looks wrong. They slow down.",
+		"log_noticed_avoided": "{name} spotted bad ground. They went around it.",
+		"log_missed_triggered": "Nobody saw it in time. The ground gave way under them.",
+		"log_missed_binding": "Nobody saw it in time. Something held on to them.",
+		"log_missed_burning": "Nobody saw it in time. The ground burned them.",
+	}
+	for key in expected:
+		if (fx as Dictionary).get(key, null) != expected[key]:
+			return { "ok": false, "error": "fixture key %s changed: %s" % [key, str((fx as Dictionary).get(key))] }
+		if live[key] != expected[key]:
+			return { "ok": false, "error": "wired line %s is '%s', approved '%s'" % [key, live[key], expected[key]] }
+	return { "ok": true }
+
+
+## The text of the one row that holds a hazard line, or "<hidden>". The rows are positional, so the label is not the test.
+static func _hazard_row(note: String, named: String) -> String:
+	var m := _mount(WhyCardScene)
+	var card := m[1] as StageWhyCard
+	card.open({ "cause": "terrain", "purpose_family": "advance", "route_character": "direct", "stop_kind": "held_up",
+		"named_echo_name": named, "echo_reason_class": "", "hazard_note": note })
+	var all := ["spots bad ground", "Nobody saw", "given way", "restricts", "burns", "shifts"]
+	var out := "<hidden>"
+	for text in _visible_texts(card):
+		for part in all:
+			if text.contains(part):
+				out = text
+	m[0].free()
+	return out
+
+
+## Each note shows its approved line in the hazard row; {name} is the noticing Echo; an unknown note shows no row.
+## Mutation: map "held" to the "burned" key in the JSON -> red.
+static func _t_why_hazard_row() -> Dictionary:
+	var want := { "noticed": "Kofi spots bad ground ahead.", "missed": "Nobody saw it in time.", "slipped": "The ground has given way.",
+		"held": "The ground restricts. They can't move.", "burned": "The ground burns!", "": "<hidden>", "_status": "<hidden>", "nope": "<hidden>" }
+	for note in want:
+		var got := _hazard_row(note, "Kofi")
+		if got != want[note]:
+			return { "ok": false, "error": "note '%s' shows '%s', wanted '%s'" % [note, got, want[note]] }
+	if _hazard_row("noticed", "") != "<hidden>":
+		return { "ok": false, "error": "a noticed line with no Echo name must not show a bare {name}" }
+	return { "ok": true }
+
+
+## Core writes "held" for binding and for unstable with no side cell. Only the end cell tells them apart.
+static func _t_unstable_hold() -> Dictionary:
+	var why := { "hazard_note": "held" }
+	var path := [{ "col": 1, "row": 1 }, { "col": 2, "row": 1 }]
+	var unstable := [{ "type": "unstable", "col": 2, "row": 1, "triggered": true }]
+	var binding := [{ "type": "binding", "col": 2, "row": 1, "triggered": true }]
+	var elsewhere := [{ "type": "unstable", "col": 1, "row": 1, "triggered": true }]
+	var a := StageWhyText.with_ground_note(why, path, unstable)
+	var b := StageWhyText.with_ground_note(why, path, binding)
+	var c := StageWhyText.with_ground_note(why, path, elsewhere)
+	var d := StageWhyText.with_ground_note({ "hazard_note": "slipped" }, path, unstable)
+	var e := StageWhyText.with_ground_note(why, [], unstable)
+	if a["hazard_note"] != "unstable_held" or b["hazard_note"] != "held" or c["hazard_note"] != "held" or d["hazard_note"] != "slipped" or e["hazard_note"] != "held":
+		return { "ok": false, "error": "notes: %s %s %s %s %s" % [a["hazard_note"], b["hazard_note"], c["hazard_note"], d["hazard_note"], e["hazard_note"]] }
+	if why["hazard_note"] != "held":
+		return { "ok": false, "error": "the input dictionary was changed" }
+	if StageWhyText.compose(a)["rows"].back() != "The ground shifts. It holds.":
+		return { "ok": false, "error": "unstable hold row is not the approved line" }
+	return { "ok": true }
+
+
+static func _t_held_up_party() -> Dictionary:
+	if not StopGlyphs.KINDS.has("held_up") or StopGlyphs.KINDS.size() != 7 or StopGlyphs.texture("held_up") == null:
+		return { "ok": false, "error": "held_up must be the seventh kind with a texture" }
+	var m := _mount(RealmShellScene)
+	var shell := m[1] as RealmShell
+	_feed(shell, _party_snap("held_up", "", 3))
+	_settle_layout(shell)
+	var party := shell.get_node("%PartyCard") as EchoCardItem
+	var ok: bool = party.has_stop_glyph() and party.get_node("%StopGlyph").texture == StopGlyphs.texture("held_up") \
+		and StageWhyText.compose({ "stop_kind": "held_up" })["title"] == "They are held up."
+	m[0].free()
+	return { "ok": ok, "error": "the party card must carry the held_up arch and the why title must be 'They are held up.'" }
+
+
+## The pick guard matches text(): a note key never reaches a player. Mutation: remove the begins_with("_") guard in pick -> red.
+## The cache is filled by hand, then emptied so the next reader loads the real file.
+static func _t_pick_underscore() -> Dictionary:
+	StageWhyText._data = { "g": { "_note": "secret", "_list": ["secret"], "ok": ["fine"] } }
+	var note := StageWhyText.pick("g", "_note", "k")
+	var list := StageWhyText.pick("g", "_list", "k")
+	var fine := StageWhyText.pick("g", "ok", "k")
+	StageWhyText._data = {}
+	return { "ok": note.is_empty() and list.is_empty() and fine == "fine", "error": "pick returned '%s' '%s' '%s'" % [note, list, fine] }
+
+
+# ---- U5 log row, slowing row, derived rows (D-101, D-102, D-104, D-107). Expected strings are written by hand. ----
+
+const _SLOW_LINE := "The ground looks wrong. They slow down."
+const _PREVIEW: Array = [{ "id": "e_a", "name": "Ama" }, { "id": "e_k", "name": "Kofi" }]
+
+
+## The visible, non-empty row texts of a why card opened on `why` (the close mark is not a row).
+static func _rows_of(why: Dictionary) -> Array[String]:
+	var m := _mount(WhyCardScene)
+	var card := m[1] as StageWhyCard
+	card.open(why)
+	var out: Array[String] = []
+	for t in _visible_texts(card):
+		if not t.is_empty() and t != "\u2715":
+			out.append(t)
+	m[0].free()
+	return out
+
+
+static func _beat(mode: String, echo_id: String, col := 3, row := 1) -> Dictionary:
+	return { "type": "unstable", "col": col, "row": row, "step_index": 1, "mode": mode, "echo_id": echo_id }
+
+
+## `why` as the shell builds it: the beats and the preview fold in. `log_echo` is the snapshot key `hazard_log_echo_id` (D-109).
+static func _with(why: Dictionary, beats: Array, log_echo := "") -> Dictionary:
+	var w := why.duplicate()
+	w["hazard_log_echo_id"] = log_echo
+	return StageWhyText.with_beats(w, beats, _PREVIEW)
+
+
+static func _expect_rows(got: Array[String], want: Array, label: String) -> Dictionary:
+	if got != want:
+		return { "ok": false, "error": "%s: rows %s, wanted %s" % [label, str(got), str(want)] }
+	return { "ok": true }
+
+
+## Mutation: map missed_binding to the "missed_burning" text key in compose -> red.
+static func _t_log_row_by_token() -> Dictionary:
+	var beats := [_beat("noticed", "e_k", 5, 5)]
+	# The noticed beat is there for every token. With no log line, the derived noticed row shows instead.
+	var derived := ["Kofi spots bad ground ahead."]
+	var want := {
+		"noticed_avoided": ["Kofi spotted bad ground. They went around it."],
+		"missed_binding": ["Nobody saw it in time. Something held on to them."],
+		"missed_burning": ["Nobody saw it in time. The ground burned them."],
+		"missed_triggered": ["Nobody saw it in time. The ground gave way under them."],
+		"": derived, "nope": derived, "_status": derived,
+	}
+	for token in want:
+		var r := _expect_rows(_rows_of(_with({ "hazard_log": token }, beats, "e_k")), want[token], "token '%s'" % token)
+		if not r["ok"]:
+			return r
+	return { "ok": true }
+
+
+## Mutation: let log_line() fall back to "" -> "{name}" replace with an empty name -> red.
+static func _t_log_row_name() -> Dictionary:
+	var bad := [
+		[[_beat("noticed", "e_k", 5, 5)], "e_unknown"],
+		[[_beat("noticed", "e_k", 5, 5)], ""],
+		[[], ""],
+	]
+	for c in bad:
+		var beats: Array = c[0]
+		var got := _rows_of(_with({ "hazard_log": "noticed_avoided" }, beats, c[1]))
+		for t in got:
+			if t.contains("went around") or t.contains("{") or t.contains("e_k") or t.contains("noticed_avoided"):
+				return { "ok": false, "error": "no avoiding Echo name must give no log row, got '%s' for %s" % [t, str(beats)] }
+	return { "ok": true }
+
+
+## Mutation: test `known_slowing` with str() != "" instead of == true -> red on the false case.
+static func _t_known_slowing() -> Dictionary:
+	var cases := [[true, [_SLOW_LINE]], [false, []], ["true", []], [null, []]]
+	for c in cases:
+		var r := _expect_rows(_rows_of({ "known_slowing": c[0] }), c[1], "known_slowing %s" % str(c[0]))
+		if not r["ok"]:
+			return r
+	return { "ok": true }
+
+
+## Mutation: swap the missed and noticed branches in compose -> red.
+static func _t_derived_rows() -> Dictionary:
+	var r := _expect_rows(_rows_of(_with({}, [_beat("noticed", "e_k")])), ["Kofi spots bad ground ahead."], "noticed")
+	if not r["ok"]:
+		return r
+	r = _expect_rows(_rows_of(_with({}, [_beat("missed", "")])), ["Nobody saw it in time."], "missed")
+	if not r["ok"]:
+		return r
+	r = _expect_rows(_rows_of(_with({}, [_beat("noticed", "e_a"), _beat("missed", "")])), ["Nobody saw it in time."], "both: missed wins")
+	if not r["ok"]:
+		return r
+	r = _expect_rows(_rows_of(_with({}, [_beat("missed", ""), _beat("noticed", "e_a")])), ["Nobody saw it in time."], "both, other order")
+	if not r["ok"]:
+		return r
+	return _expect_rows(_rows_of(_with({}, [_beat("noticed", "e_unknown")])), [], "noticed with no name shows no row")
+
+
+## Mutation: drop the `hazard_note` is-empty test in compose -> red.
+static func _t_effect_wins() -> Dictionary:
+	var beats := [_beat("noticed", "e_k"), _beat("missed", "")]
+	return _expect_rows(_rows_of(_with({ "hazard_note": "burned" }, beats)), ["The ground burns!"], "effect note")
+
+
+## Mutation: remove `log_text.is_empty()` from the derived-row test -> red.
+static func _t_log_beats_derived() -> Dictionary:
+	var r := _expect_rows(_rows_of(_with({ "hazard_log": "missed_binding" }, [_beat("missed", "")])),
+		["Nobody saw it in time. Something held on to them."], "missed beat + binding log")
+	if not r["ok"]:
+		return r
+	r = _expect_rows(_rows_of(_with({ "hazard_log": "noticed_avoided" }, [_beat("noticed", "e_k", 5, 5)], "e_k")),
+		["Kofi spotted bad ground. They went around it."], "noticed beat + avoided log")
+	if not r["ok"]:
+		return r
+	# A missed unstable hazard: effect note and log row show together, no derived row, no slowing row.
+	for note in [["slipped", "The ground has given way."], ["held", "The ground restricts. They can't move."]]:
+		r = _expect_rows(_rows_of(_with({ "hazard_note": note[0], "hazard_log": "missed_triggered", "known_slowing": true }, [_beat("missed", "")])),
+			[note[1], "Nobody saw it in time. The ground gave way under them."], "missed unstable, note %s" % note[0])
+		if not r["ok"]:
+			return r
+	return r
+
+
+## Mutation: remove `not effect_shown` from the slowing test -> red.
+static func _t_slowing_vs_effect() -> Dictionary:
+	return _expect_rows(_rows_of({ "hazard_note": "held", "known_slowing": true }), ["The ground restricts. They can't move."], "effect + slowing")
+
+
+## Every slot full at once. The rules give six rows, never seven. Mutation: remove the slowing rule -> seven rows, red.
+static func _t_worst_case_rows() -> Dictionary:
+	var why := { "cause": "echo", "purpose_family": "advance", "route_character": "direct", "named_echo_name": "Ama", "echo_reason_class": "fear",
+		"hazard_note": "burned", "hazard_log": "missed_burning", "known_slowing": true }
+	var rows := _rows_of(why)
+	var want := ["They are leading the way.", "They keep moving forward.", "No hesitation. They go straight at it.", "The ground burns!",
+		"Nobody saw it in time. The ground burned them.", "Ama's nerves are on edge."]
+	var r := _expect_rows(rows, want, "worst case")
+	if not r["ok"]:
+		return r
+	var m := _mount(WhyCardScene)
+	var count: int = (m[1] as StageWhyCard).get("_rows").size()
+	m[0].free()
+	return { "ok": count == 7, "error": "the card needs 7 row labels for 6 rows plus the dropped slot, has %d" % count }
+
+
+## Names are found by id in party_preview. The noticing Echo comes from the last noticed beat; the avoiding Echo comes from the key
+## `hazard_log_echo_id`. An id that is not there, or an empty id, gives no name. Mutation: match on an empty echo_id -> red.
+static func _t_beats_names() -> Dictionary:
+	var a := _with({}, [_beat("noticed", "e_a", 1, 1), _beat("noticed", "e_k", 9, 9)], "e_a")
+	if a["noticing_name"] != "Kofi" or a["avoided_name"] != "Ama" or not a["beat_noticed"] or a["beat_missed"]:
+		return { "ok": false, "error": "noticing is the last noticed beat (Kofi), avoided is the key (Ama): %s" % str(a) }
+	var b := _with({}, [_beat("noticed", "e_a", 1, 1)])
+	if b["noticing_name"] != "Ama" or b["avoided_name"] != "":
+		return { "ok": false, "error": "no key gives no avoided name: %s" % str(b) }
+	var c := StageWhyText.with_beats({ "hazard_log_echo_id": "" }, [_beat("noticed", "", 1, 1)], [{ "name": "Nobody-with-no-id" }])
+	if c["noticing_name"] != "" or c["avoided_name"] != "":
+		return { "ok": false, "error": "an empty echo_id must not match a preview row without id: %s" % str(c) }
+	return { "ok": true }
+
+
+## D-109: the card names the Echo of `hazard_log_echo_id`, even when a later noticed beat belongs to another Echo.
+## Mutation: take the last noticed beat in with_beats for avoided_name -> red.
+static func _t_avoided_name_from_key() -> Dictionary:
+	var beats := [_beat("noticed", "e_a", 5, 5), _beat("noticed", "e_k", 9, 9)]
+	var got := _with({ "hazard_log": "noticed_avoided" }, beats, "e_a")
+	if got["avoided_name"] != "Ama" or got["noticing_name"] != "Kofi":
+		return { "ok": false, "error": "key names Ama, last noticed beat is Kofi: %s" % str(got) }
+	return _expect_rows(_rows_of(got), ["Ama spotted bad ground. They went around it."], "row names the key's Echo")
+
+
+## D-111/D-112: the unstable-hold line hides the log row only for missed_triggered. noticed_avoided and a binding hold keep it.
+## Mutations: no hide -> missed_triggered case red; hide for any token -> noticed_avoided case red.
+static func _t_unstable_hold_hides_log() -> Dictionary:
+	var path := [{ "col": 1, "row": 1 }, { "col": 2, "row": 1 }]
+	var why := { "hazard_note": "held", "hazard_log": "missed_triggered" }
+	var beats := [_beat("missed", "")]
+	var unstable := StageWhyText.with_beats(StageWhyText.with_ground_note(why, path, [{ "type": "unstable", "col": 2, "row": 1, "triggered": true }]), beats, _PREVIEW)
+	var r := _expect_rows(_rows_of(unstable), ["The ground shifts. It holds."], "unstable hold, no log row")
+	if not r["ok"]:
+		return r
+	var passed := { "hazard_note": "held", "hazard_log": "noticed_avoided" }
+	var kept := StageWhyText.with_beats(StageWhyText.with_ground_note(passed, path, [{ "type": "unstable", "col": 2, "row": 1, "triggered": true }]), [], _PREVIEW)
+	kept["hazard_log_echo_id"] = "e_a"
+	kept = StageWhyText.with_beats(kept, [], _PREVIEW)
+	r = _expect_rows(_rows_of(kept), ["The ground shifts. It holds.", "Ama spotted bad ground. They went around it."], "passed hazard keeps the log row")
+	if not r["ok"]:
+		return r
+	var binding := StageWhyText.with_beats(StageWhyText.with_ground_note(why, path, [{ "type": "binding", "col": 2, "row": 1, "triggered": true }]), beats, _PREVIEW)
+	return _expect_rows(_rows_of(binding), ["The ground restricts. They can't move.", "Nobody saw it in time. The ground gave way under them."], "other hold keeps the log row")
+
+
+## Each wired row equals the approved fixture line, with {name} filled. The fixture is read for the words only.
+static func _t_rows_equal_fixture() -> Dictionary:
+	var fx: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/StageHazardApprovedCopy.json"))
+	if not (fx is Dictionary):
+		return { "ok": false, "error": "fixture does not parse" }
+	var f: Dictionary = fx
+	var cases := [
+		[_with({ "hazard_log": "noticed_avoided" }, [_beat("noticed", "e_k", 5, 5)], "e_k"), str(f["log_noticed_avoided"]).replace("{name}", "Kofi")],
+		[_with({ "hazard_log": "missed_triggered" }, []), str(f["log_missed_triggered"])],
+		[_with({ "hazard_log": "missed_binding" }, []), str(f["log_missed_binding"])],
+		[_with({ "hazard_log": "missed_burning" }, []), str(f["log_missed_burning"])],
+		[{ "known_slowing": true }, str(f["known_slowing"])],
+		[_with({}, [_beat("noticed", "e_k")]), str(f["why_noticed"]).replace("{name}", "Kofi")],
+		[_with({}, [_beat("missed", "")]), str(f["why_missed"])],
+	]
+	for c in cases:
+		var r := _expect_rows(_rows_of(c[0]), [c[1]], "fixture")
+		if not r["ok"]:
+			return r
+	return { "ok": true }
+
+
+## A false flag is not a journey entry. Mutation: use str(v) != "" in has_entry -> red.
+static func _t_has_entry() -> Dictionary:
+	var ok := not StageWhyText.has_entry({ "cause": "", "known_slowing": false, "hazard_log": "", "beat_missed": true, "noticing_name": "Ama", "hazard_log_echo_id": "e_k" }) \
+		and StageWhyText.has_entry({ "known_slowing": true }) and StageWhyText.has_entry({ "hazard_log": "missed_binding" })
+	return { "ok": ok, "error": "has_entry must ignore false flags and the derived beat keys" }

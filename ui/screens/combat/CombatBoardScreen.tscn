@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://b3k2n8qvx4r1m"]
 
 [ext_resource type="Script" uid="uid://dtgdie4phqgyg" path="res://ui/screens/combat/CombatBoardScreen.gd" id="1_script"]
-[ext_resource type="Texture2D" uid="uid://bitpbc4p75ue7" path="res://assets/sanctum/tiles/floor/sanctum_tile_floor_clay_base_128x96.png" id="2_tile"]
+[ext_resource type="TileSet" path="res://ui/shared/BoardTileSet.tres" id="2_tileset"]
 [ext_resource type="Script" uid="uid://4pvmnr0qinn4" path="res://ui/screens/combat/CombatTokenLayer.gd" id="3_token_layer"]
 [ext_resource type="Script" uid="uid://dl4ku77tgom45" path="res://ui/screens/combat/CombatDistanceLayer.gd" id="4_distance_layer"]
 [ext_resource type="Script" uid="uid://bwbb53y8827ra" path="res://ui/screens/combat/CombatMoveTelegraphLayer.gd" id="5_move_telegraph"]
@@ -37,25 +37,6 @@ height = 64
 fill = 1
 fill_from = Vector2(0.5, 0.5)
 fill_to = Vector2(1, 0.5)
-
-[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_board"]
-texture = ExtResource("2_tile")
-texture_region_size = Vector2i(128, 96)
-0:0/0 = 0
-0:0/0/texture_origin = Vector2i(0, -16)
-1:0/0 = 0
-1:0/0/texture_origin = Vector2i(0, -16)
-0:1/0 = 0
-0:1/0/texture_origin = Vector2i(0, -16)
-1:1/0 = 0
-1:1/0/texture_origin = Vector2i(0, -16)
-
-[sub_resource type="TileSet" id="TileSet_board"]
-tile_shape = 1
-tile_layout = 4
-tile_offset_axis = 1
-tile_size = Vector2i(128, 64)
-sources/0 = SubResource("TileSetAtlasSource_board")
 
 [sub_resource type="Resource" id="Resource_combat_visual_config"]
 script = ExtResource("6_visual_config")
@@ -165,12 +146,12 @@ unique_name_in_owner = true
 [node name="Board" type="TileMapLayer" parent="WorldLayer/BoardRoot" unique_id=1614739804]
 unique_name_in_owner = true
 y_sort_enabled = true
-tile_set = SubResource("TileSet_board")
+tile_set = ExtResource("2_tileset")
 
 [node name="BridgeLayer" type="TileMapLayer" parent="WorldLayer/BoardRoot/Board" unique_id=1614739805]
 unique_name_in_owner = true
 y_sort_enabled = true
-tile_set = SubResource("TileSet_board")
+tile_set = ExtResource("2_tileset")
 self_modulate = Color(0.87, 0.58, 0.24, 0.55)
 
 [node name="PursueExitFloor" type="Node2D" parent="WorldLayer/BoardRoot"]

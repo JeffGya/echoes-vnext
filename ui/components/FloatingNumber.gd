@@ -1,0 +1,114 @@
+# res://ui/components/FloatingNumber.gd
+# A short number that pops out of the card top, shoots to one side in a ballistic arc and fades while it falls (D-114, D-117).
+# The look is the theme variation StageDamageNumber. Timings, sizes and the arc come from the snapshot presentation block.
+# Reduced motion is the caller's job: it never plays this.
+
+class_name FloatingNumber
+extends Label
+
+const MINUS := "\u2212"
+
+var _tween: Tween
+var _from := Vector2.ZERO
+var _side := 1.0
+var _vel := Vector2.ZERO
+var _gravity := 0.0
+var _p: Dictionary = {}
+var _lean := 1.0
+var _peak := 1.1
+
+
+## Font side in px: a share of the logical height with a floor and a cap.
+static func font_px(p: Dictionary, logical_height: float) -> float:
+	var low := StopMarkMotion.pres(p, "damage_number_font_floor_px", 24.0)
+	var high := maxf(low, StopMarkMotion.pres(p, "damage_number_font_cap_px", 32.0))
+	return clampf(roundf(StopMarkMotion.pres(p, "damage_number_font_share", 0.045) * logical_height), low, high)
+
+
+## Outline width in px: a share of the font side, with a floor and a cap.
+static func outline_px(p: Dictionary, font: float) -> float:
+	var low := StopMarkMotion.pres(p, "damage_number_outline_floor_px", 2.0)
+	var high := maxf(low, StopMarkMotion.pres(p, "damage_number_outline_cap_px", 5.0))
+	return clampf(roundf(StopMarkMotion.pres(p, "damage_number_outline_font_share", 0.15) * font), low, high)
+
+
+## One shot's draws, taken from the bytes of a hash of `key` (the burn row's fields). No clock, no random numbers: the same key
+## always gives the same shot. Each draw maps its byte into a config range; missing keys give a neutral shot.
+## The delay jitter is capped at 0.8 x the stagger, so the order of the cards holds.
+## Peak height = font x (arc_up x up)^2 / (2 x arc_gravity x gravity); the side never changes.
+static func shot(p: Dictionary, key: String) -> Dictionary:
+	var b := key.sha256_buffer()
+	var d := func(i: int, lo_key: String, hi_key: String) -> float:
+		return lerpf(StopMarkMotion.pres(p, lo_key, 1.0), StopMarkMotion.pres(p, hi_key, 1.0), float(b[i]) / 255.0)
+	return {
+		"vx": d.call(0, "damage_number_var_vx_min", "damage_number_var_vx_max"),
+		"up": d.call(1, "damage_number_var_up_min", "damage_number_var_up_max"),
+		"gravity": d.call(2, "damage_number_var_gravity_min", "damage_number_var_gravity_max"),
+		"lean": d.call(3, "damage_number_var_lean_min", "damage_number_var_lean_max"),
+		"pop_peak": d.call(4, "damage_number_var_pop_peak_min", "damage_number_var_pop_peak_max"),
+		"start_x": (float(b[5]) / 127.5 - 1.0) * StopMarkMotion.pres(p, "damage_number_var_start_x_share", 0.0),
+		"delay": minf(float(b[6]) / 255.0 * StopMarkMotion.pres(p, "damage_number_var_delay_max_seconds", 0.0),
+			0.8 * StopMarkMotion.pres(p, "damage_number_stagger_seconds", 0.06)),
+	}
+
+
+## Loss only: a true minus sign and the amount.
+static func loss_text(amount: int) -> String:
+	return MINUS + str(absi(amount))
+
+
+## Starts the number after `delay` seconds. `origin` is the centre of its bottom edge, in the parent's space.
+## `side` is +1 (shoots right) or -1 (left); the caller derives it from the card's place. `key` seeds the shot (see `shot`);
+## `card_width` scales the start offset along the card top.
+func play(amount: int, origin: Vector2, delay: float, p: Dictionary, logical_height: float, side: float = 1.0,
+		key: String = "", card_width: float = 0.0) -> void:
+	stop()
+	_p = p
+	_side = side
+	var font := font_px(p, logical_height)
+	add_theme_font_size_override("font_size", int(font))
+	add_theme_constant_override("outline_size", int(outline_px(p, font)))
+	text = loss_text(amount)
+	reset_size()
+	pivot_offset = size * 0.5
+	var sh := shot(p, key)
+	_vel = Vector2(font * StopMarkMotion.pres(p, "damage_number_arc_vx_font_multiple", 3.65) * float(sh["vx"]),
+		-font * StopMarkMotion.pres(p, "damage_number_arc_up_font_multiple", 8.1) * float(sh["up"]))
+	_gravity = font * StopMarkMotion.pres(p, "damage_number_arc_gravity_font_multiple", 20.0) * float(sh["gravity"])
+	_lean = float(sh["lean"])
+	_peak = StopMarkMotion.pres(p, "damage_number_pop_scale_peak", 1.1) * float(sh["pop_peak"])
+	_from = origin + Vector2(float(sh["start_x"]) * card_width, 0.0) - Vector2(size.x * 0.5, size.y)
+	position = _from
+	scale = Vector2.ONE * StopMarkMotion.pres(p, "damage_number_pop_scale_from", 0.55)
+	rotation = 0.0
+	modulate.a = 0.0
+	visible = true
+	var gone := StopMarkMotion.pres(p, "damage_number_gone_seconds", 1.1)
+	_tween = create_tween()
+	_tween.tween_method(_step, 0.0, gone, gone).set_delay(delay + float(sh["delay"]))
+	_tween.tween_callback(stop)
+
+
+## Cuts the motion and hides the number.
+func stop() -> void:
+	if _tween != null and _tween.is_valid():
+		_tween.kill()
+	visible = false
+	modulate.a = 0.0
+	scale = Vector2.ONE
+	rotation = 0.0
+
+
+## `a` is the seconds since the number started.
+func _step(a: float) -> void:
+	var fade_in := maxf(0.001, StopMarkMotion.pres(_p, "damage_number_fade_in_seconds", 0.05))
+	var out_start := StopMarkMotion.pres(_p, "damage_number_fade_out_start_seconds", 0.75)
+	var gone := StopMarkMotion.pres(_p, "damage_number_gone_seconds", 1.1)
+	modulate.a = clampf(a / fade_in, 0.0, 1.0) * (1.0 - clampf((a - out_start) / maxf(0.001, gone - out_start), 0.0, 1.0))
+	var from := StopMarkMotion.pres(_p, "damage_number_pop_scale_from", 0.55)
+	var pop := StopMarkMotion.back_out(clampf(a / maxf(0.001, StopMarkMotion.pres(_p, "damage_number_pop_seconds", 0.15)), 0.0, 1.0),
+		StopMarkMotion.pres(_p, "damage_number_pop_overshoot", 2.2))
+	scale = Vector2.ONE * (from + (_peak - from) * pop)
+	position = _from + Vector2(_side * _vel.x * a, _vel.y * a + 0.5 * _gravity * a * a)
+	rotation_degrees = _side * minf(a, StopMarkMotion.pres(_p, "damage_number_arc_lean_cap_seconds", 0.7)) \
+		* StopMarkMotion.pres(_p, "damage_number_arc_lean_degrees", 30.0) * _lean

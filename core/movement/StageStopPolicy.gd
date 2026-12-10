@@ -1,6 +1,6 @@
 extends RefCounted
 ## Stage stop kinds and the journey "why" (V2-DIRECTIVE-002 design 3a, 8). Pure and static, no RNG.
-## The six player kinds live here, not in MovementResult.STOP_REASONS (shared with combat).
+## The seven player kinds live here, not in MovementResult.STOP_REASONS (shared with combat).
 ## spotted_ahead and paused_to_read both ride the result reason "interrupted".
 
 const ExposureScript := preload("res://core/movement/StageExposureMap.gd")
@@ -11,6 +11,7 @@ const PURPOSES: Array = ["advance", "reposition", "read"]
 const ROUTES: Array = ["direct", "skirted"]
 const REASON_CLASSES: Array = ["calling", "temperament", "fear", "morale", "steadied"]
 const HAZARD_NOTES: Array = ["noticed", "missed", "slipped", "held", "burned"]
+const HAZARD_LOGS: Array = ["missed_triggered", "missed_binding", "missed_burning", "noticed_avoided"]
 const WHY_SLOTS: Array = ["cause", "purpose_family", "route_character", "stop_kind", "named_echo_name", "echo_reason_class", "hazard_note"]
 
 
@@ -83,6 +84,57 @@ static func sanitise_why(why: Dictionary) -> Dictionary:
 		var text: String = v if v is String else ""
 		out[slot] = text if slot == "named_echo_name" or (allowed[slot] as Array).has(text) else ""
 	return out
+
+
+## Hazard log token of one Advance (D-101, D-102, D-107, D-108), derived from the projected snapshot rows. Never stored.
+## A missed beat wins, latest first; a burning beat counts only when the effect note is `burned` and a damage row sits on its cell.
+## Else `noticed_avoided` when `avoided_beat` finds a beat. A noticed hazard that was entered, or where the party stopped on a ring cell, gives no token.
+static func hazard_log(beats: Array, path: Array, note: String, damage: Array) -> String:
+	for i in range(beats.size() - 1, -1, -1):
+		var b: Dictionary = beats[i]
+		if b.get("mode", "") != "missed":
+			continue
+		match b.get("type", ""):
+			"unstable":
+				return "missed_triggered"
+			"binding":
+				return "missed_binding"
+			"burning":
+				if note == "burned" and damage.any(func(d: Dictionary) -> bool: return d["col"] == b["col"] and d["row"] == b["row"]):
+					return "missed_burning"
+	return "noticed_avoided" if not avoided_beat(beats, path).is_empty() else ""
+
+
+## The last noticed beat whose hazard the party PASSED (D-107, D-108), or {}. Core builds the log token and the `hazard_log_echo_id` key from it.
+## Passed: the hazard cell is not on `path`; `k` is the first path index, from `max(step_index - 1, 0)`, within Chebyshev 1 of it
+## (the D-18 ring); and some cell with index > k lies OUTSIDE that ring. A party that stops on any ring cell gets no token.
+## `path` is destinations only, so step n is `path[n - 1]`. A beat at step 0 starts from the origin, which `path` does not hold.
+static func avoided_beat(beats: Array, path: Array) -> Dictionary:
+	for bi in range(beats.size() - 1, -1, -1):
+		var b: Variant = beats[bi]
+		if not (b is Dictionary) or (b as Dictionary).get("mode", "") != "noticed":
+			continue
+		var col := int((b as Dictionary).get("col", 0))
+		var row := int((b as Dictionary).get("row", 0))
+		var first := maxi(int((b as Dictionary).get("step_index", 0)) - 1, 0)
+		var k := -1
+		var entered := false
+		var left_ring := false
+		for i in path.size():
+			var c: Variant = path[i]
+			if not (c is Dictionary):
+				continue
+			var dc := int((c as Dictionary).get("col", -999)) - col
+			var dr := int((c as Dictionary).get("row", -999)) - row
+			entered = entered or (dc == 0 and dr == 0)
+			var in_ring := maxi(absi(dc), absi(dr)) <= 1
+			if k < 0 and i >= first and in_ring:
+				k = i
+			elif k >= 0 and not in_ring:
+				left_ring = true
+		if not entered and left_ring:
+			return b
+	return {}
 
 
 ## Saved `last_stop` shape check: only `kind`, `col`, `row`, `echo_id`, with a known kind or "".

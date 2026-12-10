@@ -79,6 +79,7 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 				# V2-STAGE-004 Phase 2.5 (pass-fix): passed nodes remain visible on the map
 				# but the UI can style them differently (e.g. dimmed icon).
 				"passed":       bool(sit.get("passed", false)),
+				"ambush":       bool(sit.get("ambush", false)),
 			})
 		# Undiscovered situations: no entry emitted (true fog of war)
 
@@ -225,6 +226,7 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 	var roster_v: Variant = sanctum.get("roster", [])
 	var roster: Array = roster_v if roster_v is Array else []
 	var party_preview: Array = []
+	var pp_damage := _dict(explore_map.get("stage_damage", {}))
 	var party_max := ConfigService.get_party_max_size(flow_ctx.config_service)
 	for echo_id_v in active_ids:
 		if party_preview.size() >= party_max:
@@ -238,7 +240,10 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 				var pp_emo_v: Variant = echo.get("emotion", {})
 				var pp_emo: Dictionary = pp_emo_v if pp_emo_v is Dictionary else {}
 				var pp_emotional_status := EmotionStatusLean.status_of_emotion(pp_emo)
+				var pp_max_hp := int((EchoActor.from_echo(echo).get("stats", {}) as Dictionary).get("max_hp", 0))
 				party_preview.append({
+					"hp":               maxi(pp_max_hp - int(pp_damage.get(echo_id, 0)), mini(pp_max_hp, 1)),
+					"max_hp":           pp_max_hp,
 					"id":               echo_id,
 					"name":             str(echo.get("name", "")),
 					"rank":             int(echo.get("rank", 1)),
@@ -445,12 +450,14 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 			"travel_bark":             FlowStageExploreState._project_travel_bark(explore_map),
 			"travel_snippet":          str(explore_map.get("travel_snippet", "")),
 			"stop":                    _project_stop(explore_map, party_pos),
-			"travel_why":              StageStopPolicyScript.sanitise_why(_dict(explore_map.get("travel_why", {}))),
+			"travel_why":              _hazard_log_why(explore_map, party_pos),
 			"known_hazards":           _project_known_hazards(explore_map),
 			"hazard_beats":            _project_hazard_beats(explore_map),
+			"hazard_damage":           _project_hazard_damage(explore_map),
 			"effective_steps":         int(explore_map.get("last_effective_steps", _step_budget_snap)),
 			"commitment_depth":        _commitment_depth(explore_map, _step_budget_snap),
 			"presentation":            ConfigService.get_stage_presentation_cfg(flow_ctx.config_service),
+			"camera_shake_cfg":        ConfigService.get_camera_shake_cfg(flow_ctx.config_service),
 			# What the party has gathered and has not yet settled: { ase, ekwan, overcome, total,
 			# nothing_new, gathered: { ase, ekwan, rows, has_fight_rows, has_found_rows } }. No odds. Read only.
 			"carry_home_preview":      _carry_preview(flow_ctx),
@@ -506,6 +513,19 @@ static func _project_known_hazards(explore_map: Dictionary) -> Array:
 	return out
 
 
+## The sanitised why plus `hazard_log`, `known_slowing` and `hazard_log_echo_id`. All three are derived here and never written to `explore_map`,
+## so they stay out of WHY_SLOTS (the turn service saves its sanitise_why result).
+static func _hazard_log_why(explore_map: Dictionary, party_pos: Dictionary) -> Dictionary:
+	var why := StageStopPolicyScript.sanitise_why(_dict(explore_map.get("travel_why", {})))
+	var note: String = why["hazard_note"]
+	var beats := _project_hazard_beats(explore_map)
+	var path := FlowStageExploreState._project_traveled_path(explore_map)
+	why["hazard_log"] = StageStopPolicyScript.hazard_log(beats, path, note, _project_hazard_damage(explore_map))
+	why["known_slowing"] = _project_stop(explore_map, party_pos)["kind"] == "held_up" and note == ""
+	why["hazard_log_echo_id"] = str(StageStopPolicyScript.avoided_beat(beats, path).get("echo_id", "")) if why["hazard_log"] == "noticed_avoided" else ""
+	return why
+
+
 ## Latest Advance's discoveries, kept in step order. `echo_id` is for the card pulse and is never shown.
 static func _project_hazard_beats(explore_map: Dictionary) -> Array:
 	var out: Array = []
@@ -514,7 +534,21 @@ static func _project_hazard_beats(explore_map: Dictionary) -> Array:
 		if b_v is Dictionary:
 			var b: Dictionary = b_v
 			out.append({"col": int(b.get("col", 0)), "row": int(b.get("row", 0)), "type": str(b.get("type", "")),
-				"step_index": int(b.get("step_index", 0)), "mode": str(b.get("mode", "")), "echo_id": str(b.get("echo_id", ""))})
+				"step_index": int(b.get("step_index", 0)), "mode": str(b.get("mode", "")), "echo_id": str(b.get("echo_id", "")),
+				"trapped": bool(b.get("trapped", false))})
+	return out
+
+
+## Health a burn took in the latest Advance, party order. `echo_id` only matches a card; the screen never shows it.
+static func _project_hazard_damage(explore_map: Dictionary) -> Array:
+	var out: Array = []
+	var raw: Variant = explore_map.get("hazard_damage", [])
+	for d_v in (raw if raw is Array else []):
+		if d_v is Dictionary:
+			var d: Dictionary = d_v
+			out.append({"col": int(d.get("col", 0)), "row": int(d.get("row", 0)), "step_index": int(d.get("step_index", 0)),
+				"echo_id": str(d.get("echo_id", "")), "amount": int(d.get("amount", 0)), "hp_before": int(d.get("hp_before", 0)),
+				"hp_after": int(d.get("hp_after", 0)), "max_hp": int(d.get("max_hp", 0))})
 	return out
 
 

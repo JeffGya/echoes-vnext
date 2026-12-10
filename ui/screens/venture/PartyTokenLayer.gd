@@ -17,11 +17,23 @@ const SHADOW_OFFSET := Vector2(3.0, 5.0)
 const SHADOW_COLOR  := Color(0.0, 0.0, 0.0, 0.38)
 const OUTLINE_COLOR := Color(0.0, 0.0, 0.0, 0.65)
 const LABEL_COLOR   := Color.WHITE
+const _THEME        := preload("res://assets/theme/LivingTreeSystem.tres")
 const MOVE_DURATION := 0.45
 const FONT_SIZE     := 13
+# Warm cream. It is far lighter than the blue body, so the flash reads without hue (deuteranopia safe).
+const FLASH_COLOR   := Color(1.0, 0.86, 0.55)
 
 var _pstate = CombatTokenPresentationStateScript.new()
 var _token_scale := 1.0
+var _flash := 0.0
+var _label_dark := false
+
+
+## Hazard reaction: the alpha of the light overlay. The token never moves for a hit; the camera shakes instead (D-119).
+func set_flash(flash: float, label_dark: bool = false) -> void:
+	_flash = flash
+	_label_dark = label_dark
+	queue_redraw()
 
 
 ## Multiplies the drawn size of the token. 1.0 in explore; 1 / BoardRoot scale in preview.
@@ -37,6 +49,8 @@ func display_position() -> Vector2:
 
 ## Instantly place the token without animation (used on screen entry / preview mode).
 func init_position(draw_pos: Vector2) -> void:
+	_flash = 0.0
+	_label_dark = false
 	_pstate.reset()
 	var token: Array[Dictionary] = [{
 		"actor_id":      ACTOR_ID,
@@ -72,6 +86,8 @@ func _draw() -> void:
 	draw_circle(SHADOW_OFFSET, TOKEN_RADIUS * 0.85, SHADOW_COLOR)
 	# Body
 	draw_circle(Vector2.ZERO, TOKEN_RADIUS, TOKEN_COLOR)
+	if _flash > 0.0:
+		draw_circle(Vector2.ZERO, TOKEN_RADIUS, Color(FLASH_COLOR, _flash))
 	# Outline
 	draw_arc(Vector2.ZERO, TOKEN_RADIUS, 0.0, TAU, 32, OUTLINE_COLOR, 2.0, true)
 	# Label
@@ -82,5 +98,5 @@ func _draw() -> void:
 		HORIZONTAL_ALIGNMENT_CENTER,
 		TOKEN_RADIUS * 2.0,
 		FONT_SIZE,
-		LABEL_COLOR
+		_THEME.get_color("ink", "ItemGlyphs") if _label_dark else LABEL_COLOR
 	)

@@ -4,7 +4,7 @@ SVG draft notes below are history; the finished glyphs are 256 px PNG files (D-9
 Author: sr-game-artist. Sources: `design.md` 3a and 8.1, decisions D-36, D-41, D-42, `mockups/v3/index.html`, `ui/components/EchoCardItem.tscn`.
 Player wording: [Jeff's wording]. These shapes carry no text.
 
-Files: `assets/ui/stage_stop_glyphs/stop_<kind>.png` (6 files). Finished glyphs: see decision D-93; PNG 256 px with rim.
+Files: `assets/ui/stage_stop_glyphs/stop_<kind>.png` (7 files). Finished glyphs: see decision D-93; PNG 256 px with rim.
 
 ## 1. The six shapes
 
@@ -90,6 +90,7 @@ The fill is one colour for all six kinds, so a colour-vision difference changes 
 - Do not add text, numbers or IDs to the glyph or chip.
 - Do not draw the glyph on the board (D-41).
 - Directive causes add no new shape. They use the chip with the kind that ended the walk. One exception for terrain: the `held_up` stop (V2-STAGE-010, D-13) has its own seventh shape, the arch. It has a flat base, a round top and one thick bar across the lower third. It reads as a held gate. (Amended 2026-12-06, approved by Jeff at V2-STAGE-010 Gate 3. Sizes: `docs/stories/v2-stage-010/decisions.md` D-29.)
+  - **Amendment note (Phase D, 2026-12-10).** V2-STAGE-010 uses the arch for the `held_up` stop of a hazard (cause `terrain`). Decisions: D-13 (the arch is a seventh shape), D-61 (Jeff approved the amendment), D-24 and D-29 (all seven glyphs size as a share of screen height), D-106 (card glyph 3.0 percent of height, floor 24 px, cap 26 px; why-card glyph 4.0 percent, floor 28 px, cap 40 px). The art file is `assets/ui/stage_stop_glyphs/stop_held_up.png`. The rule 'no new shape for terrain or Directive causes' still holds for every other cause: the arch is the only exception.
 - Do not use these shapes for anything else (Adinkra marks, badges). Hexagon, octagon and arrow already carry other meanings on the board (`SituationMarkerDraw.gd`); keep the glyph set in the Echo bar only.
 
 ## OPEN — questions and assumptions

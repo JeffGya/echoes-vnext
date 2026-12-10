@@ -151,6 +151,7 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 		return "not_exploring"
 
 	explore_map["hazard_beats"] = []
+	explore_map["hazard_damage"] = []
 
 	# V2-STAGE-004-P2: resolve directive once for this turn
 	var directive := directive_service.get_active_directive()
@@ -292,6 +293,9 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 		"ledger": MovementHazardService.new_ledger(), "save_data": flow_ctx.save_data,
 		"bands": ConfigService.get_maturity_expression_band_by_standing(config_service), "logger": logger, "t": t,
 		"realm_seed": _adv_realm_seed, "stage_index": stage_index, "turn": int(explore_map.get("turn_count", 0)),
+		"explored": explored_cells,
+		# D-90 gate: no ambush in the prologue, nor in stage index 0 of the player's first real realm (run_index 0).
+		"ambush_allowed": StageHazardServiceScript.ambush_allowed(flow_ctx.realm_id, int(RealmService.get_active(flow_ctx).get("run_index", 0)), stage_index),
 	}
 	var hazard_note := ""
 	var slip_cell: Dictionary = {}
@@ -416,6 +420,9 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 				if StageHazardServiceScript.reveal_step(explore_map, reveal_radius, slip_cell, steps, look_party, directive_look, look_cfg, _adv_realm_seed, stage_index) > 0:
 					exposure = StageExposureMapScript.price_map(explore_map, category_map, exposure_cfg, hazard_cfg)
 					terrain_costs = StageExposureMapScript.to_terrain_costs(exposure, tolerance, int(StageExposureMapScript.cfg_num(exposure_cfg, "price_scale")))
+				# After the slip-cell fog lift, so the gate sees what the sweep below will reveal. The arrival check engages it.
+				if bool(hit.get("trap", false)):
+					StageHazardServiceScript.spring_trap(explore_map, str(hit["hazard_id"]), slip_cell, hazard_fx)
 			reveal_kind = "held_up"
 			final_reason = "interrupted"
 			break

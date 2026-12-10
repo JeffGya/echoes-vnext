@@ -78,7 +78,11 @@ static func look(hazard: Dictionary, distance: int, party: Array, directive_look
 	if not party.is_empty():
 		party_attention = _num(look_cfg, "party_max_weight") * best + _num(look_cfg, "party_mean_weight") * sum / party.size()
 	var ability := ability_of(party_attention, float(directive_look.get("stop_willingness", 0.0)), look_cfg)
-	var difficulty := _num(_sub(cfg, "conceal"), str(hazard.get("type", ""))) + _num(look_cfg, "distance_step") * float(distance - 1)
+	var conceal := _num(_sub(cfg, "conceal"), str(hazard.get("type", "")))
+	# D-90: a trapped hazard has its own, lower conceal, so a perceptive party can notice the trap.
+	if bool(hazard.get("trapped", false)) and _sub(cfg, "trap").has("conceal"):
+		conceal = _num(_sub(cfg, "trap"), "conceal")
+	var difficulty := conceal + _num(look_cfg, "distance_step") * float(distance - 1)
 	var jitter_range := _num(look_cfg, "jitter")
 	var rng := CampaignSeed.get_rng_from(realm_seed, _STREAM % [stage_index, hazard_index(hazard), distance])
 	var jitter := rng.randf_range(-jitter_range, jitter_range)

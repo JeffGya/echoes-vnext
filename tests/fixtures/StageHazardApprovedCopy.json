@@ -1,0 +1,20 @@
+{
+ "_status": "APPROVED (Jeff 2026-12-09, ANSWERS #89; log_missed_triggered changed on 2026-12-09, D-104). A word changes only with a new approval. ambush_banner is a rotating set of 3 lines.",
+ "why_noticed": "{name} spots bad ground ahead.",
+ "why_missed": "Nobody saw it in time.",
+ "why_slipped": "The ground has given way.",
+ "why_held": "The ground restricts. They can't move.",
+ "why_burned": "The ground burns!",
+ "stop_title_held_up": "They are held up.",
+ "known_slowing": "The ground looks wrong. They slow down.",
+ "log_noticed_avoided": "{name} spotted bad ground. They went around it.",
+ "log_missed_triggered": "Nobody saw it in time. The ground gave way under them.",
+ "why_unstable_no_side_cell": "The ground shifts. It holds.",
+ "log_missed_binding": "Nobody saw it in time. Something held on to them.",
+ "log_missed_burning": "Nobody saw it in time. The ground burned them.",
+ "ambush_banner": [
+  "Someone was expecting you. I did not mention it.",
+  "Not every welcome is a kind one.",
+  "Careful. Someone here has been very patient."
+ ]
+}

@@ -13,6 +13,7 @@ const MAX_HP := 120
 static func register(runner: CoreTestRunner) -> void:
 	var t := StageHazardCombatTests
 	runner.register_test("hazard_combat/stage_damage_applied_at_combat_spawn_min_one", Callable(t, "_t_applied"))
+	runner.register_test("hazard_combat/stage_damage_spawn_hp_30_minus_3", Callable(t, "_t_hp_30"))
 	runner.register_test("hazard_combat/stage_damage_resets_after_spawn", Callable(t, "_t_resets"))
 	runner.register_test("hazard_combat/stage_damage_unknown_echo_ignored", Callable(t, "_t_unknown"))
 	runner.register_test("hazard_combat/stage_damage_not_applied_to_keeper_intro", Callable(t, "_t_keeper_source"))
@@ -80,6 +81,18 @@ static func _t_applied() -> Dictionary:
 		return _fail("counter 3 on max_hp 120 starts at 117, got %s" % [hp])
 	if int(hp.get("echo_he_1", -1)) != 1:
 		return _fail("a counter above max_hp starts at 1, never 0, got %s" % [hp])
+	return {"ok": true}
+
+
+# Hand: max_hp 30, counter 3 -> 30 - 3 = 27, entry erased; counter 29 -> 1 (the cap max_hp - 1 leaves 1).
+# Mutation: replace `max_hp - counter` with `max_hp` in consume_spawn_damage -> 27 fails.
+static func _t_hp_30() -> Dictionary:
+	var map := {"stage_damage": {"a": 3, "b": 29}}
+	var a := {"id": "a", "current_hp": 30, "stats": {"max_hp": 30}}
+	var b := {"id": "b", "current_hp": 30, "stats": {"max_hp": 30}}
+	var used: bool = StageHazardEffectsTests.Hazards.consume_spawn_damage(map, a) and StageHazardEffectsTests.Hazards.consume_spawn_damage(map, b)
+	if not used or int(a["current_hp"]) != 27 or int(b["current_hp"]) != 1 or not (map["stage_damage"] as Dictionary).is_empty():
+		return _fail("30 - 3 = 27 and 30 - 29 = 1, entries erased; got %s %s %s" % [a["current_hp"], b["current_hp"], map])
 	return {"ok": true}
 
 
