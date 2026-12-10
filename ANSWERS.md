@@ -930,3 +930,13 @@
 **Date:** 2026-11-10
 
 ---
+
+## #93 — The Sanctum pulse runs in real time and per completed Realm (2026-12-10)
+
+**Q:** Does the Sanctum pulse (V2-SANCTUM-004) run in real time, only per completed Realm, or both?
+**A:** Both. The pulse is the Sanctum's shared house-condition clock. Sanctum events, institutions and other house systems need it while the player is in the game, so it cannot run only when a Realm ends. A real-time tick and a Realm-complete tick both call the same pulse service. Each tick uses its own trigger token. The core never reads the clock: the caller passes the time in. Every pulse tick rebuilds the Sanctum snapshot, so the screen never shows stale values. Jeff: "The pulse is sanctum related and should run real time. Sanctum pulse is needed for sanctum events and other institutions and other things. It can't be just on real completion."
+**Open (Jeff decides, not yet answered):** the real-time interval; whether the tick runs during a stage or a fight; whether Thread aging runs on the real-time tick or only on the Realm tick.
+**Source:** Jeff, 2026-12-10 (stale Sanctum emotion chips, bank timer path)
+**Date:** 2026-12-10
+
+---

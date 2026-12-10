@@ -89,6 +89,7 @@ static func register(runner) -> void:
 	runner.register_test("snapshot_purity/generic_double_build_is_stable", func(): return test_purity_generic_double_build_is_stable())
 	runner.register_test("snapshot_purity/dispatch_clears_pending_flags_after_publish", func(): return test_purity_dispatch_clears_pending_flags_after_publish())
 	runner.register_test("snapshot_purity/dispatch_preserves_pending_return_notification_until_sanctum", func(): return test_purity_dispatch_preserves_pending_return_notification_until_sanctum())
+	runner.register_test("snapshot_purity/bank_interval_settle_rebuilds_emotion_status", func(): return test_purity_bank_interval_settle_rebuilds_emotion_status())
 	# V2-INFRA-003 Phase 5 Slice B — ResolveSnapshotBuilder's own purity guard.
 	runner.register_test("snapshot_purity/resolve_builder_double_build_is_stable", func(): return test_purity_resolve_builder_double_build_is_stable())
 	runner.register_test("snapshot_purity/stop_short_and_mark_keys_are_copies", func(): return test_purity_stop_short_and_mark_keys_are_copies())
@@ -1013,6 +1014,55 @@ static func test_purity_dispatch_clears_pending_flags_after_publish() -> Diction
 		mismatches.append("expected settlement response to carry show_awakening_overlay=false")
 	if data2.has("return_notification"):
 		mismatches.append("expected settlement response to omit return_notification")
+
+	if not mismatches.is_empty():
+		return { "ok": false, "error": " | ".join(mismatches) }
+	return { "ok": true }
+
+
+## The bank-timer settle recovers Echo emotion in save_data. The returned Sanctum snapshot must show
+## the recovered status, not the pre-settle one, and must still show the Ase balance.
+static func test_purity_bank_interval_settle_rebuilds_emotion_status() -> Dictionary:
+	var env := _setup_sanctum_env("purity_bank_settle_emotion")
+	if not bool(env.get("ok", false)):
+		return env
+	var runtime: FlowRuntime = env["runtime"]
+	var save: Dictionary = runtime.get_save_data()
+	var roster: Array = save["sanctum"]["roster"]
+	var echo: Dictionary = roster[0]
+	var echo_id := str(echo.get("id", ""))
+	var emo: Dictionary = echo["emotion"]
+	emo["morale_base"] = 50
+	emo["morale_current"] = 20
+	emo["fear_current"] = 0
+	emo["fear_base"] = 0
+	save["economy"]["last_emotion_settle_unix"] = 1_700_000_000
+	save["economy"]["last_settle_unix"] = 1_700_000_000
+	save["economy"]["ase"] = 100
+	var status_before := EmotionStatusLean.status_of_emotion(emo)
+
+	var out := runtime.dispatch({ "type": "economy.settle_time", "now_unix": 1_700_001_200, "source": "bank.interval" })
+
+	var mismatches: Array = []
+	var status_saved := EmotionStatusLean.status_of_emotion(echo["emotion"])
+	if status_saved == status_before:
+		mismatches.append("setup: recovery did not change the saved status (%s)" % status_before)
+	var data: Dictionary = out.get("data", {})
+	var found := false
+	for entry_v in data.get("echo_detail_roster", []):
+		var entry: Dictionary = entry_v
+		if str(entry.get("id", "")) == echo_id:
+			found = true
+			if str(entry.get("emotional_status", "")) != status_saved:
+				mismatches.append("echo_detail_roster status %s, saved status %s" % [entry.get("emotional_status"), status_saved])
+	if not found:
+		mismatches.append("echo missing from echo_detail_roster")
+	for entry_v in data.get("roster_preview", []):
+		var entry: Dictionary = entry_v
+		if str(entry.get("id", "")) == echo_id and str(entry["emotion"].get("emotional_status", "")) != status_saved:
+			mismatches.append("roster_preview status is stale")
+	if int(data.get("ase_balance", -1)) != runtime.econ.get_ase():
+		mismatches.append("ase_balance does not match the economy balance")
 
 	if not mismatches.is_empty():
 		return { "ok": false, "error": " | ".join(mismatches) }

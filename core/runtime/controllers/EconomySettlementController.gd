@@ -33,7 +33,7 @@
 # for the full three-settlements/three-clocks writeup.
 #
 # FlowRuntime validates the returned snapshot without re-entering the state. The bank timer
-# can update the Sanctum balance in that snapshot while keeping the rest of the screen data.
+# rebuilds the Sanctum snapshot with the pure SanctumSnapshotBuilder, so no entry side effects run.
 #
 # economy.ase.spend's pre-extraction body called _handle_economy_settle_time inline (with its
 # own unconditional refresh) BEFORE spend_ase(), then refreshed AGAIN at the end — two refresh
@@ -76,16 +76,10 @@ func handle_settle_time(action: Dictionary, t: int) -> FlowActionOutcome:
 	if action.get("source") != "bank.interval" or snapshot.get("type") != FlowStateIds.SANCTUM:
 		return FlowActionOutcome.snapshot_outcome(snapshot)
 
-	var data: Dictionary = snapshot["data"]
-	var balance := econ.get_ase()
-	if data.get("ase_balance") == balance:
-		return FlowActionOutcome.snapshot_outcome(snapshot)
-
-	var updated := snapshot.duplicate()
-	var updated_data := data.duplicate()
-	updated_data["ase_balance"] = balance
-	updated["data"] = updated_data
-	return FlowActionOutcome.snapshot_outcome(updated)
+	# Settle changes Echo emotion and institution state, so the whole Sanctum projection is
+	# rebuilt. The old build tick is kept: the tick is not a new Sanctum entry.
+	var built_t := int((snapshot.get("meta", {}) as Dictionary).get("t", t))
+	return FlowActionOutcome.snapshot_outcome(SanctumSnapshotBuilder.build(flow_ctx, built_t))
 
 
 ## economy.ase.add — direct Ase grant (debug / reward paths that don't go through settle).
