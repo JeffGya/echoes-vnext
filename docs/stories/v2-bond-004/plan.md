@@ -10,7 +10,9 @@ Legend: [x] done and checked, [~] built, waiting for proof or review, [ ] not st
 Phase 0
 - [x] P0 feasibility. Report in `p0-feasibility.md`; answers recorded as D-38 to D-45.
 - [x] P1 numbers. Report in `p1-numbers.md`; answers D-37, D-44 to D-47, D-50.
-- [~] P2 mockup (status 2026-12-11: v4 in `mockups/v4/` after Jeff's picks D-58 to D-61: A1 popover, B1 tags, C inside bar, D1 hedged; waiting for Jeff's next review). v1 rejected (not like the game). v2 reviewed by Jeff 2026-12-11: layout accepted, 12 changes (D-55); bond lines removed everywhere. v3 revision in progress (`mockups/v3/`), must use the real Resolve, Sanctum and combat screens. Sanctum spacing cut (D-55 k). Animation and keyboard not checked by the agent. Look in `mockup-look.md`. Art list comes after the mockup is approved.
+- [x] P2 mockup: v4 LOCKED and APPROVED by Jeff 2026-12-11 (`mockups/v4/`; decisions D-58 to D-63). Scope: build all of it including general stage UI changes (D-63). Crossing glow still undecided. Art list and prompts still to come (artist). COMMITTED (d230e3fa).
+- [x] Art list: written by the artist (`art-list.md`, 2026-12-11). Jeff: crossing glow KEPT (D-64); UI art comes later, so the build uses placeholder files with final names and a solid border for the rite box (D-65); tag and pill text 14 px and ink waiting ring decided by main chat as recommended (Jeff may change). Real art is Jeff's job later; swap is a same-name file.
+- [~] P2 (old note, history): v4 after picks D-58 to D-61; v1 rejected v1 rejected (not like the game). v2 reviewed by Jeff 2026-12-11: layout accepted, 12 changes (D-55); bond lines removed everywhere. v3 revision in progress (`mockups/v3/`), must use the real Resolve, Sanctum and combat screens. Sanctum spacing cut (D-55 k). Animation and keyboard not checked by the agent. Look in `mockup-look.md`. Art list comes after the mockup is approved.
 - [ ] P3 commit of docs: only when Jeff asks.
 
 Phase A (behaviour-neutral)
@@ -21,8 +23,8 @@ Phase A (behaviour-neutral)
 - [x] A4 writers moved: recruit, vow, contact, rite, party met. Resolve and Apply faces built. `weave_thread_char` 52/52 pass.
 - [x] A5 pair record fields and `met` fold: 14 short suites pass; main chat ran snapshot_fingerprint 2/2, fingerprint_combat, fingerprint_determinism_combat, fingerprint_protect, combat_baseline 18/18, stage 10/10: all pass, no recorded value moved. COMMITTED with A0 to A4 as one commit (A0-A5). `party_encounters` removed; old saves not migrated (new save needed for the Phase A playtest). Decided: duplicate event blocking only with `once: true` (option A); party row order for same-tier partners may now follow bond order (accepted as part of A5 cause).
 - [x] A6 `BondConsequenceService` becomes a caller (6a triggers, 6b aftermath, 6c rival seeds): 9 short suites pass; 5400-case parity test against a frozen copy of the old code (mutation check fails as it should); main chat ran the 15 fingerprint and baseline suites one by one: all 0 failed, code diff hash unchanged by the run. Combat events now store `reason` and `event_key` "combat.triggers" in the pair events ring; no fingerprint moved. COMMITTED.
-- [~] A7 delete `SocialGraphService` and old getters: built; 14 short suites pass; `SocialGraphService.gd` deleted, callers and tests moved, CONVENTIONS and canon-index minimally corrected (full rewrite in Phase E). Main chat is running 7 fingerprint suites (script `run_a7.sh`). Open: two unwired prototype files still preload the deleted file (decision for Jeff: keep or delete). Commits so far: f27a609d docs, c4df363e A0-A5, 85222530 A6.
-- [ ] A8 QA of the combined tree.
+- [x] A7 delete `SocialGraphService` and old getters: 14 short suites pass; main chat ran 7 fingerprint and baseline suites one by one, all 0 failed, code hash unchanged. `SocialGraphService.gd` deleted, callers and tests moved, CONVENTIONS and canon-index minimally corrected (full rewrite in Phase E). Two unwired prototype files stay broken (D-62, note in Phase E). COMMITTED (5b6cad72). Commits: f27a609d docs, c4df363e A0-A5, 85222530 A6, 5b6cad72 A7, d230e3fa mockups and docs.
+- [~] A8 QA of the combined tree (qa-verifier, opus): verdict: no moved strength, emotion, recovery, RNG or combat value; 15 short suites pass. Findings: F1 same-tier party row order may change (Jeff accepts, D-66); F2 `bond_tier_cuts` reaches no production reader; F3 old saves show no bond rows (new game needed for the playtest); F4 one A0 contact assertion lost coverage plus stale labels; F5 docs name deleted classes (Phase E); F6 unused Ask functions are Phase C scaffolding. Fixes for F2, F4 and a combat-with-met-only test are in progress (sonnet agent).
 - [ ] Temporary bond ledger dump, then Jeff's Phase A playtest, then the Phase A pull request (when Jeff says).
 
 Phase B: [ ] B1 recovery compose, [ ] B2 floor and cap, [ ] B3 `met` = deployed together.
@@ -122,7 +124,17 @@ Owner: mechanics-developer (opus for the cause proof). Each step: predict the mo
 
 Tests: new suite `stage_bond_interrupt` and `bond_system`. Add both to the shard map, `scripts/check-shard-map.sh` and `AGENTS.md` suite lists.
 
-## Phase D: frontend (only after backend C9 and the approved mockup)
+## Phase D: frontend (only after backend C9; mockup v4 is APPROVED, D-63)
+SCOPE CHANGE (D-63, Jeff 2026-12-11): this phase builds the WHOLE v4 mockup, including the general path-screen changes. Stage is the focus. The step list below is the original one; the D-63 steps D0a to D0e are added and run first (shared components before bond use, LESSONS #47). The source of truth for what to build is `mockups/v4/` (README lists what is in it).
+
+| Step | Work | Notes |
+|---|---|---|
+| D0a | Path screen shell: Advance on the right, quiet outline "To the Sanctum" on the left; party card small and fitted, arch glyph beside the name; health on every Echo card (the real card already supports hp; confirm in game). | General screen change. Sizes as share of height with floor and cap. |
+| D0b | Top-left card (`HudStrip`, `RealmExploreHudCard`): no panel, outlined cream text, slight vignette behind the top-left. Same method for the combat turn order text. | Contrast on sand relies on the outline. |
+| D0c | Barks: card barks above the Echo card (no name, persistent via `BarkPopupLayer` persist, tap target and clear on Advance); party barks stay on the token as today. Bark lane in the stack. | Applies to ALL stage barks. Check 960x540 space. |
+| D0d | General Echo popover (card tap) as a reusable component with sections; bonds are the first section (real Bonds rows). B1 tags on the card ("2 close", "1 strained"; close = Friendly or higher, strained = Wary or lower). | Popover is general; keep it free of bond logic. |
+| D0e | Out card variant for the Echo card on the path bar and in the fight bar; a `benched` list in the encounter snapshot (mechanics) so the fight bar can draw her card; no board token. | Backend item belongs to C8. |
+| D1 to D5 | As below. | |
 
 | Step | Work | Notes |
 |---|---|---|
