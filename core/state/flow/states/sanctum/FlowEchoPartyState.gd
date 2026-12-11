@@ -21,7 +21,7 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 	var prog_cfg: Dictionary = {}
 	var calling_cfg: Dictionary = {}
 	var skill_defs: Dictionary = {}
-	var bond_thresholds: Dictionary = {}
+	var bond_cfg: Dictionary = ConfigService.get_bond_cfg(flow_ctx.config_service)
 	if flow_ctx.config_service != null:
 		var bal: Dictionary = flow_ctx.config_service.get_balance()
 		var bd: Dictionary = bal.get("data", {})
@@ -38,11 +38,6 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 			var defs_v: Variant = (skills_v as Dictionary).get("definitions", {})
 			if defs_v is Dictionary:
 				skill_defs = defs_v as Dictionary
-		var sanctum_cfg_v: Variant = bd.get("sanctum", {})
-		if sanctum_cfg_v is Dictionary:
-			var bt_v: Variant = (sanctum_cfg_v as Dictionary).get("bond_thresholds", {})
-			if bt_v is Dictionary:
-				bond_thresholds = bt_v as Dictionary
 
 	var bonds: Array = []
 	var roster: Array = []
@@ -93,7 +88,7 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 			BondService.met_partners(bonds, str(e.get("id", ""))),
 			roster,
 			bonds,
-			{ "thresholds": bond_thresholds }
+			bond_cfg
 		)
 
 		echo_entries.append({

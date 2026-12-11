@@ -45,7 +45,7 @@ static func _build_echo_detail_roster(
 	roster: Array,
 	active_party_ids: Array,
 	bonds: Array,
-	bond_thresholds: Dictionary,
+	bond_cfg: Dictionary,
 	skills_cfg: Dictionary,
 	prog_cfg: Dictionary,
 	max_level: int,
@@ -106,7 +106,7 @@ static func _build_echo_detail_roster(
 				BondService.met_partners(bonds, str(echo.get("id", ""))),
 				roster,
 				bonds,
-				{ "thresholds": bond_thresholds }
+				bond_cfg
 			),
 			# V2-PROG-010: maturity expression fields (simulation-internal — not displayed as labels)
 			"expression_band":  MaturityExpressionService.get_expression_band(

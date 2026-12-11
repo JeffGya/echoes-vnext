@@ -35,6 +35,8 @@ const _TESTS: Array = [
 	"combat_triggers_reasons_in_pass_order",
 	"combat_aftermath_matches_legacy",
 	"rival_seeds_match_legacy",
+	"party_rows_follow_tier_cuts",
+	"met_records_do_not_change_real_combat",
 ]
 
 
@@ -892,4 +894,126 @@ static func _t_rival_seeds_match_legacy() -> Dictionary:
 	_eq(errs, "seeds: canonical, pair order, duplicate id seeded once, known skipped", JSON.stringify(res["incident_seeds"]),
 		JSON.stringify([["a", "d"], ["a", "b"]]))
 	_eq(errs, "resolve leaves incidents alone", incidents.size(), 2)
+	return _res(errs)
+
+
+# ── party rows read the tier cuts and thresholds from config ────────────────
+
+static func _row_fixture(cs: ConfigService) -> FlowContext:
+	var fc := FlowContext.new()
+	fc.config_service = cs
+	var roster: Array = []
+	for i in range(3):
+		roster.append({ "id": "echo_%04d" % (i + 1), "name": "Echo %d" % (i + 1), "rank": 1, "level": 1, "xp": 0, "emotion": {}, "stats": {} })
+	var bonds: Array = []
+	bonds = BondService.apply_pair_changes(bonds, [{ "a": "echo_0001", "b": "echo_0002", "delta": 40 }, { "a": "echo_0001", "b": "echo_0003", "delta": -50 }], ConfigService.get_bond_cfg(cs))
+	bonds = BondService.record_met(bonds, [["echo_0001", "echo_0002"], ["echo_0001", "echo_0003"]], "party_toggle", 0)
+	fc.save_data = { "economy": { "ase": 0 }, "sanctum": { "roster": roster, "active_party_ids": [], "bonds": bonds } }
+	return fc
+
+
+## "tier|type" per partner row of echo 1, from both production row builders.
+static func _row_shapes(fc: FlowContext) -> Dictionary:
+	var party: Array = (FlowEchoPartyState.build_snapshot(fc, 0)["data"] as Dictionary)["echoes"]
+	var detail: Array = (SanctumSnapshotBuilder.build(fc, 0)["data"] as Dictionary)["echo_detail_roster"]
+	var out: Dictionary = {}
+	for pair: Array in [["party", party], ["sanctum", detail]]:
+		var rows: Array = []
+		for r_v: Variant in ((pair[1] as Array)[0] as Dictionary)["bond_entries"]:
+			var r: Dictionary = r_v
+			rows.append("%s|%d|%s" % [r["echo_id"], int(r["tier"]), r["bond_type"]])
+		out[pair[0]] = rows
+	return out
+
+
+static func _t_party_rows_follow_tier_cuts() -> Dictionary:
+	var errs: Array = []
+	var cs := _cs()
+	var base: Dictionary = _row_shapes(_row_fixture(cs))
+	var want: Array = ["echo_0003|-3|rival", "echo_0002|2|friend"]
+	_eq(errs, "default party rows", base["party"], want)
+	_eq(errs, "default sanctum rows", base["sanctum"], want)
+
+	var moved := _cs()
+	var sanctum: Dictionary = (moved._balance["data"] as Dictionary)["sanctum"]
+	_eq(errs, "default cuts present", sanctum.get("bond_tier_cuts", []).size(), 5)
+	sanctum["bond_tier_cuts"] = [20, 45, 60, 80, 95]
+	var shifted: Dictionary = _row_shapes(_row_fixture(moved))
+	var want_moved: Array = ["echo_0003|-2|rival", "echo_0002|1|friend"]
+	_eq(errs, "moved cuts, party rows", shifted["party"], want_moved)
+	_eq(errs, "moved cuts, sanctum rows", shifted["sanctum"], want_moved)
+
+	sanctum["bond_thresholds"] = { "rival_max": -60, "friend_min": 45 }
+	var thr: Dictionary = _row_shapes(_row_fixture(moved))
+	var want_thr: Array = ["echo_0003|-2|neutral", "echo_0002|1|neutral"]
+	_eq(errs, "moved thresholds, party rows", thr["party"], want_thr)
+	_eq(errs, "moved thresholds, sanctum rows", thr["sanctum"], want_thr)
+	return _res(errs)
+
+
+# ── met-only records leave a real combat unchanged ──────────────────────────
+
+## One real combat to combat_over, the way CombatBaselineTests drives it. Returns everything a bond
+## record could reach: the action log, final HP, emotion, the bond result and every pair strength.
+static func _combat_run(with_met_records: bool) -> Dictionary:
+	var env: Dictionary = FlowFingerprintTests._setup_encounter(EncounterResolutionModes.COMBAT, "bond_sys_met")
+	if env.is_empty():
+		return { "error": "setup failed" }
+	var runtime: FlowRuntime = env["runtime"]
+	var fc: FlowContext = env["flow_ctx"]
+	var ectx: EncounterContext = env["ectx"]
+	var ids: Array = env["party_ids"]
+	var sanctum: Dictionary = fc.save_data["sanctum"]
+	if with_met_records:
+		var pairs: Array = []
+		for i in range(ids.size()):
+			for j in range(i + 1, ids.size()):
+				pairs.append([ids[i], ids[j]])
+		sanctum["bonds"] = BondService.record_met([], pairs, "party_toggle", 0)
+	else:
+		sanctum["bonds"] = []
+	var action_log: Array = []
+	runtime.dispatch({ "type": "combat.init" })
+	for _r in range(CombatBaselineTests.MAX_ROUNDS):
+		runtime.dispatch({ "type": "combat.confirm_round" })
+		action_log.append(ectx.last_round_results.duplicate(true))
+		var guard: int = 0
+		while guard < 40 and not bool(ectx.combat_state.get("combat_over", false)) and str(ectx.combat_state.get("round_phase", "")) == "in_round":
+			guard += 1
+			runtime.dispatch({ "type": "combat.next_actor" })
+			action_log.append(ectx.last_round_results.duplicate(true))
+		if bool(ectx.combat_state.get("combat_over", false)):
+			break
+	var hp: Dictionary = {}
+	for a_v: Variant in ectx.actors:
+		hp[str((a_v as Dictionary).get("id", ""))] = int((a_v as Dictionary).get("current_hp", -1))
+	var strengths: Dictionary = {}
+	for i in range(ids.size()):
+		for j in range(i + 1, ids.size()):
+			strengths["%s|%s" % [ids[i], ids[j]]] = int(BondService.get_edge(sanctum["bonds"], ids[i], ids[j]).get("strength", 0))
+	var roster_emotion: Array = []
+	for e_v: Variant in sanctum["roster"]:
+		roster_emotion.append(CombatBaselineTests._actor_emotion(e_v as Dictionary))
+	return {
+		"combat_over": bool(ectx.combat_state.get("combat_over", false)),
+		"action_log": JSON.stringify(action_log, "", true).sha256_text(),
+		"actions": action_log.size(),
+		"hp": hp,
+		"emotion": CombatBaselineTests._emotion_snapshot(ectx.actors),
+		"roster_emotion": roster_emotion,
+		"bond_outcome": JSON.stringify(fc.bond_outcome, "", true),
+		"strengths": strengths,
+	}
+
+
+static func _t_met_records_do_not_change_real_combat() -> Dictionary:
+	var errs: Array = []
+	var without: Dictionary = _combat_run(false)
+	var with_met: Dictionary = _combat_run(true)
+	if without.has("error") or with_met.has("error"):
+		return { "ok": false, "error": "fixture: %s" % str(without.get("error", with_met.get("error"))) }
+	_eq(errs, "combat reached its end", [without["combat_over"], with_met["combat_over"]], [true, true])
+	_eq(errs, "combat ran more than one action", int(without["actions"]) > 1, true)
+	for key: String in ["action_log", "hp", "emotion", "roster_emotion", "bond_outcome", "strengths"]:
+		_eq(errs, key, with_met[key], without[key])
 	return _res(errs)

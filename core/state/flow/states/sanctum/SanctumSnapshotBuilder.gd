@@ -111,15 +111,7 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 	var active_party_ids: Array = active_party_ids_v if active_party_ids_v is Array else []
 	var bonds_v: Variant = sanctum.get("bonds", [])
 	var bonds: Array = bonds_v if bonds_v is Array else []
-	var bond_thresholds: Dictionary = {}
-	if flow_ctx.config_service != null:
-		var _bond_bal: Dictionary = flow_ctx.config_service.get_balance()
-		var _bond_data_v: Variant = _bond_bal.get("data", {})
-		var _bond_data: Dictionary = _bond_data_v if _bond_data_v is Dictionary else {}
-		var _bond_sanctum_v: Variant = _bond_data.get("sanctum", {})
-		var _bond_sanctum: Dictionary = _bond_sanctum_v if _bond_sanctum_v is Dictionary else {}
-		var _bond_thresholds_v: Variant = _bond_sanctum.get("bond_thresholds", {})
-		bond_thresholds = _bond_thresholds_v if _bond_thresholds_v is Dictionary else {}
+	var bond_cfg: Dictionary = ConfigService.get_bond_cfg(flow_ctx.config_service)
 
 	# V2-PROG-009: Read current Ase balance for can_afford calculation in skill entries.
 	var _economy_v: Variant = flow_ctx.save_data.get("economy", {})
@@ -132,7 +124,7 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 		roster,
 		active_party_ids,
 		bonds,
-		bond_thresholds,
+		bond_cfg,
 		skills_cfg,
 		prog_cfg,
 		max_level,

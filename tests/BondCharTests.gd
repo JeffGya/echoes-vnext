@@ -454,9 +454,8 @@ static func _t_contact_dispatch_applies_effects() -> Dictionary:
 	return _res(errs)
 
 
-## KNOWN DEFECT (V2-BOND-004 will change this): ContactController reads
-## data.sanctum.bond_triggers.thresholds, a path that does not exist, and falls back to 30 and -30.
-## Since A2 R1 the social effect follows the moved line, so a moved line logs no event for this pair.
+## ContactController passes ConfigService.get_bond_cfg to the social effect and to apply_pair_changes,
+## so both the effect and the logged bond types follow data.sanctum.bond_thresholds.
 static func _t_contact_threshold_path_is_wrong() -> Dictionary:
 	var errs: Array = []
 	var cs := _cs()
@@ -465,19 +464,27 @@ static func _t_contact_threshold_path_is_wrong() -> Dictionary:
 	_eq(errs, "the real key is bond_thresholds", ((_data(cs)["sanctum"] as Dictionary)["bond_thresholds"] as Dictionary).has("rival_max"), true)
 
 	var snap := ConversationRepairTests._capture_save()
-	var fx := _contact_runtime([["echo_0001", "echo_0002", -45], ["echo_0001", "echo_0003", 10]])
+	var fx := _contact_runtime([["echo_0001", "echo_0002", -45], ["echo_0001", "echo_0003", 25]])
 	var runtime: FlowRuntime = fx["runtime"]
 	var moved: Dictionary = ((runtime.config_service._balance["data"] as Dictionary)["sanctum"] as Dictionary)["bond_thresholds"]
 	moved["rival_max"] = -60
+	moved["friend_min"] = 20
 	runtime.dispatch({ "type": "stage.speak_response", "echo_id": "echo_0001" })
 	ConversationRepairTests._restore_save(snap)
-	# -45 is neutral under the moved line (-60), so no bond delta is applied and nothing is logged.
+	# -45 is neutral under the moved rival line (-60): no delta, nothing logged.
+	# 25 is a friend under the moved friend line (20): the pair gets a delta and the log names the moved type.
 	var seen: String = ""
+	var seen_friend: String = ""
 	for ev: Dictionary in runtime.logger.get_logs():
-		if str(ev["type"]) == "sanctum.bond_updated" and str(ev["data"].get("actor_b", "")) == "echo_0002":
-			seen = "%s>%s" % [ev["data"]["bond_type_before"], ev["data"]["bond_type_after"]]
-	# V2-BOND-004 A2 R1: ConversationService now follows config
-	_eq(errs, "no bond event under the moved bond_thresholds", seen, "")
+		if str(ev["type"]) != "sanctum.bond_updated":
+			continue
+		var pair_txt: String = "%s>%s" % [ev["data"]["bond_type_before"], ev["data"]["bond_type_after"]]
+		if str(ev["data"].get("actor_b", "")) == "echo_0002":
+			seen = pair_txt
+		elif str(ev["data"].get("actor_b", "")) == "echo_0003":
+			seen_friend = pair_txt
+	_eq(errs, "no bond event for -45 under moved rival_max", seen, "")
+	_eq(errs, "logged type for 25 follows moved friend_min", seen_friend, "friend>friend")
 	return _res(errs)
 
 
@@ -542,7 +549,7 @@ static func _t_rite_non_chosen_bond_delta_is_flat() -> Dictionary:
 	var bonds: Array = (fc.save_data["sanctum"] as Dictionary)["bonds"]
 	_eq(errs, "friend +80 drops 9", _str(bonds, "echo_0001", "echo_0002"), 71)
 	_eq(errs, "rival -80 drops 9", _str(bonds, "echo_0001", "echo_0003"), -89)
-	_eq(errs, "no edge is created at -9", _str(bonds, "echo_0001", "echo_0004"), -9)
+	_eq(errs, "non-chosen echo with no edge gets one at -9", _str(bonds, "echo_0001", "echo_0004"), -9)
 	_eq(errs, "morale delta applied", int((echoes[1]["emotion"] as Dictionary)["morale_current"]) - 60, -8)
 	_eq(errs, "log written", lg.get_logs().filter(func(e: Dictionary) -> bool: return str(e["type"]) == "weave.non_chosen.applied").size(), 1)
 	return _res(errs)
@@ -613,19 +620,17 @@ static func _t_vow_break_hits_every_edge() -> Dictionary:
 	return _res(errs)
 
 
-## KNOWN DEFECT (V2-BOND-004 will change this): VowService reads data.bonds, which does not exist, and
-## falls back to 30 and -30. The real key is data.sanctum.bond_thresholds.
+## VowService reads data.sanctum.bond_thresholds (A4 W2). The old data.bonds key is ignored.
 static func _t_vow_break_threshold_path_is_wrong() -> Dictionary:
 	var errs: Array = []
 	var cs := _cs()
 	var cfg: Dictionary = cs.get_balance()
-	_eq(errs, "no data.bonds in real config", (cfg["data"] as Dictionary).has("bonds"), false)
-	_eq(errs, "fallback", JSON.stringify(VowService._get_bond_thresholds(cfg)), JSON.stringify({ "friend_min": 30, "rival_max": -30 }))
+	_eq(errs, "no data.bonds key in real config", (cfg["data"] as Dictionary).has("bonds"), false)
+	_eq(errs, "default config gives 30 and -30", JSON.stringify(VowService._get_bond_thresholds(cfg)), JSON.stringify({ "friend_min": 30, "rival_max": -30 }))
 	((cfg["data"] as Dictionary)["sanctum"] as Dictionary)["bond_thresholds"] = { "rival_max": -60, "friend_min": 70 }
-	# V2-BOND-004 A4 W2: VowService now reads data.sanctum.bond_thresholds
 	_eq(errs, "moved sanctum.bond_thresholds is followed", JSON.stringify(VowService._get_bond_thresholds(cfg)), JSON.stringify({ "friend_min": 70, "rival_max": -60 }))
-	(cfg["data"] as Dictionary)["bonds"] = { "rival_max": -60, "friend_min": 70 }
-	_eq(errs, "data.bonds would be read", JSON.stringify(VowService._get_bond_thresholds(cfg)), JSON.stringify({ "friend_min": 70, "rival_max": -60 }))
+	(cfg["data"] as Dictionary)["bonds"] = { "rival_max": -10, "friend_min": 15 }
+	_eq(errs, "data.bonds is ignored", JSON.stringify(VowService._get_bond_thresholds(cfg)), JSON.stringify({ "friend_min": 70, "rival_max": -60 }))
 
 	# The thresholds reach only the logged bond types, never the strength.
 	var fx := _vow_fixture(cs, 1, [["a", "b", -45]])
@@ -636,7 +641,6 @@ static func _t_vow_break_threshold_path_is_wrong() -> Dictionary:
 	for ev: Dictionary in (fx["lg"] as StructuredLogger).get_logs():
 		if str(ev["type"]) == "sanctum.bond_updated":
 			seen = "%s>%s" % [ev["data"]["bond_type_before"], ev["data"]["bond_type_after"]]
-	# V2-BOND-004 A4 W2: the logged type uses the moved line (-45 and -55 are both neutral under -60)
 	_eq(errs, "logged type uses the moved line", seen, "neutral>neutral")
 	return _res(errs)
 
@@ -770,7 +774,7 @@ static func _t_party_rows_show_only_met_pairs() -> Dictionary:
 
 	var data: Dictionary = _data(cs)
 	var detail: Array = FlowSanctumState._build_echo_detail_roster(rosters, [], (fc.save_data["sanctum"] as Dictionary)["bonds"],
-		thr, (data["skills"] as Dictionary), (data["progression"] as Dictionary), 5, 0, data)
+		{ "thresholds": thr }, (data["skills"] as Dictionary), (data["progression"] as Dictionary), 5, 0, data)
 	_eq(errs, "sanctum detail rows match echo_party", JSON.stringify(detail[0]["bond_entries"]), JSON.stringify(echo_rows[0]["bond_entries"]))
 	var built: Dictionary = SanctumSnapshotBuilder.build(fc, _T)
 	var built_rows: Array = (built["data"] as Dictionary)["echo_detail_roster"]
@@ -808,8 +812,8 @@ static func _t_threshold_readers_agree_on_default() -> Dictionary:
 	return _res(errs)
 
 
-## KNOWN DEFECT (V2-BOND-004 will change this): VowService and ContactController read paths that do
-## not exist. ConversationService and WeavingRiteService follow the config since A2 (R1, R2).
+## Every reader follows data.sanctum.bond_thresholds: ConversationService and WeavingRiteService since A2
+## (R1, R2), VowService since A4 (W2), ContactController since A4 (W3).
 static func _t_threshold_readers_diverge_when_config_moves() -> Dictionary:
 	var errs: Array = []
 	var cs := _cs()
@@ -818,13 +822,9 @@ static func _t_threshold_readers_diverge_when_config_moves() -> Dictionary:
 	_eq(errs, "config getter follows", JSON.stringify(thr), JSON.stringify({ "rival_max": -60, "friend_min": 70 }))
 	var bonds: Array = _bonds(cs, [["a", "b", -45], ["a", "c", 40]])
 	_eq(errs, "type at -45", BondService.get_bond_type(-45, thr), "neutral")
-	# V2-BOND-004 A4 W2: VowService now follows config
 	_eq(errs, "VowService follows it", JSON.stringify(VowService._get_bond_thresholds(cs.get_balance())), JSON.stringify({ "friend_min": 70, "rival_max": -60 }))
-	# V2-BOND-004 A2 R1: now follows config
 	_eq(errs, "ConversationService follows config at -45 (no rival)", _effects(["a", "b"], "a", [], bonds, 0.5, cs).size(), 2)
-	# V2-BOND-004 A2 R1: now follows config
 	_eq(errs, "ConversationService follows config at 40 (no friend)", _effects(["a", "c"], "a", [], bonds, 0.5, cs).size(), 2)
-	# V2-BOND-004 A2 R2: now follows config
 	_eq(errs, "WeavingRiteService follows config at -45 (no rival)", _rite_rivals("a", { "sanctum": { "active_party_ids": ["a", "b"], "bonds": bonds } }, cs), 0)
 
 	# BondConsequenceService reads the config getter: at friend_min 70 the pair at 26 never reaches the protect line.
