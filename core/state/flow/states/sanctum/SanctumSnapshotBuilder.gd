@@ -36,6 +36,7 @@ extends RefCounted
 ## and any other save_data repair — belongs in FlowSanctumState.enter() BEFORE this is
 ## called. Never add lifecycle/repair work here.
 static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
+	BondLedgerDump.dump(flow_ctx, "sanctum_snapshot")  # TEMP V2-BOND-004 ledger, remove at story close
 	var balance_data: Dictionary = {}
 	var prog_cfg: Dictionary = {}
 	var skills_cfg: Dictionary = {}

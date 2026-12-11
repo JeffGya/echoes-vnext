@@ -1881,6 +1881,7 @@ func _end_round(t: int) -> void:
 					)
 			# AFTER the bond and Thread block: the chooser's composure and freeze read the bonds and emotion it wrote.
 			_open_pickup_event(final_snap, t)
+		BondLedgerDump.dump(flow_ctx, "combat_result")  # TEMP V2-BOND-004 ledger, remove at story close
 	else:
 		# RoundSnapshot — emits type "flow.encounter"; stored on ectx.last_round_snapshot.
 		var round_snap: Dictionary = EncounterSnapshotBuilder.build_round_snapshot(flow_ctx, t)
