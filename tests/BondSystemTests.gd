@@ -31,6 +31,10 @@ const _TESTS: Array = [
 	"apply_once_key_writes_once",
 	"ring_sizes_from_config",
 	"met_only_record_is_neutral",
+	"combat_triggers_match_legacy",
+	"combat_triggers_reasons_in_pass_order",
+	"combat_aftermath_matches_legacy",
+	"rival_seeds_match_legacy",
 ]
 
 
@@ -650,4 +654,237 @@ static func _t_met_only_record_is_neutral() -> Dictionary:
 	var back: Array = BondService.apply_pair_changes([], [{ "a": "a", "b": "z", "delta": 5 }, { "a": "a", "b": "z", "delta": -5 }], _CFG)
 	back = BondService.record_met(back, [["a", "z"]], "party_toggle", 0)
 	_eq(errs, "a record back at 0 with history is hit", (BondService.resolve("vow_break", { "bond_delta": -10 }, back, _CFG)["pair_changes"] as Array).size(), 1)
+	return _res(errs)
+
+
+# ── A6: combat situations against frozen copies of the pre-A6 BondConsequenceService bodies ──
+
+const _ARCHES: Array = [["loyal", "loyal", "loyal"], ["proud", "empathic", "loyal"], ["empathic", "loyal", "proud"]]
+const _STARTS: Array = [null, -100, -40, -31, -30, -26, -16, 0, 25, 26, 29, 30, 31, 33, 100]
+const _KO_SETS: Array = [[], ["c"], ["b"], ["b", "c"], ["a", "b", "c"]]
+const _GUARDS: Array = [{}, { "a": 1 }, { "c": 2 }]
+
+
+static func _real_cfg() -> Dictionary:
+	return ConfigService.get_bond_cfg(_cs())
+
+
+static func _grid_actors(arches: Array, kos: Array) -> Array:
+	var actors: Array = []
+	var ids: Array = ["a", "b", "c"]
+	for k in range(3):
+		actors.append({ "id": ids[k], "faction": "echo", "archetype_birth": arches[k], "is_dead": ids[k] in kos })
+	actors.append({ "id": "z", "faction": "enemy", "archetype_birth": "proud", "is_dead": true })
+	return actors
+
+
+static func _grid_bonds(ab: Variant, ac: Variant) -> Array:
+	var bonds: Array = []
+	if ab != null:
+		bonds.append({ "actor_a": "a", "actor_b": "b", "strength": int(ab) })
+	if ac != null:
+		bonds.append({ "actor_a": "a", "actor_b": "c", "strength": int(ac) })
+	bonds.append({ "actor_a": "b", "actor_b": "c", "strength": 28 })
+	return bonds
+
+
+## Frozen copy of apply_combat_bond_triggers from before A6 (pair loop and friend detection only).
+static func _legacy_triggers(actors: Array, logs: Dictionary, outcome: String, bonds: Array, cfg: Dictionary, lg: StructuredLogger) -> Dictionary:
+	var bond_cfg: Dictionary = cfg["triggers"]
+	var thresholds: Dictionary = cfg["thresholds"]
+	var rival_pairs: Array = cfg["rival_archetypes"]
+	var is_victory := outcome == "win"
+	var echo_actors: Array = []
+	var ko: Array = []
+	for a_v in actors:
+		var a: Dictionary = a_v
+		if str(a.get("faction", "")) != "echo":
+			continue
+		echo_actors.append(a)
+		if a.get("is_dead", false):
+			ko.append(str(a.get("id", "")))
+	var near_wipe := is_victory and not ko.is_empty()
+	var pre: Dictionary = {}
+	for i in range(echo_actors.size()):
+		for j in range(i + 1, echo_actors.size()):
+			var pa := str(echo_actors[i]["id"])
+			var pb := str(echo_actors[j]["id"])
+			var pe := SocialGraphService.get_edge(bonds, pa, pb)
+			if not pe.is_empty() and _legacy_type(int(pe.get("strength", 0)), thresholds) == "friend":
+				pre[pa + "|" + pb if pa < pb else pb + "|" + pa] = true
+	for i in range(echo_actors.size()):
+		for j in range(i + 1, echo_actors.size()):
+			var a: Dictionary = echo_actors[i]
+			var b: Dictionary = echo_actors[j]
+			var a_id := str(a["id"])
+			var b_id := str(b["id"])
+			var inc := SocialGraphService.is_rival_archetype_pair(str(a["archetype_birth"]), str(b["archetype_birth"]), rival_pairs)
+			bonds = _legacy_apply(bonds, a_id, b_id, int(bond_cfg.get("shared_combat_proximity", 1)), thresholds, lg, 5)
+			if is_victory:
+				bonds = _legacy_apply(bonds, a_id, b_id, int(bond_cfg.get("shared_stage_win", 3)), thresholds, lg, 5)
+			else:
+				bonds = _legacy_apply(bonds, a_id, b_id, int(bond_cfg.get("stage_defeat_shared", -3)), thresholds, lg, 5)
+			if inc:
+				bonds = _legacy_apply(bonds, a_id, b_id, int(bond_cfg.get("archetype_incompatible_shared_stage", -5)), thresholds, lg, 5)
+			var a_ko := a_id in ko
+			var b_ko := b_id in ko
+			var ag := int(logs.get(a_id, {}).get("guard_count", 0))
+			var bg := int(logs.get(b_id, {}).get("guard_count", 0))
+			if inc and (a_ko or b_ko) and ag == 0 and bg == 0:
+				bonds = _legacy_apply(bonds, a_id, b_id, int(bond_cfg.get("ko_incompatible_no_protect", -10)), thresholds, lg, 5)
+			if _legacy_type(int(SocialGraphService.get_edge(bonds, a_id, b_id).get("strength", 0)), thresholds) == "friend" and (ag > 0 or bg > 0):
+				bonds = _legacy_apply(bonds, a_id, b_id, int(bond_cfg.get("protect_action_for_ally", 8)), thresholds, lg, 5)
+			if (a_ko or b_ko) and not (a_ko and b_ko):
+				var es := SocialGraphService.get_edge(bonds, a_id, b_id)
+				if not es.is_empty() and _legacy_type(int(es.get("strength", 0)), thresholds) != "neutral":
+					bonds = _legacy_apply(bonds, a_id, b_id, int(bond_cfg.get("witnessed_ally_sacrifice", 12)), thresholds, lg, 5)
+			if near_wipe and not a_ko and not b_ko:
+				bonds = _legacy_apply(bonds, a_id, b_id, int(bond_cfg.get("near_wipe_survival_together", 10)), thresholds, lg, 5)
+	var new_pairs: Array = []
+	for i in range(echo_actors.size()):
+		for j in range(i + 1, echo_actors.size()):
+			var fa := str(echo_actors[i]["id"])
+			var fb := str(echo_actors[j]["id"])
+			var fe := SocialGraphService.get_edge(bonds, fa, fb)
+			if fe.is_empty() or _legacy_type(int(fe.get("strength", 0)), thresholds) != "friend":
+				continue
+			if not pre.has(fa + "|" + fb if fa < fb else fb + "|" + fa):
+				new_pairs.append([fa, fb])
+	return { "bonds": bonds, "near_wipe": near_wipe, "ko_count": ko.size(), "echo_count": echo_actors.size(), "new_friend_pairs": new_pairs }
+
+
+static func _t_combat_triggers_match_legacy() -> Dictionary:
+	var errs: Array = []
+	var cfg: Dictionary = _real_cfg()
+	var cases: int = 0
+	for arches: Array in _ARCHES:
+		for ab: Variant in _STARTS:
+			for ac: Variant in [null, -35, 27, 31]:
+				for kos: Array in _KO_SETS:
+					for guards: Dictionary in _GUARDS:
+						for outcome: String in ["win", "loss"]:
+							var logs: Dictionary = {}
+							for g: String in guards:
+								logs[g] = { "guard_count": guards[g] }
+							var actors: Array = _grid_actors(arches, kos)
+							var lg_old := StructuredLogger.new()
+							var old: Dictionary = _legacy_triggers(actors, logs, outcome, _grid_bonds(ab, ac), cfg, lg_old)
+							var lg_new := StructuredLogger.new()
+							var bonds: Array = _grid_bonds(ab, ac)
+							var res: Dictionary = BondService.resolve("combat_triggers", { "actors": actors, "outcome": outcome, "action_logs": logs }, bonds, cfg)
+							bonds = BondService.apply_pair_changes(bonds, res["pair_changes"], cfg, lg_new, 5)
+							var label := "%s %s %s %s %s %s" % [arches, ab, ac, kos, guards, outcome]
+							var info: Dictionary = res["info"]
+							if JSON.stringify(_strip_a5(bonds)) != JSON.stringify(old["bonds"]) \
+									or JSON.stringify(_log_lines(lg_new)) != JSON.stringify(_log_lines(lg_old)) \
+									or JSON.stringify([info["echo_count"], info["ko_count"], info["near_wipe"], info["new_friend_pairs"]]) \
+										!= JSON.stringify([old["echo_count"], old["ko_count"], old["near_wipe"], old["new_friend_pairs"]]):
+								errs.append(label)
+							cases += 1
+	_eq(errs, "case count", cases, 3 * 15 * 4 * 5 * 3 * 2)
+	if errs.size() > 5:
+		errs = errs.slice(0, 5) + ["... and more"]
+	return _res(errs)
+
+
+static func _t_combat_triggers_reasons_in_pass_order() -> Dictionary:
+	var errs: Array = []
+	var cfg: Dictionary = _real_cfg()
+	# 26 neutral: proximity and win cross the friend line, so protect and sacrifice follow (A0 KNOWN DEFECT).
+	var actors: Array = [{ "id": "b", "faction": "echo", "archetype_birth": "loyal", "is_dead": true },
+		{ "id": "a", "faction": "echo", "archetype_birth": "loyal", "is_dead": false }]
+	var bonds: Array = [{ "actor_a": "a", "actor_b": "b", "strength": 26 }]
+	var res: Dictionary = BondService.resolve("combat_triggers", { "actors": actors, "outcome": "win", "action_logs": { "a": { "guard_count": 1 } } }, bonds, cfg)
+	var got: Array = []
+	for c: Dictionary in res["pair_changes"]:
+		got.append([c["a"], c["b"], c["delta"], c["reason"], c["event_key"]])
+	_eq(errs, "order, actor order kept", JSON.stringify(got), JSON.stringify([
+		["b", "a", 1, "shared_combat_proximity", "combat.triggers"], ["b", "a", 3, "shared_stage_win", "combat.triggers"],
+		["b", "a", 8, "protect_action_for_ally", "combat.triggers"], ["b", "a", 12, "witnessed_ally_sacrifice", "combat.triggers"]]))
+	_eq(errs, "resolve changes nothing", bonds[0]["strength"], 26)
+	_eq(errs, "new friend pair in actor order", res["info"]["new_friend_pairs"], [["b", "a"]])
+	return _res(errs)
+
+
+## Frozen copy of apply_bond_aftermath_modifiers from before A6, writing into roster dicts.
+static func _legacy_aftermath(actors: Array, roster: Array, bonds: Array, outcome: String, cfg: Dictionary) -> Dictionary:
+	var thresholds: Dictionary = cfg["thresholds"]
+	var rec: Dictionary = cfg["recovery"]
+	var ko: Array = []
+	var alive: Array = []
+	for a: Dictionary in actors:
+		if str(a.get("faction", "")) != "echo":
+			continue
+		if a.get("is_dead", false):
+			ko.append(str(a["id"]))
+		else:
+			alive.append(str(a["id"]))
+	var near_wipe := outcome == "win" and not ko.is_empty()
+	var grief: Array = []
+	var shared: Array = []
+	for echo: Dictionary in roster:
+		var eid := str(echo["id"])
+		if not (eid in alive):
+			continue
+		var bonded_ko := false
+		for k in ko:
+			var e := SocialGraphService.get_edge(bonds, eid, k)
+			if not e.is_empty() and _legacy_type(int(e.get("strength", 0)), thresholds) != "neutral":
+				bonded_ko = true
+				break
+		if bonded_ko:
+			EmotionRecoveryService.set_modifier(echo, float(rec["grief_morale_mul"]), float(rec["grief_fear_mul"]), int(rec["grief_ticks"]), StructuredLogger.new(), 0)
+			grief.append(eid)
+		elif near_wipe:
+			for s in alive:
+				if s == eid:
+					continue
+				var e2 := SocialGraphService.get_edge(bonds, eid, s)
+				if not e2.is_empty() and _legacy_type(int(e2.get("strength", 0)), thresholds) == "friend":
+					EmotionRecoveryService.set_modifier(echo, float(rec["shared_survival_morale_mul"]), float(rec["shared_survival_fear_mul"]), int(rec["shared_survival_ticks"]), StructuredLogger.new(), 0)
+					shared.append(eid)
+					break
+	return { "grief_ids": grief, "shared_survival_ids": shared }
+
+
+static func _t_combat_aftermath_matches_legacy() -> Dictionary:
+	var errs: Array = []
+	var cs := _cs()
+	var cfg: Dictionary = ConfigService.get_bond_cfg(cs)
+	for arches: Array in _ARCHES:
+		for ab: Variant in _STARTS:
+			for ac: Variant in [null, -35, 27, 31]:
+				for kos: Array in _KO_SETS:
+					for outcome: String in ["win", "loss"]:
+						var actors: Array = _grid_actors(arches, kos)
+						var bonds: Array = _grid_bonds(ab, ac)
+						var old_roster: Array = [{ "id": "c" }, { "id": "a" }, { "id": "b" }, { "id": "x" }]
+						var old: Dictionary = _legacy_aftermath(actors, old_roster, bonds, outcome, cfg)
+						var fc := FlowContext.new()
+						fc.save_data = { "sanctum": { "roster": [{ "id": "c" }, { "id": "a" }, { "id": "b" }, { "id": "x" }], "bonds": _grid_bonds(ab, ac) } }
+						fc.encounter_ctx = EncounterContext.new()
+						fc.encounter_ctx.actors = actors
+						var got: Dictionary = BondConsequenceService.new(fc, cs, StructuredLogger.new()).apply_bond_aftermath_modifiers(0, outcome)
+						var new_roster: Array = (fc.save_data["sanctum"] as Dictionary)["roster"]
+						if JSON.stringify(got) != JSON.stringify(old) or JSON.stringify(new_roster) != JSON.stringify(old_roster):
+							errs.append("%s %s %s %s %s" % [arches, ab, ac, kos, outcome])
+	if errs.size() > 5:
+		errs = errs.slice(0, 5) + ["... and more"]
+	var empty_cfg: Dictionary = BondService.resolve("combat_aftermath", { "actors": [], "outcome": "win", "roster_ids": [] }, [], _CFG)
+	_eq(errs, "no recovery cfg flags no_cfg", empty_cfg["info"].get("no_cfg", false), true)
+	return _res(errs)
+
+
+static func _t_rival_seeds_match_legacy() -> Dictionary:
+	var errs: Array = []
+	var cfg: Dictionary = _real_cfg()
+	var actors: Array = [{ "id": "d", "faction": "echo" }, { "id": "a", "faction": "echo" }, { "id": "c", "faction": "echo" },
+		{ "id": "a", "faction": "echo" }, { "id": "z", "faction": "enemy" }, { "id": "b", "faction": "echo" }]
+	var bonds: Array = [{ "actor_a": "a", "actor_b": "d", "strength": -30 }, { "actor_a": "a", "actor_b": "c", "strength": -29 },
+		{ "actor_a": "c", "actor_b": "d", "strength": -90 }, { "actor_a": "a", "actor_b": "b", "strength": -50 }, { "actor_a": "a", "actor_b": "z", "strength": -90 }]
+	var incidents: Array = [["c", "d"], "junk"]
+	var res: Dictionary = BondService.resolve("rival_seeds", { "actors": actors, "incidents": incidents }, bonds, cfg)
+	_eq(errs, "seeds: canonical, pair order, duplicate id seeded once, known skipped", JSON.stringify(res["incident_seeds"]),
+		JSON.stringify([["a", "d"], ["a", "b"]]))
+	_eq(errs, "resolve leaves incidents alone", incidents.size(), 2)
 	return _res(errs)

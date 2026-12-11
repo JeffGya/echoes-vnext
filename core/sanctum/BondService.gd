@@ -100,6 +100,19 @@ static func pairs_in_party(bonds: Array, party_ids: Array, thresholds: Dictionar
 	return result
 
 
+## True if arch_a and arch_b form a rival archetype pair, in either order.
+static func is_rival_archetype_pair(arch_a: String, arch_b: String, rival_pairs: Array) -> bool:
+	for pair_v in rival_pairs:
+		if not (pair_v is Array) or (pair_v as Array).size() < 2:
+			continue
+		var p: Array = pair_v
+		var pa := str(p[0])
+		var pb := str(p[1])
+		if (pa == arch_a and pb == arch_b) or (pa == arch_b and pb == arch_a):
+			return true
+	return false
+
+
 ## Rows for one Echo against the given partners, sorted by tier ascending.
 ## Row: { echo_id, name, tier, tier_name, strength, bond_type }.
 static func entries_for(actor_id: String, partner_ids: Array, roster: Array, bonds: Array, cfg: Dictionary) -> Array:
@@ -265,8 +278,17 @@ static func new_outcome(event_key: String = "") -> Dictionary:
 ##   vow_break       { bond_delta, vow_id }  hits every edge in `bonds`
 ##   companion_join  { echo_id, existing_ids, debuff }
 ##   party_met       { echo_id, party_ids }
-static func resolve(situation: String, inputs: Dictionary, bonds: Array, _cfg: Dictionary) -> Dictionary:
+##   combat_triggers  { actors, outcome, action_logs }  actors = encounter actors; only faction "echo" counts
+##   combat_aftermath { actors, outcome, roster_ids }
+##   rival_seeds      { actors, incidents }
+static func resolve(situation: String, inputs: Dictionary, bonds: Array, cfg: Dictionary) -> Dictionary:
 	match situation:
+		"combat_triggers":
+			return _resolve_combat_triggers(inputs, bonds, cfg)
+		"combat_aftermath":
+			return _resolve_combat_aftermath(inputs, bonds, cfg)
+		"rival_seeds":
+			return _resolve_rival_seeds(inputs, bonds, cfg)
 		"contact_effects":
 			return _resolve_contact_effects(inputs)
 		"rite_non_chosen":
@@ -402,6 +424,204 @@ static func _resolve_party_met(inputs: Dictionary) -> Dictionary:
 			continue
 		pairs.append(canonical_pair(echo_id, other))
 	(out["info"] as Dictionary)["met_pairs"] = pairs
+	return out
+
+
+## Echo-faction actors in encounter order, and their ids split by `is_dead`.
+static func _combat_echoes(inputs: Dictionary) -> Dictionary:
+	var actors_v: Variant = inputs.get("actors", [])
+	var actors: Array = actors_v if actors_v is Array else []
+	var echoes: Array = []
+	var ko_ids: Array = []
+	var alive_ids: Array = []
+	for a_v in actors:
+		if not (a_v is Dictionary):
+			continue
+		var a: Dictionary = a_v
+		if str(a.get("faction", "")) != "echo":
+			continue
+		echoes.append(a)
+		if a.get("is_dead", false):
+			ko_ids.append(str(a.get("id", "")))
+		else:
+			alive_ids.append(str(a.get("id", "")))
+	return { "echoes": echoes, "ko_ids": ko_ids, "alive_ids": alive_ids }
+
+
+static func _guard_count(logs: Dictionary, id: String) -> int:
+	return int(logs.get(id, {}).get("guard_count", 0))
+
+
+## The friend pairs among `echoes` (by actor order) that have an edge, as "a|b" canonical keys.
+static func _friend_pair_keys(bonds: Array, thresholds: Dictionary, echoes: Array) -> Dictionary:
+	var keys: Dictionary = {}
+	for i in range(echoes.size()):
+		for j in range(i + 1, echoes.size()):
+			var a_id := str((echoes[i] as Dictionary).get("id", ""))
+			var b_id := str((echoes[j] as Dictionary).get("id", ""))
+			var edge: Dictionary = get_edge(bonds, a_id, b_id)
+			if not edge.is_empty() and get_bond_type(int(edge.get("strength", 0)), thresholds) == "friend":
+				keys["|".join(canonical_pair(a_id, b_id))] = true
+	return keys
+
+
+## In-pass order: protect and sacrifice read the type AFTER the earlier changes of the same pair,
+## so each change also moves a working copy. A0 pins this as a KNOWN DEFECT; keep it until Phase B.
+## info.new_friend_pairs lists [a_id, b_id] in actor order for pairs that became friends.
+static func _resolve_combat_triggers(inputs: Dictionary, bonds: Array, cfg: Dictionary) -> Dictionary:
+	var out: Dictionary = new_outcome("combat.triggers")
+	var trig_v: Variant = cfg.get("triggers", {})
+	var trig: Dictionary = trig_v if trig_v is Dictionary else {}
+	var rivals_v: Variant = cfg.get("rival_archetypes", [])
+	var rival_pairs: Array = rivals_v if rivals_v is Array else []
+	var thresholds: Dictionary = _thresholds(cfg)
+	var logs_v: Variant = inputs.get("action_logs", {})
+	var logs: Dictionary = logs_v if logs_v is Dictionary else {}
+	var split: Dictionary = _combat_echoes(inputs)
+	var echoes: Array = split["echoes"]
+	var ko_ids: Array = split["ko_ids"]
+	var is_victory: bool = str(inputs.get("outcome", "")) == "win"
+	var near_wipe: bool = is_victory and not ko_ids.is_empty()
+	var work: Array = bonds.duplicate(true)
+	var pre_friends: Dictionary = _friend_pair_keys(work, thresholds, echoes)
+
+	for i in range(echoes.size()):
+		for j in range(i + 1, echoes.size()):
+			var a: Dictionary = echoes[i]
+			var b: Dictionary = echoes[j]
+			var a_id := str(a.get("id", ""))
+			var b_id := str(b.get("id", ""))
+			var is_incompat := is_rival_archetype_pair(str(a.get("archetype_birth", "")), str(b.get("archetype_birth", "")), rival_pairs)
+			var a_ko := a_id in ko_ids
+			var b_ko := b_id in ko_ids
+			var a_guards := _guard_count(logs, a_id)
+			var b_guards := _guard_count(logs, b_id)
+
+			_trigger(out, work, cfg, a_id, b_id, int(trig.get("shared_combat_proximity", 1)), "shared_combat_proximity")
+			if is_victory:
+				_trigger(out, work, cfg, a_id, b_id, int(trig.get("shared_stage_win", 3)), "shared_stage_win")
+			else:
+				_trigger(out, work, cfg, a_id, b_id, int(trig.get("stage_defeat_shared", -3)), "stage_defeat_shared")
+			if is_incompat:
+				_trigger(out, work, cfg, a_id, b_id, int(trig.get("archetype_incompatible_shared_stage", -5)), "archetype_incompatible_shared_stage")
+			if is_incompat and (a_ko or b_ko) and a_guards == 0 and b_guards == 0:
+				_trigger(out, work, cfg, a_id, b_id, int(trig.get("ko_incompatible_no_protect", -10)), "ko_incompatible_no_protect")
+			if (a_guards > 0 or b_guards > 0) and type_of(work, cfg, a_id, b_id) == "friend":
+				_trigger(out, work, cfg, a_id, b_id, int(trig.get("protect_action_for_ally", 8)), "protect_action_for_ally")
+			if (a_ko or b_ko) and not (a_ko and b_ko):
+				var edge_sac: Dictionary = get_edge(work, a_id, b_id)
+				if not edge_sac.is_empty() and get_bond_type(int(edge_sac.get("strength", 0)), thresholds) != "neutral":
+					_trigger(out, work, cfg, a_id, b_id, int(trig.get("witnessed_ally_sacrifice", 12)), "witnessed_ally_sacrifice")
+			if near_wipe and not a_ko and not b_ko:
+				_trigger(out, work, cfg, a_id, b_id, int(trig.get("near_wipe_survival_together", 10)), "near_wipe_survival_together")
+
+	var new_friend_pairs: Array = []
+	var post_friends: Dictionary = _friend_pair_keys(work, thresholds, echoes)
+	for i in range(echoes.size()):
+		for j in range(i + 1, echoes.size()):
+			var a_id := str((echoes[i] as Dictionary).get("id", ""))
+			var b_id := str((echoes[j] as Dictionary).get("id", ""))
+			var key := "|".join(canonical_pair(a_id, b_id))
+			if post_friends.has(key) and not pre_friends.has(key):
+				new_friend_pairs.append([a_id, b_id])
+
+	var info: Dictionary = out["info"]
+	info["echo_count"] = echoes.size()
+	info["ko_count"] = ko_ids.size()
+	info["near_wipe"] = near_wipe
+	info["new_friend_pairs"] = new_friend_pairs
+	return out
+
+
+static func _trigger(out: Dictionary, work: Array, cfg: Dictionary, a: String, b: String, delta: int, reason: String) -> void:
+	if delta == 0:
+		return
+	var change: Dictionary = _pair_change(a, b, delta, reason, "combat.triggers")
+	(out["pair_changes"] as Array).append(change)
+	apply_pair_changes(work, [change], cfg)
+
+
+## Surviving roster Echoes only, in roster_ids order. Grief: a non-neutral partner (rival too) was KO'd.
+## Shared survival: near-wipe victory, no grief, and a friend partner survived. info.no_cfg when the
+## recovery table is empty.
+static func _resolve_combat_aftermath(inputs: Dictionary, bonds: Array, cfg: Dictionary) -> Dictionary:
+	var out: Dictionary = new_outcome("combat.aftermath")
+	var rec_v: Variant = cfg.get("recovery", {})
+	var rec: Dictionary = rec_v if rec_v is Dictionary else {}
+	if rec.is_empty():
+		(out["info"] as Dictionary)["no_cfg"] = true
+		return out
+	var thresholds: Dictionary = _thresholds(cfg)
+	var split: Dictionary = _combat_echoes(inputs)
+	var ko_ids: Array = split["ko_ids"]
+	var alive_ids: Array = split["alive_ids"]
+	var near_wipe: bool = str(inputs.get("outcome", "")) == "win" and not ko_ids.is_empty()
+	var roster_v: Variant = inputs.get("roster_ids", [])
+	var roster_ids: Array = roster_v if roster_v is Array else []
+	var grief_ids: Array = []
+	var shared_ids: Array = []
+
+	for id_v in roster_ids:
+		var echo_id := str(id_v)
+		if not (echo_id in alive_ids):
+			continue
+		var bonded_ko := false
+		for ko_id in ko_ids:
+			var edge: Dictionary = get_edge(bonds, echo_id, ko_id)
+			if not edge.is_empty() and get_bond_type(int(edge.get("strength", 0)), thresholds) != "neutral":
+				bonded_ko = true
+				break
+		if bonded_ko:
+			(out["recovery_modifiers"] as Array).append({ "echo_id": echo_id, "reason": "grief",
+				"morale_mul": float(rec.get("grief_morale_mul", 0.5)), "fear_mul": float(rec.get("grief_fear_mul", 1.5)),
+				"ticks": int(rec.get("grief_ticks", 3)) })
+			grief_ids.append(echo_id)
+		elif near_wipe:
+			var friend_survived := false
+			for surv_id in alive_ids:
+				if surv_id == echo_id:
+					continue
+				var edge: Dictionary = get_edge(bonds, echo_id, surv_id)
+				if not edge.is_empty() and get_bond_type(int(edge.get("strength", 0)), thresholds) == "friend":
+					friend_survived = true
+					break
+			if friend_survived:
+				(out["recovery_modifiers"] as Array).append({ "echo_id": echo_id, "reason": "shared_survival",
+					"morale_mul": float(rec.get("shared_survival_morale_mul", 1.5)), "fear_mul": float(rec.get("shared_survival_fear_mul", 0.7)),
+					"ticks": int(rec.get("shared_survival_ticks", 2)) })
+				shared_ids.append(echo_id)
+
+	(out["info"] as Dictionary)["grief_ids"] = grief_ids
+	(out["info"] as Dictionary)["shared_survival_ids"] = shared_ids
+	return out
+
+
+## Rival-type pairs among the echo actors, canonical, that `incidents` does not hold yet. A pair seen
+## twice in one pass is seeded once.
+static func _resolve_rival_seeds(inputs: Dictionary, bonds: Array, cfg: Dictionary) -> Dictionary:
+	var out: Dictionary = new_outcome("combat.rival_seeds")
+	var thresholds: Dictionary = _thresholds(cfg)
+	var echoes: Array = _combat_echoes(inputs)["echoes"]
+	var inc_v: Variant = inputs.get("incidents", [])
+	var known: Array = (inc_v as Array).duplicate() if inc_v is Array else []
+	var seeds: Array = out["incident_seeds"]
+	for i in range(echoes.size()):
+		for j in range(i + 1, echoes.size()):
+			var a_id := str((echoes[i] as Dictionary).get("id", ""))
+			var b_id := str((echoes[j] as Dictionary).get("id", ""))
+			var edge: Dictionary = get_edge(bonds, a_id, b_id)
+			if edge.is_empty() or get_bond_type(int(edge.get("strength", 0)), thresholds) != "rival":
+				continue
+			var pair := canonical_pair(a_id, b_id)
+			var seeded := false
+			for inc_entry in known:
+				if inc_entry is Array and (inc_entry as Array).size() >= 2 \
+						and str(inc_entry[0]) == pair[0] and str(inc_entry[1]) == pair[1]:
+					seeded = true
+					break
+			if not seeded:
+				known.append(pair)
+				seeds.append(pair)
 	return out
 
 

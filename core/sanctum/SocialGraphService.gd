@@ -67,13 +67,5 @@ static func apply_score_delta(
 
 ## Returns true if arch_a and arch_b form a rival archetype pair (directional-agnostic).
 static func is_rival_archetype_pair(arch_a: String, arch_b: String, rival_pairs: Array) -> bool:
-	for pair_v in rival_pairs:
-		if not (pair_v is Array) or (pair_v as Array).size() < 2:
-			continue
-		var p: Array = pair_v
-		var pa := str(p[0])
-		var pb := str(p[1])
-		if (pa == arch_a and pb == arch_b) or (pa == arch_b and pb == arch_a):
-			return true
-	return false
+	return BondService.is_rival_archetype_pair(arch_a, arch_b, rival_pairs)
 
