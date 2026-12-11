@@ -77,3 +77,75 @@ Jeff's reasons for the rejection: v1 was confusing, did not look like the game, 
 ## Verification status (v2)
 
 See the README section "What was rendered and what was not". `qa-verifier` has not seen it.
+
+---
+
+# Mockup v3 (after Jeff's review of v2 and D-57)
+
+Author: ui-ux-designer. Date: 2026-12-11. Status: built, shown to the main chat, Jeff has not reviewed it.
+Files: `mockups/v3/` (`index.html`, seven scenes, `bond-kit.css`, `bond-kit.js`, `README.md`, `art/`). v1 and v2 are untouched.
+
+## What changed
+
+| Item | v2 | v3 |
+|---|---|---|
+| Bond display | Drawn bond line, rail under the cards, lean chevrons | Dropped (D-57). Real Bonds tab rows with `BondTierBar`. One text label added ("Left behind"). |
+| Echo card | 58 high, no health | 76 high, real HP bar |
+| Party card | 280 wide | Fits its text, glyph beside the name |
+| Path buttons | Advance left, Sanctum right | Advance right, Sanctum left and quiet |
+| Barks | Auto-dismiss, near the token | Above the Echo card, stay until tapped or Advance |
+| Benched card | Ink edge, plank, stripes, seat bar | Ink edge, lowered, dim health, "Out" pill |
+| Before combat | Invented party list | Real card, unchanged |
+| Forced leave | Custom strip | Existing Resolve card plus one line |
+| Combat board | No Echo bar | Echo bar as the game draws it |
+| Turn order | Panel kept | No panel, outline text |
+| Cut | Sanctum spacing | Cut by Jeff |
+
+## Findings (not fixed)
+
+| # | Finding |
+|---|---|
+| 1 | In a fight, a benched Echo is not an actor, so the Echo bar has no card for her. A benched list is needed in the encounter snapshot. |
+| 2 | The real Before-combat card has no party list. v2 showed one that does not exist. |
+| 3 | HP label (dark brown) on the empty part of the HP bar: 2.6:1 computed from `EchoCardItem.tscn` and the theme. The mockup adds a glow that the game lacks. Existing card. |
+| 4 | Status colours on cards already miss 4.5:1 (Steady green 4.05). The out card is slightly lower. |
+| 5 | A tap on an Echo card in a fight selects the token. A details panel needs its own gesture there. |
+| 6 | The path HP bar is probably already shown by the real card (the snapshot carries `hp`, `max_hp`). v2 and the stage mockup hid it. |
+| 7 | New vertical stack leaves about 176 units of board at 960 x 540. |
+
+## Open for Jeff
+
+General screen changes (README list), options A to D, rite preview, crossing glow. See the README tables.
+
+---
+
+# Mockup v4 (after Jeff's review of v3, D-58)
+
+Author: ui-ux-designer. Date: 2026-12-11. Status: built, shown to the main chat, Jeff has not reviewed it.
+Files: `mockups/v4/`. v1, v2 and v3 are untouched.
+
+| Item | v3 | v4 |
+|---|---|---|
+| Details panel | Popover or side panel | Popover only, built as a general Echo popover (header, health, titled sections) |
+| Resolve pair cards | Option D2 | Cut; Resolve unchanged from v3 |
+| Closest-to-her | Strip above the bar | Inside the bar (bar 80 high, buttons 180 wide) |
+| Card summary | One text line | Three variants B1, B2, B3 for Jeff to accept or cut |
+| Rite fallout | Pair cards or text, "May strain" repeated per pair | Chosen Echo once, hedged lines, "None of this is certain." |
+
+Findings: the popover covers part of the choice bar and the Advance row when open (unchanged from v3). Nothing else new.
+
+## v4 fixes after Jeff's second look
+
+| Item | Change |
+|---|---|
+| Top-left turn card (path) | Panel removed, outlined cream text, soft vignette. Before and after in scene 1 and Reference section 5. General screen change. |
+| Card barks | No name. Party barks stay on the token and fade (2.5 s hold, as today). |
+| D-60 line | One line on the party Base tab and the Sanctum Overview tab when an Echo has a left-behind mark. Not on roster cards. |
+
+Findings: on a light sand board the top-left text passes only because of the outline, not the vignette (2.9 : 1 at best). The existing `BarkPopupLayer` already supports `persist`, so card barks need a tap target and a clear-on-Advance owner, not a new layer.
+
+## v4 final contents (accepted items only)
+
+In: A1 popover (general component), B1 tags, C in the choice bar, D1 hedged fallout, "Left behind" label and the D-60 line, top-left card without a panel, two bark kinds, out card, Resolve with a Bonds section, forced-leave Resolve with new lines. Open: crossing glow.
+Out: B2, B3, the "None" switch, A2, D2 and the pair-card component, the Before form of the top-left card (kept in Reference section 5 only), the vignette On/Off switch, the Resolve "Card height" switch.
+See `mockups/v4/README.md` for the table of items and where each shows.

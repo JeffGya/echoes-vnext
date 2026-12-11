@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Forced early leave and soft defeat (V2-BOND-004 mockup v2)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="bond-kit.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<filter id="f-grey" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  0 0 0 1 0"/></filter>
+<filter id="f-deut" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".367 .861 -.228 0 0  .280 .673 .047 0 0  -.012 .043 .969 0 0  0 0 0 1 0"/></filter>
+<filter id="f-prot" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".152 1.053 -.205 0 0  .115 .786 .099 0 0  -.004 -.048 1.052 0 0  0 0 0 1 0"/></filter>
+</svg>
+<div class="page">
+ <div class="strip" id="sw1"></div>
+ <div class="strip" id="sw2"></div>
+ <div id="holder"></div>
+ <p class="hint"><b>Try it.</b> Sena and Ama already sit out. Kweku is the last one standing and is hurt. Pick <b>Keep going</b>: every Echo sits out, so the party pulls back and the Resolve card opens. Words are <span class="wl">working labels</span>, agent-written, not approved.</p>
+ 
+</div>
+<script src="bond-kit.js"></script>
+<script>
+(function(){
+const {el,ico,anim,ctl}=Kit;
+let gen=0;const sleep=async s=>{const g=gen;await Kit.sleep(s);if(g!==gen)throw 'stale';};
+const S={view:'last'};
+let X={};
+const TXT={who:'Kweku is hurt.',leave:'The party pulled back.',leave2:'Nobody is left who can fight.',banner:'The party pulled back',summary:'Nobody fell. They came back.',strip:'The party pulled back. Nobody fell.',thread:'This stretch of the Thread is marked.',cont:'Continue'};
+function render(frame,W,H){
+ gen++;
+ if(S.view==='resolve'){resolve(frame,W,H);return;}
+ const benchAll=S.view==='leave';
+ const cards=[{name:'Sena',init:'SE',sts:'Strained',stsCls:'hes',bench:true},{name:'Ama',init:'AM',sts:'Shaken',stsCls:'shk',bench:true},{name:'Kweku',init:'KW',sts:benchAll?'Shaken':'Shaken',stsCls:'shk',bench:benchAll}];
+ X=Kit.path(frame,W,H,{party:[14,12],steps:4,pack:{a:34,e:3},cards,bonds:{sa:1,ak:1,nickSA:true,nickAK:true},adv:'wait'});
+ X.c.forEach((c,i)=>Kit.cardMarks(c,{bench:cards[i].bench,distress:!cards[i].bench}));
+ X.cParty.querySelector('.gl').innerHTML='<img alt="held_up arch" src="art/glyph_held_up_arch.png"><div class="ring"></div>';
+ if(!benchAll){
+  X.cParty.querySelector('.gl').classList.add('wait');X.B.ring.classList.add('on','breathe');
+  X.cb=Kit.choiceBar(frame,X,{init:'KW',name:'Kweku',line:TXT.who,ase:4,dmg:1,pick:pick});X.cb.show(true);
+ }else{
+  X.setAdv('adv');X.adv.classList.add('dis');X.adv.tabIndex=-1;X.adv.innerHTML='<span>Advance &rarr;</span>';
+  const b=X.barBox(),n=el('div','panel abs',frame);n.style.cssText+=';left:'+b.left+'px;top:'+b.top+'px;width:'+b.width+'px;height:'+b.height+'px;display:flex;align-items:center;gap:12px;padding:0 14px;z-index:12;border-radius:16px 5px 12px 8px';
+  n.innerHTML=ico.wave(26)+'<div style="flex:1;font-size:16px"><b title="'+Kit.WL+'">'+TXT.leave+'</b><div style="font-size:14px" title="'+Kit.WL+'">'+TXT.leave2+'</div></div><button class="pbtn pri" id="cont" type="button" style="min-height:56px">'+TXT.cont+'</button>';
+  const c=n.querySelector('#cont');c.onclick=()=>{S.view='resolve';Kit.remount();build();};setTimeout(()=>c.focus({preventScroll:true}),0);
+  X.cParty.querySelector('.gl').classList.remove('wait');
+ }
+}
+async function pick(k){try{
+ X.cb.hide();await sleep(.2);
+ if(k==='keep'){
+  const c=X.c[2];c.classList.add('bench');c.style.top=(X.H-88+11.5)+'px';Kit.cardMarks(c,{bench:true});
+  X.tier.ak=1;X.tier.nickAK=true;X.drawBonds();X.B.ring.classList.remove('on','breathe');
+  await sleep(.7);S.view='leave';Kit.remount();build();
+ }else{
+  X.B.ring.classList.remove('on','breathe');X.B.setParty(13,12,.35);await sleep(.4);
+  const c=X.c[2];c.querySelector('.mk').innerHTML='';c.querySelector('.sts').textContent='Steady';c.querySelector('.sts').className='sts';
+  X.setAdv('rest');
+  const t=el('div','tier',Kit.frame,'This is the rescue branch. Tab 1 plays it in full.');t.style.cssText+=';left:'+X.row.x0+'px;top:'+(X.H-206)+'px;opacity:1;z-index:20';
+ }
+}catch(e){if(e!=='stale')throw e;}}
+function resolve(frame,W,H){
+ // path board behind, dimmed by the Resolve scrim
+ Kit.path(frame,W,H,{party:[14,12],steps:4,pack:{a:34,e:3},cards:[{name:'Sena',init:'SE',sts:'Strained'},{name:'Ama',init:'AM',sts:'Shaken'},{name:'Kweku',init:'KW',sts:'Shaken'}]});
+ const em=[['Sena','SE','Strained'],['Ama','AM','Shaken'],['Kweku','KW','Shaken']];
+ let body='<div class="rs-row" style="margin-top:8px"><span class="pchip">Echoes alive <b>3</b></span><span class="pchip">Rank <b>&mdash;</b></span></div>'+
+ '<div class="rs-row" style="justify-content:space-between;border:2px solid rgba(160,125,62,.55);border-radius:10px;padding:0 14px;margin:8px 0;background:#EFE3C9;min-height:48px"><span><b>Ase 21</b> &nbsp; <b>Ekwan 1</b></span><span style="font-size:14px">How it was earned &#9662;</span></div>'+
+ '<div class="sec">This path</div><div class="rs-row" style="min-height:32px"><span class="k" title="'+Kit.WL+'">Packs settled on the way out</span></div>'+
+ '<div class="rs-row" style="margin-top:6px"><img alt="" src="art/ball_ready_compromised.png" style="width:40px;height:40px;object-fit:contain">'+ico.wave(20)+'<span title="'+Kit.WL+'"><b>'+TXT.thread+'</b></span></div>'+
+ '<div class="sec" style="display:flex;justify-content:space-between"><span>Echo Emotion</span><span></span></div>'+
+ em.map(e=>Kit.echoRow({name:e[0],init:e[1],sts:e[2],bench:true})).join('');
+ Kit.resolve(frame,W,H,{banner:TXT.banner,bannerIcon:ico.wave(26),summary:TXT.summary,strip:TXT.strip,body,foot:'<button class="pbtn pri" type="button" style="min-height:56px">To Sanctum</button>'});
+}
+function build(){
+ const a=document.getElementById('sw1');a.innerHTML='';
+ Kit.seg(a,'Scene',[['last','Last Echo in distress'],['leave','All benched'],['resolve','Resolve card']],S.view,v=>{S.view=v;Kit.remount();build();});
+}
+const q=new URLSearchParams(location.hash.slice(1));if(q.get('v'))S.view=q.get('v');
+build();Kit.start(render);
+})();
+
+</script>
+</body>
+</html>

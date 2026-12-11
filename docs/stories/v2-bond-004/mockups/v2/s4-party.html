@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Party screen bond rows and Resolve reasons (V2-BOND-004 mockup v2)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="bond-kit.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<filter id="f-grey" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  0 0 0 1 0"/></filter>
+<filter id="f-deut" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".367 .861 -.228 0 0  .280 .673 .047 0 0  -.012 .043 .969 0 0  0 0 0 1 0"/></filter>
+<filter id="f-prot" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".152 1.053 -.205 0 0  .115 .786 .099 0 0  -.004 -.048 1.052 0 0  0 0 0 1 0"/></filter>
+</svg>
+<div class="page">
+ <div class="strip" id="sw1"></div>
+ <div class="strip" id="sw2"></div>
+ <div id="holder"></div>
+ <p class="hint"><b>Try it.</b> Pick an Echo: only pairs that have met show a row. Yaw has met nobody, so the screen shows the empty line. Switch to the Resolve card to see the floor and cap reason lines. The tier bar is the live <code>BondTierBar</code>; the line to its left is new. Words are <span class="wl">working labels</span>, agent-written, not approved.</p>
+ 
+</div>
+<script src="bond-kit.js"></script>
+<script>
+(function(){
+const {el,ico,ctl}=Kit;
+const S={view:'party',who:'Ama',reason:'both'};
+const INKB='#5C4020',PB='#F3E7D3';
+const CELL=['#B05640','#C26A47','#C77F4C','#CA9360','#CDA36E','#D8B882','#AA9E5D','#889C55','#6F9852','#62934F','#568B4E'];
+const NAMES=['Nemesis','Rival','Resentful','Tense','Wary','Indifferent','Familiar','Friendly','Trusted','Bonded','Kindred'];
+const DATA={ // tier -5..5, nick, state
+ Ama:[['Sena',3,true],['Kweku',-1,false]],
+ Sena:[['Ama',3,true],['Kweku',2,false]],
+ Kweku:[['Ama',-1,false],['Sena',2,false]],
+ Yaw:[]
+};
+function tierBar(t){let h='<span style="display:inline-flex;align-items:center;height:26px">';for(let i=0;i<11;i++){const a=i===t+5;h+='<span style="font-size:22px;line-height:26px;color:'+CELL[i]+';opacity:'+(a?1:.28)+';display:inline-block;transform:scale('+(a?1.15:1)+')">&#9670;</span>'+(i<10?'<span style="display:inline-block;width:4px;height:2px;background:rgba(169,131,83,.42);vertical-align:middle"></span>':'');}return h+'</span>';}
+function line(t,nick){if(t<=0)return Kit.bond({w:130,tier:0,state:'gap',color:INKB,bg:PB});return Kit.bond({w:130,tier:t,state:'rest',nick,color:INKB,bg:PB});}
+function bondRow(n,t,nick,mh){
+ return '<div class="bondrow" style="min-height:'+mh+'px"><span style="background:#616161;color:#fff;border-radius:3px;padding:3px 8px;font:15px ui-monospace,Menlo,monospace;width:92px;text-align:center">'+n+'</span><span style="width:130px;display:block" title="'+(t>0?NAMES[t+5]:NAMES[t+5])+'">'+line(t,nick)+'</span>'+tierBar(t)+'<span style="font:italic 14px Georgia,serif;color:#5b4026;margin-left:4px;width:70px">'+NAMES[t+5]+'</span></div>';
+}
+function party(frame,W,H){
+ const bg=el('div','abs',frame);bg.style.cssText+=';inset:0;background:#2b2a1f url(art/sanctum_bg.jpg) center/cover';
+ const back=el('div','abs',frame,'&larr;');back.style.cssText+=';left:16px;top:16px;width:56px;height:56px;display:flex;align-items:center;justify-content:center;font:26px Georgia;color:#3D2817;background:rgba(243,231,211,.95);border:2px solid var(--edge);border-radius:12px 5px 10px 8px';
+ const top=84,bot=H-100,lw=270,pw=310,gap=16,mx=24,dw=W-2*mx-lw-pw-2*gap;
+ const panel=(l,w,h)=>{const p=el('div','panel abs',frame);p.style.cssText+=';left:'+l+'px;top:'+top+'px;width:'+w+'px;height:'+h+'px;padding:14px 16px;overflow:hidden';return p;};
+ // left: Echo list
+ const L=panel(mx,lw,bot-top);
+ L.innerHTML='<div style="font-size:13px;opacity:.8">Echoes: 4</div><div style="font:700 18px Georgia;margin:2px 0 8px">Echoes</div>'+['Sena','Ama','Kweku','Yaw'].map(n=>'<div style="display:flex;align-items:center;gap:10px;height:52px;padding:0 10px;margin-bottom:6px;border-radius:10px;background:'+(n===S.who?'#E8DCC6':'#EFE3C9')+';border:2px solid '+(n===S.who?'#D4AF37':'rgba(160,125,62,.4)')+'"><span style="width:34px;height:34px;background:#2C2E36;color:#cfc9bd;font:13px ui-monospace;display:flex;align-items:center;justify-content:center">'+n.slice(0,2).toUpperCase()+'</span><span style="font:16px ui-monospace,Menlo,monospace">'+n+'</span></div>').join('');
+ // middle: detail
+ const D=panel(mx+lw+gap,dw,bot-top);
+ const rows=(DATA[S.who]||[]);
+ D.innerHTML='<div style="font:700 24px ui-monospace,Menlo,monospace">'+S.who+'</div>'+
+  '<div style="display:flex;gap:8px;margin:10px 0 12px">'+['Base','Skills','Bonds'].map(t=>'<span style="min-width:96px;height:48px;display:flex;align-items:center;justify-content:center;border-radius:10px;font:700 17px Georgia;border:2px solid '+(t==='Bonds'?'#3D2817':'rgba(160,125,62,.6)')+';background:'+(t==='Bonds'?'#E8DCC6':'transparent')+'">'+t+'</span>').join('')+'</div>'+
+  (rows.length?rows.map(r=>bondRow(r[0],r[1],r[2],Math.min(84,Math.max(52,Math.round(H*.075))))).join(''):'<div style="font-size:16px;padding:12px 0">No bonds yet. Party with other Echoes to form relationships.</div>')+
+  '<div style="position:absolute;left:16px;right:16px;bottom:14px;display:flex;gap:10px"><span class="pbtn">Assign to party</span><span class="pbtn">Assign job</span></div>';
+ // right: party
+ const R=panel(W-mx-pw,pw,bot-top);
+ R.innerHTML='<div style="font:700 18px Georgia">Party</div><div style="font-size:13px;opacity:.8;margin-bottom:8px">Party: 3/5</div>'+['Sena','Ama','Kweku'].map(n=>'<div class="ecrow" style="background:#E0D5C3;border:2px solid #D4AF37;border-radius:10px;height:56px;margin-bottom:8px"><div class="sq">'+n.slice(0,2).toUpperCase()+'</div><div class="nm" style="width:auto">'+n+'</div></div>').join('')+'<div style="position:absolute;left:16px;right:16px;bottom:14px;height:56px;border:2px solid var(--ink);border-radius:10px;background:#E8DCC6;display:flex;align-items:center;gap:10px;padding:0 14px">'+ico.coin(22)+'<div><div style="font-size:13px">Pack</div><b style="font-size:15px">Ase 34 · Ekwan 3</b></div></div>';
+ // bottom rail
+ const rail=el('div','abs',frame);rail.style.cssText+=';left:40px;right:40px;bottom:16px;height:72px;display:flex;gap:10px;padding:10px;background:rgba(26,39,30,.94);border:2px solid rgba(212,175,55,.5);border-radius:14px';
+ rail.innerHTML=['Inventory','Party','Summon','Choose Realm','Vows','Weaving'].map(t=>'<span style="flex:1;display:flex;align-items:center;justify-content:center;border-radius:8px;font:15px Georgia;color:#F5F1E7;background:#1f3326;border:'+(t==='Party'?'2px solid #D4AF37':'1px solid rgba(200,169,110,.45)')+'">'+t+'</span>').join('');
+}
+function reasons(frame,W,H){
+ Kit.path(frame,W,H,{party:[16,12],steps:5,pack:{a:34,e:3},cards:[{name:'Sena',init:'SE',sts:'Steady'},{name:'Ama',init:'AM',sts:'Steady'},{name:'Kweku',init:'KW',sts:'Steady'}]});
+ const pair=(a,b,t1,t2,nick,state,reasonKind,text)=>{
+  const ln=t=>t<=0?Kit.bond({w:110,tier:0,state:state||'gap',color:INKB,bg:PB}):Kit.bond({w:110,tier:t,state:'rest',nick,color:INKB,bg:PB});
+  return '<div style="padding:4px 0 6px"><div class="bondrow" style="min-height:48px"><span class="pair">'+a+' and '+b+'</span>'+ln(t1)+'<span style="font:700 18px Georgia">&rarr;</span>'+ln(t2)+'<span style="font:italic 14px Georgia;color:#5b4026">'+(t2>0?NAMES[t2+5]:NAMES[t2+5])+'</span></div>'+
+  (reasonKind?'<div class="reason" style="margin:0 0 0 182px">'+ico.flatbar(reasonKind==='cap',18)+'<span title="'+Kit.WL+'">'+text+'</span></div>':'')+'</div>';};
+ const rk=S.reason;
+ let body='<div class="rs-row" style="margin-top:6px"><span class="pchip">Rank <b>B</b></span><span class="pchip">Enemies defeated <b>3</b></span><span class="pchip">Echoes alive <b>3</b></span><span class="pchip">Rounds <b>6</b></span></div>'+
+  '<div class="rs-row" style="justify-content:space-between;border:2px solid rgba(160,125,62,.55);border-radius:10px;padding:0 14px;margin:8px 0;background:#EFE3C9;min-height:48px"><span><b>Ase 48</b> &nbsp; <b>Ekwan 2</b></span><span style="font-size:14px">How it was earned &#9662;</span></div>'+
+  '<div class="sec">Bonds</div>';
+ if(rk==='cap'||rk==='both')body+=pair('Sena','Ama',2,4,false,'rest','cap','They got a lot closer today. One trip can only do so much.');
+ if(rk==='floor'||rk==='both')body+=pair('Kweku','Yaw',-4,-4,false,'gap','floor','It was already as bad as it gets between them.');
+ body+=pair('Ama','Kweku',-1,-1,false,'gap',null,'');
+ Kit.resolve(frame,W,H,{banner:'Victory',summary:'The way ahead is clear.',body,foot:'<button class="pbtn" type="button">To Sanctum</button><button class="pbtn pri" type="button" style="min-height:56px">Continue</button>'});
+}
+function render(frame,W,H){S.view==='party'?party(frame,W,H):reasons(frame,W,H);}
+function build(){
+ const a=document.getElementById('sw1'),b=document.getElementById('sw2');a.innerHTML='';b.innerHTML='';
+ Kit.seg(a,'Screen',[['party','Party screen, Bonds tab'],['resolve','Resolve card, bond reasons']],S.view,v=>{S.view=v;Kit.remount();build();});
+ if(S.view==='party')Kit.seg(b,'Echo selected',[['Ama','Ama'],['Sena','Sena'],['Kweku','Kweku'],['Yaw','Yaw (has met nobody)']],S.who,v=>{S.who=v;Kit.remount();build();});
+ else Kit.seg(b,'Reason line',[['cap','Cap'],['floor','Floor'],['both','Both']],S.reason,v=>{S.reason=v;Kit.remount();build();});
+}
+const q=new URLSearchParams(location.hash.slice(1));if(q.get('v'))S.view=q.get('v');if(q.get('who'))S.who=q.get('who');
+build();Kit.start(render);
+})();
+
+</script>
+</body>
+</html>

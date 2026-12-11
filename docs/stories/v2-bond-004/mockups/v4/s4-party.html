@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Party screen and Resolve bonds (V2-BOND-004 mockup v4)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="bond-kit.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<filter id="f-grey" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  0 0 0 1 0"/></filter>
+<filter id="f-deut" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".367 .861 -.228 0 0  .280 .673 .047 0 0  -.012 .043 .969 0 0  0 0 0 1 0"/></filter>
+<filter id="f-prot" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".152 1.053 -.205 0 0  .115 .786 .099 0 0  -.004 -.048 1.052 0 0  0 0 0 1 0"/></filter>
+</svg>
+<div class="page">
+ <div class="strip" id="sw1"></div>
+ <div class="strip" id="sw2"></div>
+ <div id="holder"></div>
+ <p class="hint"><b>Try it.</b> The Bonds tab is the real one: rows for partners the Echo has met, lowest tier first, with the existing tier bar. Only a short text label is new on a row, and one line on the Base tab (party screen) or Overview tab (Sanctum drawer) when the Echo has a left-behind mark. The Sanctum drawer uses the same data in its own row style. Words are <span class="wl">working labels</span>, agent-written, not approved.</p>
+</div>
+<script src="bond-kit.js"></script>
+<script>
+(function(){
+const {el,ico,ctl}=Kit;
+const S={view:'party',who:'Sena',tab:'bonds',mark:false,after:true,phaseB:false,reason:'both'};
+const INI={Sena:'SE',Efua:'EF',Kweku:'KW',Yaw:'YA'};
+function entries(who){
+ const a=S.after;
+ const t={Sena:[{name:'Efua',tier:a?2:3,label:a?'Left behind':''},{name:'Kweku',tier:2}],
+  Efua:[{name:'Sena',tier:a?2:3},{name:'Kweku',tier:a?1:2}],
+  Kweku:[{name:'Efua',tier:a?1:2,label:a?'Left behind':''},{name:'Sena',tier:2}],
+  Yaw:S.phaseB?[{name:'Sena',tier:0,label:'Met on the path'}]:[]}[who];
+ return t.map(e=>Object.assign({},e,{label:e.label||''})).filter(e=>e.name!==who);}
+const STATS=[['Attack',14],['Defense',11],['Intelligence',9],['Agility',12],['Charisma',10],['Speed',13]];
+function leftLine(who){if(!S.after||who==='Yaw')return '';const t=who==='Efua'?'Was left behind on a path.':'Left Efua behind on a path.';return '<div class="ln'+(S.mark?' mk':'')+'" style="font:italic 16px Georgia;padding:4px 0" title="'+Kit.WL+'">'+t+'</div>';}
+function tabBtns(names,act){return '<div style="display:flex;gap:8px;margin:6px 0 10px">'+names.map(t=>'<span style="min-width:96px;height:48px;display:flex;align-items:center;justify-content:center;border-radius:10px;font:700 17px Georgia;border:2px solid '+(t===act?'#3D2817':'rgba(160,125,62,.6)')+';background:'+(t===act?'#E8DCC6':'transparent')+'">'+t+'</span>').join('')+'</div>';}
+const stats=()=>'<div style="display:grid;grid-template-columns:auto 40px auto 40px auto 40px;gap:4px 12px;font-size:15px">'+STATS.map(x=>'<span style="opacity:.85">'+x[0]+'</span><b>'+x[1]+'</b>').join('')+'</div>';
+function baseTab(who,hp){return '<div style="display:flex;gap:18px;font-size:16px;margin:2px 0"><span><span style="opacity:.8">Calling</span> <b>Warden</b></span><span><span style="opacity:.8">Rank</span> <b>2</b></span><span><span style="opacity:.8">Level</span> <b>4</b></span></div>'+leftLine(who)+'<div style="display:flex;align-items:center;gap:10px;margin:8px 0"><span style="width:80px;font-size:15px">XP 120/200</span><div style="flex:1">'+Kit.hpHtml(60,100).replace('HP 60/100','')+'</div></div><div class="sec2">Stats</div>'+stats()+'<div class="sec2">Emotion</div><div style="font-size:16px">'+(who==='Efua'?'Shaken':'Steady')+'</div>';}
+function overviewTab(who){return leftLine(who)+'<div class="sec2">Progression</div><div style="display:grid;grid-template-columns:120px 1fr;gap:4px;font-size:16px"><span style="opacity:.85">Standing</span><b>1</b><span style="opacity:.85">Step</span><b>1 / 5</b><span style="opacity:.85">Storyweight</span><span style="width:160px">'+Kit.hpHtml(30,100).replace(/HP 30\/100/,'')+'</span></div><div class="sec2">Stats</div>'+stats();}
+function party(frame,W,H){
+ Kit.sanctumBg(frame);
+ const back=el('div','abs',frame,'&larr;');back.style.cssText+=';left:16px;top:16px;width:80px;height:48px;display:flex;align-items:center;justify-content:center;font:26px Georgia;color:#3D2817;background:rgba(243,231,211,.95);border:2px solid var(--edge);border-radius:12px 5px 10px 8px';
+ const top=72,bot=H-96,lw=270,pw=300,gap=12,mx=16,dw=W-2*mx-lw-pw-2*gap;
+ const panel=(l,w)=>{const p=el('div','panel abs',frame);p.style.cssText+=';left:'+l+'px;top:'+top+'px;width:'+w+'px;height:'+(bot-top)+'px;padding:14px 16px;overflow:hidden';return p;};
+ const L=panel(mx,lw);
+ L.innerHTML='<div style="font-size:13px;opacity:.8">Echoes: 4</div><div style="font:700 18px Georgia;margin:2px 0 8px">Echoes</div>'+['Sena','Efua','Kweku','Yaw'].map(n=>'<div style="display:flex;align-items:center;gap:10px;height:52px;padding:0 10px;margin-bottom:6px;border-radius:10px;background:'+(n===S.who?'#E8DCC6':'#EFE3C9')+';border:2px solid '+(n===S.who?'#D4AF37':'rgba(160,125,62,.4)')+'"><span style="width:34px;height:34px;background:#2C2E36;color:#cfc9bd;font:13px ui-monospace;display:flex;align-items:center;justify-content:center">'+INI[n]+'</span><span style="font:16px ui-monospace,Menlo,monospace">'+n+'</span></div>').join('');
+ const D=panel(mx+lw+gap,dw);const hp=S.who==='Efua'?[71,128]:[128,128];
+ const es=Kit.sortBonds(entries(S.who));
+ const bondsHtml=(es.length?es.map(Kit.bondRowParty).join(''):'<div style="font-size:16px;padding:8px 0">'+Kit.EMPTY+'</div>');
+ D.innerHTML='<div style="text-align:center;font:700 24px ui-monospace,Menlo,monospace">'+S.who+'</div>'+
+  '<div style="display:flex;align-items:center;gap:10px;margin:8px 0"><span style="width:80px;font-size:15px">HP '+hp[0]+'/'+hp[1]+'</span><div style="flex:1">'+Kit.hpHtml(hp[0],hp[1])+'</div></div>'+
+  tabBtns(['Base','Skills','Bonds'],S.tab==='base'?'Base':'Bonds')+(S.tab==='base'?baseTab(S.who):bondsHtml)+
+  '<div style="position:absolute;left:16px;right:16px;bottom:14px;display:flex;gap:10px"><span class="pbtn">Assign to party</span><span class="pbtn">Assign job</span></div>';
+ const R=panel(W-mx-pw,pw);
+ R.innerHTML='<div style="font:700 18px Georgia">Party</div><div style="font-size:13px;opacity:.8;margin-bottom:8px">Party: 3/5</div>'+['Sena','Efua','Kweku'].map(n=>'<div style="display:flex;align-items:center;gap:10px;background:#F2E5D0;border:2px solid #D4AF37;border-radius:10px;height:56px;margin-bottom:8px;padding:0 8px"><span style="width:34px;height:34px;background:#2C2E36;color:#cfc9bd;font:13px ui-monospace;display:flex;align-items:center;justify-content:center">'+INI[n]+'</span><span style="font:16px ui-monospace,Menlo,monospace">'+n+'</span></div>').join('');
+ Kit.rail(frame,W,H,'Party');
+}
+function drawer(frame,W,H){
+ Kit.sanctumBg(frame);
+ const hd=el('div','abs',frame,'<b style="font:700 24px Georgia">Sanctum</b>');hd.style.cssText+=';left:16px;top:16px;height:56px;padding:0 24px;display:flex;align-items:center;color:#F5F1E7;background:rgba(26,39,30,.82);border:2px solid rgba(212,175,55,.7);border-radius:28px 8px 20px 10px';
+ [['Sena',.3,.55],['Efua',.42,.62],['Kweku',.55,.5],['Yaw',.2,.65]].forEach(e=>{const t=el('div','abs',frame,'<div class="tok" style="margin:0 auto">'+INI[e[0]]+'</div><div style="font:700 14px Georgia;color:#FFF8DC;text-shadow:0 1px 3px #000;text-align:center">'+e[0]+'</div>');t.style.cssText+=';left:'+(W*e[1])+'px;top:'+(H*e[2])+'px;width:60px';});
+ const w=500,d=el('div','panel abs',frame);d.style.cssText+=';right:16px;top:84px;width:'+w+'px;bottom:100px;padding:16px 18px;overflow:hidden';
+ const es=Kit.sortBonds(entries(S.who));
+ const bondsD='<div style="background:#F7EEDD;border:1.5px solid rgba(160,125,62,.5);border-radius:10px;padding:10px">'+(es.length?es.map(Kit.bondRowDrawer).join(''):'<div style="font-size:16px;padding:8px 0">'+Kit.EMPTY+'</div>')+'</div>';
+ d.innerHTML='<div style="display:flex;align-items:center;gap:10px"><b style="font:700 24px ui-monospace,Menlo,monospace">'+S.who+'</b></div><div style="font:italic 15px Georgia;opacity:.85;margin:2px 0">Warden &middot; '+(S.who==='Efua'?'Shaken':'Steady')+'</div>'+
+  tabBtns(['Overview','Bonds','Skills'],S.tab==='base'?'Overview':'Bonds')+(S.tab==='base'?overviewTab(S.who):bondsD);
+ Kit.rail(frame,W,H,'');
+}
+function resolve(frame,W,H){
+ Kit.path(frame,W,H,{party:[16,12],steps:5,pack:{a:34,e:3},cards:[{name:'Sena',init:'SE'},{name:'Efua',init:'EF'},{name:'Kweku',init:'KW'}]});
+ const rs=S.reason;
+ const rowsHtml=[
+  {a:'Sena',b:'Efua',from:3,to:4,cap:'They got a lot closer today. One trip can only do so much.',kind:'cap'},
+  {a:'Kweku',b:'Yaw',from:-4,to:-4,cap:'It was already as bad as it gets between them.',kind:'floor'},
+  {a:'Efua',b:'Kweku',from:-1,to:-1,cap:'',kind:''}].filter(p=>p.kind===''||rs==='both'||rs===p.kind);
+ const bonds=rowsHtml.map(p=>'<div class="brow" style="flex-direction:column;align-items:flex-start;gap:2px;padding:6px 0"><div style="display:flex;gap:8px;align-items:center"><span class="nt" style="min-width:150px">'+p.a+' and '+p.b+'</span>'+(p.from!==p.to?'<span class="nmlbl" style="margin:0">'+Kit.tierName(p.from)+' &rarr; <b>'+Kit.tierName(p.to)+'</b></span>':'<span class="nmlbl" style="margin:0"><b>'+Kit.tierName(p.to)+'</b></span>')+'</div>'+Kit.tierBar(p.to,false,false)+(p.cap?'<div class="ln" title="'+Kit.WL+'">'+p.cap+'</div>':'')+'</div>').join('');
+ const body='<div style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0"><span class="pchip">Rank <b>B</b></span><span class="pchip">Enemies defeated <b>3</b></span><span class="pchip">Echoes alive <b>3</b></span><span class="pchip">Rounds <b>6</b></span></div>'+
+  '<div class="sumbtn" style="margin:6px 0"><span>Ase 48</span><span>Ekwan 2</span><small>How it was earned &#9662;</small></div>'+
+  '<div class="hdr">Echo Emotion</div><div class="ln">Sena &mdash; [Steady]</div><div class="ln">Efua &mdash; [Steady]</div><div class="ln">Kweku &mdash; [Steady]</div>'+
+  '<div class="hdr" id="bnd" style="color:#6a2d6a">Bonds (new section)</div>'+bonds;
+ const c=Kit.resolveReal(frame,W,H,{banner:'VICTORY',reason:'The way ahead is clear.',body,foot:'<button class="pbtn" type="button">To Sanctum</button><button class="pbtn pri" type="button">Continue</button>'});
+ c.querySelector('.bn').style.color='#2D6A4F';
+ c.style.minHeight='0';c.style.padding='14px 24px';
+}
+function render(frame,W,H){({party,drawer,resolve})[S.view](frame,W,H);}
+function build(){
+ const a=document.getElementById('sw1'),b=document.getElementById('sw2');a.innerHTML='';b.innerHTML='';
+ Kit.seg(a,'Screen',[['party','Echo party screen'],['drawer','Sanctum Echo details drawer'],['resolve','Resolve card, bond changes']],S.view,v=>{S.view=v;Kit.remount();build();});
+ if(S.view!=='resolve'){
+  Kit.seg(b,'Echo selected',[['Sena','Sena'],['Efua','Efua'],['Kweku','Kweku'],['Yaw','Yaw']],S.who,v=>{S.who=v;Kit.remount();build();});
+  Kit.seg(b,'Tab',[['base','Base / Overview'],['bonds','Bonds']],S.tab,v=>{S.tab=v;Kit.remount();build();});
+  Kit.seg(b,'Mark what is new',[[false,'Off'],[true,'On']],S.mark,v=>{S.mark=v;Kit.remount();build();});
+  Kit.seg(b,'After a path where Efua was left behind',[[false,'No'],[true,'Yes (adds "Left behind")']],S.after,v=>{S.after=v;Kit.remount();build();});
+  Kit.seg(b,'Later phase: pairs that deployed together',[[false,'Off'],[true,'On (Yaw gets a row)']],S.phaseB,v=>{S.phaseB=v;Kit.remount();build();});
+ }else{
+  Kit.seg(b,'Reason line',[['cap','Cap'],['floor','Floor'],['both','Both']],S.reason,v=>{S.reason=v;Kit.remount();build();});
+ }
+}
+const q=new URLSearchParams(location.hash.slice(1));if(q.get('v'))S.view=q.get('v');if(q.get('who'))S.who=q.get('who');if(q.get('after'))S.after=q.get('after')==='1';if(q.get('pb'))S.phaseB=true;if(q.get('tab'))S.tab=q.get('tab');if(q.get('mark'))S.mark=true;
+build();Kit.start(render);
+})();
+</script>
+<style>.mk{outline:2px dashed #E9A6F0;outline-offset:2px}</style>
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stop and choice (V2-BOND-004 mockup v3)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="bond-kit.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<filter id="f-grey" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  0 0 0 1 0"/></filter>
+<filter id="f-deut" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".367 .861 -.228 0 0  .280 .673 .047 0 0  -.012 .043 .969 0 0  0 0 0 1 0"/></filter>
+<filter id="f-prot" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".152 1.053 -.205 0 0  .115 .786 .099 0 0  -.004 -.048 1.052 0 0  0 0 0 1 0"/></filter>
+</svg>
+<div class="page">
+ <div class="strip" id="sw1"></div>
+ <div class="strip" id="sw2"></div>
+ <div id="holder"></div>
+ <p class="hint"><b>Try it.</b> The party walks and stops. Efua and Sena speak: each bark sits above its own Echo card and stays until you tap it or press Advance. Select any Echo card to open the compact details (Enter or Space on a focused card; Esc closes). Pick <b>Go back</b> or <b>Keep going</b>. Buttons ignore input for 0.30 s. All words are <span class="wl">working labels</span>, agent-written, not approved.</p>
+</div>
+<script src="bond-kit.js"></script>
+<script>
+(function(){
+const {el,ico,anim,ctl}=Kit;let gen=0;const sleep=async s=>{const g=gen;await Kit.sleep(s);if(g!==gen)throw 'stale';};
+const S={phase:'walk',pack:'typ',standing:3,party:'willing',dv:'pop',opt:'none'};
+const PACKS={empty:{ase:0,ek:0},poor:{ase:3,ek:0},typ:{ase:40,ek:3},heavy:{ase:180,ek:12}};
+const D=Kit.DATA(),IDS=['SE','EF','KW'];
+let X={},B={SE_EF:3,EF_KW:2,SE_KW:2},left=false,forced=false,hp=[128,128,104];
+function cost(){const p=PACKS[S.pack];let band=2;const traits=1+(S.standing>=9?1:0);if(traits>=2)band-=1;const share=[0,.10,.15,.25][band];
+ return {ase:p.ase>0?Math.max(1,Math.ceil(p.ase*share)):0,ek:Math.floor(p.ek*share),dmg:1};}
+const pair=(a,b)=>B[IDS.indexOf(a)<IDS.indexOf(b)?a+'_'+b:b+'_'+a];
+function entries(id){return IDS.filter(x=>x!==id).map(o=>{const e={name:D[o].name,tier:pair(id,o)};
+ if(left&&o==='EF')e.label='Left behind';
+ if(forced&&((id==='EF'&&o==='KW')||(id==='KW'&&o==='EF')))e.label='Did not want to go back';return e;});}
+function summary(id){const t=entries(id).map(e=>e.tier),c=t.filter(x=>x>=2).length,s=t.filter(x=>x<=-1).length;
+ return [c?c+' close':'',s?s+' strained':''].filter(Boolean).join(', ')||'no bonds yet';}
+function refresh(){IDS.forEach((id,i)=>{const c=X.c[i];c.draw({hp:hp[i],sub:(S.opt==='B'&&!c.o.out&&!c.o.help)?summary(id):''});});X.refreshDetails();}
+function render(frame,W,H){
+ gen++;const pk=PACKS[S.pack];
+ B={SE_EF:3,EF_KW:S.party==='reluctant'?-1:2,SE_KW:2};left=false;forced=false;hp=[128,128,104];
+ X=Kit.path(frame,W,H,{party:[10,12],pack:{a:pk.ase,e:pk.ek},details:S.dv,cards:IDS.map(i=>Object.assign({},D[i],{sts:'Steady',stsCls:'',hp:D[i].hp===71?128:D[i].hp})),
+  getEntry:i=>{const id=IDS[i],c=X.c[i];return Object.assign({},c.o,{bonds:entries(id)});}});
+ X.pack={a:pk.ase,e:pk.ek};
+ const c=cost();
+ X.cb=Kit.choiceBar(frame,X,{init:'EF',name:'Efua',line:'Efua is hurt.',ase:c.ase,dmg:c.dmg,pick:k=>choose(k)});
+ /* option C: closest-to-her strip */
+ const bb=X.barBox();X.cs=el('div','cstrip',frame);X.cs.style.cssText+=';left:'+bb.left+'px;top:'+(H-260-8-56)+'px;opacity:0;display:'+(S.opt==='C'?'flex':'none');
+ const near=entries('EF').sort((a,b)=>b.tier-a.tier);
+ X.cs.innerHTML='<span class="lead">Close to Efua:</span>'+near.map(e=>'<span class="one"><span class="sq">'+e.name.slice(0,2).toUpperCase()+'</span><span><div class="t1">'+e.name+'</div><div class="t2" style="color:'+Kit.tcol(e.tier)+'">'+Kit.tierName(e.tier)+'</div></span></span>').join('');
+ const why=el('div','why',frame,'<div class="hd"><img alt="" src="art/glyph_held_up_arch.png"><b><span class="wl" title="'+Kit.WL+'">They stop.</span></b></div><div class="r"><span class="wl" title="'+Kit.WL+'">Efua got burned.</span></div><div class="r"><span class="wl" title="'+Kit.WL+'">The party waits for you.</span></div>');
+ why.style.left='16px';X.why=why;
+ X.cParty.onclick=()=>{const on=why.style.display!=='block';why.style.display=on?'block':'none';if(on)why.style.top=(X.bt-12-why.offsetHeight)+'px';};
+ X.cParty.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();X.cParty.onclick();}};
+ X.adv.onclick=()=>{X.clearBarks();if(S.phase==='rescued')tend();};
+ X.adv.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();X.adv.onclick();}};
+ if(S.phase==='walk')X.walkP=startWalk();
+ else if(S.phase==='choice'){X.B.setParty(14,12,0);X.ST.set(4);burn(true);stopped(true);showBar(true);}
+ else if(S.phase==='rescued'){X.B.setParty(13,12,0);X.ST.set(3);burn(true);finalRescued();}
+ else if(S.phase==='abandoned'){burn(true);finalAbandoned();}
+ refresh();
+ if(AUTO&&ctl.rm)(X.walkP||Promise.resolve()).then(()=>choose(AUTO));
+}
+const AUTO=new URLSearchParams(location.hash.slice(1)).get('auto');
+function burn(){hp[1]=71;X.c[1].draw({hp:71,sts:'Shaken',stsCls:'shk'});}
+function stopped(on){const g=X.cParty.querySelector('.gl');g.classList.toggle('wait',on);X.B.ring.classList.toggle('on',on);X.B.ring.classList.toggle('breathe',on);
+ if(on){X.c[1].draw({help:true});if(S.party==='reluctant')X.c[2].draw({sts:'Hesitant',stsCls:'hes'});X.setAdv('wait');}else{X.c[1].draw({help:false});}}
+function showBar(instant){X.cb.show(instant);if(S.opt==='C'){X.cs.style.display='flex';anim(X.cs,[{opacity:0},{opacity:1}],{duration:instant?0:.22});}}
+async function startWalk(){try{await walkBody();}catch(e){if(e!=='stale')throw e;}}
+async function walkBody(){
+ const B_=X.B;X.setAdv('adv');
+ for(let k=1;k<=4;k++){B_.setParty(10+k,12,.28);X.ST.set(k);await sleep(.3);}
+ const cu=B_.cueEls['14,12'];if(cu)anim(cu,[{opacity:0},{opacity:1,offset:.1},{opacity:1,offset:.6},{opacity:0}],{duration:.82,easing:'linear'});
+ burn();refresh();
+ X.bark(1,'Efua','Hot! That is hot!');X.bark(0,'Sena','Efua! Stay with us.');
+ await sleep(.5);stopped(true);refresh();
+ await sleep(.5);S.phase='choice';showBar(false);
+}
+async function choose(which){try{await chooseBody(which);}catch(e){if(e!=='stale')throw e;}}
+async function chooseBody(which){
+ if(S.phase!=='choice')return;S.phase='busy';X.cb.hide();if(S.opt==='C')X.cs.style.opacity=0;await sleep(.2);
+ X.closeDetails();
+ const override=which==='keep'&&S.party==='pull';
+ if(which==='back'||override){
+  if(override){X.bark(0,'Sena','No. Not without her.');await sleep(.7);}
+  await doRescue(which==='back'&&S.party==='reluctant');
+ }else await doAbandon();
+}
+async function doRescue(isForced){
+ const B_=X.B;stopped(false);X.setAdv('adv');
+ B_.setParty(13,12,.35);X.ST.set(3);await sleep(.4);
+ const c=cost();X.pack.a=Math.max(0,X.pack.a-c.ase);X.pack.e=Math.max(0,X.pack.e-c.ek);X.HU.setPack(X.pack.a,X.pack.e);
+ B.SE_EF=Math.min(5,B.SE_EF+1);
+ if(!isForced)B.EF_KW=Math.min(5,B.EF_KW+1);else{B.EF_KW=Math.max(-5,B.EF_KW-1);forced=true;}
+ hp[1]=70;X.c[1].draw({sts:'Steady',stsCls:''});
+ floatChip(60,100,(c.ase?ico.coin(16)+'-'+c.ase:'')+(c.ek?'  -'+c.ek+' Ekwan':'')||'no coin');
+ floatChip(X.cx[1]-40,X.bt-50,ico.spark(16)+'-'+c.dmg);
+ if(isForced){X.bark(2,'Kweku','Fine. We go back.');X.c[2].draw({sts:'Strained',stsCls:'hes'});}
+ else X.bark(1,'Efua','Okay. Okay. Thanks.');
+ X.bark(0,'Sena','Easy. We have you.');
+ refresh();await sleep(.6);S.phase='rescued';X.setAdv('rest');X.adv.focus({preventScroll:true});
+}
+function tend(){S.phase='rested';X.HU.hud.querySelector('b').textContent='Turn 2';anim(X.adv,[{transform:'scale(1)'},{transform:'scale(.97)'},{transform:'scale(1)'}],{duration:.2});X.setAdv('adv');}
+async function doAbandon(){
+ stopped(false);X.setAdv('adv');
+ B.SE_EF=Math.max(-5,B.SE_EF-1);B.EF_KW=Math.max(-5,B.EF_KW-1);left=true;
+ X.setOut(1,true);refresh();            // the out style shows at once
+ await sleep(.5);
+ X.bark(1,'Efua','Go on. I will catch up.');X.bark(0,'Sena','We should not leave her.');
+ X.B.setParty(15,12,.3);X.ST.set(5);await sleep(.4);S.phase='abandoned';
+}
+function finalRescued(){B.SE_EF=4;B.EF_KW=S.party==='reluctant'?-2:3;forced=S.party==='reluctant';hp[1]=70;X.c[1].draw({hp:70,sts:'Steady',stsCls:'',help:false});X.setAdv('rest');S.phase='rescued';
+ X.bark(1,'Efua','Okay. Okay. Thanks.');X.bark(0,'Sena','Easy. We have you.');}
+function finalAbandoned(){B.SE_EF=2;B.EF_KW=S.party==='reluctant'?-2:1;left=true;X.setOut(1,true);X.c[1].draw({hp:71});X.B.setParty(15,12,0);X.ST.set(5);X.setAdv('adv');
+ X.bark(1,'Efua','Go on. I will catch up.');X.bark(0,'Sena','We should not leave her.');}
+function floatChip(x,y,html){const c=el('div','fl',Kit.frame,html);c.style.left=x+'px';c.style.top=y+'px';
+ anim(c,[{opacity:0,transform:'translateY(0)'},{opacity:1,transform:'translateY(-8px)',offset:.2},{opacity:1,transform:'translateY(-30px)',offset:.7},{opacity:0,transform:'translateY(-44px)'}],{duration:1.8,easing:'ease-out'}).onfinish=()=>c.remove();}
+function build(){
+ const a=document.getElementById('sw1'),b=document.getElementById('sw2');a.innerHTML='';b.innerHTML='';
+ const jump=ph=>{S.phase=ph;Kit.remount();build();};
+ Kit.seg(a,'Scene',[['walk','Replay the walk'],['choice','Stopped, bar showing'],['rescued','After Go back'],['abandoned','After Keep going']],S.phase==='busy'||S.phase==='rested'?'':S.phase,jump);
+ Kit.seg(a,'Details panel (select a card)',[['pop','Popover over the card'],['side','Side panel']],S.dv,v=>{S.dv=v;X.setDetails(v);build();});
+ Kit.seg(a,'Bond option (Jeff accepts or cuts)',[['none','None: details panel only'],['B','Option B: summary line on cards'],['C','Option C: closest-to-her strip']],S.opt,v=>{S.opt=v;if(S.phase==='walk'||S.phase==='busy')S.phase='choice';jump(S.phase);});
+ Kit.seg(b,'Pack',[['empty','Empty'],['poor','Poor'],['typ','Typical'],['heavy','Heavy']],S.pack,v=>{S.pack=v;if(S.phase==='walk'||S.phase==='busy')S.phase='choice';jump(S.phase);});
+ Kit.seg(b,'Keeper Standing',[[3,'3'],[9,'9']],S.standing,v=>{S.standing=v;if(S.phase==='walk'||S.phase==='busy')S.phase='choice';jump(S.phase);});
+ Kit.seg(b,'Party',[['willing','Willing'],['reluctant','Reluctant'],['pull','Strong pull to Efua']],S.party,v=>{S.party=v;if(S.phase==='walk'||S.phase==='busy')S.phase='choice';jump(S.phase);});
+}
+const q=new URLSearchParams(location.hash.slice(1));
+if(q.get('p'))S.phase=q.get('p');if(q.get('pack'))S.pack=q.get('pack');if(q.get('st'))S.standing=+q.get('st');if(q.get('party'))S.party=q.get('party');if(q.get('dv'))S.dv=q.get('dv');if(q.get('opt'))S.opt=q.get('opt');
+const open=q.get('open');
+build();Kit.start(render);
+if(open)X.openDetails(+open);
+})();
+</script>
+</body>
+</html>

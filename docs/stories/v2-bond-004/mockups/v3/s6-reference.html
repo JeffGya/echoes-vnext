@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reference (V2-BOND-004 mockup v3)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="bond-kit.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<filter id="f-grey" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  0 0 0 1 0"/></filter>
+<filter id="f-deut" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".367 .861 -.228 0 0  .280 .673 .047 0 0  -.012 .043 .969 0 0  0 0 0 1 0"/></filter>
+<filter id="f-prot" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".152 1.053 -.205 0 0  .115 .786 .099 0 0  -.004 -.048 1.052 0 0  0 0 0 1 0"/></filter>
+</svg>
+<div class="page">
+ <div class="strip" id="sw1"></div>
+ <div class="strip" id="sw2"></div>
+ <div id="holder"></div>
+ <p class="hint">Quiet page. Numbers are measured from the theme values and the mockup colours. Words are <span class="wl">working labels</span>, agent-written, not approved.</p>
+</div>
+<script src="bond-kit.js"></script>
+<style>body{padding:0}.rf{max-width:1240px;margin:0 0 22px}.fix{position:relative;display:inline-block;margin:0 10px 10px 0;vertical-align:top}.fix .card,.fix .pcard{position:relative;left:auto;top:auto}.leg{position:relative;width:400px;height:230px;overflow:hidden;display:inline-block;margin:0 10px 10px 0;border-radius:6px;vertical-align:top}.leg .init{top:8px;left:8px;width:380px}.leg .vig{width:260px;height:230px}</style>
+<div class="page" style="padding:12px 20px">
+<div class="rf"><h2>1. Echo card states (as built, same card in the path bar, in the fight and on Resolve rows)</h2>
+<div id="cards" style="background:#1A271E;padding:14px;border:2px solid rgba(200,169,110,.6)"></div>
+<p>Card 280 x 76. Out = ink edge 3 px (not gold), lowered 5 px in the bar, grey portrait, dim health, ink "Out" pill. Needs help = outlined pill. The pill is text, so colour is never the only cue. The party card is 52 high and fits its text.</p></div>
+<div class="rf"><h2>2. Turn order legibility on three boards (top-left)</h2>
+<div id="legs"></div>
+<table class="tbl"><tr><th>Board</th><th>Cream text on the board alone</th><th>With dark outline</th><th>With soft vignette</th></tr>
+<tr><td>Ember red</td><td>9.2 : 1</td><td>outline 15.7 : 1</td><td>higher</td></tr>
+<tr><td>Dust sand (tile)</td><td>1.5 : 1 (fails)</td><td>outline 15.7 : 1</td><td>3.8 : 1 under the text</td></tr>
+<tr><td>Grove green (tile)</td><td>4.7 : 1</td><td>outline 15.7 : 1</td><td>higher</td></tr></table>
+<p>Verdict: the dark outline carries the text on all three boards. The vignette helps on sand only and is optional. Panel removed. Outline needs a theme outline size on the Labels (Godot supports it).</p></div>
+<div class="rf"><h2>3. Targets and sizes (logical units, base 1280 x 720)</h2>
+<table class="tbl"><tr><th>Part</th><th>Size</th><th>Share of height</th></tr>
+<tr><td>Advance (right)</td><td>170 x 56</td><td>7.8 %, floor 56</td></tr>
+<tr><td>To the Sanctum (left, quiet)</td><td>150 x 48, outline only, no fill</td><td>6.7 %, floor 48</td></tr>
+<tr><td>Choice bar</td><td>unchanged from v2: 72 high, buttons 56</td><td>10 %, floor 72</td></tr>
+<tr><td>Bark</td><td>min 48 high, max 270 wide, one line, whole bubble is the target</td><td>6.7 %, floor 48</td></tr>
+<tr><td>Bark lane</td><td>57 high between Advance row and the cards</td><td>8 %</td></tr>
+<tr><td>Echo card / party card</td><td>76 / 52 high; bar band stays 88</td><td>10.6 % / 7.2 %</td></tr>
+<tr><td>Compact details</td><td>350 wide, rows 56 high, close button 48 x 48</td><td>width 27 % of 1280</td></tr>
+<tr><td>Strip (option C)</td><td>56 high, 12 px above the Steps row</td><td>7.8 %</td></tr></table>
+<p>Vertical stack at 720: Steps row 460, Advance row 504 to 560, bark lane 571 to 628, bar band 632 to 720. At 960 x 540 the same stack needs 540 - 88 = 452 for board and rows. Rows total 276 (steps 32, row 56, lane 57, gaps) so the board keeps about 176. Tight. The build must check 960 x 540. Not rendered here.</p></div>
+<div class="rf"><h2>4. Measured contrast (computed, not seen in the game)</h2>
+<table class="tbl"><tr><th>Pair</th><th>Ratio</th><th>Note</th></tr>
+<tr><td>HP label (theme dark brown) on the empty part of the HP bar</td><td>2.6 : 1</td><td>Fails AA. Derived from EchoCardItem.tscn (bar 60 % dark, fill white 40 %) and the theme label colour. The mockup adds a white glow behind the label that the game does not have. Existing card, not this story.</td></tr>
+<tr><td>HP label on the filled part</td><td>5.7 : 1</td><td>Passes</td></tr>
+<tr><td>Status "Steady" green on the card / on the out card</td><td>4.05 / 3.65 : 1</td><td>Existing colour, fails 4.5 for 14 px text. The out card is slightly lower.</td></tr>
+<tr><td>Status "Shaken" brown on the card / out card</td><td>4.98 / 4.49 : 1</td><td>Out card is 0.01 under AA</td></tr>
+<tr><td>Out pill (cream on ink)</td><td>12.3 : 1</td><td>Passes</td></tr>
+<tr><td>Bark text / bark name on moss</td><td>7.0 / 5.5 : 1</td><td>Passes</td></tr>
+<tr><td>Quiet Sanctum button text on the band</td><td>9.7 : 1</td><td>Passes</td></tr>
+<tr><td>Tier label colours on the drawer row</td><td>4.7 / 4.8 : 1</td><td>Existing colours, pass</td></tr></table></div>
+</div>
+<script src="bond-kit.js"></script>
+<script>
+(function(){const {el}=Kit;const D=Kit.DATA();
+ const box=document.getElementById('cards');
+ const add=(lab,mk)=>{const f=el('div','fix',box,'<div style="font:12px Georgia;color:#c9ae93;margin:0 0 4px">'+lab+'</div>');mk(f);};
+ add('Party card, stopped',f=>{const p=Kit.party(f);p.querySelector('.gl').classList.add('wait');});
+ add('Normal',f=>Kit.card(f,D.SE));
+ add('Needs help',f=>Kit.card(f,Object.assign({},D.EF,{help:true})));
+ add('Out (kept after the stop and in the fight)',f=>Kit.card(f,Object.assign({},D.EF,{out:true})));
+ const legs=document.getElementById('legs');
+ const rows='<div class="tt">TURN ORDER</div>'+[[1,'Sena','Strike','Grounded',1],[2,'Dust Wanderer','Wait','',0],[3,'Kweku','Guard','Whole',0]].map(r=>'<div class="r'+(r[4]?' act':' dim')+'"><span style="width:14px;font:11px system-ui">'+r[0]+'</span><span class="n">'+r[1]+'</span><span class="a">'+r[2]+'</span><span class="e">'+r[3]+'</span></div>').join('');
+ [['Ember red','#6E3128','#8A5640'],['Dust sand','#B9A57D','#D9C9A0'],['Grove green','#2F4F36','#4B7A4F']].forEach(b=>[0,1].forEach(v=>{
+  const d=el('div','leg',legs);d.style.background='linear-gradient(135deg,'+b[1]+' 0 45%,'+b[2]+' 45% 100%)';
+  if(v)el('div','vig',d);el('div','init outl',d,rows);el('div','',d,'<span style="position:absolute;right:6px;bottom:4px;font:11px system-ui;background:#000a;color:#fff;padding:1px 5px;border-radius:3px">'+b[0]+(v?' + vignette':'')+'</span>').style.cssText+=';position:absolute;right:0;bottom:0';}));
+})();
+</script>
+</body>
+</html>

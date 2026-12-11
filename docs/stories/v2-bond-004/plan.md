@@ -10,7 +10,7 @@ Legend: [x] done and checked, [~] built, waiting for proof or review, [ ] not st
 Phase 0
 - [x] P0 feasibility. Report in `p0-feasibility.md`; answers recorded as D-38 to D-45.
 - [x] P1 numbers. Report in `p1-numbers.md`; answers D-37, D-44 to D-47, D-50.
-- [~] P2 mockup. v1 rejected (not like the game). v2 reviewed by Jeff 2026-12-11: layout accepted, 12 changes (D-55); bond lines removed everywhere. v3 revision in progress (`mockups/v3/`), must use the real Resolve, Sanctum and combat screens. Sanctum spacing cut (D-55 k). Animation and keyboard not checked by the agent. Look in `mockup-look.md`. Art list comes after the mockup is approved.
+- [~] P2 mockup (status 2026-12-11: v4 in `mockups/v4/` after Jeff's picks D-58 to D-61: A1 popover, B1 tags, C inside bar, D1 hedged; waiting for Jeff's next review). v1 rejected (not like the game). v2 reviewed by Jeff 2026-12-11: layout accepted, 12 changes (D-55); bond lines removed everywhere. v3 revision in progress (`mockups/v3/`), must use the real Resolve, Sanctum and combat screens. Sanctum spacing cut (D-55 k). Animation and keyboard not checked by the agent. Look in `mockup-look.md`. Art list comes after the mockup is approved.
 - [ ] P3 commit of docs: only when Jeff asks.
 
 Phase A (behaviour-neutral)
@@ -21,7 +21,7 @@ Phase A (behaviour-neutral)
 - [x] A4 writers moved: recruit, vow, contact, rite, party met. Resolve and Apply faces built. `weave_thread_char` 52/52 pass.
 - [x] A5 pair record fields and `met` fold: 14 short suites pass; main chat ran snapshot_fingerprint 2/2, fingerprint_combat, fingerprint_determinism_combat, fingerprint_protect, combat_baseline 18/18, stage 10/10: all pass, no recorded value moved. COMMITTED with A0 to A4 as one commit (A0-A5). `party_encounters` removed; old saves not migrated (new save needed for the Phase A playtest). Decided: duplicate event blocking only with `once: true` (option A); party row order for same-tier partners may now follow bond order (accepted as part of A5 cause).
 - [x] A6 `BondConsequenceService` becomes a caller (6a triggers, 6b aftermath, 6c rival seeds): 9 short suites pass; 5400-case parity test against a frozen copy of the old code (mutation check fails as it should); main chat ran the 15 fingerprint and baseline suites one by one: all 0 failed, code diff hash unchanged by the run. Combat events now store `reason` and `event_key` "combat.triggers" in the pair events ring; no fingerprint moved. COMMITTED.
-- [ ] A7 delete `SocialGraphService` and old getters.
+- [~] A7 delete `SocialGraphService` and old getters: built; 14 short suites pass; `SocialGraphService.gd` deleted, callers and tests moved, CONVENTIONS and canon-index minimally corrected (full rewrite in Phase E). Main chat is running 7 fingerprint suites (script `run_a7.sh`). Open: two unwired prototype files still preload the deleted file (decision for Jeff: keep or delete). Commits so far: f27a609d docs, c4df363e A0-A5, 85222530 A6.
 - [ ] A8 QA of the combined tree.
 - [ ] Temporary bond ledger dump, then Jeff's Phase A playtest, then the Phase A pull request (when Jeff says).
 
