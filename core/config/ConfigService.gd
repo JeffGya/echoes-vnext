@@ -148,6 +148,25 @@ static func get_bond_thresholds_cfg(config_service: ConfigService) -> Dictionary
 	return thresholds_v if thresholds_v is Dictionary else {}
 
 
+## Everything BondService reads, from its current homes: thresholds, tier cuts, the combat trigger
+## table, the behavior bias, the recovery values, the rival archetype pairs and the maturity bond scale.
+## Numbers come back as floats. BondService falls back to today's literals for a missing key.
+static func get_bond_cfg(config_service: ConfigService) -> Dictionary:
+	if config_service == null:
+		return {}
+	var cuts_v: Variant = _data_subtree(config_service, ["sanctum"]).get("bond_tier_cuts", [])
+	return {
+		"thresholds": get_bond_thresholds_cfg(config_service),
+		"tier_cuts": cuts_v if cuts_v is Array else [],
+		"triggers": get_bond_triggers_cfg(config_service),
+		"behavior": get_bond_behavior_cfg(config_service),
+		"recovery": get_bond_recovery_cfg(config_service),
+		"rival_archetypes": get_rival_archetypes_cfg(config_service),
+		"bond_scale": _data_subtree(config_service, ["maturity_expression", "autonomy_outputs", "bond_scale"]),
+		"limits": _data_subtree(config_service, ["sanctum", "bond_limits"]),
+	}
+
+
 ## data.directives — the Directive registry; {} when absent. Feeds DirectiveService.resolve()/available_ids().
 static func get_directives_cfg(config_service: ConfigService) -> Dictionary:
 	if config_service == null:

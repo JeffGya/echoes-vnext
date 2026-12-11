@@ -172,8 +172,7 @@ schema_version / first_boot / meta / campaign / flow / economy / sanctum / stage
 
 Inside `sanctum`:
 - `threads: []` — Thread dicts `{ id, virtue, quality_tier, realm_id, run_index }`
-- `bonds: []` — Bond dicts `{ actor_a, actor_b, strength }`
-- `party_encounters: []` — Canonical echo pair arrays
+- `bonds: []` — Pair records `{ actor_a, actor_b, strength, events, event_keys, marks, last_changed_t, met }` (`BondService.new_pair_record`). `met` = `{ source, t }` or `{}`; it replaced `party_encounters`.
 - `vows: {}` — Vow dicts keyed by vow_id
 - `active_vow: {}` — Current active vow or `{}`
 

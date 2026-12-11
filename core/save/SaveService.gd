@@ -719,7 +719,6 @@ static func _apply_additive_defaults_and_repairs(save: Dictionary, logger: Struc
 			"layout": SanctumLayoutService.make_starter_layout(),
 			"occupants": [],
 			"bonds": [],
-			"party_encounters": [],
 			"rival_incidents": [],
 			"companion_invite": {},
 			"ase_flame": {
@@ -1093,12 +1092,6 @@ static func _apply_additive_defaults_and_repairs(save: Dictionary, logger: Struc
 			sanctum["bonds"] = []
 			repaired = true
 			repaired_notes.append("sanctum.bonds set to [] default")
-
-		# BOND-001: party encounter registry
-		if not sanctum.has("party_encounters") or not (sanctum["party_encounters"] is Array):
-			sanctum["party_encounters"] = []
-			repaired = true
-			repaired_notes.append("sanctum.party_encounters set to [] default")
 
 		# BOND-002: rival incident seeds (for SANCTUM-005)
 		if not sanctum.has("rival_incidents") or not (sanctum["rival_incidents"] is Array):

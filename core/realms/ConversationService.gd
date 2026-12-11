@@ -392,7 +392,8 @@ static func get_social_effects(
 	all_party_echoes: Array,
 	bonds: Array,
 	cfg: Dictionary,
-	turn_score: float = 0.5
+	turn_score: float = 0.5,
+	bond_cfg: Dictionary = {}
 ) -> Array:
 	var effects: Array = []
 	var social_v: Variant = cfg.get("social_effects", {})
@@ -427,8 +428,8 @@ static func get_social_effects(
 		for j in range(i + 1, consulted_ids.size()):
 			var a_id := str(consulted_ids[i])
 			var b_id := str(consulted_ids[j])
-			var bond_strength := _get_bond_strength(bonds, a_id, b_id)
-			if bond_strength <= -30:
+			var bond_type := BondService.type_of(bonds, bond_cfg, a_id, b_id)
+			if bond_type == "rival":
 				# Rivals — one was chosen to speak
 				if a_id == speaking_echo_id or b_id == speaking_echo_id:
 					var jealous_id := b_id if a_id == speaking_echo_id else a_id
@@ -437,7 +438,7 @@ static func get_social_effects(
 						"bond_target_id": speaking_echo_id, "bond_delta": rival_bond_delta,
 						"reason": "rival_jealousy"
 					})
-			elif bond_strength >= 30:
+			elif bond_type == "friend":
 				# Friends — one was chosen to speak
 				if a_id == speaking_echo_id or b_id == speaking_echo_id:
 					var proud_id := b_id if a_id == speaking_echo_id else a_id
@@ -766,14 +767,3 @@ static func _substitute_pronouns(text: String, gender: String) -> String:
 		.replace("her line", "his line") \
 		.replace("her back", "his back") \
 		.replace("her position", "his position")
-
-
-static func _get_bond_strength(bonds: Array, a_id: String, b_id: String) -> int:
-	# Canonical key: alphabetical order
-	var ka := a_id if a_id < b_id else b_id
-	var kb := b_id if a_id < b_id else a_id
-	for bond_v in bonds:
-		var bond: Dictionary = bond_v if bond_v is Dictionary else {}
-		if str(bond.get("actor_a", "")) == ka and str(bond.get("actor_b", "")) == kb:
-			return int(bond.get("strength", 0))
-	return 0

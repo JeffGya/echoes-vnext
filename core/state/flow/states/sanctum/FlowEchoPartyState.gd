@@ -45,7 +45,6 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 				bond_thresholds = bt_v as Dictionary
 
 	var bonds: Array = []
-	var party_encounters: Array = []
 	var roster: Array = []
 	var thread_count := 0
 	var party_ids: Array = _read_active_party_ids(flow_ctx)
@@ -59,8 +58,6 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 			thread_count = ThreadService.held_ids(threads_v as Dictionary, ThreadService.cap_for(flow_ctx.save_data, flow_ctx.config_service)).size()
 		var bonds_v: Variant = sanctum.get("bonds", [])
 		bonds = bonds_v if bonds_v is Array else []
-		var enc_v: Variant = sanctum.get("party_encounters", [])
-		party_encounters = enc_v if enc_v is Array else []
 
 	var echo_entries: Array = []
 	for e_v in roster:
@@ -90,13 +87,13 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 		if rank_up_eligible and flow_ctx.campaign_seed != null:
 			drift_preview = ProgressionService.compute_trait_drift_preview(e, flow_ctx.campaign_seed, prog_cfg, max_rank)
 
-		# BOND-001: build bond entries from party encounter history
-		var bond_entries: Array = SocialGraphService.build_bond_entries_for_actor(
+		# BOND-001: bond rows for the partners this Echo has met
+		var bond_entries: Array = BondService.entries_for(
 			str(e.get("id", "")),
+			BondService.met_partners(bonds, str(e.get("id", ""))),
 			roster,
 			bonds,
-			party_encounters,
-			bond_thresholds
+			{ "thresholds": bond_thresholds }
 		)
 
 		echo_entries.append({

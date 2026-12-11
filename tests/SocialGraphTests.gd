@@ -107,14 +107,14 @@ static func _t_apply_delta_creates_edge() -> Dictionary:
 	return { "ok": true }
 
 
-# 7 — record_encounter adds once and does not duplicate
+# 7 — a meeting is recorded once per pair (the record moved from party_encounters to the pair's `met`)
 static func _t_record_encounter_no_duplicate() -> Dictionary:
-	var encounters: Array = []
-	encounters = SocialGraphService.record_encounter(encounters, "alpha", "beta")
-	encounters = SocialGraphService.record_encounter(encounters, "alpha", "beta")
-	encounters = SocialGraphService.record_encounter(encounters, "beta", "alpha")
-	if encounters.size() != 1:
-		return { "ok": false, "error": "Expected 1 encounter entry, got %d" % encounters.size() }
+	var bonds: Array = []
+	bonds = BondService.record_met(bonds, [["alpha", "beta"]], "party_toggle", 0)
+	bonds = BondService.record_met(bonds, [["alpha", "beta"]], "party_toggle", 1)
+	bonds = BondService.record_met(bonds, [["beta", "alpha"]], "party_toggle", 2)
+	if bonds.size() != 1:
+		return { "ok": false, "error": "Expected 1 pair record, got %d" % bonds.size() }
 	return { "ok": true }
 
 

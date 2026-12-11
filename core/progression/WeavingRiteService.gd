@@ -26,7 +26,7 @@ const _OPPOSITE_PAIRS: Dictionary = {
 
 
 ## Returns [] for a Thread that is not held (loose, or not in the reserve). cap = ThreadService.reserve_cap.
-static func get_candidates(thread: Dictionary, roster: Array, save_data: Dictionary, cfg: Dictionary, cap: int) -> Array:
+static func get_candidates(thread: Dictionary, roster: Array, save_data: Dictionary, cfg: Dictionary, cap: int, bond_cfg: Dictionary = {}) -> Array:
 	var out: Array = []
 	var sanctum_v: Variant = save_data.get("sanctum", {})
 	var sanctum: Dictionary = sanctum_v if sanctum_v is Dictionary else {}
@@ -39,8 +39,8 @@ static func get_candidates(thread: Dictionary, roster: Array, save_data: Diction
 			continue
 		var echo: Dictionary = echo_v
 		var fit_score := _compute_fit(echo, thread, save_data, cfg)
-		var readiness_score := _compute_readiness(echo, thread, save_data)
-		var strain_score := _compute_strain(echo, save_data)
+		var readiness_score := _compute_readiness(echo, thread, save_data, bond_cfg)
+		var strain_score := _compute_strain(echo, save_data, bond_cfg)
 		var fit_clue := _fit_clue(fit_score, cfg)
 		var readiness_clue := _readiness_clue(readiness_score, cfg)
 		var strain_clue := _strain_clue(strain_score, cfg)
@@ -103,9 +103,9 @@ static func drawn_echoes(thread: Dictionary, roster: Array, save_data: Dictionar
 	return out
 
 
-static func resolve_outcome(echo: Dictionary, thread: Dictionary, save_data: Dictionary, cfg: Dictionary) -> String:
+static func resolve_outcome(echo: Dictionary, thread: Dictionary, save_data: Dictionary, cfg: Dictionary, bond_cfg: Dictionary = {}) -> String:
 	var fit_score := _compute_fit(echo, thread, save_data, cfg)
-	var readiness_score := _compute_readiness(echo, thread, save_data)
+	var readiness_score := _compute_readiness(echo, thread, save_data, bond_cfg)
 	var accept_threshold := float(cfg.get("fit_threshold_accept", 0.55))
 	var readiness_threshold := float(cfg.get("readiness_threshold_defer", 0.38))
 
@@ -263,7 +263,7 @@ static func _compute_fit(echo: Dictionary, thread: Dictionary, save_data: Dictio
 	return clampf(fit, 0.0, 1.0)
 
 
-static func _compute_readiness(echo: Dictionary, thread: Dictionary, save_data: Dictionary) -> float:
+static func _compute_readiness(echo: Dictionary, thread: Dictionary, save_data: Dictionary, bond_cfg: Dictionary = {}) -> float:
 	var emo := EmotionService.get_emotion(echo)
 	var fear := int(emo.get("fear_current", 0))
 	var morale := int(emo.get("morale_current", 50))
@@ -272,7 +272,7 @@ static func _compute_readiness(echo: Dictionary, thread: Dictionary, save_data: 
 	var morale_score := clampf(float(morale) / 100.0, 0.0, 1.0)
 	var readiness := (fear_score * 0.55) + (morale_score * 0.45)
 
-	var rivals := _count_rivals_in_party(str(echo.get("id", "")), save_data)
+	var rivals := _rivals_in_party(str(echo.get("id", "")), save_data, bond_cfg)
 	if rivals > 0:
 		readiness -= 0.1
 
@@ -286,10 +286,10 @@ static func _compute_readiness(echo: Dictionary, thread: Dictionary, save_data: 
 	return clampf(readiness, 0.0, 1.0)
 
 
-static func _compute_strain(echo: Dictionary, save_data: Dictionary) -> float:
+static func _compute_strain(echo: Dictionary, save_data: Dictionary, bond_cfg: Dictionary = {}) -> float:
 	var woven_threads_v: Variant = echo.get("woven_threads", [])
 	var woven_threads: Array = woven_threads_v if woven_threads_v is Array else []
-	var rivals := _count_rivals_in_party(str(echo.get("id", "")), save_data)
+	var rivals := _rivals_in_party(str(echo.get("id", "")), save_data, bond_cfg)
 	var emo := EmotionService.get_emotion(echo)
 	var fear := int(emo.get("fear_current", 0))
 
@@ -358,29 +358,12 @@ static func _ensure_echo_weave_fields(echo: Dictionary) -> void:
 		echo["weave_memory_marks"] = []
 
 
-static func _count_rivals_in_party(echo_id: String, save_data: Dictionary) -> int:
-	if echo_id.is_empty():
-		return 0
+static func _rivals_in_party(echo_id: String, save_data: Dictionary, bond_cfg: Dictionary) -> int:
 	var sanctum_v: Variant = save_data.get("sanctum", {})
 	var sanctum: Dictionary = sanctum_v if sanctum_v is Dictionary else {}
 	var bonds_v: Variant = sanctum.get("bonds", [])
-	var bonds: Array = bonds_v if bonds_v is Array else []
-	var party_ids_v: Variant = sanctum.get("active_party_ids", [])
-	var party_ids: Array = party_ids_v if party_ids_v is Array else []
-	if party_ids.is_empty():
-		return 0
-
-	var rivals := 0
-	for pid_v in party_ids:
-		var pid := str(pid_v)
-		if pid == echo_id:
-			continue
-		var edge := SocialGraphService.get_edge(bonds, echo_id, pid)
-		if edge.is_empty():
-			continue
-		if int(edge.get("strength", 0)) <= -30:
-			rivals += 1
-	return rivals
+	var party_v: Variant = sanctum.get("active_party_ids", [])
+	return BondService.rival_count(bonds_v if bonds_v is Array else [], bond_cfg, echo_id, party_v if party_v is Array else [])
 
 
 static func _count_woven_virtue(echo: Dictionary, virtue: String) -> int:

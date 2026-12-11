@@ -352,19 +352,12 @@ static func break_vow(
 			var bonds_v: Variant = sanctum.get("bonds", [])
 			if bonds_v is Array:
 				var bonds: Array = bonds_v
-				var thresholds: Dictionary = _get_bond_thresholds(cfg)
-				var edges_before := bonds.size()
-				for edge_v in bonds:
-					if not (edge_v is Dictionary):
-						continue
-					var edge: Dictionary = edge_v
-					var a := str(edge.get("actor_a", ""))
-					var b := str(edge.get("actor_b", ""))
-					if a != "" and b != "":
-						bonds = SocialGraphService.apply_score_delta(
-							bonds, a, b, bond_d, thresholds, logger, t
-						)
-						bonds_affected.append([a, b])
+				var bond_cfg: Dictionary = { "thresholds": _get_bond_thresholds(cfg),
+					"limits": ((cfg.get("data", {}) as Dictionary).get("sanctum", {}) as Dictionary).get("bond_limits", {}) }
+				var broken: Dictionary = BondService.resolve("vow_break",
+					{ "bond_delta": bond_d, "vow_id": vow_id }, bonds, bond_cfg)
+				bonds = BondService.apply_pair_changes(bonds, broken["pair_changes"], bond_cfg, logger, t)
+				bonds_affected = (broken["info"] as Dictionary)["edges_affected"]
 				sanctum["bonds"] = bonds
 				if logger and bonds_affected.size() > 0:
 					logger.debug(t, "vow.break.bonds_penalised", "Bond edges penalised on vow break", {
@@ -571,16 +564,14 @@ static func _get_breaking_costs(defn: Dictionary, tier: int) -> Dictionary:
 
 static func _get_bond_thresholds(cfg: Dictionary) -> Dictionary:
 	var data_v: Variant = cfg.get("data", {})
-	if not (data_v is Dictionary):
-		return {}
-	var data: Dictionary = data_v
-	var bond_v: Variant = data.get("bonds", {})
-	if not (bond_v is Dictionary):
-		return {}
-	var bonds: Dictionary = bond_v
+	var data: Dictionary = data_v if data_v is Dictionary else {}
+	var sanctum_v: Variant = data.get("sanctum", {})
+	var sanctum_cfg: Dictionary = sanctum_v if sanctum_v is Dictionary else {}
+	var thr_v: Variant = sanctum_cfg.get("bond_thresholds", {})
+	var thr: Dictionary = thr_v if thr_v is Dictionary else {}
 	return {
-		"friend_min": int(bonds.get("friend_min", 30)),
-		"rival_max":  int(bonds.get("rival_max", -30)),
+		"friend_min": int(thr.get("friend_min", BondService.DEFAULT_FRIEND_MIN)),
+		"rival_max":  int(thr.get("rival_max", BondService.DEFAULT_RIVAL_MAX)),
 	}
 
 

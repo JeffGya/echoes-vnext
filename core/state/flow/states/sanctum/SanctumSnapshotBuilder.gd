@@ -111,8 +111,6 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 	var active_party_ids: Array = active_party_ids_v if active_party_ids_v is Array else []
 	var bonds_v: Variant = sanctum.get("bonds", [])
 	var bonds: Array = bonds_v if bonds_v is Array else []
-	var party_encounters_v: Variant = sanctum.get("party_encounters", [])
-	var party_encounters: Array = party_encounters_v if party_encounters_v is Array else []
 	var bond_thresholds: Dictionary = {}
 	if flow_ctx.config_service != null:
 		var _bond_bal: Dictionary = flow_ctx.config_service.get_balance()
@@ -134,7 +132,6 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 		roster,
 		active_party_ids,
 		bonds,
-		party_encounters,
 		bond_thresholds,
 		skills_cfg,
 		prog_cfg,

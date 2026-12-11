@@ -66,7 +66,6 @@ static func _make_save() -> Dictionary:
 			"roster": [],
 			"active_party_ids": [],
 			"bonds": [],
-			"party_encounters": [],
 			"active_vow": {},
 			"vows": {},  # V2-MIG-002: canonical Dict shape (keyed by vow_id)
 		},

@@ -401,29 +401,9 @@ static func _identity_coherence(vector_scores: Dictionary) -> float:
 	return clampf((top - second) / total, 0.0, 1.0)
 
 
-# Sums friend-tier bonds as +1 and rival-tier bonds as -1 (support) / +1 magnitude
-# (density), normalised by bond_scale_cfg.max_bonds and clamped.
 # bonds: edge dicts already filtered by the caller to this actor + living party members.
 static func _bond_support_and_density(bonds: Array, bond_thresholds: Dictionary, bond_scale_cfg: Dictionary) -> Dictionary:
-	var max_bonds: float = maxf(1.0, float(bond_scale_cfg.get("max_bonds", 4)))
-	var support_sum: float = 0.0
-	var density_sum: float = 0.0
-	for edge_v in bonds:
-		if not (edge_v is Dictionary):
-			continue
-		var edge: Dictionary = edge_v
-		var strength: int = int(edge.get("strength", 0))
-		var bond_type: String = SocialGraphService.get_bond_type(strength, bond_thresholds)
-		if bond_type == "friend":
-			support_sum += 1.0
-			density_sum += 1.0
-		elif bond_type == "rival":
-			support_sum -= 1.0
-			density_sum += 1.0
-	return {
-		"support": clampf(support_sum / max_bonds, -1.0, 1.0),
-		"density": clampf(density_sum / max_bonds, 0.0, 1.0),
-	}
+	return BondService.support_and_density_of(bonds, { "thresholds": bond_thresholds, "bond_scale": bond_scale_cfg })
 
 
 # ── Rank strength (continuous scalar) ────────────────────────────────────────

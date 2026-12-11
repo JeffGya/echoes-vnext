@@ -10,7 +10,7 @@ Legend: [x] done and checked, [~] built, waiting for proof or review, [ ] not st
 Phase 0
 - [x] P0 feasibility. Report in `p0-feasibility.md`; answers recorded as D-38 to D-45.
 - [x] P1 numbers. Report in `p1-numbers.md`; answers D-37, D-44 to D-47, D-50.
-- [~] P2 mockup. v1 rejected by Jeff (not like the game). v2 rebuild in progress (`mockups/v2/`). Look in `mockup-look.md`. Art list comes after the mockup is approved.
+- [~] P2 mockup. v1 rejected by Jeff (not like the game). v2 built (`mockups/v2/index.html`, master shell like the combat inventory, 6 tabs on the real v3 path screen); waiting for Jeff's play and decisions. Animation and keyboard not checked by the agent. Look in `mockup-look.md`. Art list comes after the mockup is approved.
 - [ ] P3 commit of docs: only when Jeff asks.
 
 Phase A (behaviour-neutral)
@@ -19,7 +19,7 @@ Phase A (behaviour-neutral)
 - [x] A2 readers moved: conversation, rite rival count, two party-row builders. Three A0 assertions changed, all "now follows config".
 - [x] A3 readers moved: Judgment bond term, combat bond bias and style pressure. 15 fingerprint and baseline suites run one by one: all pass, tree unchanged.
 - [x] A4 writers moved: recruit, vow, contact, rite, party met. Resolve and Apply faces built. `weave_thread_char` 52/52 pass.
-- [~] A5 pair record fields and `met` fold (save shape change). Started 2026-12-11 (opus agent). A4 needs nothing from Jeff.
+- [~] A5 pair record fields and `met` fold: built (14 short suites pass, no recorded value moved by prediction). Waiting for the main chat's fingerprint run (snapshot_fingerprint, fingerprint_combat, fingerprint_determinism_combat, fingerprint_protect, combat_baseline, stage). `party_encounters` removed; old saves not migrated (new save needed for the Phase A playtest). Decided: duplicate event blocking only with `once: true` (option A); party row order for same-tier partners may now follow bond order (accepted as part of A5 cause).
 - [ ] A6 `BondConsequenceService` becomes a caller (6a, 6b, 6c).
 - [ ] A7 delete `SocialGraphService` and old getters.
 - [ ] A8 QA of the combined tree.

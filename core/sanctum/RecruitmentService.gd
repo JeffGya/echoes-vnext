@@ -302,8 +302,10 @@ static func promote_ally_to_echo(
 	var bond_thresholds: Dictionary = bond_thresholds_v if bond_thresholds_v is Dictionary else {}
 
 	var debuff: int = int(recruit_cfg.get("companion_bond_debuff", -30))
-	for other_id in existing_ids:
-		bonds = SocialGraphService.apply_score_delta(bonds, echo_id, str(other_id), debuff, bond_thresholds, logger, t)
+	var bond_cfg: Dictionary = { "thresholds": bond_thresholds, "limits": sanctum_cfg.get("bond_limits", {}) }
+	var join: Dictionary = BondService.resolve("companion_join",
+		{ "echo_id": echo_id, "existing_ids": existing_ids, "debuff": debuff }, bonds, bond_cfg)
+	bonds = BondService.apply_pair_changes(bonds, join["pair_changes"], bond_cfg, logger, t)
 	sanctum["bonds"] = bonds
 
 	logger.info(t, "sanctum.ally_recruited", "Temporary ally recruited into roster", {
