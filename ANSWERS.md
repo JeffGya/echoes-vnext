@@ -940,3 +940,12 @@
 **Date:** 2026-12-10
 
 ---
+
+---
+
+## #94 — One bond system for all callers (2026-12-11)
+
+**Q:** How must bond logic be built across Sanctum, stage and combat?
+**A:** As one bond system. It tracks the bonds between Echoes and supplies outcomes, data and information to every caller. It is the same system in the Sanctum, on the path and in combat. A caller names a situation and gets an outcome it can act on (for example, the stage asks who is connected, and the rite asks what the fallout of an action is). No caller keeps its own bond rules, thresholds or effect tables. All existing callers move to it, not only new ones. Jeff: "an overarching system that keeps track of the bonds between echoes and supplies outcome, data, information for callers that they can act upon."
+**Source:** Jeff, 2026-12-11 (V2-BOND-004 design round; decisions.md D-02)
+**Date:** 2026-12-11
