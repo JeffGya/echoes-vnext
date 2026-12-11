@@ -1,7 +1,7 @@
 # res://tests/BondSystemTests.gd
 # V2-BOND-004 A1, A4: BondService Ask face, Resolve and Apply against the legacy path on the same input.
-# The `_legacy_*` helpers are frozen copies of the SocialGraphService bodies from before A1,
-# because SocialGraphService now forwards to BondService and would compare the service to itself.
+# The `_legacy_*` helpers are frozen copies of the old SocialGraphService bodies (deleted in A7)
+# so the service is never compared with itself.
 # The Maturity and WeavingRite callers are still the real, untouched legacy code.
 
 class_name BondSystemTests
@@ -67,7 +67,7 @@ static func _bonds() -> Array:
 	var bonds: Array = []
 	for row_v: Variant in [["a", "b", 80], ["a", "c", -45], ["a", "d", 12], ["c", "b", 30], ["d", "c", -30], ["e", "a", -100]]:
 		var row: Array = row_v
-		bonds = SocialGraphService.apply_score_delta(bonds, str(row[0]), str(row[1]), int(row[2]), thr, null, 0)
+		bonds = BondService.apply_pair_changes(bonds, [{ "a": str(row[0]), "b": str(row[1]), "delta": int(row[2]) }], { "thresholds": thr }, null, 0)
 	return bonds
 
 
@@ -116,7 +116,7 @@ static func _legacy_entries(actor_id: String, roster: Array, bonds: Array, partn
 	var entries: Array = []
 	for partner_id_v in partner_ids:
 		var partner_id: String = str(partner_id_v)
-		var edge: Dictionary = SocialGraphService.get_edge(bonds, actor_id, partner_id)
+		var edge: Dictionary = BondService.get_edge(bonds, actor_id, partner_id)
 		var strength: int = int(edge.get("strength", 0)) if not edge.is_empty() else 0
 		var tier: int = _legacy_tier(strength)
 		var partner_name := str(name_by_id.get(partner_id, "")).strip_edges()
@@ -124,7 +124,7 @@ static func _legacy_entries(actor_id: String, roster: Array, bonds: Array, partn
 			partner_name = "Unknown Echo"
 		entries.append({
 			"echo_id": partner_id, "name": partner_name, "tier": tier,
-			"tier_name": SocialGraphService.TIER_NAMES[clampi(tier + 5, 0, 10)],
+			"tier_name": BondService.TIER_NAMES[clampi(tier + 5, 0, 10)],
 			"strength": strength, "bond_type": _legacy_type(strength, thresholds),
 		})
 	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -168,7 +168,7 @@ static func _t_tier_parity_every_strength() -> Dictionary:
 		_eq(errs, "default cuts at %d" % s, BondService.get_tier(s), want)
 		_eq(errs, "config cuts at %d" % s, BondService.get_tier(s, cfg["tier_cuts"]), want)
 	for tier in range(-7, 8):
-		_eq(errs, "name %d" % tier, BondService.get_tier_name(tier), SocialGraphService.TIER_NAMES[clampi(tier + 5, 0, 10)])
+		_eq(errs, "name %d" % tier, BondService.get_tier_name(tier), BondService.TIER_NAMES[clampi(tier + 5, 0, 10)])
 	return _res(errs)
 
 
@@ -209,7 +209,7 @@ static func _t_view_type_connected() -> Dictionary:
 	_eq(errs, "view with no edge", v, { "exists": false, "strength": 0, "tier": 0, "tier_name": "Indifferent", "type": "neutral" })
 	for pair_v: Variant in [["a", "b"], ["a", "c"], ["a", "d"], ["b", "c"], ["c", "d"], ["b", "d"], ["a", "e"]]:
 		var pair: Array = pair_v
-		var edge: Dictionary = SocialGraphService.get_edge(bonds, str(pair[0]), str(pair[1]))
+		var edge: Dictionary = BondService.get_edge(bonds, str(pair[0]), str(pair[1]))
 		var want_type: String = _legacy_type(int(edge.get("strength", 0)), ConfigService.get_bond_thresholds_cfg(_cs()))
 		_eq(errs, "type_of %s" % str(pair), BondService.type_of(bonds, cfg, str(pair[0]), str(pair[1])), want_type)
 		# BondConsequenceService reads "connected" as `type != "neutral"` (the grief gate).
@@ -302,7 +302,7 @@ static func _legacy_rite_rivals(echo_id: String, save_data: Dictionary) -> int:
 		var pid := str(pid_v)
 		if pid == echo_id:
 			continue
-		var edge := SocialGraphService.get_edge(bonds, echo_id, pid)
+		var edge := BondService.get_edge(bonds, echo_id, pid)
 		if not edge.is_empty() and int(edge.get("strength", 0)) <= -30:
 			rivals += 1
 	return rivals
@@ -328,14 +328,14 @@ static func _t_support_and_density_match_maturity() -> Dictionary:
 	var scale: Dictionary = cs.get_balance()["data"]["maturity_expression"]["autonomy_outputs"]["bond_scale"]
 	var many: Array = _bonds()
 	for other: String in ["f", "g", "h"]:
-		many = SocialGraphService.apply_score_delta(many, "a", other, 60, cfg["thresholds"], null, 0)
+		many = BondService.apply_pair_changes(many, [{ "a": "a", "b": other, "delta": 60 }], { "thresholds": cfg["thresholds"] }, null, 0)
 	for case_v: Variant in [["a", ["a", "b", "c", "d"]], ["a", ["b", "c"]], ["a", ["b", "d"]], ["a", ["c"]], ["a", []], ["c", ["a", "b", "d"]],
 			["a", ["b", "f", "g", "h", "d"]]]:
 		var case: Array = case_v
 		var actor_id: String = str(case[0])
 		var ids: Array = case[1]
 		var edges: Array = []
-		for edge_v: Variant in SocialGraphService.get_bonds_for_actor(many, actor_id):
+		for edge_v: Variant in BondService.get_bonds_for_actor(many, actor_id):
 			var edge: Dictionary = edge_v
 			var other: String = str(edge["actor_b"]) if str(edge["actor_a"]) == actor_id else str(edge["actor_a"])
 			if other in ids:
@@ -351,15 +351,20 @@ static func _t_social_graph_forwards_to_service() -> Dictionary:
 	var errs: Array = []
 	var bonds: Array = _bonds()
 	var thr: Dictionary = { "rival_max": -30, "friend_min": 30 }
-	_eq(errs, "edge", SocialGraphService.get_edge(bonds, "c", "a"), BondService.get_edge(bonds, "a", "c"))
-	_eq(errs, "bonds for actor", SocialGraphService.get_bonds_for_actor(bonds, "c"), BondService.get_bonds_for_actor(bonds, "c"))
-	_eq(errs, "rival pairs", SocialGraphService.get_rival_pairs_in_party(bonds, ["a", "b", "c", "d"], thr),
+	_eq(errs, "edge", BondService.get_edge(bonds, "c", "a"), BondService.get_edge(bonds, "a", "c"))
+	var want_edges: Array = []
+	for edge_v: Variant in bonds:
+		var edge: Dictionary = edge_v
+		if str(edge["actor_a"]) == "c" or str(edge["actor_b"]) == "c":
+			want_edges.append(edge)
+	_eq(errs, "bonds for actor", BondService.get_bonds_for_actor(bonds, "c"), want_edges)
+	_eq(errs, "rival pairs", BondService.pairs_in_party(bonds, ["a", "b", "c", "d"], thr, "rival"),
 		_legacy_pairs(bonds, ["a", "b", "c", "d"], thr, "rival"))
-	_eq(errs, "friend pairs", SocialGraphService.get_friend_pairs_in_party(bonds, ["a", "b", "c", "d"], thr),
+	_eq(errs, "friend pairs", BondService.pairs_in_party(bonds, ["a", "b", "c", "d"], thr, "friend"),
 		_legacy_pairs(bonds, ["a", "b", "c", "d"], thr, "friend"))
 	for s in range(-100, 101, 7):
-		_eq(errs, "tier %d" % s, SocialGraphService.get_tier(s), _legacy_tier(s))
-		_eq(errs, "type %d" % s, SocialGraphService.get_bond_type(s, thr), _legacy_type(s, thr))
+		_eq(errs, "tier %d" % s, BondService.get_tier(s), _legacy_tier(s))
+		_eq(errs, "type %d" % s, BondService.get_bond_type(s, thr), _legacy_type(s, thr))
 	return _res(errs)
 
 
@@ -371,7 +376,7 @@ const _OUTCOME_KEYS: Array = ["bark_requests", "emotion_deltas", "event_key", "h
 const _CFG: Dictionary = { "thresholds": { "rival_max": -30, "friend_min": 30 } }
 
 
-## Frozen copy of SocialGraphService.apply_score_delta from before A4 (it now forwards to BondService).
+## Frozen copy of the deleted SocialGraphService.apply_score_delta.
 static func _legacy_apply(bonds: Array, a: String, b: String, delta: int, thresholds: Dictionary, logger: StructuredLogger, t: int) -> Array:
 	if delta == 0:
 		return bonds
@@ -456,9 +461,9 @@ static func _t_apply_matches_legacy_score_delta() -> Dictionary:
 		batch.append({ "a": st[0], "b": st[1], "delta": st[2], "reason": "x", "event_key": "y" })
 	_eq(errs, "one batch call", JSON.stringify(_strip_a5(BondService.apply_pair_changes([], batch, _CFG))), JSON.stringify(old_bonds))
 
-	# The forwarder returns what the old writer returned for the same input.
-	var fwd: Array = SocialGraphService.apply_score_delta([], "q", "p", -150, thr, null, 0)
-	_eq(errs, "forwarder clamps and canonicalises", JSON.stringify(_strip_a5(fwd)), JSON.stringify([{ "actor_a": "p", "actor_b": "q", "strength": -100 }]))
+	# The writer clamps and canonicalises like the old writer did.
+	var fwd: Array = BondService.apply_pair_changes([], [{ "a": "q", "b": "p", "delta": -150 }], { "thresholds": thr }, null, 0)
+	_eq(errs, "writer clamps and canonicalises", JSON.stringify(_strip_a5(fwd)), JSON.stringify([{ "actor_a": "p", "actor_b": "q", "strength": -100 }]))
 	return _res(errs)
 
 
@@ -709,7 +714,7 @@ static func _legacy_triggers(actors: Array, logs: Dictionary, outcome: String, b
 		for j in range(i + 1, echo_actors.size()):
 			var pa := str(echo_actors[i]["id"])
 			var pb := str(echo_actors[j]["id"])
-			var pe := SocialGraphService.get_edge(bonds, pa, pb)
+			var pe := BondService.get_edge(bonds, pa, pb)
 			if not pe.is_empty() and _legacy_type(int(pe.get("strength", 0)), thresholds) == "friend":
 				pre[pa + "|" + pb if pa < pb else pb + "|" + pa] = true
 	for i in range(echo_actors.size()):
@@ -718,7 +723,7 @@ static func _legacy_triggers(actors: Array, logs: Dictionary, outcome: String, b
 			var b: Dictionary = echo_actors[j]
 			var a_id := str(a["id"])
 			var b_id := str(b["id"])
-			var inc := SocialGraphService.is_rival_archetype_pair(str(a["archetype_birth"]), str(b["archetype_birth"]), rival_pairs)
+			var inc := BondService.is_rival_archetype_pair(str(a["archetype_birth"]), str(b["archetype_birth"]), rival_pairs)
 			bonds = _legacy_apply(bonds, a_id, b_id, int(bond_cfg.get("shared_combat_proximity", 1)), thresholds, lg, 5)
 			if is_victory:
 				bonds = _legacy_apply(bonds, a_id, b_id, int(bond_cfg.get("shared_stage_win", 3)), thresholds, lg, 5)
@@ -732,10 +737,10 @@ static func _legacy_triggers(actors: Array, logs: Dictionary, outcome: String, b
 			var bg := int(logs.get(b_id, {}).get("guard_count", 0))
 			if inc and (a_ko or b_ko) and ag == 0 and bg == 0:
 				bonds = _legacy_apply(bonds, a_id, b_id, int(bond_cfg.get("ko_incompatible_no_protect", -10)), thresholds, lg, 5)
-			if _legacy_type(int(SocialGraphService.get_edge(bonds, a_id, b_id).get("strength", 0)), thresholds) == "friend" and (ag > 0 or bg > 0):
+			if _legacy_type(int(BondService.get_edge(bonds, a_id, b_id).get("strength", 0)), thresholds) == "friend" and (ag > 0 or bg > 0):
 				bonds = _legacy_apply(bonds, a_id, b_id, int(bond_cfg.get("protect_action_for_ally", 8)), thresholds, lg, 5)
 			if (a_ko or b_ko) and not (a_ko and b_ko):
-				var es := SocialGraphService.get_edge(bonds, a_id, b_id)
+				var es := BondService.get_edge(bonds, a_id, b_id)
 				if not es.is_empty() and _legacy_type(int(es.get("strength", 0)), thresholds) != "neutral":
 					bonds = _legacy_apply(bonds, a_id, b_id, int(bond_cfg.get("witnessed_ally_sacrifice", 12)), thresholds, lg, 5)
 			if near_wipe and not a_ko and not b_ko:
@@ -745,7 +750,7 @@ static func _legacy_triggers(actors: Array, logs: Dictionary, outcome: String, b
 		for j in range(i + 1, echo_actors.size()):
 			var fa := str(echo_actors[i]["id"])
 			var fb := str(echo_actors[j]["id"])
-			var fe := SocialGraphService.get_edge(bonds, fa, fb)
+			var fe := BondService.get_edge(bonds, fa, fb)
 			if fe.is_empty() or _legacy_type(int(fe.get("strength", 0)), thresholds) != "friend":
 				continue
 			if not pre.has(fa + "|" + fb if fa < fb else fb + "|" + fa):
@@ -828,7 +833,7 @@ static func _legacy_aftermath(actors: Array, roster: Array, bonds: Array, outcom
 			continue
 		var bonded_ko := false
 		for k in ko:
-			var e := SocialGraphService.get_edge(bonds, eid, k)
+			var e := BondService.get_edge(bonds, eid, k)
 			if not e.is_empty() and _legacy_type(int(e.get("strength", 0)), thresholds) != "neutral":
 				bonded_ko = true
 				break
@@ -839,7 +844,7 @@ static func _legacy_aftermath(actors: Array, roster: Array, bonds: Array, outcom
 			for s in alive:
 				if s == eid:
 					continue
-				var e2 := SocialGraphService.get_edge(bonds, eid, s)
+				var e2 := BondService.get_edge(bonds, eid, s)
 				if not e2.is_empty() and _legacy_type(int(e2.get("strength", 0)), thresholds) == "friend":
 					EmotionRecoveryService.set_modifier(echo, float(rec["shared_survival_morale_mul"]), float(rec["shared_survival_fear_mul"]), int(rec["shared_survival_ticks"]), StructuredLogger.new(), 0)
 					shared.append(eid)

@@ -346,7 +346,7 @@ core/       Deterministic simulation. No UI deps. Pure GDScript.
   progression/  Skill definitions, thread service
   realms/       RealmModel, RealmService, RealmGenerator
   runtime/      FlowRuntime (single dispatch choke point)
-  sanctum/      EchoFactory, SanctumService, SummonService, SocialGraphService, VowService
+  sanctum/      EchoFactory, SanctumService, SummonService, BondService, VowService
   save/         SaveService + schema
   state/        FlowStateMachine, FlowContext, FlowStateIds, all flow states
 
@@ -504,7 +504,7 @@ option — reaching back is forbidden, and so is duplicating. It will invent a w
 ### A helper used by two or more domains has an owner. Find it.
 - Reads a named subtree of `balance.json` → a static getter on `ConfigService`, beside
   `get_bond_thresholds_cfg` and friends. **Not** on a pure domain service: `EmotionService`,
-  `SocialGraphService` and `MaturityExpressionService` all document that they never read
+  `BondService` and `MaturityExpressionService` all document that they never read
   `ConfigService` and only accept passed-in dicts. Giving them one breaks their own invariant.
 - Reads save data for a domain → a **static** function on that domain's service.
 - Wraps a domain class → a service placed **beside** that class

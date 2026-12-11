@@ -18,7 +18,6 @@ extends RefCounted
 
 const MaturityExpressionService = preload("res://core/actors/MaturityExpressionService.gd")
 const LeadershipEmotionService = preload("res://core/combat/LeadershipEmotionService.gd")
-const SocialGraphService = preload("res://core/sanctum/SocialGraphService.gd")
 const DivergenceDetector = preload("res://core/actors/DivergenceDetector.gd")
 const DecisionTrace = preload("res://core/actors/behaviors/DecisionTrace.gd")
 

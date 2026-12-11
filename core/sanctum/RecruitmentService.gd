@@ -36,7 +36,7 @@
 #     offensive output (damage_dealt + kills, normalized against a cfg baseline).
 #   fit ∈ [0, cfg.fit_max] — vector-profile cosine similarity (contact virtue wheel →
 #     vector_scores keyspace via cfg.virtue_vector_key), archetype match/rival
-#     bonus (SocialGraphService.is_rival_archetype_pair), and derived-stat closeness.
+#     bonus (BondService.is_rival_archetype_pair), and derived-stat closeness.
 #   Each component's sub-weights are POINT allocations (not fractions) that sum to
 #   that component's max, so summing the three returned ints always reproduces `chance`.
 
@@ -442,7 +442,7 @@ static func _fit_component(
 			continue
 		if pe_arch == ally_archetype:
 			has_match = true
-		if SocialGraphService.is_rival_archetype_pair(ally_archetype, pe_arch, rival_pairs):
+		if BondService.is_rival_archetype_pair(ally_archetype, pe_arch, rival_pairs):
 			has_rival = true
 
 	var archetype_component: float = clampf(

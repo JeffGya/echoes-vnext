@@ -8,7 +8,7 @@
 #   - Mutates only through FlowContext (fields it owns: selected_weave_thread_id,
 #     selected_weave_echo_id, weave_resolution, weave_commit_locked) and existing
 #     domain services (WeavingRiteService, ContinuityService, EmotionService,
-#     SocialGraphService, ShoutBank) — all of which are stateless static-func
+#     BondService, ShoutBank) — all of which are stateless static-func
 #     utility classes, called the same way FlowRuntime itself already calls them.
 #   - Never calls another controller. Never calls SaveService directly — save
 #     intent is reported on the returned FlowActionOutcome (save_reasons) and
@@ -38,7 +38,7 @@
 #   SanctumService.find_roster_echo(save_data, echo_id)              — reads save_data["sanctum"]["roster"], the data SanctumService owns
 #   ConfigService.get_emotion_drift_cfg(config_service)               — data.emotion.drift; EmotionService's setters take individual values, never this whole dict
 #   ConfigService.get_continuity_cfg(config_service)                  — data.continuity; feeds ContinuityService, which is pure (mirrors EconomyService — never touches ConfigService)
-#   ConfigService.get_bond_thresholds_cfg(config_service)             — data.sanctum.bond_thresholds; feeds SocialGraphService, which is pure ("receive data in, return data out")
+#   ConfigService.get_bond_thresholds_cfg(config_service)             — data.sanctum.bond_thresholds; feeds BondService, which is pure ("receive data in, return data out")
 #   MaturityExpressionService.get_expression_band_for_echo(echo, band_by_standing) — band_by_standing itself comes from ConfigService.get_maturity_expression_band_by_standing(config_service); MaturityExpressionService's own file rule is "never loads ConfigService directly"
 # ConfigService ended up the owner for four of the five: it is the sole reader
 # of balance.json in this codebase, and every domain service that consumes

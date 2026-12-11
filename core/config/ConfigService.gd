@@ -80,7 +80,7 @@ func get_realms() -> Dictionary:
 # ConfigService is the sole reader of balance.json in this codebase. The
 # domain services that consume these subtrees are deliberately pure — they
 # take config dicts as arguments and never load ConfigService themselves
-# (see SocialGraphService: "All functions receive data in and return data
+# (see BondService: "All functions receive data in and return data
 # out"; MaturityExpressionService: "All config reads are from caller-supplied
 # dicts (never loads ConfigService directly)"; EmotionService/ContinuityService
 # mirror EconomyService, which never touches ConfigService either). So these
@@ -134,8 +134,8 @@ static func get_thread_cap_cfgs(config_service: ConfigService) -> Dictionary:
 	}
 
 
-## data.sanctum.bond_thresholds — feeds SocialGraphService.get_bond_type()/
-## get_rival_pairs_in_party()/etc., which take this dict as an argument.
+## data.sanctum.bond_thresholds — feeds BondService.get_bond_type()/
+## pairs_in_party()/etc., which take this dict as an argument.
 static func get_bond_thresholds_cfg(config_service: ConfigService) -> Dictionary:
 	if config_service == null:
 		return {}
@@ -309,7 +309,7 @@ static func get_emotion_recovery_cfg(config_service: ConfigService) -> Dictionar
 
 
 ## data.sanctum.bond_triggers — combat bond score delta values. Feeds
-## SocialGraphService.apply_score_delta() call sites in BondConsequenceService.
+## BondService.apply_pair_changes() call sites in BondConsequenceService.
 ## V2-INFRA-003 Phase 4 Slice 4: moved off BondConsequenceService (formerly FlowRuntime
 ## private _get_bond_triggers_cfg) — a plain subtree read, sibling of get_bond_thresholds_cfg
 ## above (same data.sanctum parent), so it belongs here rather than on the new service.
@@ -342,7 +342,7 @@ static func get_bond_behavior_cfg(config_service: ConfigService) -> Dictionary:
 
 
 ## data.sanctum.rival_archetypes — rival archetype pairs list. Feeds
-## SocialGraphService.is_rival_archetype_pair(), which takes this array as an argument.
+## BondService.is_rival_archetype_pair(), which takes this array as an argument.
 ## V2-INFRA-003 Phase 4 Slice 4: moved off BondConsequenceService (formerly FlowRuntime
 ## private _get_rival_archetypes_cfg) — a plain subtree read, sibling of
 ## get_bond_triggers_cfg above (same data.sanctum parent).

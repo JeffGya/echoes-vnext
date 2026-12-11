@@ -23,7 +23,7 @@ const RING_SIZE_CAP: int = 16
 
 
 # ---------------------------------------------------------------------------
-# Primitives (the former SocialGraphService math; SocialGraphService forwards here)
+# Primitives (the former SocialGraphService math)
 # ---------------------------------------------------------------------------
 
 static func canonical_pair(a: String, b: String) -> Array:
@@ -626,7 +626,7 @@ static func _resolve_rival_seeds(inputs: Dictionary, bonds: Array, cfg: Dictiona
 
 
 # ---------------------------------------------------------------------------
-# Apply face: the only bond writer. SocialGraphService.apply_score_delta forwards here.
+# Apply face: the only bond writer.
 # ---------------------------------------------------------------------------
 
 ## Applies each change in order to the canonical pair: creates a missing record, clamps -100..100,

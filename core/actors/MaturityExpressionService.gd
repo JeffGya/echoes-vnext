@@ -25,7 +25,6 @@
 
 class_name MaturityExpressionService
 
-const SocialGraphService = preload("res://core/sanctum/SocialGraphService.gd")
 
 
 # ── Expression band ───────────────────────────────────────────────────────────
@@ -145,7 +144,7 @@ static func derive_expression(actor: Dictionary, ctx_inputs: Dictionary, expr_cf
 	# casts) — some hand-authored test fixtures across the suite carry
 	# placeholder values (e.g. "traits": []) that don't match the real
 	# EchoActor/EnemyActor shape. Matches the defensive style already used
-	# by VectorService/SocialGraphService for the same reason.
+	# by VectorService/BondService for the same reason.
 	var storyweight: int = int(actor.get("storyweight", actor.get("xp_total", 0)))
 	var level_thresholds: Array = _as_array(ctx_inputs.get("level_thresholds", []))
 	var storyweight_maturity := _storyweight_maturity(storyweight, level_thresholds)
@@ -268,7 +267,7 @@ static func build_ctx_inputs(actor: Dictionary, bonds: Array, living_party_ids: 
 
 	var actor_id: String = str(actor.get("id", ""))
 	var living_bonds: Array = []
-	for edge_v in SocialGraphService.get_bonds_for_actor(bonds, actor_id):
+	for edge_v in BondService.get_bonds_for_actor(bonds, actor_id):
 		if not (edge_v is Dictionary):
 			continue
 		var edge: Dictionary = edge_v

@@ -1637,7 +1637,7 @@ static func _old_inline_ctx(actor: Dictionary, context: Dictionary, cfg_data: Di
 		cid = str(actor.get("calling_origin", ""))
 	var family: String = str(MaturityExpressionService._as_dict(calling_defs.get(cid, {})).get("family", ""))
 	var actor_id: String = str(actor.get("id", ""))
-	var actor_bonds: Array = SocialGraphService.get_bonds_for_actor(
+	var actor_bonds: Array = BondService.get_bonds_for_actor(
 		MaturityExpressionService._as_array(context.get("bonds", [])), actor_id)
 	var living: Dictionary = {}
 	for a_v in MaturityExpressionService._as_array(context.get("all_actors", [])):

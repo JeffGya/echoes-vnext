@@ -1,6 +1,6 @@
 # res://tests/BondCharTests.gd
 # Characterization of every bond write site and reader as they behave today, with real bond data.
-# Bonds are built with SocialGraphService.apply_score_delta, the production writer; config is the
+# Bonds are built with BondService.apply_pair_changes, the production writer; config is the
 # real data/balance.json. A test asserts what the code does, not what it should do. Each defect is
 # labelled `# KNOWN DEFECT (V2-BOND-004 will change this):`. The phase that fixes it inverts that
 # assertion.
@@ -95,13 +95,13 @@ static func _bonds(cs: ConfigService, rows: Array) -> Array:
 	var bonds: Array = []
 	for row_v: Variant in rows:
 		var row: Array = row_v
-		bonds = SocialGraphService.apply_score_delta(bonds, str(row[0]), str(row[1]), int(row[2]), thr, null, 0)
+		bonds = BondService.apply_pair_changes(bonds, [{ "a": str(row[0]), "b": str(row[1]), "delta": int(row[2]) }], { "thresholds": thr }, null, 0)
 	return bonds
 
 
 ## Strength of an edge, or null when no edge exists.
 static func _str(bonds: Array, a: String, b: String) -> Variant:
-	var edge: Dictionary = SocialGraphService.get_edge(bonds, a, b)
+	var edge: Dictionary = BondService.get_edge(bonds, a, b)
 	if edge.is_empty():
 		return null
 	return int(edge.get("strength", 0))
@@ -652,7 +652,7 @@ static func _t_companion_join_seeds_rival_edges() -> Dictionary:
 	var thr: Dictionary = ConfigService.get_bond_thresholds_cfg(cs)
 	var debuff: int = int(((data["contact"] as Dictionary)["recruitment"] as Dictionary)["companion_bond_debuff"])
 	_eq(errs, "debuff equals rival_max", debuff, int(thr["rival_max"]))
-	_eq(errs, "debuff reads as rival", SocialGraphService.get_bond_type(debuff, thr), "rival")
+	_eq(errs, "debuff reads as rival", BondService.get_bond_type(debuff, thr), "rival")
 
 	var echoes: Array = _echoes(cs, 2)
 	var save: Dictionary = { "sanctum": { "roster": echoes, "active_party_ids": [], "bonds": _bonds(cs, [["echo_0001", "echo_0002", 40]]) } }
@@ -802,9 +802,9 @@ static func _t_threshold_readers_agree_on_default() -> Dictionary:
 	var save: Dictionary = { "sanctum": { "active_party_ids": ["a", "b", "c"], "bonds": line } }
 	_eq(errs, "WeavingRiteService rival at -30", _rite_rivals("a", save, cs), 1)
 	var thr: Dictionary = ConfigService.get_bond_thresholds_cfg(cs)
-	_eq(errs, "get_bond_type at -30", SocialGraphService.get_bond_type(-30, thr), "rival")
-	_eq(errs, "get_bond_type at 30", SocialGraphService.get_bond_type(30, thr), "friend")
-	_eq(errs, "get_bond_type at -29 and 29", [SocialGraphService.get_bond_type(-29, thr), SocialGraphService.get_bond_type(29, thr)], ["neutral", "neutral"])
+	_eq(errs, "get_bond_type at -30", BondService.get_bond_type(-30, thr), "rival")
+	_eq(errs, "get_bond_type at 30", BondService.get_bond_type(30, thr), "friend")
+	_eq(errs, "get_bond_type at -29 and 29", [BondService.get_bond_type(-29, thr), BondService.get_bond_type(29, thr)], ["neutral", "neutral"])
 	return _res(errs)
 
 
@@ -817,7 +817,7 @@ static func _t_threshold_readers_diverge_when_config_moves() -> Dictionary:
 	var thr: Dictionary = ConfigService.get_bond_thresholds_cfg(cs)
 	_eq(errs, "config getter follows", JSON.stringify(thr), JSON.stringify({ "rival_max": -60, "friend_min": 70 }))
 	var bonds: Array = _bonds(cs, [["a", "b", -45], ["a", "c", 40]])
-	_eq(errs, "type at -45", SocialGraphService.get_bond_type(-45, thr), "neutral")
+	_eq(errs, "type at -45", BondService.get_bond_type(-45, thr), "neutral")
 	# V2-BOND-004 A4 W2: VowService now follows config
 	_eq(errs, "VowService follows it", JSON.stringify(VowService._get_bond_thresholds(cs.get_balance())), JSON.stringify({ "friend_min": 70, "rival_max": -60 }))
 	# V2-BOND-004 A2 R1: now follows config
@@ -985,13 +985,13 @@ static func _t_tier_table_and_bond_type() -> Dictionary:
 	var cases: Array = [[100, 5], [90, 5], [89, 4], [70, 4], [69, 3], [50, 3], [49, 2], [30, 2], [29, 1], [10, 1], [9, 0],
 		[0, 0], [-9, 0], [-10, -1], [-29, -1], [-30, -2], [-49, -2], [-50, -3], [-69, -3], [-70, -4], [-89, -4], [-90, -5], [-100, -5]]
 	for c: Array in cases:
-		_eq(errs, "tier of %d" % int(c[0]), SocialGraphService.get_tier(int(c[0])), int(c[1]))
-	_eq(errs, "tier names", SocialGraphService.TIER_NAMES, ["Nemesis", "Rival", "Resentful", "Tense", "Wary", "Indifferent", "Familiar", "Friendly", "Trusted", "Bonded", "Kindred"])
-	_eq(errs, "name of tier -5 and 5", [SocialGraphService.get_tier_name(-5), SocialGraphService.get_tier_name(5)], ["Nemesis", "Kindred"])
-	_eq(errs, "name clamps", [SocialGraphService.get_tier_name(-9), SocialGraphService.get_tier_name(9)], ["Nemesis", "Kindred"])
+		_eq(errs, "tier of %d" % int(c[0]), BondService.get_tier(int(c[0])), int(c[1]))
+	_eq(errs, "tier names", BondService.TIER_NAMES, ["Nemesis", "Rival", "Resentful", "Tense", "Wary", "Indifferent", "Familiar", "Friendly", "Trusted", "Bonded", "Kindred"])
+	_eq(errs, "name of tier -5 and 5", [BondService.get_tier_name(-5), BondService.get_tier_name(5)], ["Nemesis", "Kindred"])
+	_eq(errs, "name clamps", [BondService.get_tier_name(-9), BondService.get_tier_name(9)], ["Nemesis", "Kindred"])
 	# The type line (30) and the tier cuts (10, 30, ...) are separate: tier 2 starts at 30, tier 1 is still neutral.
 	var thr: Dictionary = ConfigService.get_bond_thresholds_cfg(_cs())
-	_eq(errs, "type at tier 1", SocialGraphService.get_bond_type(10, thr), "neutral")
-	_eq(errs, "type at -10 (tier -1)", SocialGraphService.get_bond_type(-10, thr), "neutral")
-	_eq(errs, "empty thresholds use 30 and -30", [SocialGraphService.get_bond_type(30, {}), SocialGraphService.get_bond_type(-30, {})], ["friend", "rival"])
+	_eq(errs, "type at tier 1", BondService.get_bond_type(10, thr), "neutral")
+	_eq(errs, "type at -10 (tier -1)", BondService.get_bond_type(-10, thr), "neutral")
+	_eq(errs, "empty thresholds use 30 and -30", [BondService.get_bond_type(30, {}), BondService.get_bond_type(-30, {})], ["friend", "rival"])
 	return _res(errs)

@@ -44,8 +44,8 @@ static func _rival_archetypes() -> Array:
 static func _t_stage_win_applies_delta() -> Dictionary:
 	var bonds: Array = []
 	var delta := 3  # matches balance.json bond_triggers.shared_stage_win
-	bonds = SocialGraphService.apply_score_delta(bonds, "echo_a", "echo_b", delta, _thresholds(), null, 0)
-	var edge := SocialGraphService.get_edge(bonds, "echo_a", "echo_b")
+	bonds = BondService.apply_pair_changes(bonds, [{ "a": "echo_a", "b": "echo_b", "delta": delta }], { "thresholds": _thresholds() }, null, 0)
+	var edge := BondService.get_edge(bonds, "echo_a", "echo_b")
 	if edge.is_empty():
 		return { "ok": false, "error": "Edge not created after win delta" }
 	var strength := int(edge.get("strength", 0))
@@ -60,8 +60,8 @@ static func _t_stage_win_applies_delta() -> Dictionary:
 static func _t_stage_defeat_applies_delta() -> Dictionary:
 	var bonds: Array = []
 	var delta := -3  # matches balance.json bond_triggers.stage_defeat_shared
-	bonds = SocialGraphService.apply_score_delta(bonds, "echo_a", "echo_b", delta, _thresholds(), null, 0)
-	var edge := SocialGraphService.get_edge(bonds, "echo_a", "echo_b")
+	bonds = BondService.apply_pair_changes(bonds, [{ "a": "echo_a", "b": "echo_b", "delta": delta }], { "thresholds": _thresholds() }, null, 0)
+	var edge := BondService.get_edge(bonds, "echo_a", "echo_b")
 	if edge.is_empty():
 		return { "ok": false, "error": "Edge not created after defeat delta" }
 	var strength := int(edge.get("strength", 0))
@@ -75,19 +75,19 @@ static func _t_stage_defeat_applies_delta() -> Dictionary:
 # ---------------------------------------------------------------------------
 static func _t_archetype_incompat_applies_delta() -> Dictionary:
 	# Confirm pair is recognised as incompatible
-	if not SocialGraphService.is_rival_archetype_pair("proud", "empathic", _rival_archetypes()):
+	if not BondService.is_rival_archetype_pair("proud", "empathic", _rival_archetypes()):
 		return { "ok": false, "error": "proud+empathic not recognised as rival archetype pair" }
 
 	var bonds: Array = []
 	var delta := -5  # matches balance.json bond_triggers.archetype_incompatible_shared_stage
-	bonds = SocialGraphService.apply_score_delta(bonds, "echo_a", "echo_b", delta, _thresholds(), null, 0)
-	var edge := SocialGraphService.get_edge(bonds, "echo_a", "echo_b")
+	bonds = BondService.apply_pair_changes(bonds, [{ "a": "echo_a", "b": "echo_b", "delta": delta }], { "thresholds": _thresholds() }, null, 0)
+	var edge := BondService.get_edge(bonds, "echo_a", "echo_b")
 	var strength := int(edge.get("strength", 0))
 	if strength != -5:
 		return { "ok": false, "error": "Expected strength=-5 after archetype_incompatible_shared_stage, got %d" % strength }
 
 	# Confirm pair not recognised for a non-incompatible combo
-	if SocialGraphService.is_rival_archetype_pair("proud", "loyal", _rival_archetypes()):
+	if BondService.is_rival_archetype_pair("proud", "loyal", _rival_archetypes()):
 		return { "ok": false, "error": "proud+loyal incorrectly flagged as rival pair" }
 
 	return { "ok": true }
@@ -106,8 +106,8 @@ static func _t_near_wipe_both_survive() -> Dictionary:
 	var b_ko := false
 	var nw_delta := 10  # matches balance.json bond_triggers.near_wipe_survival_together
 	if near_wipe and not a_ko and not b_ko:
-		bonds = SocialGraphService.apply_score_delta(bonds, "echo_a", "echo_b", nw_delta, _thresholds(), null, 0)
-	var edge := SocialGraphService.get_edge(bonds, "echo_a", "echo_b")
+		bonds = BondService.apply_pair_changes(bonds, [{ "a": "echo_a", "b": "echo_b", "delta": nw_delta }], { "thresholds": _thresholds() }, null, 0)
+	var edge := BondService.get_edge(bonds, "echo_a", "echo_b")
 	var strength := int(edge.get("strength", 0))
 	if strength != 10:
 		return { "ok": false, "error": "Expected strength=10 after near_wipe_survival_together, got %d" % strength }
@@ -124,9 +124,9 @@ static func _t_near_wipe_one_ko_no_bonus() -> Dictionary:
 	var b_ko := false
 	var nw_delta := 10
 	if near_wipe and not a_ko and not b_ko:
-		bonds = SocialGraphService.apply_score_delta(bonds, "echo_a", "echo_b", nw_delta, _thresholds(), null, 0)
+		bonds = BondService.apply_pair_changes(bonds, [{ "a": "echo_a", "b": "echo_b", "delta": nw_delta }], { "thresholds": _thresholds() }, null, 0)
 	# Bond should NOT have been mutated since A was KO'd
-	var edge := SocialGraphService.get_edge(bonds, "echo_a", "echo_b")
+	var edge := BondService.get_edge(bonds, "echo_a", "echo_b")
 	if not edge.is_empty():
 		return { "ok": false, "error": "Edge was created — near_wipe delta incorrectly fired when one echo was KO'd" }
 	return { "ok": true }
@@ -145,8 +145,8 @@ static func _t_grief_modifier_on_bonded_ko() -> Dictionary:
 	var bonds: Array = [{ "actor_a": "echo_a", "actor_b": "echo_b", "strength": 40 }]
 
 	# Verify the bond is classified as friend (strength=40 >= friend_min=30)
-	var edge := SocialGraphService.get_edge(bonds, "echo_a", "echo_b")
-	var bond_type := SocialGraphService.get_bond_type(int(edge.get("strength", 0)), _thresholds())
+	var edge := BondService.get_edge(bonds, "echo_a", "echo_b")
+	var bond_type := BondService.get_bond_type(int(edge.get("strength", 0)), _thresholds())
 	if bond_type != "friend":
 		return { "ok": false, "error": "Expected bond_type=friend for strength=40, got %s" % bond_type }
 

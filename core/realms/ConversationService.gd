@@ -384,7 +384,7 @@ static func resolve_outcome(contact: Dictionary, cfg: Dictionary) -> String:
 # ──────────────────────────────────────────────────────────────────────────────
 
 # Returns Array[{echo_id, morale_delta, bond_target_id, bond_delta, reason}]
-# Caller applies via EmotionService + SocialGraphService
+# Caller applies via EmotionService + BondService
 static func get_social_effects(
 	consulted_ids: Array,
 	speaking_echo_id: String,
