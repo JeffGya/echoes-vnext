@@ -381,16 +381,6 @@ func handle_party_toggle(action: Dictionary, t: int) -> FlowActionOutcome:
 		flow_ctx.pending_party_ids.append(echo_id)
 		added = true
 
-		# BOND-001: record the meeting with all current party members
-		if not flow_ctx.save_data.has("sanctum") or not (flow_ctx.save_data["sanctum"] is Dictionary):
-			flow_ctx.save_data["sanctum"] = {}
-		var bond_sanctum: Dictionary = flow_ctx.save_data["sanctum"] as Dictionary
-		var bonds_v: Variant = bond_sanctum.get("bonds", [])
-		var bonds: Array = bonds_v if bonds_v is Array else []
-		var met: Dictionary = BondService.resolve("party_met",
-			{ "echo_id": echo_id, "party_ids": flow_ctx.pending_party_ids }, bonds, {})
-		bond_sanctum["bonds"] = BondService.record_met(bonds, (met["info"] as Dictionary)["met_pairs"], "party_toggle", t)
-
 	logger.debug(t, "sanctum.party.toggle", "Party toggled", {
 		"echo_id": echo_id,
 		"added": added,

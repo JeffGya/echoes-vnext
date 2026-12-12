@@ -924,6 +924,8 @@ func _apply_victory_return_to_explore(t: int) -> void:
 	# V2-VOW-002: evaluate vow condition on actual stage entry (covers first entry
 	# via "Begin" and re-entry after defeat — both route through go_state→STAGE_EXPLORE).
 	_vow_consequence_service().apply_vow_stage_entry_condition(t)
+	# D-32: the party that takes the field has met. Same entry point as the vow check above.
+	_bond_consequence_service().record_deployed_party(t)
 
 
 func _handle_new_game(t: int) -> void:

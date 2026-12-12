@@ -82,10 +82,10 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 		if rank_up_eligible and flow_ctx.campaign_seed != null:
 			drift_preview = ProgressionService.compute_trait_drift_preview(e, flow_ctx.campaign_seed, prog_cfg, max_rank)
 
-		# BOND-001: bond rows for the partners this Echo has met
+		# Bond rows for the partners shown (met, or a visible event; D-22)
 		var bond_entries: Array = BondService.entries_for(
 			str(e.get("id", "")),
-			BondService.met_partners(bonds, str(e.get("id", ""))),
+			BondService.shown_partners(bonds, str(e.get("id", ""))),
 			roster,
 			bonds,
 			bond_cfg

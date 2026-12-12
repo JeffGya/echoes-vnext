@@ -47,6 +47,12 @@ const _TESTS: Array = [
 	"cap_uses_net_with_mixed_signs",
 	"clamp_reason_and_log",
 	"limits_deterministic",
+	"deploy_records_met_not_toggle",
+	"double_deploy_keeps_first_meeting",
+	"visible_event_pair_shows_without_met",
+	"join_seed_hidden_until_deployed",
+	"met_partners_without_a_party",
+	"legacy_met_reads_legacy",
 ]
 
 
@@ -1227,4 +1233,155 @@ static func _t_limits_deterministic() -> Dictionary:
 	_eq(errs, "two runs equal", runs[0], runs[1])
 	var last: Array = BondService.apply_pair_changes(_seed(-50), changes, _lim_cfg())
 	_eq(errs, "strengths", [BondService.view(last, _CFG, "a", "b")["strength"], BondService.view(last, _CFG, "a", "c")["strength"]], [-25, -30])
+	return _res(errs)
+
+
+# ── B3: met = deployed together (D-32, D-33, D-22) ──────────────────────────
+
+static func _deploy_svc(party: Array, bonds: Array) -> BondConsequenceService:
+	var fc := FlowContext.new()
+	fc.save_data = { "sanctum": { "roster": [], "active_party_ids": party, "bonds": bonds } }
+	var lg := StructuredLogger.new()
+	lg.set_level("off")
+	return BondConsequenceService.new(fc, _cs(), lg)
+
+
+static func _deploy_bonds(svc: BondConsequenceService) -> Array:
+	return (svc.flow_ctx.save_data["sanctum"] as Dictionary)["bonds"]
+
+
+## The real dispatch path: toggles in the Sanctum write nothing; Begin (go_state to stage_explore) writes
+## a "deployed" meeting for every pair of the saved party, at the dispatch tick.
+static func _t_deploy_records_met_not_toggle() -> Dictionary:
+	var errs: Array = []
+	var env: Dictionary = FlowSnapshotFingerprintTests._setup_sanctum_env("bond_sys_deploy")
+	if not bool(env.get("ok", false)):
+		return { "ok": false, "error": "fixture: %s" % str(env.get("error", "")) }
+	var runtime: FlowRuntime = env["runtime"]
+	var fc: FlowContext = runtime.flow_ctx
+	var sanctum: Dictionary = fc.save_data["sanctum"]
+	var data: Dictionary = fc.config_service.get_balance()["data"]
+	var lg := StructuredLogger.new()
+	lg.set_level("off")
+	for i in range(2):
+		var e: Dictionary = EchoFactory.generate("bond_sys_deploy", "echo.%d" % i, i, "summon",
+			data["summoning"] as Dictionary, data["maturity_expression"] as Dictionary)
+		e["id"] = "echo_90%02d" % (i + 1)
+		e["name"] = "Deploy %d" % (i + 1)
+		EmotionService.init_echo(e, lg, 0)
+		VectorService.init_vectors(e, data["vectors"] as Dictionary, lg, 0)
+		(sanctum["roster"] as Array).append(e)
+	sanctum["active_party_ids"] = []
+	sanctum["bonds"] = []
+	var ids: Array = []
+	for e_v: Variant in sanctum["roster"]:
+		ids.append(str((e_v as Dictionary)["id"]))
+		runtime.dispatch({ "type": "sanctum.party.toggle", "payload": { "echo_id": ids[-1] } })
+	_eq(errs, "three Echoes in the party", (fc.save_data["sanctum"] as Dictionary)["active_party_ids"], ids)
+	_eq(errs, "toggles write no pair record", ((fc.save_data["sanctum"] as Dictionary)["bonds"] as Array).size(), 0)
+	runtime.dispatch({ "type": "flow.select_realm", "realm_id": "realm.01" })
+	runtime.dispatch({ "type": "flow.select_stage", "stage_id": "stage.0" })
+	var out: Dictionary = runtime.dispatch({ "type": "flow.go_state", "to": FlowStateIds.STAGE_EXPLORE })
+	_eq(errs, "reached stage_explore", str(out.get("type", "")), FlowStateIds.STAGE_EXPLORE)
+	var bonds: Array = (fc.save_data["sanctum"] as Dictionary)["bonds"]
+	var got: Array = []
+	var ticks: Dictionary = {}
+	for e: Dictionary in bonds:
+		got.append([e["actor_a"], e["actor_b"], e["strength"], BondService.met_source(e)])
+		ticks[int((e["met"] as Dictionary)["t"])] = true
+	var want: Array = []
+	for i in range(ids.size()):
+		for j in range(i + 1, ids.size()):
+			var pair: Array = BondService.canonical_pair(ids[i], ids[j])
+			want.append([pair[0], pair[1], 0, "deployed"])
+	_eq(errs, "one deployed meeting per pair", got, want)
+	_eq(errs, "one tick for all pairs", ticks.size(), 1)
+	return _res(errs)
+
+
+static func _t_double_deploy_keeps_first_meeting() -> Dictionary:
+	var errs: Array = []
+	var runs: Array = []
+	for _i in range(2):
+		var svc := _deploy_svc(["a", "b", "c"], BondService.record_met([], [["b", "a"]], "party_toggle", 1))
+		var first: int = svc.record_deployed_party(5)
+		var again: int = svc.record_deployed_party(6)
+		(svc.flow_ctx.save_data["sanctum"] as Dictionary)["active_party_ids"] = ["c", "d", "a", "b"]
+		var grown: int = svc.record_deployed_party(9)
+		_eq(errs, "new meetings per call", [first, again, grown], [2, 0, 3])
+		var mets: Array = []
+		for e: Dictionary in _deploy_bonds(svc):
+			mets.append([e["actor_a"], e["actor_b"], e["met"]])
+		_eq(errs, "first source and t stay", mets, [
+			["a", "b", { "source": "party_toggle", "t": 1 }], ["a", "c", { "source": "deployed", "t": 5 }],
+			["b", "c", { "source": "deployed", "t": 5 }], ["c", "d", { "source": "deployed", "t": 9 }],
+			["a", "d", { "source": "deployed", "t": 9 }], ["b", "d", { "source": "deployed", "t": 9 }]])
+		runs.append(JSON.stringify(_deploy_bonds(svc)))
+	_eq(errs, "deterministic", runs[0], runs[1])
+	_eq(errs, "an empty or single party writes nothing", [_deploy_svc([], []).record_deployed_party(1), _deploy_svc(["a"], []).record_deployed_party(1)], [0, 0])
+	return _res(errs)
+
+
+## Rows from both production builders for echo_0001, as "partner|strength".
+static func _shown_rows(bonds: Array) -> Dictionary:
+	var fc := _row_fixture(_cs())
+	(fc.save_data["sanctum"] as Dictionary)["bonds"] = bonds
+	var out: Dictionary = {}
+	var party: Array = (FlowEchoPartyState.build_snapshot(fc, 0)["data"] as Dictionary)["echoes"]
+	var detail: Array = (SanctumSnapshotBuilder.build(fc, 0)["data"] as Dictionary)["echo_detail_roster"]
+	for pair: Array in [["party", party], ["sanctum", detail]]:
+		var rows: Array = []
+		for r_v: Variant in ((pair[1] as Array)[0] as Dictionary)["bond_entries"]:
+			rows.append("%s|%d" % [(r_v as Dictionary)["echo_id"], int((r_v as Dictionary)["strength"])])
+		out[pair[0]] = rows
+	return out
+
+
+static func _t_visible_event_pair_shows_without_met() -> Dictionary:
+	var errs: Array = []
+	_eq(errs, "visible keys", BondService.VISIBLE_EVENT_KEYS, ["weave.non_chosen"])
+	var cfg: Dictionary = ConfigService.get_bond_cfg(_cs())
+	var bonds: Array = BondService.apply_pair_changes([], [
+		{ "a": "echo_0002", "b": "echo_0001", "delta": -8, "reason": "weave.non_chosen", "event_key": "weave.non_chosen" },
+		{ "a": "echo_0001", "b": "echo_0003", "delta": 6, "reason": "contact", "event_key": "contact.social" }], cfg)
+	_eq(errs, "no meeting", BondService.met_partners(bonds, "echo_0001"), [])
+	_eq(errs, "rite pair shown, other event hidden", BondService.shown_partners(bonds, "echo_0001"), ["echo_0002"])
+	_eq(errs, "builders show the rite pair", _shown_rows(bonds), { "party": ["echo_0002|-8"], "sanctum": ["echo_0002|-8"] })
+	return _res(errs)
+
+
+## D-22: the -30 join seed (and a vow break on it) stays hidden until the pair is deployed together.
+static func _t_join_seed_hidden_until_deployed() -> Dictionary:
+	var errs: Array = []
+	var cfg: Dictionary = ConfigService.get_bond_cfg(_cs())
+	var join: Dictionary = BondService.resolve("companion_join", { "echo_id": "echo_0003", "existing_ids": ["echo_0001"], "debuff": -30 }, [], cfg)
+	var bonds: Array = BondService.apply_pair_changes([], join["pair_changes"], cfg)
+	bonds = BondService.apply_pair_changes(bonds, BondService.resolve("vow_break", { "bond_delta": -5 }, bonds, cfg)["pair_changes"], cfg)
+	_eq(errs, "seed hidden", _shown_rows(bonds), { "party": [], "sanctum": [] })
+	var svc := _deploy_svc(["echo_0001", "echo_0003"], bonds)
+	svc.record_deployed_party(4)
+	_eq(errs, "shown after deploy", _shown_rows(_deploy_bonds(svc)), { "party": ["echo_0003|-35"], "sanctum": ["echo_0003|-35"] })
+	return _res(errs)
+
+
+## D-33: a meeting needs no party. Any caller can record one for any two Echo ids.
+static func _t_met_partners_without_a_party() -> Dictionary:
+	var errs: Array = []
+	var bonds: Array = BondService.record_met([], [["y", "x"]], "event", 2)
+	_eq(errs, "partners", [BondService.met_partners(bonds, "x"), BondService.met_partners(bonds, "y")], [["y"], ["x"]])
+	_eq(errs, "source", BondService.met_source(bonds[0]), "event")
+	_eq(errs, "shown too", BondService.shown_partners(bonds, "x"), ["y"])
+	return _res(errs)
+
+
+static func _t_legacy_met_reads_legacy() -> Dictionary:
+	var errs: Array = []
+	var legacy: Dictionary = { "actor_a": "a", "actor_b": "b", "strength": 12, "met": { "t": 4 } }
+	var bonds: Array = [legacy, { "actor_a": "a", "actor_b": "c", "strength": 5, "met": {} }, { "actor_a": "a", "actor_b": "d", "strength": 0, "met": true }]
+	_eq(errs, "sources", [BondService.met_source(bonds[0]), BondService.met_source(bonds[1]), BondService.met_source(bonds[2]), BondService.met_source({})],
+		["legacy", "", "legacy", ""])
+	_eq(errs, "partners", BondService.met_partners(bonds, "a"), ["b", "d"])
+	var before: String = JSON.stringify(bonds)
+	BondService.record_met(bonds, [["a", "b"], ["a", "d"]], "deployed", 9)
+	_eq(errs, "a legacy meeting is not rewritten", JSON.stringify(bonds), before)
 	return _res(errs)

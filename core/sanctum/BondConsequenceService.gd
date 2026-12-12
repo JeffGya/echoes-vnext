@@ -11,7 +11,8 @@
 #   - No UI or scene-tree reference. No flow_machine reference — this class does not (and
 #     structurally cannot) transition state or rebuild a snapshot.
 #
-# THIS IS A SERVICE, NOT A CONTROLLER. All three methods are combat-teardown consequence hooks.
+# THIS IS A SERVICE, NOT A CONTROLLER. record_deployed_party runs on stage entry (D-32).
+# The other three methods are combat-teardown consequence hooks.
 # They must run BEFORE flow_ctx.encounter_ctx is nulled (they read ectx.actors +
 # echo_action_logs). Putting them on a controller would force the calling controller to call
 # into this one — and controller-to-controller calls are forbidden.
@@ -43,6 +44,30 @@ func _init(_flow_ctx: FlowContext, _config_service: ConfigService, _logger: Stru
 	flow_ctx = _flow_ctx
 	config_service = _config_service
 	logger = _logger
+
+
+## D-32: every pair in the saved party meets, source "deployed". A pair keeps its first meeting,
+## so a re-entry with the same party writes nothing. Returns the number of new meetings.
+func record_deployed_party(t: int) -> int:
+	var sanctum_v: Variant = flow_ctx.save_data.get("sanctum", {})
+	if not (sanctum_v is Dictionary):
+		return 0
+	var sanctum: Dictionary = sanctum_v
+	var ids_v: Variant = sanctum.get("active_party_ids", [])
+	var bonds_v: Variant = sanctum.get("bonds", [])
+	var bonds: Array = bonds_v if bonds_v is Array else []
+	var met: Dictionary = BondService.resolve("party_met", { "party_ids": ids_v if ids_v is Array else [] }, bonds, {})
+	var new_pairs: Array = []
+	for pair_v in (met["info"] as Dictionary)["met_pairs"]:
+		var pair: Array = pair_v
+		if not BondService.has_met(BondService.get_edge(bonds, pair[0], pair[1])):
+			new_pairs.append(pair)
+	if new_pairs.is_empty():
+		return 0
+	sanctum["bonds"] = BondService.record_met(bonds, new_pairs, BondService.MET_SOURCE_DEPLOYED, t)
+	flow_ctx.request_save("bond.deployed_met")
+	logger.info(t, "bond.deployed_met", "Deployed party pairs met", { "pairs": new_pairs })
+	return new_pairs.size()
 
 
 # BOND-002: Fires all bond score deltas after a combat encounter ends.

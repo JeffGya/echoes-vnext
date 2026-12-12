@@ -21,6 +21,13 @@ const DEFAULT_RING_SIZE: int = 12
 const RING_SIZE_FLOOR: int = 8
 const RING_SIZE_CAP: int = 16
 
+const MET_SOURCE_DEPLOYED: String = "deployed"
+## A `met` written before records carried a source.
+const MET_SOURCE_LEGACY: String = "legacy"
+## Event keys the player sees happen. A pair with one of these in `events` shows on the party
+## screen before it meets (D-22). Phase C adds the rescue and abandon keys here.
+const VISIBLE_EVENT_KEYS: Array = ["weave.non_chosen"]
+
 
 # ---------------------------------------------------------------------------
 # Primitives (the former SocialGraphService math)
@@ -277,7 +284,7 @@ static func new_outcome(event_key: String = "") -> Dictionary:
 ##   rite_non_chosen { consequences, chosen_id, roster }
 ##   vow_break       { bond_delta, vow_id }  hits every edge in `bonds`
 ##   companion_join  { echo_id, existing_ids, debuff }
-##   party_met       { echo_id, party_ids }
+##   party_met       { party_ids, echo_id }  echo_id empty: every pair in party_ids
 ##   combat_triggers  { actors, outcome, action_logs }  actors = encounter actors; only faction "echo" counts
 ##   combat_aftermath { actors, outcome, roster_ids }
 ##   rival_seeds      { actors, incidents }
@@ -411,18 +418,23 @@ static func _resolve_companion_join(inputs: Dictionary) -> Dictionary:
 	return out
 
 
-## Record only. `party_ids` already holds echo_id (it is appended before this runs).
+## Record only. info.met_pairs: canonical pairs in party order. With echo_id, only its pairs.
 static func _resolve_party_met(inputs: Dictionary) -> Dictionary:
 	var out: Dictionary = new_outcome("sanctum.party_met")
 	var echo_id := str(inputs.get("echo_id", ""))
 	var ids_v: Variant = inputs.get("party_ids", [])
 	var ids: Array = ids_v if ids_v is Array else []
 	var pairs: Array = []
-	for other_v in ids:
-		var other := str(other_v)
-		if other == echo_id:
+	for i in range(ids.size()):
+		var a := str(ids[i])
+		if not echo_id.is_empty():
+			if a != echo_id:
+				pairs.append(canonical_pair(echo_id, a))
 			continue
-		pairs.append(canonical_pair(echo_id, other))
+		for j in range(i + 1, ids.size()):
+			var b := str(ids[j])
+			if a != b:
+				pairs.append(canonical_pair(a, b))
 	(out["info"] as Dictionary)["met_pairs"] = pairs
 	return out
 
@@ -750,7 +762,7 @@ static func record_met(bonds: Array, pairs: Array, source: String, t: int) -> Ar
 		if edge.is_empty():
 			edge = new_pair_record(pair[0], pair[1])
 			bonds.append(edge)
-		if (edge.get("met", {}) as Dictionary).is_empty():
+		if not has_met(edge):
 			edge["met"] = { "source": source, "t": t }
 	return bonds
 
@@ -765,20 +777,52 @@ static func new_pair_record(canon_a: String, canon_b: String) -> Dictionary:
 
 ## Partners of actor_id whose pair record has a `met`, in bonds order.
 static func met_partners(bonds: Array, actor_id: String) -> Array:
+	return _partners_where(bonds, actor_id, false)
+
+
+## Partners the party screen shows: met, or changed by an event in VISIBLE_EVENT_KEYS. In bonds order.
+static func shown_partners(bonds: Array, actor_id: String) -> Array:
+	return _partners_where(bonds, actor_id, true)
+
+
+static func _partners_where(bonds: Array, actor_id: String, or_visible_event: bool) -> Array:
 	var result: Array = []
 	for edge_v in get_bonds_for_actor(bonds, actor_id):
 		var edge: Dictionary = edge_v
-		if (edge.get("met", {}) as Dictionary).is_empty():
+		if not has_met(edge) and not (or_visible_event and _has_visible_event(edge)):
 			continue
 		result.append(str(edge.get("actor_b", "")) if str(edge.get("actor_a", "")) == actor_id else str(edge.get("actor_a", "")))
 	return result
+
+
+static func _has_visible_event(edge: Dictionary) -> bool:
+	var events_v: Variant = edge.get("events", [])
+	for ev_v in (events_v if events_v is Array else []):
+		if ev_v is Dictionary and str((ev_v as Dictionary).get("event_key", "")) in VISIBLE_EVENT_KEYS:
+			return true
+	return false
+
+
+static func has_met(edge: Dictionary) -> bool:
+	return not met_source(edge).is_empty()
+
+
+## "" when the pair has not met. A `met` with no source reads as MET_SOURCE_LEGACY; saves are not rewritten.
+static func met_source(edge: Dictionary) -> String:
+	var met_v: Variant = edge.get("met", {})
+	if met_v is Dictionary:
+		if (met_v as Dictionary).is_empty():
+			return ""
+		var src := str((met_v as Dictionary).get("source", ""))
+		return src if not src.is_empty() else MET_SOURCE_LEGACY
+	return MET_SOURCE_LEGACY if met_v else ""
 
 
 ## A record that exists only because the pair met: strength 0, no change yet. Writers that hit
 ## "every edge" skip it, so a meeting alone never makes a pair a target.
 static func is_met_only(edge: Dictionary) -> bool:
 	return int(edge.get("strength", 0)) == 0 and (edge.get("events", []) as Array).is_empty() \
-		and not (edge.get("met", {}) as Dictionary).is_empty()
+		and has_met(edge)
 
 
 static func _trim_ring(ring: Array, cap: int) -> Array:

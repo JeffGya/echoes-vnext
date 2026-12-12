@@ -26,7 +26,7 @@ const _TESTS: Array = [
 	"vow_break_hits_every_edge",
 	"vow_break_threshold_path_is_wrong",
 	"companion_join_seeds_rival_edges",
-	"party_met_written_on_toggle",
+	"party_toggle_writes_no_met",
 	"party_rows_show_only_met_pairs",
 	"threshold_readers_agree_on_default",
 	"threshold_readers_diverge_when_config_moves",
@@ -706,36 +706,27 @@ static func _meet(bonds: Array, pairs: Array) -> Array:
 	return BondService.record_met(bonds, pairs, "party_toggle", _T)
 
 
-## KNOWN DEFECT (V2-BOND-004 will change this): "met" is written when an Echo is toggled into the
-## pending party, not on deploy, and toggling out leaves the record.
-static func _t_party_met_written_on_toggle() -> Dictionary:
+## D-32 (B3): toggling the pending party writes no meeting. Echoes meet when they are deployed.
+static func _t_party_toggle_writes_no_met() -> Dictionary:
 	var errs: Array = []
 	var fx := _party_fixture(_cs(), 3)
 	_toggle(fx, "echo_0001")
 	_eq(errs, "one Echo alone", _encounters(fx), "[]")
 	_toggle(fx, "echo_0002")
-	_eq(errs, "second toggled in", _encounters(fx), JSON.stringify([["echo_0001", "echo_0002"]]))
+	_eq(errs, "second toggled in", _encounters(fx), "[]")
 	_toggle(fx, "echo_0003")
-	_eq(errs, "third toggled in", _encounters(fx), JSON.stringify([["echo_0001", "echo_0002"], ["echo_0001", "echo_0003"], ["echo_0002", "echo_0003"]]))
+	_eq(errs, "third toggled in", _encounters(fx), "[]")
 	_toggle(fx, "echo_0002")
 	var sanctum: Dictionary = (fx["fc"] as FlowContext).save_data["sanctum"]
-	_eq(errs, "toggle out keeps the record", _met_pairs(sanctum["bonds"]).size(), 3)
 	_eq(errs, "party after toggle out", JSON.stringify(sanctum["active_party_ids"]), JSON.stringify(["echo_0001", "echo_0003"]))
 	_toggle(fx, "echo_0002")
-	_eq(errs, "toggle back in adds nothing", _met_pairs(sanctum["bonds"]).size(), 3)
-	# A5: the meeting is a strength-0 pair record (was: no bond edge).
-	var strengths: Array = []
-	for e: Dictionary in sanctum["bonds"]:
-		strengths.append([e["strength"], e["met"], (e["events"] as Array).size()])
-	_eq(errs, "toggle writes met on strength-0 records", JSON.stringify(strengths),
-		JSON.stringify([[0, { "source": "party_toggle", "t": _T }, 0], [0, { "source": "party_toggle", "t": _T }, 0], [0, { "source": "party_toggle", "t": _T }, 0]]))
+	_eq(errs, "toggles write no pair record", (sanctum["bonds"] as Array).size(), 0)
 	return _res(errs)
 
 
 # ── 9. party screen rows ────────────────────────────────────────────────────
 
-## KNOWN DEFECT (V2-BOND-004 will change this): a bond that changed without a shared party exists in
-## the save and does not show on the party screen.
+## A bond changed only by a raw write (no visible event key) and never met stays hidden (D-22).
 static func _t_party_rows_show_only_met_pairs() -> Dictionary:
 	var errs: Array = []
 	var cs := _cs()
