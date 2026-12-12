@@ -211,7 +211,10 @@
 			"bond_tier_cuts": [10, 30, 50, 70, 90],
 			"bond_limits": {
 				"events_ring_size": 12,
-				"event_keys_ring_size": 12
+				"event_keys_ring_size": 12,
+				"automatic_floor": -60,
+				"per_dispatch_cap": 25,
+				"exempt_events": ["vow.break", "recruit.companion_join", "bond.rupture"]
 			},
 			"bond_triggers": {
 				"_comment": "All values are integers. BOND-001 defines the schema only — triggers fire in BOND-002.",

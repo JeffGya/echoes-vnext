@@ -295,6 +295,7 @@ func _apply_weave_non_chosen_consequences(non_chosen: Array, chosen_id: String, 
 		{ "consequences": non_chosen, "chosen_id": chosen_id, "roster": roster_v if roster_v is Array else [] },
 		bonds, bond_cfg)
 	var applied: int = int((outcome["info"] as Dictionary)["applied"])
+	var bond_budget: Dictionary = {}
 	for step in range(applied):
 		for emotion_v in BondService.entries_at_step(outcome["emotion_deltas"], step):
 			var emotion: Dictionary = emotion_v
@@ -305,7 +306,7 @@ func _apply_weave_non_chosen_consequences(non_chosen: Array, chosen_id: String, 
 				EmotionService.apply_fear_delta(echo_ref, int(emotion["fear"]), str(emotion["reason"]), fear_threshold, logger, t,
 					echo_ref.get("resilience_traits", []) as Array,
 					MaturityExpressionService.get_expression_band_for_echo(echo_ref, band_by_standing))
-		bonds = BondService.apply_pair_changes(bonds, BondService.entries_at_step(outcome["pair_changes"], step), bond_cfg, logger, t)
+		bonds = BondService.apply_pair_changes(bonds, BondService.entries_at_step(outcome["pair_changes"], step), bond_cfg, logger, t, bond_budget)
 
 	sanctum["bonds"] = bonds
 	flow_ctx.save_data["sanctum"] = sanctum

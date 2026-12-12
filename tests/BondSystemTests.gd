@@ -38,6 +38,15 @@ const _TESTS: Array = [
 	"party_rows_follow_tier_cuts",
 	"met_records_do_not_change_real_combat",
 	"ledger_dump_read_only",  # TEMP V2-BOND-004 ledger, remove at story close
+	"limits_config_keys",
+	"floor_stops_automatic_drop",
+	"pair_below_floor_is_not_raised",
+	"cap_limits_combat_triggers_in_one_dispatch",
+	"positive_cap_and_shared_budget",
+	"named_events_are_exempt",
+	"cap_uses_net_with_mixed_signs",
+	"clamp_reason_and_log",
+	"limits_deterministic",
 ]
 
 
@@ -677,6 +686,13 @@ static func _real_cfg() -> Dictionary:
 	return ConfigService.get_bond_cfg(_cs())
 
 
+static func _limits_off(cfg: Dictionary) -> Dictionary:
+	var off: Dictionary = cfg.duplicate(true)
+	(off["limits"] as Dictionary).erase("automatic_floor")
+	(off["limits"] as Dictionary).erase("per_dispatch_cap")
+	return off
+
+
 static func _grid_actors(arches: Array, kos: Array) -> Array:
 	var actors: Array = []
 	var ids: Array = ["a", "b", "c"]
@@ -761,10 +777,14 @@ static func _legacy_triggers(actors: Array, logs: Dictionary, outcome: String, b
 	return { "bonds": bonds, "near_wipe": near_wipe, "ko_count": ko.size(), "echo_count": echo_actors.size(), "new_friend_pairs": new_pairs }
 
 
+## B2: parity holds with the floor and cap off. With them on, only pairs at -100 move (240 cases).
 static func _t_combat_triggers_match_legacy() -> Dictionary:
 	var errs: Array = []
-	var cfg: Dictionary = _real_cfg()
+	var cfg: Dictionary = _limits_off(_real_cfg())
+	var limited_cfg: Dictionary = _real_cfg()
 	var cases: int = 0
+	var moved: int = 0
+	var moved_starts: Dictionary = {}
 	for arches: Array in _ARCHES:
 		for ab: Variant in _STARTS:
 			for ac: Variant in [null, -35, 27, 31]:
@@ -781,6 +801,11 @@ static func _t_combat_triggers_match_legacy() -> Dictionary:
 							var bonds: Array = _grid_bonds(ab, ac)
 							var res: Dictionary = BondService.resolve("combat_triggers", { "actors": actors, "outcome": outcome, "action_logs": logs }, bonds, cfg)
 							bonds = BondService.apply_pair_changes(bonds, res["pair_changes"], cfg, lg_new, 5)
+							var limited: Array = BondService.apply_pair_changes(_grid_bonds(ab, ac), BondService.resolve("combat_triggers",
+								{ "actors": actors, "outcome": outcome, "action_logs": logs }, _grid_bonds(ab, ac), limited_cfg)["pair_changes"], limited_cfg)
+							if JSON.stringify(_strip_a5(limited)) != JSON.stringify(_strip_a5(bonds)):
+								moved += 1
+								moved_starts[ab] = true
 							var label := "%s %s %s %s %s %s" % [arches, ab, ac, kos, guards, outcome]
 							var info: Dictionary = res["info"]
 							if JSON.stringify(_strip_a5(bonds)) != JSON.stringify(old["bonds"]) \
@@ -790,6 +815,7 @@ static func _t_combat_triggers_match_legacy() -> Dictionary:
 								errs.append(label)
 							cases += 1
 	_eq(errs, "case count", cases, 3 * 15 * 4 * 5 * 3 * 2)
+	_eq(errs, "limits move only the -100 start", [moved, moved_starts.keys()], [240, [-100]])
 	if errs.size() > 5:
 		errs = errs.slice(0, 5) + ["... and more"]
 	return _res(errs)
@@ -1057,4 +1083,148 @@ static func _t_ledger_dump_read_only() -> Dictionary:
 	_eq(errs, "dump lists the pair with history", first.contains("strength=45"), true)
 	_eq(errs, "dump shows emotion and recovery slots", first.contains("morale_current=62") and first.contains("morale_multiplier=0.5"), true)
 	_eq(errs, "dump counts met-only", first.contains("met_only_records=1"), true)
+	return _res(errs)
+
+
+# ── B2: floor and per-dispatch cap for automatic deltas (D-25, D-44) ──────────
+
+static func _lim_cfg() -> Dictionary:
+	return _real_cfg()
+
+
+static func _auto(a: String, b: String, delta: int, key: String = "combat.triggers") -> Dictionary:
+	return { "a": a, "b": b, "delta": delta, "reason": "r", "event_key": key }
+
+
+static func _seed(strength: int) -> Array:
+	return BondService.apply_pair_changes([], [{ "a": "a", "b": "b", "delta": strength }], { "thresholds": _CFG["thresholds"] })
+
+
+static func _t_limits_config_keys() -> Dictionary:
+	var errs: Array = []
+	var limits: Dictionary = _lim_cfg()["limits"]
+	_eq(errs, "floor and cap", [int(limits["automatic_floor"]), int(limits["per_dispatch_cap"])], [-60, 25])
+	_eq(errs, "exempt list", limits["exempt_events"], ["vow.break", "recruit.companion_join", "bond.rupture"])
+	_eq(errs, "an unlabelled write is not limited", BondService.apply_pair_changes([], [{ "a": "a", "b": "b", "delta": 40 }], _lim_cfg())[0]["strength"], 40)
+	_eq(errs, "a cfg without limits is not limited", BondService.apply_pair_changes([], [_auto("a", "b", 40)], _CFG)[0]["strength"], 40)
+	return _res(errs)
+
+
+static func _t_floor_stops_automatic_drop() -> Dictionary:
+	var errs: Array = []
+	var bonds: Array = BondService.apply_pair_changes(_seed(-55), [_auto("a", "b", -10)], _lim_cfg(), null, 3)
+	_eq(errs, "stops at -60", bonds[0]["strength"], -60)
+	_eq(errs, "event shows the clamp", bonds[0]["events"][-1],
+		{ "t": 3, "delta": -5, "reason": "r", "event_key": "combat.triggers", "clamped": { "reason": "floor", "requested": -10, "applied": -5 } })
+	bonds = BondService.apply_pair_changes(_seed(-40), [_auto("a", "b", -15, "contact.social")], _lim_cfg())
+	_eq(errs, "a change above the floor is not clamped", [bonds[0]["strength"], bonds[0]["events"][-1].has("clamped")], [-55, false])
+	return _res(errs)
+
+
+static func _t_pair_below_floor_is_not_raised() -> Dictionary:
+	var errs: Array = []
+	var bonds: Array = BondService.apply_pair_changes(_seed(-75), [_auto("a", "b", -5, "weave.non_chosen")], _lim_cfg(), null, 4)
+	_eq(errs, "-75 stays -75", bonds[0]["strength"], -75)
+	_eq(errs, "the absorbed change is recorded", bonds[0]["events"][-1]["clamped"], { "reason": "floor", "requested": -5, "applied": 0 })
+	_eq(errs, "last_changed_t only on a strength change", bonds[0]["last_changed_t"], 0)
+	bonds = BondService.apply_pair_changes(bonds, [_auto("a", "b", 3)], _lim_cfg(), null, 5)
+	_eq(errs, "a positive change still applies", bonds[0]["strength"], -72)
+	return _res(errs)
+
+
+static func _t_cap_limits_combat_triggers_in_one_dispatch() -> Dictionary:
+	var errs: Array = []
+	var cfg: Dictionary = _lim_cfg()
+	(cfg["limits"] as Dictionary)["per_dispatch_cap"] = 10
+	var actors: Array = [{ "id": "a", "faction": "echo", "archetype_birth": "loyal", "is_dead": false },
+		{ "id": "b", "faction": "echo", "archetype_birth": "loyal", "is_dead": false }]
+	var bonds: Array = _seed(40)
+	var res: Dictionary = BondService.resolve("combat_triggers", { "actors": actors, "outcome": "win", "action_logs": { "a": { "guard_count": 1 } } }, bonds, cfg)
+	var requested: Array = []
+	for c: Dictionary in res["pair_changes"]:
+		requested.append(c["delta"])
+	_eq(errs, "three triggers requested", requested, [1, 3, 8])
+	bonds = BondService.apply_pair_changes(bonds, res["pair_changes"], cfg)
+	_eq(errs, "sum capped at 10", bonds[0]["strength"], 50)
+	_eq(errs, "third trigger clamped", bonds[0]["events"][-1]["clamped"], { "reason": "cap", "requested": 8, "applied": 6 })
+	var real: Dictionary = BondService.resolve("combat_triggers", { "actors": actors, "outcome": "win", "action_logs": { "a": { "guard_count": 1 } } }, _seed(40), _lim_cfg())
+	_eq(errs, "the real cap 25 does not bind on 12", BondService.apply_pair_changes(_seed(40), real["pair_changes"], _lim_cfg())[0]["strength"], 52)
+	return _res(errs)
+
+
+static func _t_positive_cap_and_shared_budget() -> Dictionary:
+	var errs: Array = []
+	var three: Array = [_auto("a", "b", 10, "contact.social"), _auto("b", "a", 10, "contact.social"), _auto("a", "b", 10, "contact.social")]
+	var bonds: Array = BondService.apply_pair_changes([], three, _lim_cfg())
+	_eq(errs, "+30 capped at +25", bonds[0]["strength"], 25)
+	_eq(errs, "event deltas", [bonds[0]["events"][0]["delta"], bonds[0]["events"][1]["delta"], bonds[0]["events"][2]["delta"]], [10, 10, 5])
+	var budget: Dictionary = {}
+	var stepped: Array = []
+	for c: Dictionary in three:
+		stepped = BondService.apply_pair_changes(stepped, [c], _lim_cfg(), null, 0, budget)
+	_eq(errs, "one budget across calls", stepped[0]["strength"], 25)
+	var fresh: Array = []
+	for c: Dictionary in three:
+		fresh = BondService.apply_pair_changes(fresh, [c], _lim_cfg())
+	_eq(errs, "no budget: each call is its own dispatch", fresh[0]["strength"], 30)
+	return _res(errs)
+
+
+static func _t_named_events_are_exempt() -> Dictionary:
+	var errs: Array = []
+	var vow: Dictionary = BondService.resolve("vow_break", { "bond_delta": -50, "vow_id": "v" }, _seed(-55), _lim_cfg())
+	var bonds: Array = BondService.apply_pair_changes(_seed(-55), vow["pair_changes"], _lim_cfg())
+	_eq(errs, "vow break goes below -60", [bonds[0]["strength"], bonds[0]["events"][-1].has("clamped")], [-100, false])
+	var join: Dictionary = BondService.resolve("companion_join", { "echo_id": "z", "existing_ids": ["a"], "debuff": -30 }, [], _lim_cfg())
+	_eq(errs, "join seed -30 is not capped", BondService.apply_pair_changes([], join["pair_changes"], _lim_cfg())[0]["strength"], -30)
+	var rupture: Array = BondService.apply_pair_changes(_seed(-55), [_auto("a", "b", -40, "bond.rupture")], _lim_cfg())
+	_eq(errs, "rupture key is exempt", rupture[0]["strength"], -95)
+	return _res(errs)
+
+
+## The applied net is the requested net clamped to the cap, in either order.
+static func _t_cap_uses_net_with_mixed_signs() -> Dictionary:
+	var errs: Array = []
+	var fwd: Array = BondService.apply_pair_changes([], [_auto("a", "b", 30), _auto("a", "b", -10)], _lim_cfg())
+	_eq(errs, "+30 then -10", [fwd[0]["strength"], fwd[0]["events"][0]["delta"], fwd[0]["events"][1]["delta"]], [20, 25, -5])
+	_eq(errs, "the -10 is clamped too", fwd[0]["events"][1]["clamped"], { "reason": "cap", "requested": -10, "applied": -5 })
+	var rev: Array = BondService.apply_pair_changes([], [_auto("a", "b", -10), _auto("a", "b", 30)], _lim_cfg())
+	_eq(errs, "-10 then +30", [rev[0]["strength"], rev[0]["events"][0].has("clamped"), rev[0]["events"][1].has("clamped")], [20, false, false])
+	var neg: Array = BondService.apply_pair_changes(_seed(0), [_auto("a", "b", -20), _auto("a", "b", -20), _auto("a", "b", 10)], _lim_cfg())
+	_eq(errs, "-20, -20, +10: requested net -30 applies -25", [neg[0]["strength"], neg[0]["events"][-1]["clamped"]],
+		[-25, { "reason": "cap", "requested": 10, "applied": 0 }])
+	return _res(errs)
+
+
+static func _t_clamp_reason_and_log() -> Dictionary:
+	var errs: Array = []
+	var lg := StructuredLogger.new()
+	lg.set_level("info")
+	BondService.apply_pair_changes(_seed(-58), [_auto("a", "b", -4)], _lim_cfg(), lg, 6)
+	var limited: Array = lg.get_logs().filter(func(e: Dictionary) -> bool: return str(e["type"]) == "sanctum.bond_limited")
+	_eq(errs, "one limited line", limited.size(), 1)
+	_eq(errs, "line data", limited[0]["data"], { "actor_a": "a", "actor_b": "b", "event_key": "combat.triggers", "reason": "floor",
+		"requested": -4, "applied": -2, "strength_before": -58 })
+	var updated: Array = lg.get_logs().filter(func(e: Dictionary) -> bool: return str(e["type"]) == "sanctum.bond_updated")
+	_eq(errs, "update line shows the applied delta", [updated.size(), updated[0]["data"]["delta"], updated[0]["data"]["strength_after"]], [1, -2, -60])
+	var lg2 := StructuredLogger.new()
+	lg2.set_level("info")
+	BondService.apply_pair_changes(_seed(-75), [_auto("a", "b", -4)], _lim_cfg(), lg2, 6)
+	_eq(errs, "absorbed change: limited line only", lg2.get_logs().map(func(e: Dictionary) -> String: return str(e["type"])).filter(func(k: String) -> bool: return k.begins_with("sanctum.bond")), ["sanctum.bond_limited"])
+	return _res(errs)
+
+
+static func _t_limits_deterministic() -> Dictionary:
+	var errs: Array = []
+	var changes: Array = [_auto("a", "b", 30), _auto("c", "a", -8, "weave.non_chosen"), _auto("a", "b", -10), _auto("a", "c", -70),
+		_auto("b", "a", 9, "contact.social"), _auto("a", "c", -5, "vow.break")]
+	var runs: Array = []
+	for i in range(2):
+		var lg := StructuredLogger.new()
+		lg.set_level("info")
+		var bonds: Array = BondService.apply_pair_changes(_seed(-50), changes, _lim_cfg(), lg, 2)
+		runs.append(JSON.stringify(bonds) + JSON.stringify(lg.get_logs()))
+	_eq(errs, "two runs equal", runs[0], runs[1])
+	var last: Array = BondService.apply_pair_changes(_seed(-50), changes, _lim_cfg())
+	_eq(errs, "strengths", [BondService.view(last, _CFG, "a", "b")["strength"], BondService.view(last, _CFG, "a", "c")["strength"]], [-25, -30])
 	return _res(errs)

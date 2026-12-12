@@ -527,8 +527,8 @@ static func _t_rite_non_chosen_deltas_by_outcome() -> Dictionary:
 
 
 ## KNOWN DEFECT (V2-BOND-004 will change this): the bond delta from the rite is flat. It ignores the
-## existing bond, so a friend of +80 and a rival of -80 take the same drop, and the edge can be
-## created from nothing.
+## existing bond, and the edge can be created from nothing. B2: the automatic floor (-60) stops the
+## drop for a pair already below it.
 static func _t_rite_non_chosen_bond_delta_is_flat() -> Dictionary:
 	var errs: Array = []
 	var cs := _cs()
@@ -548,7 +548,7 @@ static func _t_rite_non_chosen_bond_delta_is_flat() -> Dictionary:
 	wc._apply_weave_non_chosen_consequences(non_chosen, "echo_0001", _T)
 	var bonds: Array = (fc.save_data["sanctum"] as Dictionary)["bonds"]
 	_eq(errs, "friend +80 drops 9", _str(bonds, "echo_0001", "echo_0002"), 71)
-	_eq(errs, "rival -80 drops 9", _str(bonds, "echo_0001", "echo_0003"), -89)
+	_eq(errs, "rival -80 is below the B2 floor, stays", _str(bonds, "echo_0001", "echo_0003"), -80)
 	_eq(errs, "non-chosen echo with no edge gets one at -9", _str(bonds, "echo_0001", "echo_0004"), -9)
 	_eq(errs, "morale delta applied", int((echoes[1]["emotion"] as Dictionary)["morale_current"]) - 60, -8)
 	_eq(errs, "log written", lg.get_logs().filter(func(e: Dictionary) -> bool: return str(e["type"]) == "weave.non_chosen.applied").size(), 1)
