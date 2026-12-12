@@ -119,3 +119,9 @@ ALL items above are answered (D-37 to D-50) and the plan corrections are applied
 
 ## 8. Uncommitted state
 Uncommitted: `ANSWERS.md` (entry #94), `docs/stories/v2-bond-004/` (decisions, plan, handoff). Agents A0 will add test and shard map changes. Commit only when Jeff asks.
+
+## Watch item: performance of bond calls (Jeff, 2026-12-12)
+Jeff saw slowdown in routing and movement calculations and moved them to the background. Question: should bond calculations move too? Not investigated now; there is no test of the new Phase C code yet. Keep in mind:
+- C0 `refusal_threshold` is a few dict lookups and integer math; combat already did the same inline. No concern expected.
+- Phase C code to measure when it exists: distress reader and pull reader run on each Advance for every party Echo; `BondService` Ask queries that walk all pairs (`web`, `near`, `rival_count`, `support_and_density`, `entries_for`) are O(pairs) and are called from row builders and the arbiter.
+- Before Phase D: time one Advance and one combat round with a full party and a large bond web (a timing probe, run by the main chat). Decide then whether any bond work belongs off the foreground.
