@@ -3222,7 +3222,11 @@
 			"_comment_escape_base_threshold": "PROPOSED DEFAULT. Return-home roll (0 to 100) succeeds when roll > escape_base_threshold - bent escape bonus. Value 40 is the literal it replaced; Scout bonus 20 gives 20, Seek bonus 0 gives 40.",
 			"bond_interrupt": {
 				"_comment": "V2-BOND-004 C1. PROPOSED DEFAULT (D-37). distress.hp_share_min: an Echo is in distress when stage damage reaches this share of max health (range 0.10 to 0.95). Fear distress uses the refusal level, not a key here.",
-				"distress": { "hp_share_min": 0.25 }
+				"distress": { "hp_share_min": 0.25 },
+				"_comment_enabled": "V2-BOND-004 C3. Gates the bond stop on the path. FALSE until C4 and C5 ship a way to resolve the stop: a stop nobody can resolve must not reach players.",
+				"enabled": false,
+				"_comment_cooldown_advances": "V2-BOND-004 C3. PROPOSED DEFAULT (D-12, D-43). Walking Advances after a bond stop ends in which no new bond stop can fire (range 1 to 12). An Advance with no step (the tending Advance) does not count.",
+				"cooldown_advances": 3
 			},
 				"party_stance": {
 					"_comment": "PROPOSED DEFAULT. Party stance numbers for the stage Directive profile. Stage bounds never enter combat (combat has data.combat.movement.exposure_acceptance.fear_lean_bound). Every bound is under half the gap between the two Directive baselines, so a party softens a Directive but never inverts it.",

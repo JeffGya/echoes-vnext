@@ -171,11 +171,13 @@ static func _reset_session_state(flow_ctx: FlowContext, t: int) -> void:
 ## so a re-entry (combat, contact, reload) keeps it. A return home ends the journey: the next entry
 ## starts empty. `locked` is always true here (the lock runs first); it guards a direct caller.
 ## `leg_start_length` is saved for the later C1 detour rule (D-48); nothing writes it yet. -1 = none.
+## The bond stop keys are copied only when present, so a map without them keeps its key set.
 static func carry_journey(old_map: Dictionary, locked: bool) -> Dictionary:
 	var out: Dictionary = { "last_stop": {}, "travel_why": {}, "leg_start_length": -1 }
 	if not locked or str(old_map.get("party_state", "")) == StageExploreModelScript.STATE_ESCAPED:
 		return out
-	for key in ["last_stop", "travel_why", "leg_start_length", "last_effective_steps", "last_commitment_depth"]:
+	for key in ["last_stop", "travel_why", "leg_start_length", "last_effective_steps", "last_commitment_depth",
+			"pending_bond_interrupt", "bond_interrupt_cooldown"]:
 		if old_map.has(key):
 			var v: Variant = old_map[key]
 			out[key] = (v as Dictionary).duplicate(true) if v is Dictionary else v

@@ -231,7 +231,7 @@ func _skill_loadout_service() -> SkillLoadoutService:
 ## status onto the four pre-extraction snapshot tails.
 func handle_advance_turn(_action: Dictionary, t: int) -> FlowActionOutcome:
 	var status := _turn_service().advance_turn(directive_service, t)
-	if status == "not_exploring":
+	if status == "not_exploring" or status == "bond_pending":
 		# Pre-extraction: a BARE flow_machine.refresh_snapshot() with no rebuild.
 		return FlowActionOutcome.refresh_outcome()
 	# no_stage / no_target / advanced all rebuilt from save_data then refreshed.

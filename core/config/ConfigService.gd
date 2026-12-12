@@ -239,6 +239,11 @@ static func get_stage_hazards_cfg(config_service: ConfigService) -> Dictionary:
 	return _data_subtree(config_service, ["stages", "hazards"])
 
 
+## data.stages.bond_interrupt — the path bond stop (V2-BOND-004); {} when absent.
+static func get_stage_bond_interrupt_cfg(config_service: ConfigService) -> Dictionary:
+	return _data_subtree(config_service, ["stages", "bond_interrupt"])
+
+
 ## The whole `data` subtree of balance.json; {} when absent.
 static func get_balance_data(config_service: ConfigService) -> Dictionary:
 	return _data_subtree(config_service, [])
