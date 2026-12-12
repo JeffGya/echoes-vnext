@@ -18,7 +18,7 @@
 # No save mutation." settle() below does all three (reads now_unix off the action dict, logs
 # via StructuredLogger, mutates flow_ctx.save_data and calls flow_ctx.request_save()). Adding
 # that here would break EconomyAccrualService's own invariant, the same reasoning core/AGENTS.md
-# gives for never adding a ConfigService read to EmotionService/SocialGraphService/
+# gives for never adding a ConfigService read to EmotionService/BondService/
 # MaturityExpressionService. This file is placed beside EconomyAccrualService.gd instead — a
 # service wrapping a domain class lives beside that class (VowConsequenceService next to
 # VowService, NarrativeVoiceService next to ShoutBank) — and calls

@@ -304,37 +304,28 @@ func handle_speak_response(action: Dictionary, t: int) -> FlowActionOutcome:
 	var bonds_v: Variant = sanctum_save.get("bonds", [])
 	var bonds: Array = bonds_v if bonds_v is Array else []
 
+	var bond_cfg: Dictionary = ConfigService.get_bond_cfg(config_service)
 	var social_effects := ConversationService.get_social_effects(
-		consulted_this, speaking_id, not_consulted, all_party, bonds, contact_cfg, turn_score
+		consulted_this, speaking_id, not_consulted, all_party, bonds, contact_cfg, turn_score, bond_cfg
 	)
 
 	var roster_v: Variant = sanctum_save.get("roster", [])
 	var roster: Array = roster_v if roster_v is Array else []
 
-	for effect_v in social_effects:
-		var effect: Dictionary = effect_v if effect_v is Dictionary else {}
-		var eid := str(effect.get("echo_id", ""))
-		var mdelta := int(effect.get("morale_delta", 0))
-		var bdelta := int(effect.get("bond_delta", 0))
-		var btarget := str(effect.get("bond_target_id", ""))
-
-		# Apply morale delta
-		if mdelta != 0:
+	var social: Dictionary = BondService.resolve("contact_effects", { "effects": social_effects }, bonds, bond_cfg)
+	for step in range(int((social["info"] as Dictionary)["steps"])):
+		for emotion_v in BondService.entries_at_step(social["emotion_deltas"], step):
+			var emotion: Dictionary = emotion_v
 			for echo_v in roster:
 				if not (echo_v is Dictionary):
 					continue
 				var echo: Dictionary = echo_v
-				if str(echo.get("id", "")) == eid:
-					EmotionService.apply_morale_delta(echo, mdelta, "contact.social." + str(effect.get("reason", "")), logger, t)
+				if str(echo.get("id", "")) == str(emotion["echo_id"]):
+					EmotionService.apply_morale_delta(echo, int(emotion["morale"]), str(emotion["reason"]), logger, t)
 					break
-
-		# Apply bond delta
-		if bdelta != 0 and not btarget.is_empty():
-			sanctum_save["bonds"] = SocialGraphService.apply_score_delta(
-				bonds, eid, btarget, bdelta,
-				config_service.get_balance().get("data", {}).get("sanctum", {}).get("bond_triggers", {}).get("thresholds", {"friend_min": 30, "rival_max": -30}),
-				logger, t
-			)
+		var step_changes: Array = BondService.entries_at_step(social["pair_changes"], step)
+		if not step_changes.is_empty():
+			sanctum_save["bonds"] = BondService.apply_pair_changes(bonds, step_changes, bond_cfg, logger, t)
 			bonds = sanctum_save["bonds"]
 
 	# Storyweight partial step for speaker (if score >= threshold)

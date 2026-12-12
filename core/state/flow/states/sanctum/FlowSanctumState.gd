@@ -45,8 +45,7 @@ static func _build_echo_detail_roster(
 	roster: Array,
 	active_party_ids: Array,
 	bonds: Array,
-	party_encounters: Array,
-	bond_thresholds: Dictionary,
+	bond_cfg: Dictionary,
 	skills_cfg: Dictionary,
 	prog_cfg: Dictionary,
 	max_level: int,
@@ -102,12 +101,12 @@ static func _build_echo_detail_roster(
 			"in_party": str(echo.get("id", "")) in active_party_ids,
 			"calling_confirmed": not str(echo.get("calling", "")).strip_edges().is_empty(),
 			"skill_entries": _build_skill_entries_for_echo(echo, skills_cfg, ase_balance),
-			"bond_entries": SocialGraphService.build_bond_entries_for_actor(
+			"bond_entries": BondService.entries_for(
 				str(echo.get("id", "")),
+				BondService.met_partners(bonds, str(echo.get("id", ""))),
 				roster,
 				bonds,
-				party_encounters,
-				bond_thresholds
+				bond_cfg
 			),
 			# V2-PROG-010: maturity expression fields (simulation-internal — not displayed as labels)
 			"expression_band":  MaturityExpressionService.get_expression_band(

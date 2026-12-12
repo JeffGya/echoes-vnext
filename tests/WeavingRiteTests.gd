@@ -300,7 +300,7 @@ static func _test_non_chosen_consequences_applied_on_accept() -> Dictionary:
 
 	var bonds_v: Variant = flow_ctx.save_data.get("sanctum", {}).get("bonds", [])
 	var bonds: Array = bonds_v if bonds_v is Array else []
-	var edge := SocialGraphService.get_edge(bonds, "echo.1", "echo.2")
+	var edge := BondService.get_edge(bonds, "echo.1", "echo.2")
 	if edge.is_empty():
 		return { "ok": false, "error": "Expected bond edge between chosen and non-chosen echo" }
 	if int(edge.get("strength", 0)) >= 0:

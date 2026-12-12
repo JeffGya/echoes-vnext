@@ -638,6 +638,8 @@ func _run_tests(parts: Array) -> void:
 	StopShortSearchTests.register(runner)
 	SocialGraphTests.register(runner)  # BOND-001
 	BondTriggerTests.register(runner)  # BOND-002
+	BondCharTests.register(runner)  # V2-BOND-004 step A0: bond_char
+	BondSystemTests.register(runner)  # V2-BOND-004 step A1: bond_system
 	VowServiceTests.register(runner)  # VOW-001
 	SaveBridgeTests.register(runner)  # V2-MIG-002
 	SaveIntegrityTestsScript.register(runner)

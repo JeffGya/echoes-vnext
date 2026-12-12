@@ -36,7 +36,7 @@
 #     offensive output (damage_dealt + kills, normalized against a cfg baseline).
 #   fit ∈ [0, cfg.fit_max] — vector-profile cosine similarity (contact virtue wheel →
 #     vector_scores keyspace via cfg.virtue_vector_key), archetype match/rival
-#     bonus (SocialGraphService.is_rival_archetype_pair), and derived-stat closeness.
+#     bonus (BondService.is_rival_archetype_pair), and derived-stat closeness.
 #   Each component's sub-weights are POINT allocations (not fractions) that sum to
 #   that component's max, so summing the three returned ints always reproduces `chance`.
 
@@ -302,8 +302,10 @@ static func promote_ally_to_echo(
 	var bond_thresholds: Dictionary = bond_thresholds_v if bond_thresholds_v is Dictionary else {}
 
 	var debuff: int = int(recruit_cfg.get("companion_bond_debuff", -30))
-	for other_id in existing_ids:
-		bonds = SocialGraphService.apply_score_delta(bonds, echo_id, str(other_id), debuff, bond_thresholds, logger, t)
+	var bond_cfg: Dictionary = { "thresholds": bond_thresholds, "limits": sanctum_cfg.get("bond_limits", {}) }
+	var join: Dictionary = BondService.resolve("companion_join",
+		{ "echo_id": echo_id, "existing_ids": existing_ids, "debuff": debuff }, bonds, bond_cfg)
+	bonds = BondService.apply_pair_changes(bonds, join["pair_changes"], bond_cfg, logger, t)
 	sanctum["bonds"] = bonds
 
 	logger.info(t, "sanctum.ally_recruited", "Temporary ally recruited into roster", {
@@ -440,7 +442,7 @@ static func _fit_component(
 			continue
 		if pe_arch == ally_archetype:
 			has_match = true
-		if SocialGraphService.is_rival_archetype_pair(ally_archetype, pe_arch, rival_pairs):
+		if BondService.is_rival_archetype_pair(ally_archetype, pe_arch, rival_pairs):
 			has_rival = true
 
 	var archetype_component: float = clampf(

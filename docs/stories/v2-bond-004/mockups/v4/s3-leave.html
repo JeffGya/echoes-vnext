@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Forced leave (V2-BOND-004 mockup v3)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="bond-kit.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<filter id="f-grey" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  0 0 0 1 0"/></filter>
+<filter id="f-deut" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".367 .861 -.228 0 0  .280 .673 .047 0 0  -.012 .043 .969 0 0  0 0 0 1 0"/></filter>
+<filter id="f-prot" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".152 1.053 -.205 0 0  .115 .786 .099 0 0  -.004 -.048 1.052 0 0  0 0 0 1 0"/></filter>
+</svg>
+<div class="page">
+ <div class="strip" id="sw1"></div>
+ <div class="strip" id="sw2"></div>
+ <div id="holder"></div>
+ <p class="hint"><b>Try it.</b> Sena and Efua already sit out. Kweku is hurt. Pick <b>Keep going</b>: nobody can fight, so the path ends and the existing Resolve card opens. No new component. Switch <b>Resolve</b> to see the card as it is today and with this story. Dashed magenta marks (Review marks On) show what is new; they are not in the game. Words are <span class="wl">working labels</span>, agent-written, not approved.</p>
+</div>
+<script src="bond-kit.js"></script>
+<script>
+(function(){
+const {el,ico,anim,ctl}=Kit;let gen=0;const sleep=async s=>{const g=gen;await Kit.sleep(s);if(g!==gen)throw 'stale';};
+const S={view:'last',diff:'new'};let X={};
+const D=Kit.DATA();
+const ents={SE:[{name:'Efua',tier:4,label:'Left behind'},{name:'Kweku',tier:2}],EF:[{name:'Sena',tier:4},{name:'Kweku',tier:1}],KW:[{name:'Sena',tier:2},{name:'Efua',tier:1}]};
+function render(frame,W,H){gen++;S.view==='resolve'?resolve(frame,W,H):stop(frame,W,H);}
+function stop(frame,W,H){
+ const mk=(id,o)=>Object.assign({},D[id],o);
+ X=Kit.path(frame,W,H,{party:[14,12],pack:{a:34,e:3},cards:[mk('SE',{out:true}),mk('EF',{out:true,sts:'Shaken',hp:71}),mk('KW',{sts:'Shaken',stsCls:'shk',hp:52,help:true})],
+  getEntry:i=>{const id=['SE','EF','KW'][i];return Object.assign({},X.c[i].o,{bonds:ents[id]});}});
+ X.ST.set(4);
+ X.cParty.querySelector('.gl').classList.add('wait');X.B.ring.classList.add('on','breathe');X.setAdv('wait');
+ X.cb=Kit.choiceBar(frame,X,{init:'KW',name:'Kweku',line:'Kweku is hurt.',ase:4,dmg:1,near:ents.KW.slice().sort((a,b)=>b.tier-a.tier),pick:pick});X.cb.show(true);
+ X.bark(2,'I can not walk on this.');
+}
+async function pick(k){try{
+ X.cb.hide();await sleep(.2);
+ if(k==='keep'){X.setOut(2,true);X.cParty.querySelector('.gl').classList.remove('wait');X.B.ring.classList.remove('on','breathe');X.setAdv('adv');X.adv.classList.add('dis');
+  X.bark(2,'Go on without me.');await sleep(1.4);S.view='resolve';Kit.remount();build();}
+ else{X.B.ring.classList.remove('on','breathe');X.B.setParty(13,12,.35);await sleep(.4);X.setOut(2,false);X.c[2].draw({help:false,sts:'Steady',stsCls:''});X.setAdv('rest');
+  X.bark(2,'Okay. Thanks.');el('div','rv',Kit.frame,'This is the rescue branch. Scene 1 plays it in full.').style.cssText+=';left:'+X.row.x0+'px;top:'+(X.H-300)+'px';}
+}catch(e){if(e!=='stale')throw e;}}
+function resolve(frame,W,H){
+ Kit.path(frame,W,H,{party:[14,12],pack:{a:34,e:3},cards:[{name:'Sena',init:'SE',out:true},{name:'Efua',init:'EF',out:true,sts:'Shaken',hp:71},{name:'Kweku',init:'KW',out:true,sts:'Shaken',hp:52}]});
+ const nw=S.diff==='new';
+ const em=[['Sena','Steady',0],['Efua','Shaken',1],['Kweku','Shaken',1]];
+ const body='<div class="sumbtn"><span>Ase 21</span><span>Ekwan 1</span><small>How it was earned &#9662;</small></div>'+
+  '<div class="hdr">This path</div><div class="ln">Nothing overcome yet</div>'+
+  '<div class="hdr" style="display:flex;justify-content:space-between"><span>Echo Emotion</span></div>'+
+  em.map(e=>'<div class="ln">'+e[0]+' &mdash; ['+e[1]+']'+(nw?' &middot; <span class="'+(S.review?'mk':'')+'">Out</span>':'')+'</div>').join('')+
+  (nw?'<div class="ln '+(S.review?'mk':'')+'" id="chg" style="font-size:16px;margin-top:8px"><span title="'+Kit.WL+'">Nobody could fight. The party pulled back.</span></div>':'')+
+  (nw?'<div class="ln '+(S.review?'mk':'')+'" id="thr" style="display:flex;align-items:center;gap:8px;margin-top:2px"><img alt="" src="art/ball_ready_compromised.png" style="width:28px;height:28px;object-fit:contain"><span title="'+Kit.WL+'">This stretch of the Thread is marked.</span></div>':'');
+ Kit.resolveReal(frame,W,H,{banner:'Scout Return',reason:'1 situation revealed',outline:'Some of it got out',body});
+
+}
+function build(){
+ const a=document.getElementById('sw1');a.innerHTML='';
+ Kit.seg(a,'Scene',[['last','Last Echo hurt'],['resolve','Resolve card']],S.view,v=>{S.view=v;Kit.remount();build();});
+ if(S.view==='resolve'){Kit.seg(a,'Resolve',[['today','As today'],['new','With this story']],S.diff,v=>{S.diff=v;Kit.remount();build();});Kit.seg(a,'Review marks',[[false,'Off'],[true,'On']],S.review||false,v=>{S.review=v;Kit.remount();build();});}
+}
+const q=new URLSearchParams(location.hash.slice(1));if(q.get('v'))S.view=q.get('v');if(q.get('diff'))S.diff=q.get('diff');if(q.get('review'))S.review=true;
+build();Kit.start(render);
+})();
+</script>
+<style>.mk{outline:2px dashed #E9A6F0;outline-offset:2px}</style>
+</body>
+</html>

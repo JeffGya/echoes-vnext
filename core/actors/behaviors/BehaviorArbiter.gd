@@ -2256,19 +2256,18 @@ func _apply_bond_bias(
 	var actor_id := str(actor.get("id", ""))
 	var friend_bonus := float(bond_cfg.get("friend_protect_weight_bonus", 12.0))
 	var rival_penalty := float(bond_cfg.get("rival_protect_penalty", -10.0))
+	var bond_view_cfg: Dictionary = { "thresholds": thresholds }
 	for c: Dictionary in candidates:
 		var at: String = str(c.get("action_type", ""))
 		var target_id: String = str(c.get("target_id", ""))
 		if at != "protect_ally" or target_id.is_empty():
 			continue
-		var edge := SocialGraphService.get_edge(bonds, actor_id, target_id)
-		if edge.is_empty():
+		var pair: Dictionary = BondService.view(bonds, bond_view_cfg, actor_id, target_id)
+		if not bool(pair["exists"]):
 			continue
-		var strength := int(edge.get("strength", 0))
-		var bond_type := SocialGraphService.get_bond_type(strength, thresholds)
-		if bond_type == "friend":
+		if pair["type"] == "friend":
 			_apply_bias(c, "bond", friend_bonus)
-		elif bond_type == "rival":
+		elif pair["type"] == "rival":
 			_apply_bias(c, "bond", rival_penalty)
 
 
@@ -2332,11 +2331,10 @@ func _movement_style_bond_pressure(
 ) -> float:
 	if subject_id.is_empty():
 		return 0.0
-	var edge: Dictionary = SocialGraphService.get_edge(bonds, str(actor.get("id", "")), subject_id)
-	if edge.is_empty():
+	var pair: Dictionary = BondService.view(bonds, { "thresholds": thresholds }, str(actor.get("id", "")), subject_id)
+	if not bool(pair["exists"]):
 		return 0.0
-	var bond_type: String = SocialGraphService.get_bond_type(int(edge.get("strength", 0)), thresholds)
-	return 1.0 if bond_type == "friend" else 0.0
+	return 1.0 if pair["type"] == "friend" else 0.0
 
 
 ## Route-shape token (MovementOptionService.STYLE_ORDER vocabulary) a candidate's

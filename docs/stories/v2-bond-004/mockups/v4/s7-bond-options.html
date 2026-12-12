@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bond display options (V2-BOND-004 mockup v4)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:dark;--ink:#201a17;--paper:#f7e6cd;--gold:#efbc79;--muted:#b9a58f}
+*{box-sizing:border-box}
+body{margin:0;background:#17151a;color:#d9d2c3;font:14px/1.4 Georgia,serif}
+.top{padding:12px 20px;border-bottom:1px solid #3b362e;position:sticky;top:0;background:#17151a;z-index:5}
+.top h2{margin:0 0 4px;font:600 18px Georgia;color:var(--paper)}
+.top p{margin:0;font-size:13px;color:var(--muted);max-width:1100px}
+.sum{margin-top:6px;font-size:13px;color:#e8dcc4}
+.sum b{color:#cfe8d3}.sum i{color:#e9a6a0;font-style:normal;font-weight:700}
+.view{display:flex;gap:6px;align-items:center;margin-top:6px;font-size:12px}
+.view button{font:12px Georgia;color:#d9d2c3;background:#24211f;border:1px solid #4a4339;border-radius:6px;padding:4px 10px;min-height:32px;cursor:pointer}
+.view button[aria-pressed=true]{background:#d4af37;color:#3d2817;border-color:#d4af37}
+.grid{display:grid;grid-template-columns:repeat(var(--cols,2),minmax(0,1fr));gap:18px;padding:16px 20px 40px}
+.card{border:1px solid #3b362e;border-radius:10px;background:#1d1a18;padding:10px 12px 12px;min-width:0}
+.card h3{margin:0;font:700 15px Georgia;color:var(--paper);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tagx{font:700 11px Georgia;letter-spacing:.05em;text-transform:uppercase;border-radius:4px;padding:2px 6px}
+.tagx.ok{background:#2f4a36;color:#cfe8d3}.tagx.opt{background:#5a4a1a;color:#ffe9a8;border:1px dashed #d4af37}.tagx.ref{background:#2d3140;color:#cfd6ee}
+.card p{margin:4px 0 8px;font-size:13px;color:#b8b0a1}
+.card p b{color:#e8dcc4}
+.dec{display:flex;gap:6px;margin:0 0 8px}
+.dec button{font:700 13px Georgia;color:#d9d2c3;background:#24211f;border:1px solid #4a4339;border-radius:6px;padding:6px 14px;min-height:48px;min-width:96px;cursor:pointer}
+.dec button:focus-visible{outline:3px solid #d4af37;outline-offset:2px}
+.dec button[aria-pressed=true].a{background:#2f6a40;color:#fff;border-color:#8fd19e}
+.dec button[aria-pressed=true].c{background:#7a2f2a;color:#fff;border-color:#e9a6a0}
+.dec button[aria-pressed=true].u{background:#3a3630;color:#fff;border-color:#a79f90}
+.shot{position:relative;width:100%;aspect-ratio:1320/800;overflow:hidden;border:1px solid #3b362e;border-radius:6px;background:#000}
+.shot iframe{position:absolute;left:0;top:0;width:1320px;height:800px;border:0;transform-origin:0 0}
+</style>
+</head>
+<body>
+<div class="top">
+ <h2>Bond display options</h2>
+ <p>Everything here is decided and accepted by Jeff (D-58 to D-60), except the crossing glow, which is the one open option (Accept or Cut). Same story throughout: Efua is hurt, Sena and Kweku are her friends. The real Bonds rows and tier bar are reused. No new bond line. No bond web. Words are working labels, agent-written, not approved. Pictures are live. Open the other tabs to play them.</p>
+ <div class="sum" id="sum"></div>
+ <div class="view"><span>Layout</span><button type="button" data-c="2" aria-pressed="true">Two columns</button><button type="button" data-c="1" aria-pressed="false">One column (larger)</button></div>
+</div>
+<div class="grid" id="grid"></div>
+<script>
+(function(){
+const OPTS=[
+ ['A1','ok','A1. Echo popover with the real Bonds rows','Path screen, when the Keeper selects an Echo card. A general Echo popover: header, health, titled sections. Bonds are the first section. <b>Cost: reuse</b> of the real row plus the popover frame.','s1-stop.html','p=choice&open=1'],
+ ['B1','ok','B1. Two small tags on the Echo card','Path screen, status line of each card: "2 close" and "1 strained". Close = Friendly or higher. Strained = Wary or lower. Hidden when the card shows an Out or Needs help pill. <b>Cost: text and one counting rule.</b>','s1-stop.html','p=abandoned'],
+ ['C','ok','C. Closest-to-her inside the choice bar','Path screen, at a bond stop only. A line under the hurt Echo: "Close to Efua: Sena Trusted, Kweku Friendly". The bar is 80 high. <b>Cost: one text line.</b>','s1-stop.html','p=choice'],
+ ['D1','ok','D1. Rite preview fallout, hedged','Weaving Rite screen, before the rite. The chosen Echo is named once as the heading. Others sit beneath with "Could strain" or "May be unsettled". <b>Cost: one preview block and one small row.</b>','s5-options.html','o=rite'],
+ ['L','ok','Left behind: label on a Bonds row, one line on the main tab','Echo party screen (Bonds tab, Base tab) and Sanctum drawer (Bonds tab, Overview tab). Not on roster cards. <b>Cost: one label and one line.</b>','s4-party.html','v=party&who=Sena&tab=base&after=1'],
+ ['T','ok','Top-left turn card without a panel, and the two bark kinds','Path screen. Card barks (no name, stay until tap, Enter or Advance) and party barks (on the token, fade by themselves). <b>General screen change.</b>','s1-stop.html','p=choice'],
+ ['O','ok','Out card','Path bar and fight bar. Ink edge, lowered, grey portrait, "Out" pill, no board token. Needs a benched list in the fight snapshot.','s2-fight.html','v=combat&review=1'],
+ ['R','ok','Resolve with the Bonds section, as the game draws it','Resolve card. Real layout. Bond changes as plain rows with the real tier bar and a reason line. <b>Cost: one new section.</b>','s4-party.html','v=resolve'],
+ ['G','opt','Crossing glow','Resolve card. When a pair crosses a tier, the active step of the real tier bar glows once. Also builds crossing hysteresis (D-50). Reduced motion shows a static ring. <b>Cost: one tween.</b> The only open option.','s5-options.html','o=glow']
+];
+const KEY='bond004v3';let dec={};try{dec=JSON.parse(localStorage.getItem(KEY)||'{}');}catch(e){}
+const grid=document.getElementById('grid'),sum=document.getElementById('sum');
+function summary(){const s=k=>OPTS.filter(o=>o[1]==='opt'&&(dec[o[0]]||'u')===k).map(o=>o[0]).join(', ')||'none';
+ sum.innerHTML='<b>Accepted:</b> '+s('a')+' &nbsp; <i>Cut:</i> '+s('c')+' &nbsp; Undecided: '+s('u')+' &nbsp; (kept in this browser only; tell the main chat your picks)';}
+OPTS.forEach(o=>{
+ const c=document.createElement('div');c.className='card';
+ c.innerHTML='<h3><span class="tagx '+o[1]+'">'+(o[1]==='opt'?'Accept or cut':'Decided: accepted')+'</span>'+o[2]+'</h3><p>'+o[3]+'</p>'+(o[1]==='opt'?'<div class="dec" role="group" aria-label="Decision for '+o[0]+'"></div>':'')+'<div class="shot"><iframe title="'+o[2]+'" src="'+o[4]+'#rm=1&bare=1&'+o[5]+'"></iframe></div>';
+ const d=c.querySelector('.dec');
+ if(d)[['a','Accept'],['c','Cut'],['u','Undecided']].forEach(([k,t])=>{const b=document.createElement('button');b.type='button';b.className=k;b.textContent=t;b.setAttribute('aria-pressed',(dec[o[0]]||'u')===k);
+  b.onclick=()=>{dec[o[0]]=k;try{localStorage.setItem(KEY,JSON.stringify(dec));}catch(e){}d.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));summary();};d.appendChild(b);});
+ grid.appendChild(c);
+});
+function fit(){document.querySelectorAll('.shot').forEach(s=>{const f=s.querySelector('iframe');f.style.transform='scale('+(s.clientWidth/1320)+')';});}
+addEventListener('resize',fit);fit();summary();
+document.querySelectorAll('.view button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.view button').forEach(x=>x.setAttribute('aria-pressed',x===b));grid.style.setProperty('--cols',b.dataset.c);fit();});
+})();
+</script>
+</body>
+</html>

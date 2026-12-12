@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bond display options (V2-BOND-004 mockup v3)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:dark;--ink:#201a17;--paper:#f7e6cd;--gold:#efbc79;--muted:#b9a58f}
+*{box-sizing:border-box}
+body{margin:0;background:#17151a;color:#d9d2c3;font:14px/1.4 Georgia,serif}
+.top{padding:12px 20px;border-bottom:1px solid #3b362e;position:sticky;top:0;background:#17151a;z-index:5}
+.top h2{margin:0 0 4px;font:600 18px Georgia;color:var(--paper)}
+.top p{margin:0;font-size:13px;color:var(--muted);max-width:1100px}
+.sum{margin-top:6px;font-size:13px;color:#e8dcc4}
+.sum b{color:#cfe8d3}.sum i{color:#e9a6a0;font-style:normal;font-weight:700}
+.view{display:flex;gap:6px;align-items:center;margin-top:6px;font-size:12px}
+.view button{font:12px Georgia;color:#d9d2c3;background:#24211f;border:1px solid #4a4339;border-radius:6px;padding:4px 10px;min-height:32px;cursor:pointer}
+.view button[aria-pressed=true]{background:#d4af37;color:#3d2817;border-color:#d4af37}
+.grid{display:grid;grid-template-columns:repeat(var(--cols,2),minmax(0,1fr));gap:18px;padding:16px 20px 40px}
+.card{border:1px solid #3b362e;border-radius:10px;background:#1d1a18;padding:10px 12px 12px;min-width:0}
+.card h3{margin:0;font:700 15px Georgia;color:var(--paper);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tagx{font:700 11px Georgia;letter-spacing:.05em;text-transform:uppercase;border-radius:4px;padding:2px 6px}
+.tagx.opt{background:#5a4a1a;color:#ffe9a8;border:1px dashed #d4af37}.tagx.ref{background:#2d3140;color:#cfd6ee}
+.card p{margin:4px 0 8px;font-size:13px;color:#b8b0a1}
+.card p b{color:#e8dcc4}
+.dec{display:flex;gap:6px;margin:0 0 8px}
+.dec button{font:700 13px Georgia;color:#d9d2c3;background:#24211f;border:1px solid #4a4339;border-radius:6px;padding:6px 14px;min-height:48px;min-width:96px;cursor:pointer}
+.dec button:focus-visible{outline:3px solid #d4af37;outline-offset:2px}
+.dec button[aria-pressed=true].a{background:#2f6a40;color:#fff;border-color:#8fd19e}
+.dec button[aria-pressed=true].c{background:#7a2f2a;color:#fff;border-color:#e9a6a0}
+.dec button[aria-pressed=true].u{background:#3a3630;color:#fff;border-color:#a79f90}
+.shot{position:relative;width:100%;aspect-ratio:1320/800;overflow:hidden;border:1px solid #3b362e;border-radius:6px;background:#000}
+.shot iframe{position:absolute;left:0;top:0;width:1320px;height:800px;border:0;transform-origin:0 0}
+</style>
+</head>
+<body>
+<div class="top">
+ <h2>Bond display options</h2>
+ <p>Every option uses the same story: Efua is hurt, Sena and Kweku are her friends. The real Bonds tab rows and tier bar are reused. No new bond line. No bond web. Each option has Accept, Cut or Undecided. Words are working labels, agent-written, not approved. Pictures are live: open the Stop and choice tab to play them.</p>
+ <div class="sum" id="sum"></div>
+ <div class="view"><span>Layout</span><button type="button" data-c="2" aria-pressed="true">Two columns</button><button type="button" data-c="1" aria-pressed="false">One column (larger)</button></div>
+</div>
+<div class="grid" id="grid"></div>
+<script>
+(function(){
+const OPTS=[
+ ['A1','opt','A. Pair list in a compact details panel: popover over the card','On the path, when the Keeper selects an Echo card. Where: path screen only. <b>Cost: reuse.</b> The rows are the real Bonds tab rows (name, tier name, tier bar) at a smaller size. New: the panel frame, two variants for Jeff to pick between.','s1-stop.html','p=choice&dv=pop&open=1'],
+ ['A2','opt','A. Pair list in a compact details panel: side panel','Same content and same rows as the popover. Sits at the right edge, above the Advance row, so it does not cover the Echo cards. <b>Cost: reuse</b>, same as A1.','s1-stop.html','p=choice&dv=side&open=1'],
+ ['B','opt','B. Summary text on the path card','On every Echo card in the path bar: "2 close, 1 strained". Where: path screen only. <b>Cost: new text only.</b> Needs one counting rule (close = Friendly or higher, strained = Wary or lower). It names no one, so it does not say who.','s1-stop.html','p=abandoned&opt=B'],
+ ['C','opt','C. Closest-to-her strip in the choice bar','At the stop only: "Close to Efua: Sena Trusted, Kweku Friendly". Where: stop choice. <b>Cost: new small strip</b> (portraits, names, tier names). No tier bar. Helps the Keeper decide at the moment of choice.','s1-stop.html','p=choice&opt=C'],
+ ['D1','opt','D. Pair cards: rite fallout','Two portraits with the tier name between them, for the rite preview. Where: Weaving Rite. <b>Cost: new small component</b> (pair card), shared with D2. The plain text version is the first picture of the Options tab.','s5-options.html','o=rite&disp=pairs'],
+ ['D2','opt','D. Pair cards: Resolve bond changes','The same pair card for the bond changes on the Resolve card (Trusted to Bonded). Where: Resolve. <b>Cost: new small component</b>, same as D1. The real tier bar version is the alternative.','s4-party.html','v=resolve&disp=pairs'],
+ ['R0','ref','Reference: Resolve bond changes with the real tier bar','The same changes, shown with the existing tier bar and the reason line. Where: Resolve. <b>Cost: reuse</b> plus one new "Bonds" section.','s4-party.html','v=resolve&disp=rows'],
+ ['R1','ref','Reference: real Bonds tab on the Echo party screen','The existing tab. Only change: a short text label on a row ("Left behind"). <b>Cost: one label.</b>','s4-party.html','v=party&who=Sena&after=1'],
+ ['R2','ref','Reference: Sanctum Echo details drawer','The existing drawer rows (name, tier name coloured by tier, bar). Only change: the same label. <b>Cost: one label.</b> Layout is approximate; the rows follow SanctumScreen.gd.','s4-party.html','v=drawer&who=Kweku&after=1']
+];
+const KEY='bond004v3';let dec={};try{dec=JSON.parse(localStorage.getItem(KEY)||'{}');}catch(e){}
+const grid=document.getElementById('grid'),sum=document.getElementById('sum');
+function summary(){const s=k=>OPTS.filter(o=>o[1]==='opt'&&(dec[o[0]]||'u')===k).map(o=>o[0]).join(', ')||'none';
+ sum.innerHTML='<b>Accepted:</b> '+s('a')+' &nbsp; <i>Cut:</i> '+s('c')+' &nbsp; Undecided: '+s('u')+' &nbsp; (kept in this browser only; tell the main chat your picks)';}
+OPTS.forEach(o=>{
+ const c=document.createElement('div');c.className='card';
+ c.innerHTML='<h3><span class="tagx '+o[1]+'">'+(o[1]==='opt'?'Accept or cut':'Reference')+'</span>'+o[2]+'</h3><p>'+o[3]+'</p>'+(o[1]==='opt'?'<div class="dec" role="group" aria-label="Decision for '+o[0]+'"></div>':'')+'<div class="shot"><iframe title="'+o[2]+'" src="'+o[4]+'#rm=1&bare=1&'+o[5]+'"></iframe></div>';
+ const d=c.querySelector('.dec');
+ if(d)[['a','Accept'],['c','Cut'],['u','Undecided']].forEach(([k,t])=>{const b=document.createElement('button');b.type='button';b.className=k;b.textContent=t;b.setAttribute('aria-pressed',(dec[o[0]]||'u')===k);
+  b.onclick=()=>{dec[o[0]]=k;try{localStorage.setItem(KEY,JSON.stringify(dec));}catch(e){}d.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));summary();};d.appendChild(b);});
+ grid.appendChild(c);
+});
+function fit(){document.querySelectorAll('.shot').forEach(s=>{const f=s.querySelector('iframe');f.style.transform='scale('+(s.clientWidth/1320)+')';});}
+addEventListener('resize',fit);fit();summary();
+document.querySelectorAll('.view button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.view button').forEach(x=>x.setAttribute('aria-pressed',x===b));grid.style.setProperty('--cols',b.dataset.c);fit();});
+})();
+</script>
+</body>
+</html>

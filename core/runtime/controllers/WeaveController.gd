@@ -8,7 +8,7 @@
 #   - Mutates only through FlowContext (fields it owns: selected_weave_thread_id,
 #     selected_weave_echo_id, weave_resolution, weave_commit_locked) and existing
 #     domain services (WeavingRiteService, ContinuityService, EmotionService,
-#     SocialGraphService, ShoutBank) — all of which are stateless static-func
+#     BondService, ShoutBank) — all of which are stateless static-func
 #     utility classes, called the same way FlowRuntime itself already calls them.
 #   - Never calls another controller. Never calls SaveService directly — save
 #     intent is reported on the returned FlowActionOutcome (save_reasons) and
@@ -38,7 +38,7 @@
 #   SanctumService.find_roster_echo(save_data, echo_id)              — reads save_data["sanctum"]["roster"], the data SanctumService owns
 #   ConfigService.get_emotion_drift_cfg(config_service)               — data.emotion.drift; EmotionService's setters take individual values, never this whole dict
 #   ConfigService.get_continuity_cfg(config_service)                  — data.continuity; feeds ContinuityService, which is pure (mirrors EconomyService — never touches ConfigService)
-#   ConfigService.get_bond_thresholds_cfg(config_service)             — data.sanctum.bond_thresholds; feeds SocialGraphService, which is pure ("receive data in, return data out")
+#   ConfigService.get_bond_thresholds_cfg(config_service)             — data.sanctum.bond_thresholds; feeds BondService, which is pure ("receive data in, return data out")
 #   MaturityExpressionService.get_expression_band_for_echo(echo, band_by_standing) — band_by_standing itself comes from ConfigService.get_maturity_expression_band_by_standing(config_service); MaturityExpressionService's own file rule is "never loads ConfigService directly"
 # ConfigService ended up the owner for four of the five: it is the sole reader
 # of balance.json in this codebase, and every domain service that consumes
@@ -167,9 +167,9 @@ func handle_begin_rite(t: int) -> FlowActionOutcome:
 		return FlowActionOutcome.snapshot_outcome(FlowWeavingRiteStateScript.build_snapshot(flow_ctx, t))
 
 	var rite_cfg := _get_weaving_rite_cfg()
-	var resonance_candidates: Array = WeavingRiteServiceScript.get_candidates(thread, roster, flow_ctx.save_data, rite_cfg, cap)
+	var resonance_candidates: Array = WeavingRiteServiceScript.get_candidates(thread, roster, flow_ctx.save_data, rite_cfg, cap, ConfigService.get_bond_cfg(config_service))
 
-	var outcome: String = WeavingRiteServiceScript.resolve_outcome(echo_ref, thread, flow_ctx.save_data, rite_cfg)
+	var outcome: String = WeavingRiteServiceScript.resolve_outcome(echo_ref, thread, flow_ctx.save_data, rite_cfg, ConfigService.get_bond_cfg(config_service))
 	flow_ctx.weave_commit_locked = true
 	WeavingRiteServiceScript.apply_outcome(outcome, echo_id, thread_id, flow_ctx.save_data, logger, t, cap)
 	ThreadService.note_weave_outcome(flow_ctx.save_data, outcome, ConfigService.get_threads_cfg(config_service))
@@ -284,45 +284,28 @@ func _apply_weave_non_chosen_consequences(non_chosen: Array, chosen_id: String, 
 
 	var bonds_v: Variant = sanctum.get("bonds", [])
 	var bonds: Array = bonds_v if bonds_v is Array else []
-	var thresholds := ConfigService.get_bond_thresholds_cfg(config_service)
+	var bond_cfg: Dictionary = { "thresholds": ConfigService.get_bond_thresholds_cfg(config_service),
+		"limits": ConfigService.get_bond_cfg(config_service).get("limits", {}) }
 
 	var drift := ConfigService.get_emotion_drift_cfg(config_service)
 	var fear_threshold := int(drift.get("fear_threshold", 80))
 	var band_by_standing := ConfigService.get_maturity_expression_band_by_standing(config_service)
-	var applied := 0
-	for c_v in non_chosen:
-		if not (c_v is Dictionary):
-			continue
-		var c: Dictionary = c_v
-		var target_id := str(c.get("echo_id", "")).strip_edges()
-		if target_id.is_empty() or target_id == chosen_id:
-			continue
-
-		var echo_ref := SanctumService.find_roster_echo(flow_ctx.save_data, target_id)
-		if echo_ref.is_empty():
-			continue
-
-		var morale_delta := int(c.get("morale_delta", 0))
-		var fear_delta := int(c.get("fear_delta", 0))
-		var bond_delta := int(c.get("bond_delta", 0))
-
-		if morale_delta != 0:
-			EmotionService.apply_morale_delta(echo_ref, morale_delta, "weave.non_chosen", logger, t)
-		if fear_delta != 0:
-			EmotionService.apply_fear_delta(echo_ref, fear_delta, "weave.non_chosen", fear_threshold, logger, t,
-				echo_ref.get("resilience_traits", []) as Array,
-				MaturityExpressionService.get_expression_band_for_echo(echo_ref, band_by_standing))
-		if bond_delta != 0:
-			bonds = SocialGraphService.apply_score_delta(
-				bonds,
-				chosen_id,
-				target_id,
-				bond_delta,
-				thresholds,
-				logger,
-				t
-			)
-		applied += 1
+	var roster_v: Variant = sanctum.get("roster", [])
+	var outcome: Dictionary = BondService.resolve("rite_non_chosen",
+		{ "consequences": non_chosen, "chosen_id": chosen_id, "roster": roster_v if roster_v is Array else [] },
+		bonds, bond_cfg)
+	var applied: int = int((outcome["info"] as Dictionary)["applied"])
+	for step in range(applied):
+		for emotion_v in BondService.entries_at_step(outcome["emotion_deltas"], step):
+			var emotion: Dictionary = emotion_v
+			var echo_ref := SanctumService.find_roster_echo(flow_ctx.save_data, str(emotion["echo_id"]))
+			if int(emotion["morale"]) != 0:
+				EmotionService.apply_morale_delta(echo_ref, int(emotion["morale"]), str(emotion["reason"]), logger, t)
+			if int(emotion["fear"]) != 0:
+				EmotionService.apply_fear_delta(echo_ref, int(emotion["fear"]), str(emotion["reason"]), fear_threshold, logger, t,
+					echo_ref.get("resilience_traits", []) as Array,
+					MaturityExpressionService.get_expression_band_for_echo(echo_ref, band_by_standing))
+		bonds = BondService.apply_pair_changes(bonds, BondService.entries_at_step(outcome["pair_changes"], step), bond_cfg, logger, t)
 
 	sanctum["bonds"] = bonds
 	flow_ctx.save_data["sanctum"] = sanctum

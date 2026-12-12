@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reference (V2-BOND-004 mockup v2)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="bond-kit.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<filter id="f-grey" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  0 0 0 1 0"/></filter>
+<filter id="f-deut" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".367 .861 -.228 0 0  .280 .673 .047 0 0  -.012 .043 .969 0 0  0 0 0 1 0"/></filter>
+<filter id="f-prot" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".152 1.053 -.205 0 0  .115 .786 .099 0 0  -.004 -.048 1.052 0 0  0 0 0 1 0"/></filter>
+</svg>
+<div class="page">
+ <p class="hint"><span class="tag ref">Reference</span>Quiet reference. Nothing here is a game screen. Colour filters from the controls strip apply.</p><div id="doc"></div>
+ 
+ 
+</div>
+<script src="bond-kit.js"></script>
+<script>
+(function(){
+const {el,ico}=Kit;
+const INKB='#5C4020',PB='#F3E7D3',BAND='#1A271E';
+const q=new URLSearchParams(location.hash.slice(1));
+const apply=c=>{['grey','deut','prot'].forEach(k=>document.body.classList.remove('cb-'+k));if(c&&c!=='none')document.body.classList.add('cb-'+c);};
+apply(q.get('cb'));
+addEventListener('message',e=>{const d=e.data;if(d&&d.type==='bond-ctl'&&d.ctl)apply(d.ctl.cb);});
+const doc=document.getElementById('doc');
+const sec=(h,html)=>{const s=el('section','rf',doc,'<h2>'+h+'</h2>'+html);return s;};
+const N=['','Familiar','Friendly','Trusted','Bonded','Kindred'];
+const strip=(w,bg,col,extra)=>[1,2,3,4,5].map(t=>'<div class="cell" style="background:'+bg+'"><div>'+Kit.bond({w,tier:t,state:'rest',color:col,bg})+'</div><span style="color:'+(bg===PB?'#3D2817':'#F5F1E7')+'">'+N[t]+(extra?' &middot; '+(t-1)+' tick'+(t===2?'':'s'):'')+'</span></div>').join('');
+sec('1. Bond line: five weights, ticks and the tier name',
+ '<p>One line per friend tier (D-53). Weights at 1280x720: 2, 3.5, 5, 6.5, 8 px. Ticks: 0 to 4. The tier name is the third cue.</p>'+
+ '<div class="row3"><figure><figcaption>On parchment, full size</figcaption><div class="strip">'+strip(130,PB,INKB,true)+'</div></figure>'+
+ '<figure><figcaption>On the dark band, full size</figcaption><div class="strip">'+strip(130,BAND,'#C8A96E',true)+'</div></figure></div>'+
+ '<div class="row3"><figure><figcaption>28 px wide (small-size test)</figcaption><div class="strip small">'+strip(28,PB,INKB,false)+'</div></figure>'+
+ '<figure><figcaption>28 px wide, greyscale</figcaption><div class="strip small" style="filter:grayscale(1)">'+strip(28,PB,INKB,false)+'</div></figure>'+
+ '<figure><figcaption>The Thread rope texture, same scale (a different thing)</figcaption><div style="background:'+PB+';padding:8px;width:160px"><img src="art/rope.png" alt="Thread rope" style="width:100%;height:56px;object-fit:cover;display:block"></div></figure></div>'+
+ '<div class="verdict"><b>Result of the small-size test.</b> Side by side at 28 px wide, the five weights can be ranked. Seen one at a time, a 1.5 px step is not reliable, and in greyscale the middle three look alike. The tick count (0 to 4) makes each tier readable alone, and the tier name backs it up. Weight alone does not pass. Weight plus ticks passes. For weight alone to work, steps must be about 2.5 px apart, which needs a top weight near 12 px (too heavy for the 22 px rail).</div>')
+sec('2. Line states',
+ '<div class="row3">'+[['Rest','rest',3],['Nick (left behind)','nick',3],['Wary: gap, flat stubs','gap',0],['Gap widened (forced drop)','gapwide',0],['Cut (BOND-003 hook, not drawn in the stop; the V ends read like arrows and need a redraw)','cut',3],['Dashed (rite preview)','dashed',3],['Brightened (rescue, 0.35 s)','flash',4]].map(x=>{const st=x[1]==='flash'?'rest':x[1];return '<figure><figcaption>'+x[0]+'</figcaption><div style="background:'+(x[1]==='flash'?BAND:PB)+';padding:6px 10px">'+Kit.bond({w:130,tier:x[2],state:st,color:x[1]==='flash'?'#F5F1E7':INKB,bg:x[1]==='flash'?BAND:PB})+'</div></figure>';}).join('')+'</div><p>The nick sits 30 percent along the line, not at the middle, so it never touches the ticks. This differs from the look note, which put it at the middle.</p>')
+sec('3. Leans and the distress mark',
+ '<div class="row3">'+[['Toward, slight',1,1,6],['Toward, strong',1,2,12],['Away, slight',-1,1,-6],['Away, strong',-1,2,-12]].map(x=>'<figure><figcaption>'+x[0]+'</figcaption><div class="card" style="position:relative;left:auto;top:auto;width:230px;display:flex"><div class="sq" style="transform:rotate('+x[3]+'deg)">SE</div><div><div class="nm">Sena</div><div class="sts">Steady</div></div><div class="mk">'+ico.chev(x[1],x[2])+'</div></div></figure>').join('')+
+ '<figure><figcaption>Distress mark (open hand)</figcaption><div class="card" style="position:relative;left:auto;top:auto;width:230px;display:flex"><div class="sq">AM</div><div><div class="nm">Ama</div><div class="sts shk">Shaken</div></div><div class="mk"><span class="hand">'+ico.hand(22)+'</span></div></div></figure></div><p>The chevron points the way the Echo leans. Which side is "toward" depends on where the distressed card sits. Tilt: 6 degrees (slight) or 12 degrees (strong).</p>')
+const six=['arrived_at','capacity_spent','interrupted','no_route','paused_to_read','spotted_ahead'].map(k=>'<img alt="" src="art/stop_'+k+'.png" style="width:44px;height:44px">').join('');
+sec('4. Waiting arch',
+ '<div class="row3"><figure><figcaption>Arch with the waiting ring, dark band</figcaption><div style="background:'+BAND+';padding:14px;display:flex;gap:18px;align-items:center"><span style="position:relative;width:44px;height:44px;display:block"><img src="art/glyph_held_up_arch.png" alt="arch" style="width:44px;height:44px"><span style="position:absolute;inset:-4px;border-radius:50%;border:3px solid #D4AF37"></span></span><span style="position:relative;width:44px;height:44px;display:block"><img src="art/glyph_held_up_arch.png" alt="arch" style="width:44px;height:44px"></span><span style="font-size:13px;color:#F5F1E7">ring (waiting) / no ring (stopped for another reason)</span></div></figure>'+
+ '<figure><figcaption>The six live glyphs for comparison</figcaption><div style="background:'+BAND+';padding:14px;display:flex;gap:10px">'+six+'</div></figure></div><p>The arch has no cream halo and a heavy outline (stage mockup v3 finding), so on the dark band the ring does the lifting. Under reduced motion the ring is static. No new glyph shape (D-11).</p>')
+const cardH=(cls,extra,inner,sty)=>'<div class="card '+cls+'" style="position:relative;left:auto;top:auto;width:250px;display:flex;'+(sty||'')+'">'+inner+'</div>';
+sec('5. Benched, dead and disabled',
+ '<div class="row3"><figure><figcaption>Benched (alive, sits out)</figcaption>'+cardH('bench','','<div class="sq">AM</div><div><div class="nm">Ama</div><div class="sts shk">Shaken</div></div><div class="mk"><span class="seatpill">'+ico.seat(16,'#F5F1E7')+'Sitting out</span></div>','margin-top:4px')+'</figure>'+
+ '<figure><figcaption>Dead (combat: circle dimmed, no badge here)</figcaption><div style="display:flex;gap:12px;align-items:center;background:#6E3128;padding:12px"><span style="width:42px;height:42px;border-radius:50%;background:#2E69BF;border:3px solid #1d1f3a;opacity:.35;display:flex;align-items:center;justify-content:center;color:#fff;font:700 15px Georgia">AM</span><span style="color:#fff8dc;font:13px system-ui">circle dimmed, identity kept</span></div></figure>'+
+ '<figure><figcaption>Disabled (control)</figcaption>'+cardH('','','<div class="sq">AM</div><div><div class="nm">Ama</div><div class="sts">Steady</div></div>','opacity:.45;filter:saturate(.2)')+'</figure></div>'+
+ '<div class="row3" style="filter:grayscale(1)"><figure><figcaption>Greyscale, benched</figcaption>'+cardH('bench','','<div class="sq">AM</div><div><div class="nm">Ama</div><div class="sts shk">Shaken</div></div><div class="mk"><span class="seatpill">'+ico.seat(16,'#F5F1E7')+'Sitting out</span></div>','margin-top:4px')+'</figure><figure><figcaption>Greyscale, normal card</figcaption>'+cardH('','','<div class="sq">SE</div><div><div class="nm">Sena</div><div class="sts">Steady</div></div>')+'</figure></div>'+
+ '<p>Benched keeps full colour and full alpha. Cues that are not colour: ink edge instead of gold, a 3.5 px drop, a seat bar under the portrait and the "Sitting out" badge. The badge shows only on the fight-entry card list and on the Resolve list (D-54).</p>')
+const rows=[['Ink on parchment','#3D2817','#F3E7D3','11.35','text'],['Ink on Echo card','#3D2817','#E0D5C3','9.56','text'],['Ink on benched card','#3D2817','#EFE6D4','11.19','text'],['Ink on option button','#3D2817','#E8DCC6','10.23','text'],['Cream on seat badge','#F5F1E7','#3D2817','12.30','text'],['Cream on disabled Waiting','#F5F1E7','#6E5F28','5.59','text (disabled, exempt)'],['Ink on gold (Advance)','#3D2817','#D4AF37','6.59','text'],['Deep ink bond line on parchment','#5C4020','#F3E7D3','7.78','line'],['Tan bond line on dark band','#C8A96E','#1A271E','6.92','line'],['Cream bond line on dark band','#F5F1E7','#1A271E','13.76','line'],['Gold ring on dark band','#D4AF37','#1A271E','7.38','ring'],['Gold ring on dark board','#D4AF37','#120E0C','9.13','ring'],['Gold on parchment','#D4AF37','#F3E7D3','1.72','FAIL: never a text or line colour here'],['Status "Steady" on Echo card (existing style)','#2E7D52','#E0D5C3','3.47','FAIL for 14 px text (existing v3 card style)'],['Status "Shaken" on Echo card (existing style)','#8C5410','#E0D5C3','4.27','FAIL for 14 px text (existing v3 card style)'],['Status "Hesitant" on Echo card (existing style)','#4B5063','#E0D5C3','5.51','text']];
+sec('6. Contrast and sizes',
+ '<p>Contrast ratios computed with the WCAG formula by this mockup, not copied from a note.</p><table class="tbl"><tr><th>Pair</th><th>Ratio</th><th>Use / result</th></tr>'+rows.map(r=>'<tr><td><span class="sw" style="background:'+r[2]+';color:'+r[1]+'">Aa</span> '+r[0]+'</td><td>'+r[3]+'</td><td>'+r[4]+'</td></tr>').join('')+'</table>'+
+ '<table class="tbl" style="margin-top:14px"><tr><th>Block</th><th>Share of height</th><th>Floor</th><th>Cap</th><th>At 720</th><th>At 864 (1080 profile)</th></tr>'+
+ [['Choice bar','10 %','72','112','72','86'],['Choice button','7.8 %','56','72','56','67'],['Echo card','8.1 %','56','96','58','58 (EchoBar cap 88)'],['Bond line, weights','fixed 2 / 3.5 / 5 / 6.5 / 8 px logical','2','8','2 to 8','2 to 8 (x1.25 on screen = 2.5 to 10)'],['Soft-defeat strip','10 %','72','128','72','86'],['Bond rail in Echo bar','22 px of 88','22','22','22','22'],['Party bond row','7.5 %','52','84','54','65']].map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</table><p>The sizes above are what this mockup draws. They are proposals. The bar is 10 % (floor 72), a little above the 9 % in the look note, because two-line buttons need 56 px.</p>')
+})();
+
+</script>
+</body>
+</html>

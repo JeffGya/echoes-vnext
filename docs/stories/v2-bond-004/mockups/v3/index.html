@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Echoes · Bond rescue and abandon · mockup v3</title>
+<style>
+:root{color-scheme:dark;--ink:#201a17;--bark:#30251e;--clay:#6c4b33;--paper:#f7e6cd;--gold:#efbc79;--muted:#d5bda6}
+*{box-sizing:border-box}
+body{margin:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100vh;height:100dvh;background:var(--ink);color:var(--paper);font:14px/1.4 system-ui,sans-serif}
+header{min-width:0;background:radial-gradient(ellipse at 12% 0,#4c3223 0,transparent 54%),var(--bark);border-bottom:1px solid var(--clay);padding:12px clamp(12px,3vw,38px) 0}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px 30px;flex-wrap:wrap;margin-bottom:6px}
+h1{margin:0;font:normal clamp(20px,2.6vw,30px)/1.15 Georgia,serif}
+.brand{font:700 .55em system-ui,sans-serif;letter-spacing:.16em;color:var(--gold);margin-right:.62em}
+.controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button,select{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,select:focus-visible,iframe:focus-visible{outline:2px solid #f9ca84;outline-offset:-3px}
+.toggle{display:flex;padding:2px;gap:2px;border:1px solid #886749;border-radius:7px;background:#281d17}
+.toggle button{border:0;border-radius:4px;background:transparent;padding:5px 10px;color:var(--muted)}
+.toggle button[aria-pressed=true]{background:#f0c48b;color:#322114;font-weight:750}
+.lab{font-size:12px;color:#a68d78;margin-right:-4px}
+select{padding:6px 26px 6px 8px;border:1px solid #886749;border-radius:5px;background:#32251e;max-width:100%}
+.note{font-size:12px;color:#c9ae93;margin:0 0 6px}
+nav{display:flex;overflow-x:auto;gap:4px;scrollbar-width:thin;scrollbar-color:#94724f transparent}
+nav button{flex:none;display:flex;align-items:center;gap:8px;padding:9px 10px 8px;background:transparent;border:0;border-bottom:3px solid transparent;color:var(--muted);white-space:nowrap}
+nav button:hover{color:var(--paper);background:#65462f55}
+nav button[aria-current=page]{border-bottom-color:var(--gold);color:var(--paper);background:#79503654}
+.st{font:700 11px system-ui;letter-spacing:.05em;text-transform:uppercase;border-radius:4px;padding:2px 6px}
+.st.Playable{background:#2f4a36;color:#cfe8d3}
+.st.Option{background:#5a4a1a;color:#ffe9a8;border:1px dashed #d4af37}
+.st.Reference{background:#2d3140;color:#cfd6ee}
+iframe{display:block;width:100%;height:100%;min-height:0;border:0;background:var(--ink)}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1><span class="brand">ECHOES</span> Bond rescue and abandon <span style="font-size:.6em;color:#c9ae93">mockup v3 · V2-BOND-004</span></h1>
+    <div class="controls">
+      <span class="lab">Size</span>
+      <div class="toggle" role="group" aria-label="Screen size">
+        <button type="button" data-size="1280" aria-pressed="true">1280×720</button>
+        <button type="button" data-size="1920" aria-pressed="false">1920×1080</button>
+      </div>
+      <label class="lab" for="cb">Colour</label>
+      <select id="cb" aria-label="Colour-blind filter">
+        <option value="none">Normal</option><option value="grey">Greyscale</option><option value="deut">Deuteranopia</option><option value="prot">Protanopia</option>
+      </select>
+      <div class="toggle" role="group" aria-label="Motion">
+        <button type="button" id="rm" aria-pressed="false">Reduced motion</button>
+      </div>
+      <select id="records" aria-label="Reference records (opens in a new tab)">
+        <option value="">Reference records</option>
+        <option value="../../mockup-look.md">The look (mockup-look.md)</option>
+        <option value="../../decisions.md">Decisions (decisions.md)</option>
+        <option value="../../mockup-notes.md">Mockup notes (mockup-notes.md)</option>
+        <option value="README.md">README (this mockup)</option>
+        <option value="../v2/index.html">Mockup v2 (reviewed)</option><option value="../v1/index.html">Mockup v1 (rejected)</option>
+      </select>
+    </div>
+  </div>
+  <p class="note">Every word inside the scenes is a WORKING LABEL, agent-written, not approved. Each tab is a playable scene on the game's own screen.</p>
+  <nav aria-label="Studies"></nav>
+</header>
+<iframe id="study-frame" title="Study"></iframe>
+<script>
+(() => {
+  'use strict';
+  const STUDIES=[
+    ['s1-stop.html','Stop and choice','Playable'],
+    ['s2-fight.html','Next fight','Playable'],
+    ['s3-leave.html','Forced leave','Playable'],
+    ['s4-party.html','Party, Sanctum and Resolve bonds','Playable'],
+    ['s5-options.html','Options','Option'],
+    ['s7-bond-options.html','Bond display options','Option'],
+    ['s6-reference.html','Reference','Reference']
+  ];
+  const frame=document.getElementById('study-frame'),nav=document.querySelector('nav');
+  const ctl={size:1280,cb:'none',rm:matchMedia('(prefers-reduced-motion: reduce)').matches};
+  const buttons=new Map();
+  let current='';
+  const hash=()=>'size='+ctl.size+'&cb='+ctl.cb+'&rm='+(ctl.rm?1:0);
+  const send=()=>{try{frame.contentWindow.postMessage({type:'bond-ctl',ctl:Object.assign({},ctl)},'*');}catch(e){}};
+  function open(name){
+    if(current===name)return;current=name;
+    for(const [n,b] of buttons)n===name?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
+    frame.src=name+'#'+hash();
+    history.replaceState(null,'','#'+name);
+  }
+  for(const [name,title,status] of STUDIES){
+    const b=document.createElement('button');b.type='button';
+    b.innerHTML=title+' <span class="st '+status+'">'+status+'</span>';
+    b.onclick=()=>open(name);buttons.set(name,b);nav.append(b);
+  }
+  frame.addEventListener('load',send);
+  document.querySelectorAll('[data-size]').forEach(b=>b.onclick=()=>{
+    ctl.size=+b.dataset.size;document.querySelectorAll('[data-size]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));send();});
+  document.getElementById('cb').onchange=e=>{ctl.cb=e.target.value;send();};
+  const rm=document.getElementById('rm');rm.setAttribute('aria-pressed',String(ctl.rm));
+  rm.onclick=()=>{ctl.rm=!ctl.rm;rm.setAttribute('aria-pressed',String(ctl.rm));send();};
+  document.getElementById('records').onchange=e=>{if(e.target.value)window.open(e.target.value,'_blank');e.target.value='';};
+  const start=location.hash.slice(1);
+  open(STUDIES.some(s=>s[0]===start)?start:STUDIES[0][0]);
+})();
+</script>
+</body>
+</html>

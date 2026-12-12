@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Options for Jeff (V2-BOND-004 mockup v2)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="bond-kit.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<filter id="f-grey" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  0 0 0 1 0"/></filter>
+<filter id="f-deut" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".367 .861 -.228 0 0  .280 .673 .047 0 0  -.012 .043 .969 0 0  0 0 0 1 0"/></filter>
+<filter id="f-prot" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".152 1.053 -.205 0 0  .115 .786 .099 0 0  -.004 -.048 1.052 0 0  0 0 0 1 0"/></filter>
+</svg>
+<div class="page">
+ <div class="strip" id="sw1"></div>
+ <div class="strip" id="sw2"></div>
+ <div id="holder"></div>
+ <p class="hint"><span class="tag optn">Option</span><span id="note"></span> Words are <span class="wl">working labels</span>, agent-written, not approved.</p>
+ 
+</div>
+<script src="bond-kit.js"></script>
+<script>
+(function(){
+const {el,ico,anim,ctl}=Kit;
+const S={opt:'rite',space:'A',review:false};
+const INKB='#5C4020',PB='#F3E7D3';
+const NOTES={
+ rite:'<b>Option A: rite preview.</b> Accept: the Keeper sees, before the rite, which bonds move. Cut: the rite screen stays as it is and the "Resonance Fallout" list is read after the rite. Cost if accepted: one dashed variant of the bond line and a preview block on the rite screen.',
+ space:'<b>Option B: Sanctum spacing.</b> Accept: an abandoned pair stands a little further apart in the Sanctum yard until a repair clears the mark (D-31). Cut: the Sanctum looks the same after an abandon. Cost if accepted: a spacing offset in the Sanctum layout, plus a place to read the mark.',
+ glow:'<b>Option C: crossing glow.</b> Accept: one gold pulse along a bond line when a pair crosses a tier on the Resolve card; this also builds crossing hysteresis (D-50). Cut: the tier name and the line weight carry the news alone. Reduced motion shows a static ring.'
+};
+function banner(frame,t){el('div','optbanner',frame,'OPTION &middot; Jeff accepts or cuts &middot; '+t);}
+function bg(frame,W,H){const b=el('div','abs',frame);b.style.cssText+=';inset:0;background:#2b2a1f url(art/sanctum_bg.jpg) center/cover';}
+function rail(frame,W,H,active){const r=el('div','abs',frame);r.style.cssText+=';left:40px;right:40px;bottom:16px;height:72px;display:flex;gap:10px;padding:10px;background:rgba(26,39,30,.94);border:2px solid rgba(212,175,55,.5);border-radius:14px;z-index:3';
+ r.innerHTML=['Inventory','Party','Summon','Choose Realm','Vows','Weaving'].map(t=>'<span style="flex:1;display:flex;align-items:center;justify-content:center;border-radius:8px;font:15px Georgia;color:#F5F1E7;background:#1f3326;border:'+(t===active?'2px solid #D4AF37':'1px solid rgba(200,169,110,.45)')+'">'+t+'</span>').join('');}
+function rite(frame,W,H){
+ bg(frame,W,H);
+ const root=el('div','panel abs',frame);root.style.cssText+=';left:24px;right:24px;top:56px;bottom:100px;padding:0;overflow:hidden';
+ root.innerHTML='<div style="display:flex;align-items:center;height:56px;padding:0 20px;background:rgba(232,220,198,.9);border-bottom:2px solid var(--edge)"><b style="font:700 22px Georgia">Weaving Rite</b><span style="margin-left:auto;font:italic 16px Georgia">Invitation</span></div>'+
+ '<div style="display:flex;gap:16px;padding:14px 20px"><div style="flex:1.1"><div class="sec" style="margin-top:0">Choose an Echo</div>'+
+ [['Sena','Good','Ready','Light'],['Ama','Good','Ready','Light'],['Kweku','Fair','Ready','Heavy']].map((e,i)=>'<div style="display:flex;align-items:center;gap:12px;min-height:64px;padding:6px 12px;margin-bottom:8px;border-radius:10px;background:'+(i===1?'#E8DCC6':'#EFE3C9')+';border:2px solid '+(i===1?'#3D2817':'rgba(160,125,62,.5)')+'"><div style="width:260px"><div style="font:16px ui-monospace,Menlo,monospace">'+e[0]+'</div><div style="font-size:13px;opacity:.85;white-space:nowrap">Fit '+e[1]+' · '+e[2]+' · Strain '+e[3]+'</div></div><span class="pbtn" style="margin-left:auto">'+(i===1?'Selected':'Select Echo')+'</span></div>').join('')+'</div>'+
+ '<div style="flex:1"><div class="sec" style="margin-top:0">Outcome</div><div style="font-size:15px;opacity:.85;margin-bottom:8px">The rite has not begun.</div>'+
+ '<div id="pv" style="position:relative;border:2px dashed #5C4020;border-radius:12px;padding:10px 14px 8px;background:#F7EEDD"><div style="font:700 14px Georgia;letter-spacing:.04em;text-transform:uppercase;color:#5C4020">If you do this <span style="text-transform:none;letter-spacing:0;font-weight:400">(dashed lines are not decided yet)</span></div><div id="pvrows"></div></div></div></div>'+
+ '<div style="position:absolute;left:20px;right:20px;bottom:14px;display:flex;gap:12px"><span class="pbtn">Back</span><span class="pbtn pri" style="margin-left:auto">Begin Rite</span></div>';
+ const rows=root.querySelector('#pvrows');
+ const pr=(n,t,tt)=>'<div class="bondrow" style="min-height:50px"><span style="background:#616161;color:#fff;border-radius:3px;padding:3px 8px;font:15px ui-monospace,Menlo,monospace;width:150px;text-align:center">Ama &amp; '+n+'</span>'+Kit.bond({w:130,tier:t,state:'dashed',color:INKB,bg:PB})+'<span style="font:700 14px Georgia">'+ico.thin(18)+' &#9660;</span><span style="font:italic 14px Georgia;color:#5b4026">'+tt+'</span></div>';
+ rows.innerHTML=pr('Sena',3,'Trusted to Friendly')+pr('Kweku',2,'Friendly to Familiar');
+ rail(frame,W,H,'Weaving');banner(frame,'rite preview');
+}
+function space(frame,W,H){
+ bg(frame,W,H);
+ const hd=el('div','abs',frame,'<b style="font:700 24px Georgia">Sanctum</b>');hd.style.cssText+=';left:16px;top:16px;height:56px;padding:0 24px;display:flex;align-items:center;color:#F5F1E7;background:rgba(26,39,30,.82);border:2px solid rgba(212,175,55,.7);border-radius:28px 8px 20px 10px';
+ const ase=el('div','abs',frame,ico.coin(22)+'<b>Ase 34</b>');ase.style.cssText+=';right:16px;top:16px;height:56px;padding:0 20px;display:flex;gap:8px;align-items:center;color:#F5F1E7;background:rgba(26,39,30,.82);border:2px solid rgba(212,175,55,.7);border-radius:20px 8px 28px 10px';
+ const gap=S.space==='A'?150:84;
+ const cx=W/2,cy=H*0.56;
+ const E=[['Sena',cx-gap/2-70,cy],['Ama',cx+gap/2-70,cy+4],['Kweku',cx+170,cy-30],['Yaw',cx-250,cy-34]];
+ E.forEach(e=>{const t=el('div','abs',frame,'<div style="width:50px;height:50px;border-radius:50%;background:#3373E6;border:3px solid rgba(18,14,12,.85);color:#fff;font:700 18px Georgia;display:flex;align-items:center;justify-content:center">'+e[0].slice(0,2).toUpperCase()+'</div><div style="font:700 14px Georgia;color:#FFF8DC;text-shadow:0 1px 3px #000;margin-top:2px;text-align:center">'+e[0]+'</div>');
+  t.style.cssText+=';left:'+(e[1])+'px;top:'+(e[2])+'px;width:50px';});
+ if(S.review){
+  const a=cx-84/2-70+25,b=cx+84/2-70+25;
+  el('div','dn',frame,'Same pair without spacing: '+Math.round(84)+' px apart<br>With spacing: '+gap+' px apart (review mark)').style.cssText+=';left:'+(cx-150)+'px;top:'+(cy-96)+'px';
+  const m=el('div','abs',frame);m.style.cssText+=';left:'+Math.min(a,cx-gap/2-70+25)+'px;top:'+(cy+62)+'px;width:'+Math.abs(gap-84)+'px;height:0;border-top:3px dashed #E9A6F0';
+ }
+ rail(frame,W,H,'');banner(frame,'Sanctum spacing '+(S.space==='A'?'A, with spacing':'B, no spacing'));
+}
+function glow(frame,W,H){
+ Kit.path(frame,W,H,{party:[16,12],steps:5,pack:{a:34,e:3},cards:[{name:'Sena',init:'SE',sts:'Steady'},{name:'Ama',init:'AM',sts:'Steady'},{name:'Kweku',init:'KW',sts:'Steady'}]});
+ const row='<div class="sec">Bonds</div><div class="bondrow" style="min-height:64px;position:relative"><span class="pair" style="width:190px">Sena and Ama</span><span style="position:relative;width:130px;display:block"><div id="gl" style="position:absolute;left:-6px;right:-6px;top:-4px;bottom:-4px;border-radius:12px;box-shadow:0 0 16px 8px rgba(212,175,55,.45);opacity:0"></div><div id="ring" style="position:absolute;left:35px;top:-5px;width:60px;height:30px;border:2px solid #3D2817;border-radius:50%;opacity:0"></div>'+Kit.bond({w:130,tier:3,state:'rest',color:INKB,bg:PB})+'</span><span style="font:700 14px Georgia;background:#E8DCC6;border:1.5px solid rgba(160,125,62,.6);border-radius:8px;padding:3px 9px">Trusted &#9650;</span></div>'+
+  '<div class="bondrow" style="min-height:54px"><span class="pair" style="width:190px">Ama and Kweku</span><span style="width:130px;display:block">'+Kit.bond({w:130,tier:2,state:'rest',color:INKB,bg:PB})+'</span><span style="font:italic 14px Georgia;color:#5b4026">Friendly</span></div>';
+ Kit.resolve(frame,W,H,{banner:'Victory',summary:'The way ahead is clear.',body:'<div class="rs-row" style="margin-top:6px"><span class="pchip">Rank <b>B</b></span><span class="pchip">Echoes alive <b>3</b></span></div>'+row,foot:'<button class="pbtn pri" type="button" style="min-height:56px">Continue</button>'});
+ banner(frame,'crossing glow');
+ const g=frame.querySelector('#gl'),rg=frame.querySelector('#ring');
+ const play=()=>{if(ctl.rm){g.style.opacity=0;rg.style.opacity=1;return;}rg.style.opacity=0;g.animate([{opacity:0},{opacity:1,offset:.4},{opacity:0}],{duration:600,easing:'ease-in-out'});};
+ window.__glow=play;setTimeout(play,150);
+}
+function render(frame,W,H){({rite,space,glow})[S.opt](frame,W,H);document.getElementById('note').innerHTML=NOTES[S.opt];}
+function build(){
+ const a=document.getElementById('sw1'),b=document.getElementById('sw2');a.innerHTML='';b.innerHTML='';
+ Kit.seg(a,'Option',[['rite','A. Rite preview'],['space','B. Sanctum spacing'],['glow','C. Crossing glow']],S.opt,v=>{S.opt=v;Kit.remount();build();});
+ if(S.opt==='space'){Kit.seg(b,'Layout',[['A','A, with spacing'],['B','B, no spacing']],S.space,v=>{S.space=v;Kit.remount();build();});Kit.seg(b,'Review mark',[[false,'Off'],[true,'On']],S.review,v=>{S.review=v;Kit.remount();build();});}
+ if(S.opt==='glow'){const g=Kit.el('div','grp',b);const bt=Kit.el('button','',g,'Play the pulse again');bt.type='button';bt.onclick=()=>window.__glow&&window.__glow();}
+}
+const q=new URLSearchParams(location.hash.slice(1));if(q.get('o'))S.opt=q.get('o');if(q.get('sp'))S.space=q.get('sp');if(q.get('review'))S.review=true;
+build();Kit.start(render);
+})();
+
+</script>
+</body>
+</html>

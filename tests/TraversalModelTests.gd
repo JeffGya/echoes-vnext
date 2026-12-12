@@ -2494,7 +2494,7 @@ const CF_SEEK := "directive.seek_signs"
 
 
 # members: [id, calling, rank, fear, morale, summon_index]. Real factory Echoes; every pair bonded
-# through SocialGraphService so Judgment carries the bond term (design 2 rule 5).
+# through BondService so Judgment carries the bond term (design 2 rule 5).
 static func _cf_runtime(directive: String, members: Array, terrain: Dictionary, sits: Array) -> FlowRuntime:
 	var runtime := _make_runtime(directive)
 	_cf_setup(runtime, members, terrain, sits)
@@ -2519,7 +2519,7 @@ static func _cf_setup(runtime: FlowRuntime, members: Array, terrain: Dictionary,
 	var bonds: Array = []
 	for i in ids.size():
 		for j in range(i + 1, ids.size()):
-			bonds = SocialGraphService.apply_score_delta(bonds, ids[i], ids[j], 40, data["sanctum"]["bond_thresholds"], runtime.logger, 0)
+			bonds = BondService.apply_pair_changes(bonds, [{ "a": ids[i], "b": ids[j], "delta": 40 }], { "thresholds": data["sanctum"]["bond_thresholds"] }, runtime.logger, 0)
 	runtime.flow_ctx.save_data["sanctum"] = { "roster": roster, "active_party_ids": ids, "bonds": bonds }
 	_inject_stage_with_terrain(runtime, terrain, sits, { "col": 0, "row": 5 }, 900, 0)
 

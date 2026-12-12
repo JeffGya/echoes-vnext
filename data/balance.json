@@ -208,6 +208,11 @@
 				"rival_max": -30,
 				"friend_min": 30
 			},
+			"bond_tier_cuts": [10, 30, 50, 70, 90],
+			"bond_limits": {
+				"events_ring_size": 12,
+				"event_keys_ring_size": 12
+			},
 			"bond_triggers": {
 				"_comment": "All values are integers. BOND-001 defines the schema only — triggers fire in BOND-002.",
 				"archetype_incompatible_shared_stage": -5,

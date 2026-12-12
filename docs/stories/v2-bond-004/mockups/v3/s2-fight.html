@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Next fight (V2-BOND-004 mockup v3)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="bond-kit.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<filter id="f-grey" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  0 0 0 1 0"/></filter>
+<filter id="f-deut" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".367 .861 -.228 0 0  .280 .673 .047 0 0  -.012 .043 .969 0 0  0 0 0 1 0"/></filter>
+<filter id="f-prot" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".152 1.053 -.205 0 0  .115 .786 .099 0 0  -.004 -.048 1.052 0 0  0 0 0 1 0"/></filter>
+</svg>
+<div class="page">
+ <div class="strip" id="sw1"></div>
+ <div class="strip" id="sw2"></div>
+ <div id="holder"></div>
+ <p class="hint"><b>Try it.</b> There is no party prompt before the fight. The game's own Before-combat card is unchanged. In the fight, the Echo bar keeps Efua's card in its place with the out style. She has no token and no turn-order row. Switch the board colour to test the turn-order text. Words are <span class="wl">working labels</span>, agent-written, not approved.</p>
+</div>
+<script src="bond-kit.js"></script>
+<script>
+(function(){
+const {el,ico,anim,ctl}=Kit;
+const S={view:'combat',board:'ember',vig:'on',review:false};
+const BG={ember:['#6E3128','#8A5640','#A67A62','#B08A5A','#C9A276'],dust:['#B9A57D','#D9C9A0','#C2AE86','#E7DAB6','#CDBD94'],grove:['#2F4F36','#4B7A4F','#6B9A6C','#6E8F52','#8FB06E']};
+function render(frame,W,H){S.view==='entry'?entry(frame,W,H):combat(frame,W,H);}
+function board(frame,W,H){
+ const C=BG[S.board];frame.style.background=C[0];
+ const hw=60,hh=30,ox=W*.52,oy=H*.27,P=(c,r)=>[ox+(c-r)*hw,oy+(c+r)*hh];
+ let svg='<svg width="'+W+'" height="'+H+'" style="position:absolute;left:0;top:0" aria-hidden="true">';
+ const cell=(c,r,f,s)=>{const p=P(c,r);return '<path d="M'+p[0]+' '+(p[1]-hh)+'L'+(p[0]+hw)+' '+p[1]+'L'+p[0]+' '+(p[1]+hh)+'L'+(p[0]-hw)+' '+p[1]+'Z" fill="'+f+'" stroke="'+s+'" stroke-width="1"/>';};
+ const A=[],B=[];for(let c=0;c<4;c++)for(let r=0;r<4;r++){A.push([c-3,r+1]);B.push([c+5,r+3]);}
+ A.concat(B).forEach(p=>svg+=cell(p[0],p[1],C[1],C[2]));
+ [[1,3],[2,3],[2,4],[3,4],[3,5],[4,5]].forEach(p=>svg+=cell(p[0],p[1],C[3],C[4]));
+ const tk=(c,r,txt,col,name,hp,ring)=>{const p=P(c,r);let s='';
+  s+='<text x="'+p[0]+'" y="'+(p[1]-46)+'" text-anchor="middle" font-family="Georgia" font-size="13" font-weight="700" fill="#FFF8DC" stroke="#351b19" stroke-width="3" paint-order="stroke">'+name+'</text>';
+  s+='<rect x="'+(p[0]-20)+'" y="'+(p[1]-40)+'" width="40" height="5" rx="2" fill="#2b1c18"/><rect x="'+(p[0]-20)+'" y="'+(p[1]-40)+'" width="'+(40*hp)+'" height="5" rx="2" fill="#188018"/>';
+  s+='<ellipse cx="'+p[0]+'" cy="'+(p[1]+8)+'" rx="22" ry="8" fill="rgba(0,0,0,.28)"/><circle cx="'+p[0]+'" cy="'+(p[1]-10)+'" r="21" fill="'+col+'" stroke="#1d1f3a" stroke-width="3"/>'+(ring?'<circle cx="'+p[0]+'" cy="'+(p[1]-10)+'" r="26" fill="none" stroke="#E9C84D" stroke-width="3"/>':'');
+  s+='<text x="'+p[0]+'" y="'+(p[1]-4)+'" text-anchor="middle" font-family="Georgia" font-size="16" font-weight="700" fill="#fff">'+txt+'</text>';return s;};
+ svg+=tk(-2,3,'SE','#2E69BF','Sena',1,true)+tk(-1,2,'KW','#2E69BF','Kweku',.81,false)+tk(0,3,'DW','#C2282F','Dust Wanderer',1,false)+tk(7,6,'DS','#C2282F','Dust Sentinel',1,false);
+ svg+='</svg>';frame.insertAdjacentHTML('beforeend',svg);
+ return P;
+}
+function entry(frame,W,H){
+ board(frame,W,H);
+ el('div','scrim',frame).style.cssText+=';z-index:30;background:rgba(0,0,0,.55)';
+ const m=el('div','panel abs',frame);const mw=560;m.style.cssText+=';z-index:31;left:'+(W-mw)/2+'px;top:'+(H/2-120)+'px;width:'+mw+'px;padding:24px 28px 22px;border-radius:24px;border:3px solid var(--gold)';
+ m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');
+ m.innerHTML='<div style="font:700 26px Georgia,serif">Defeat all enemies</div><div style="font-size:17px;margin:6px 0 0"><span title="'+Kit.WL+'">Something is waiting in the dust.</span></div><div style="display:flex;gap:12px;justify-content:flex-end;margin-top:22px"><button class="pbtn" id="bRet" type="button">Retreat</button><button class="pbtn pri" id="bEnter" type="button">Enter Combat</button></div>';
+ const e=m.querySelector('#bEnter');e.onclick=()=>{S.view='combat';Kit.remount();build();};
+ m.addEventListener('keydown',ev=>{if(ev.key==='Tab'){ev.preventDefault();(document.activeElement===e?m.querySelector('#bRet'):e).focus();}});
+ setTimeout(()=>e.focus({preventScroll:true}),0);
+}
+function combat(frame,W,H){
+ const P=board(frame,W,H);
+ const obj=el('div','abs',frame,'<b style="font-size:19px;display:block">Defeat all enemies</b><span style="font-size:13px;font-weight:700">Round 1</span>');
+ obj.style.cssText+=';left:16px;top:16px;z-index:3;background:#FFFDF2;border:1px solid #cdbf94;border-radius:8px;padding:12px 16px;color:#2A2A3A;box-shadow:0 3px 12px #26100c24;font-family:system-ui,sans-serif';
+ const sp=el('div','abs',frame,'<span style="padding:8px 14px">Slow</span><span style="padding:8px 14px;border:1px solid #80630b;background:#f9efd3;border-radius:4px;font-weight:700">Normal</span><span style="padding:8px 14px">Fast</span><span style="padding:8px 14px;border-left:1px solid #cdbf94">&larr; Back</span>');
+ sp.style.cssText+=';right:16px;top:16px;display:flex;align-items:center;background:#FFFDF2;border:1px solid #cdbf94;border-radius:8px;color:#2A2A3A;font:15px system-ui,sans-serif';
+ const cam=el('div','abs',frame,['&minus;','+','&#8857;'].map(t=>'<span style="width:48px;height:48px;display:flex;align-items:center;justify-content:center;background:#FFFDF2;border:1px solid #cdbf94;border-radius:8px;color:#2A2A3A;font:20px system-ui">'+t+'</span>').join(''));
+ cam.style.cssText+=';right:16px;bottom:104px;display:flex;gap:8px';
+ Kit.band(frame,W,H);
+ /* the Echo bar as the game draws it in a fight: no party card, cards centred, one card per Echo */
+ const D=Kit.DATA(),cs=[Object.assign({},D.SE,{hp:128}),Object.assign({},D.EF,{out:true}),Object.assign({},D.KW,{hp:104,sts:'Steady'})];
+ const gap=12,total=3*280+2*gap,l0=Math.round((W-total)/2);
+ cs.forEach((o,i)=>{const c=Kit.card(frame,o);c.style.left=(l0+i*(280+gap))+'px';c.style.top=(H-88+(o.out?11:6))+'px';c.style.zIndex=5;});
+ if(S.review){const p=P(-3,2);const cx=l0+1*(280+gap)+140;
+  Kit.review(frame,l0+1*(280+gap)-30,H-88-64,'Efua: out card in her own slot. No token on the board.<br>Today the fight snapshot has no card source for her (needs a benched list).');
+  const c=el('div','abs',frame);c.style.cssText+=';left:'+(l0+292-4)+'px;top:'+(H-88+2)+'px;width:288px;height:84px;border:2px dashed #E9A6F0;border-radius:12px;z-index:6;pointer-events:none';}
+ /* turn order: no panel; light text with a dark outline; optional soft vignette */
+ if(S.vig==='on')el('div','vig',frame);
+ const rows=[[1,'Sena','Strike','Grounded',1],[2,'Dust Wanderer','Wait','',0],[3,'Kweku','Guard','Whole',0],[4,'Dust Sentinel','Wait','',0]];
+ const L=el('div','init outl',frame,'<div class="tt">TURN ORDER</div>'+rows.map(r=>'<div class="r'+(r[4]?' act':' dim')+'"><span style="width:14px;font:11px system-ui">'+r[0]+'</span><span class="n">'+r[1]+'</span><span class="a">'+r[2]+'</span><span class="e">'+r[3]+'</span></div>').join(''));
+ L.style.zIndex=4;
+}
+function build(){
+ const a=document.getElementById('sw1');a.innerHTML='';
+ Kit.seg(a,'Scene',[['entry','Before combat (as today)'],['combat','Fight']],S.view,v=>{S.view=v;Kit.remount();build();});
+ if(S.view==='combat'){
+  Kit.seg(a,'Board',[['ember','Ember red'],['dust','Dust sand'],['grove','Grove green']],S.board,v=>{S.board=v;Kit.remount();build();});
+  Kit.seg(a,'Top-left shade',[['off','Off'],['on','Soft vignette']],S.vig,v=>{S.vig=v;Kit.remount();build();});
+  Kit.seg(a,'Review mark',[[false,'Off'],[true,'On']],S.review,v=>{S.review=v;Kit.remount();build();});
+ }
+}
+const q=new URLSearchParams(location.hash.slice(1));if(q.get('v'))S.view=q.get('v');if(q.get('board'))S.board=q.get('board');if(q.get('vig'))S.vig=q.get('vig');if(q.get('review'))S.review=true;
+build();Kit.start(render);
+})();
+</script>
+</body>
+</html>

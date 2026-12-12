@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Options (V2-BOND-004 mockup v3)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="bond-kit.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<filter id="f-grey" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  0 0 0 1 0"/></filter>
+<filter id="f-deut" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".367 .861 -.228 0 0  .280 .673 .047 0 0  -.012 .043 .969 0 0  0 0 0 1 0"/></filter>
+<filter id="f-prot" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".152 1.053 -.205 0 0  .115 .786 .099 0 0  -.004 -.048 1.052 0 0  0 0 0 1 0"/></filter>
+</svg>
+<div class="page">
+ <div class="strip" id="sw1"></div>
+ <div class="strip" id="sw2"></div>
+ <div id="holder"></div>
+ <p class="hint"><span class="opt-tag">Option</span> <span id="note"></span> Words are <span class="wl">working labels</span>, agent-written, not approved. The Sanctum spacing idea is cut (another story).</p>
+</div>
+<script src="bond-kit.js"></script>
+<script>
+(function(){
+const {el,ico,anim,ctl}=Kit;
+const S={opt:'rite',disp:'text'};
+const NOTES={
+ rite:'<b>Rite preview.</b> Accept: before the rite, the Keeper reads which bonds may strain, as plain text lines. Cut: the rite screen stays as it is and the "Resonance Fallout" list is read after the rite. Cost: one preview block on the rite screen (text lines reuse a Label; pair cards are option D, a new small component).',
+ glow:'<b>Crossing glow.</b> Accept: when a pair crosses a tier on the Resolve card, the active step of the existing tier bar glows once (also builds crossing hysteresis, D-50). Cut: the tier name and the label carry the news. Reduced motion shows a static ring. Cost: one tween on the existing bar.'
+};
+function banner(frame,t){el('div','optbanner',frame,'OPTION &middot; Jeff accepts or cuts &middot; '+t);}
+function rite(frame,W,H){
+ Kit.sanctumBg(frame);
+ const lane=el('div','abs',frame);lane.style.cssText+=';right:24px;top:0;bottom:100px;width:70px;background:url(art/rope.png) center top/contain repeat-y;opacity:.9;z-index:2';
+ const root=el('div','panel abs',frame);root.style.cssText+=';left:24px;right:110px;top:56px;bottom:100px;padding:0;overflow:hidden';
+ const lines=['May strain: Efua and Sena.','May strain: Efua and Kweku.'];
+ const fall=S.disp==='text'?lines.map(t=>'<div style="font:16px Georgia;padding:6px 0"><span title="'+Kit.WL+'">'+t+'</span></div>').join(''):
+   Kit.pairCard('Efua','Sena',3,{text:'May strain'})+Kit.pairCard('Efua','Kweku',2,{text:'May strain'});
+ root.innerHTML='<div style="display:flex;align-items:center;height:56px;padding:0 20px;background:rgba(232,220,198,.9);border-bottom:2px solid var(--edge)"><b style="font:700 22px Georgia">Weaving Rite</b><span style="margin-left:auto;font:italic 16px Georgia">Invitation</span></div>'+
+ '<div style="display:flex;gap:16px;padding:14px 20px"><div style="flex:1.1"><div class="sec" style="margin-top:0">Choose an Echo</div>'+
+ [['Sena','Good','Ready','Light'],['Efua','Good','Ready','Light'],['Kweku','Fair','Ready','Heavy']].map((e,i)=>'<div style="display:flex;align-items:center;gap:12px;min-height:64px;padding:6px 12px;margin-bottom:8px;border-radius:10px;background:'+(i===1?'#E8DCC6':'#EFE3C9')+';border:2px solid '+(i===1?'#3D2817':'rgba(160,125,62,.5)')+'"><div style="width:240px"><div style="font:16px ui-monospace,Menlo,monospace">'+e[0]+'</div><div style="font-size:13px;opacity:.85;white-space:nowrap">Fit '+e[1]+' &middot; '+e[2]+' &middot; Strain '+e[3]+'</div></div><span class="pbtn" style="margin-left:auto">'+(i===1?'Selected':'Select Echo')+'</span></div>').join('')+'</div>'+
+ '<div style="flex:1"><div class="sec" style="margin-top:0">Outcome</div><div style="font-size:15px;opacity:.85;margin-bottom:8px">The rite has not begun.</div>'+
+ '<div style="border:2px dashed #5C4020;border-radius:12px;padding:8px 14px;background:#F7EEDD"><div class="sec" style="margin:0">Resonance Fallout <span style="text-transform:none;letter-spacing:0;font-weight:400">(if you begin)</span></div>'+fall+'</div></div></div>'+
+ '<div style="position:absolute;left:20px;right:20px;bottom:14px;display:flex;gap:12px"><span class="pbtn">Back</span><span class="pbtn pri" style="margin-left:auto">Begin Rite</span></div>';
+ Kit.rail(frame,W,H,'Weaving');banner(frame,'rite preview');
+}
+function glow(frame,W,H){
+ Kit.path(frame,W,H,{party:[16,12],steps:5,pack:{a:34,e:3},cards:[{name:'Sena',init:'SE'},{name:'Efua',init:'EF'},{name:'Kweku',init:'KW'}]});
+ const row='<div class="hdr">Bonds (new section)</div><div class="brow" style="flex-direction:column;align-items:flex-start;gap:2px;padding:6px 0"><div style="display:flex;gap:8px;align-items:center"><span class="nt" style="min-width:150px">Sena and Efua</span><span class="nmlbl" style="margin:0">Trusted &rarr; <b>Bonded</b></span></div><span id="bar">'+Kit.tierBar(4,false,false)+'</span></div>'+
+  '<div class="brow" style="flex-direction:column;align-items:flex-start;gap:2px;padding:6px 0"><div style="display:flex;gap:8px;align-items:center"><span class="nt" style="min-width:150px">Efua and Kweku</span><span class="nmlbl" style="margin:0"><b>Friendly</b></span></div>'+Kit.tierBar(2,false,false)+'</div>';
+ const c=Kit.resolveReal(frame,W,H,{banner:'VICTORY',reason:'The way ahead is clear.',body:'<div style="display:flex;gap:8px;margin:4px 0"><span class="pchip">Rank <b>B</b></span><span class="pchip">Echoes alive <b>3</b></span></div>'+row,foot:'<button class="pbtn pri" type="button">Continue</button>'});
+ c.querySelector('.bn').style.color='#2D6A4F';banner(frame,'crossing glow');
+ const d=frame.querySelector('#bar .d.on');
+ window.__glow=()=>{d.style.outline='none';d.style.borderRadius='50%';if(ctl.rm){d.style.outline='3px solid #D4AF37';return;}d.animate([{textShadow:'0 0 0 rgba(212,175,55,0)'},{textShadow:'0 0 12px #D4AF37,0 0 22px #D4AF37',offset:.4},{textShadow:'0 0 0 rgba(212,175,55,0)'}],{duration:700,easing:'ease-in-out'});};
+ setTimeout(window.__glow,150);
+}
+function render(frame,W,H){({rite,glow})[S.opt](frame,W,H);document.getElementById('note').innerHTML=NOTES[S.opt];}
+function build(){
+ const a=document.getElementById('sw1');a.innerHTML='';
+ Kit.seg(a,'Option',[['rite','Rite preview (fallout text)'],['glow','Crossing glow']],S.opt,v=>{S.opt=v;Kit.remount();build();});
+ if(S.opt==='rite')Kit.seg(a,'Fallout shown as',[['text','Text lines (asked for)'],['pairs','Option D: pair cards']],S.disp,v=>{S.disp=v;Kit.remount();build();});
+ if(S.opt==='glow'){const g=el('div','grp',a);const bt=el('button','',g,'Play the glow again');bt.type='button';bt.onclick=()=>window.__glow&&window.__glow();}
+}
+const q=new URLSearchParams(location.hash.slice(1));if(q.get('o'))S.opt=q.get('o');if(q.get('disp'))S.disp=q.get('disp');
+build();Kit.start(render);
+})();
+</script>
+</body>
+</html>

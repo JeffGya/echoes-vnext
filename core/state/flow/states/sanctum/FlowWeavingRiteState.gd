@@ -199,7 +199,7 @@ static func _build_invitation_lines(echo: Dictionary, thread: Dictionary, save_d
 	var thread_virtue := str(thread.get("virtue", "story"))
 	var echo_name := str(echo.get("name", "This echo"))
 
-	var candidates: Array = WeavingRiteServiceScript.get_candidates(thread, [echo], save_data, cfg, ThreadService.cap_for(save_data, config_service))
+	var candidates: Array = WeavingRiteServiceScript.get_candidates(thread, [echo], save_data, cfg, ThreadService.cap_for(save_data, config_service), ConfigService.get_bond_cfg(config_service))
 	if candidates.is_empty():
 		return [
 			"%s stands before the %s thread." % [echo_name, thread_virtue],

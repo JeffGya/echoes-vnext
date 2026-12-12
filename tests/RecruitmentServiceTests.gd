@@ -433,7 +433,7 @@ static func _t_promote_seeds_negative_bond_debuff() -> Dictionary:
 	var sanctum: Dictionary = save_data.get("sanctum", {})
 	var bonds: Array = sanctum.get("bonds", [])
 
-	var edge := SocialGraphService.get_edge(bonds, new_id, "echo_pre")
+	var edge := BondService.get_edge(bonds, new_id, "echo_pre")
 	if edge.is_empty():
 		return { "ok": false, "error": "no bond edge found between '%s' and 'echo_pre'" % new_id }
 

@@ -103,7 +103,6 @@ static func _make_old_save() -> Dictionary:
 			"starter_granted": true,
 			"summon_count": 1,
 			"bonds": [],
-			"party_encounters": [],
 			"active_vow": {},
 		},
 		"stage_context": { "active_directive_id": "directive.none" },

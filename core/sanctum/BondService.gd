@@ -1,0 +1,755 @@
+# res://core/sanctum/BondService.gd
+# V2-BOND-004: the bond system. Pure static, no state, no RNG, no save call.
+# Ask: read-only questions about the bonds array. Resolve: situation to Outcome. Apply: the only writer.
+# `cfg` is the dictionary from ConfigService.get_bond_cfg(). A cfg that lacks a key
+# falls back to today's literal, so a caller may pass { "thresholds": {...} } alone.
+
+class_name BondService
+extends RefCounted
+
+const TIER_NAMES: Array = [
+	"Nemesis", "Rival", "Resentful", "Tense", "Wary", "Indifferent",
+	"Familiar", "Friendly", "Trusted", "Bonded", "Kindred",
+]
+
+## Tier cuts for tiers +1..+5. Negative tiers mirror them: tier -k holds strength > -cuts[k].
+const DEFAULT_TIER_CUTS: Array = [10, 30, 50, 70, 90]
+const DEFAULT_RIVAL_MAX: int = -30
+const DEFAULT_FRIEND_MIN: int = 30
+const DEFAULT_MAX_BONDS: float = 4.0
+const DEFAULT_RING_SIZE: int = 12
+const RING_SIZE_FLOOR: int = 8
+const RING_SIZE_CAP: int = 16
+
+
+# ---------------------------------------------------------------------------
+# Primitives (the former SocialGraphService math)
+# ---------------------------------------------------------------------------
+
+static func canonical_pair(a: String, b: String) -> Array:
+	if a < b:
+		return [a, b]
+	return [b, a]
+
+
+## Returns the edge dict for the canonical pair, or {} if none exists.
+static func get_edge(bonds: Array, actor_a: String, actor_b: String) -> Dictionary:
+	var pair := canonical_pair(actor_a, actor_b)
+	for edge_v in bonds:
+		if not (edge_v is Dictionary):
+			continue
+		var edge: Dictionary = edge_v
+		if str(edge.get("actor_a", "")) == pair[0] and str(edge.get("actor_b", "")) == pair[1]:
+			return edge
+	return {}
+
+
+## Tier -5..+5 for a strength. The positive side is inclusive (>=), the negative side is
+## exclusive (> -cut), so strength 10 is tier +1 and strength -10 is tier -1.
+static func get_tier(strength: int, cuts: Array = DEFAULT_TIER_CUTS) -> int:
+	var n: int = cuts.size()
+	for i in range(n - 1, -1, -1):
+		if strength >= int(cuts[i]):
+			return i + 1
+	for i in range(n):
+		if strength > -int(cuts[i]):
+			return -i
+	return -n
+
+
+static func get_tier_name(tier: int) -> String:
+	return TIER_NAMES[clampi(tier + 5, 0, 10)]
+
+
+## "friend", "neutral" or "rival" from a strength and a thresholds dict.
+static func get_bond_type(strength: int, thresholds: Dictionary) -> String:
+	var rival_max: int = int(thresholds.get("rival_max", DEFAULT_RIVAL_MAX))
+	var friend_min: int = int(thresholds.get("friend_min", DEFAULT_FRIEND_MIN))
+	if strength <= rival_max:
+		return "rival"
+	if strength >= friend_min:
+		return "friend"
+	return "neutral"
+
+
+static func get_bonds_for_actor(bonds: Array, actor_id: String) -> Array:
+	var result: Array = []
+	for edge_v in bonds:
+		if not (edge_v is Dictionary):
+			continue
+		var edge: Dictionary = edge_v
+		if str(edge.get("actor_a", "")) == actor_id or str(edge.get("actor_b", "")) == actor_id:
+			result.append(edge)
+	return result
+
+
+## Edges, in bonds order, where both actors are in party_ids and the type is `bond_type`.
+## Each element is [actor_a_id, actor_b_id].
+static func pairs_in_party(bonds: Array, party_ids: Array, thresholds: Dictionary, bond_type: String) -> Array:
+	var result: Array = []
+	for edge_v in bonds:
+		if not (edge_v is Dictionary):
+			continue
+		var edge: Dictionary = edge_v
+		var a := str(edge.get("actor_a", ""))
+		var b := str(edge.get("actor_b", ""))
+		if not (a in party_ids) or not (b in party_ids):
+			continue
+		if get_bond_type(int(edge.get("strength", 0)), thresholds) == bond_type:
+			result.append([a, b])
+	return result
+
+
+## True if arch_a and arch_b form a rival archetype pair, in either order.
+static func is_rival_archetype_pair(arch_a: String, arch_b: String, rival_pairs: Array) -> bool:
+	for pair_v in rival_pairs:
+		if not (pair_v is Array) or (pair_v as Array).size() < 2:
+			continue
+		var p: Array = pair_v
+		var pa := str(p[0])
+		var pb := str(p[1])
+		if (pa == arch_a and pb == arch_b) or (pa == arch_b and pb == arch_a):
+			return true
+	return false
+
+
+## Rows for one Echo against the given partners, sorted by tier ascending.
+## Row: { echo_id, name, tier, tier_name, strength, bond_type }.
+static func entries_for(actor_id: String, partner_ids: Array, roster: Array, bonds: Array, cfg: Dictionary) -> Array:
+	if actor_id.is_empty() or partner_ids.is_empty():
+		return []
+	var name_by_id: Dictionary = {}
+	for r_v in roster:
+		if not (r_v is Dictionary):
+			continue
+		var r: Dictionary = r_v
+		name_by_id[str(r.get("id", ""))] = str(r.get("name", ""))
+
+	var entries: Array = []
+	for partner_id_v in partner_ids:
+		var partner_id: String = str(partner_id_v)
+		var v: Dictionary = view(bonds, cfg, actor_id, partner_id)
+		var partner_name := str(name_by_id.get(partner_id, "")).strip_edges()
+		if partner_name.is_empty():
+			partner_name = "Unknown Echo"
+		entries.append({
+			"echo_id": partner_id,
+			"name": partner_name,
+			"tier": v["tier"],
+			"tier_name": v["tier_name"],
+			"strength": v["strength"],
+			"bond_type": v["type"],
+		})
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("tier", 0)) < int(b.get("tier", 0))
+	)
+	return entries
+
+
+# ---------------------------------------------------------------------------
+# Ask face (cfg-driven)
+# ---------------------------------------------------------------------------
+
+## One pair. { exists, strength, tier, tier_name, type }. A pair with no edge reads as strength 0.
+static func view(bonds: Array, cfg: Dictionary, a: String, b: String) -> Dictionary:
+	var edge: Dictionary = get_edge(bonds, a, b)
+	var strength: int = int(edge.get("strength", 0))
+	var tier: int = get_tier(strength, _cuts(cfg))
+	return {
+		"exists": not edge.is_empty(),
+		"strength": strength,
+		"tier": tier,
+		"tier_name": get_tier_name(tier),
+		"type": get_bond_type(strength, _thresholds(cfg)),
+	}
+
+
+static func type_of(bonds: Array, cfg: Dictionary, a: String, b: String) -> String:
+	return get_bond_type(int(get_edge(bonds, a, b).get("strength", 0)), _thresholds(cfg))
+
+
+## True when the pair is a friend or a rival by strength (a pair with no edge is not connected).
+static func connected(bonds: Array, cfg: Dictionary, a: String, b: String) -> bool:
+	return type_of(bonds, cfg, a, b) != "neutral"
+
+
+## Connected pairs among echo_ids, in bonds order. Row: { a, b, strength, type }.
+static func web(bonds: Array, cfg: Dictionary, echo_ids: Array) -> Array:
+	var thr: Dictionary = _thresholds(cfg)
+	var result: Array = []
+	for edge_v in bonds:
+		if not (edge_v is Dictionary):
+			continue
+		var edge: Dictionary = edge_v
+		var a := str(edge.get("actor_a", ""))
+		var b := str(edge.get("actor_b", ""))
+		if not (a in echo_ids) or not (b in echo_ids):
+			continue
+		var strength: int = int(edge.get("strength", 0))
+		var t: String = get_bond_type(strength, thr)
+		if t != "neutral":
+			result.append({ "a": a, "b": b, "strength": strength, "type": t })
+	return result
+
+
+## Edges that join echo_id to any id in ids, in bonds order (the edge dicts themselves).
+static func near(bonds: Array, _cfg: Dictionary, echo_id: String, ids: Array) -> Array:
+	var result: Array = []
+	for edge_v in get_bonds_for_actor(bonds, echo_id):
+		var edge: Dictionary = edge_v
+		var other: String = str(edge.get("actor_b", "")) if str(edge.get("actor_a", "")) == echo_id \
+			else str(edge.get("actor_a", ""))
+		if other in ids:
+			result.append(edge)
+	return result
+
+
+## Count of rival-type bonds from echo_id to the other members of ids.
+static func rival_count(bonds: Array, cfg: Dictionary, echo_id: String, ids: Array) -> int:
+	if echo_id.is_empty():
+		return 0
+	var rivals: int = 0
+	for pid_v in ids:
+		var pid := str(pid_v)
+		if pid == echo_id:
+			continue
+		var edge: Dictionary = get_edge(bonds, echo_id, pid)
+		if edge.is_empty():
+			continue
+		if get_bond_type(int(edge.get("strength", 0)), _thresholds(cfg)) == "rival":
+			rivals += 1
+	return rivals
+
+
+## Friend bonds count +1 support, rival bonds -1 support; both count +1 density. Edges are those
+## from actor_id to the members of ids. Divided by cfg.bond_scale.max_bonds, then clamped.
+static func support_and_density(bonds: Array, cfg: Dictionary, actor_id: String, ids: Array) -> Dictionary:
+	return support_and_density_of(near(bonds, cfg, actor_id, ids), cfg)
+
+
+## The same tally over edges the caller already filtered. Non-Dictionary entries are skipped.
+static func support_and_density_of(edges: Array, cfg: Dictionary) -> Dictionary:
+	var scale_v: Variant = cfg.get("bond_scale", {})
+	var scale: Dictionary = scale_v if scale_v is Dictionary else {}
+	var max_bonds: float = maxf(1.0, float(scale.get("max_bonds", DEFAULT_MAX_BONDS)))
+	var thr: Dictionary = _thresholds(cfg)
+	var support_sum: float = 0.0
+	var density_sum: float = 0.0
+	for edge_v in edges:
+		if not (edge_v is Dictionary):
+			continue
+		var bond_type: String = get_bond_type(int((edge_v as Dictionary).get("strength", 0)), thr)
+		if bond_type == "friend":
+			support_sum += 1.0
+			density_sum += 1.0
+		elif bond_type == "rival":
+			support_sum -= 1.0
+			density_sum += 1.0
+	return {
+		"support": clampf(support_sum / max_bonds, -1.0, 1.0),
+		"density": clampf(density_sum / max_bonds, 0.0, 1.0),
+	}
+
+
+# ---------------------------------------------------------------------------
+# Resolve face: a situation id plus inputs gives an Outcome. Pure, changes nothing.
+# Callers keep costs, saves, dispatch and barks. Entries that need an ordered write
+# carry a `step`; a caller applies each step's emotion, then that step's pair changes.
+# ---------------------------------------------------------------------------
+
+static func new_outcome(event_key: String = "") -> Dictionary:
+	return {
+		"pair_changes": [],
+		"emotion_deltas": [],
+		"recovery_modifiers": [],
+		"marks_add": [],
+		"marks_remove": [],
+		"incident_seeds": [],
+		"health_delta": 0,
+		"bark_requests": [],
+		"info": {},
+		"event_key": event_key,
+	}
+
+
+## inputs by situation:
+##   contact_effects { effects }          effects = ConversationService.get_social_effects rows
+##   rite_non_chosen { consequences, chosen_id, roster }
+##   vow_break       { bond_delta, vow_id }  hits every edge in `bonds`
+##   companion_join  { echo_id, existing_ids, debuff }
+##   party_met       { echo_id, party_ids }
+##   combat_triggers  { actors, outcome, action_logs }  actors = encounter actors; only faction "echo" counts
+##   combat_aftermath { actors, outcome, roster_ids }
+##   rival_seeds      { actors, incidents }
+static func resolve(situation: String, inputs: Dictionary, bonds: Array, cfg: Dictionary) -> Dictionary:
+	match situation:
+		"combat_triggers":
+			return _resolve_combat_triggers(inputs, bonds, cfg)
+		"combat_aftermath":
+			return _resolve_combat_aftermath(inputs, bonds, cfg)
+		"rival_seeds":
+			return _resolve_rival_seeds(inputs, bonds, cfg)
+		"contact_effects":
+			return _resolve_contact_effects(inputs)
+		"rite_non_chosen":
+			return _resolve_rite_non_chosen(inputs)
+		"vow_break":
+			return _resolve_vow_break(inputs, bonds)
+		"companion_join":
+			return _resolve_companion_join(inputs)
+		"party_met":
+			return _resolve_party_met(inputs)
+	var unknown: Dictionary = new_outcome("")
+	(unknown["info"] as Dictionary)["unknown_situation"] = situation
+	return unknown
+
+
+## Entries of an Outcome list whose `step` equals `step`, in list order.
+static func entries_at_step(entries: Array, step: int) -> Array:
+	var result: Array = []
+	for e_v in entries:
+		if e_v is Dictionary and int((e_v as Dictionary).get("step", 0)) == step:
+			result.append(e_v)
+	return result
+
+
+static func _pair_change(a: String, b: String, delta: int, reason: String, event_key: String, step: int = 0) -> Dictionary:
+	return { "a": a, "b": b, "delta": delta, "reason": reason, "event_key": event_key, "step": step }
+
+
+static func _resolve_contact_effects(inputs: Dictionary) -> Dictionary:
+	var out: Dictionary = new_outcome("contact.social")
+	var effects_v: Variant = inputs.get("effects", [])
+	var effects: Array = effects_v if effects_v is Array else []
+	var step: int = 0
+	for effect_v in effects:
+		var effect: Dictionary = effect_v if effect_v is Dictionary else {}
+		var eid := str(effect.get("echo_id", ""))
+		var mdelta := int(effect.get("morale_delta", 0))
+		var bdelta := int(effect.get("bond_delta", 0))
+		var btarget := str(effect.get("bond_target_id", ""))
+		var reason := str(effect.get("reason", ""))
+		if mdelta != 0:
+			(out["emotion_deltas"] as Array).append({
+				"echo_id": eid, "morale": mdelta, "fear": 0,
+				"reason": "contact.social." + reason, "step": step,
+			})
+		if bdelta != 0 and not btarget.is_empty():
+			(out["pair_changes"] as Array).append(_pair_change(eid, btarget, bdelta, reason, "contact.social", step))
+		step += 1
+	(out["info"] as Dictionary)["steps"] = step
+	return out
+
+
+## The delta is the flat per-Echo value from WeavingRiteService, whatever the pair's strength.
+static func _resolve_rite_non_chosen(inputs: Dictionary) -> Dictionary:
+	var out: Dictionary = new_outcome("weave.non_chosen")
+	var chosen_id := str(inputs.get("chosen_id", ""))
+	var cons_v: Variant = inputs.get("consequences", [])
+	var consequences: Array = cons_v if cons_v is Array else []
+	var roster_v: Variant = inputs.get("roster", [])
+	var roster: Array = roster_v if roster_v is Array else []
+	var known: Dictionary = {}
+	for r_v in roster:
+		if r_v is Dictionary:
+			known[str((r_v as Dictionary).get("id", ""))] = true
+	var step: int = 0
+	for c_v in consequences:
+		if not (c_v is Dictionary):
+			continue
+		var c: Dictionary = c_v
+		var target_id := str(c.get("echo_id", "")).strip_edges()
+		if target_id.is_empty() or target_id == chosen_id or not known.has(target_id):
+			continue
+		var morale := int(c.get("morale_delta", 0))
+		var fear := int(c.get("fear_delta", 0))
+		var bond := int(c.get("bond_delta", 0))
+		if morale != 0 or fear != 0:
+			(out["emotion_deltas"] as Array).append({
+				"echo_id": target_id, "morale": morale, "fear": fear,
+				"reason": "weave.non_chosen", "step": step,
+			})
+		if bond != 0:
+			(out["pair_changes"] as Array).append(_pair_change(chosen_id, target_id, bond, "weave.non_chosen", "weave.non_chosen", step))
+		step += 1
+	(out["info"] as Dictionary)["steps"] = step
+	(out["info"] as Dictionary)["applied"] = step
+	return out
+
+
+## Hits EVERY edge in `bonds`, in bonds order, not only pairs in the party, except a met-only record. `edges_affected` lists
+## each one, also an edge the clamp leaves unchanged.
+static func _resolve_vow_break(inputs: Dictionary, bonds: Array) -> Dictionary:
+	var out: Dictionary = new_outcome("vow.break")
+	var delta := int(inputs.get("bond_delta", 0))
+	var affected: Array = []
+	if delta != 0:
+		for edge_v in bonds:
+			if not (edge_v is Dictionary):
+				continue
+			var edge: Dictionary = edge_v
+			var a := str(edge.get("actor_a", ""))
+			var b := str(edge.get("actor_b", ""))
+			if a != "" and b != "" and not is_met_only(edge):
+				(out["pair_changes"] as Array).append(_pair_change(a, b, delta, "vow.break", "vow.break"))
+				affected.append([a, b])
+	(out["info"] as Dictionary)["edges_affected"] = affected
+	(out["info"] as Dictionary)["vow_id"] = str(inputs.get("vow_id", ""))
+	return out
+
+
+## The seed edge against every existing roster Echo, in `existing_ids` order.
+static func _resolve_companion_join(inputs: Dictionary) -> Dictionary:
+	var out: Dictionary = new_outcome("recruit.companion_join")
+	var echo_id := str(inputs.get("echo_id", ""))
+	var debuff := int(inputs.get("debuff", 0))
+	var ids_v: Variant = inputs.get("existing_ids", [])
+	var ids: Array = ids_v if ids_v is Array else []
+	for other_id in ids:
+		(out["pair_changes"] as Array).append(_pair_change(echo_id, str(other_id), debuff, "companion_join", "recruit.companion_join"))
+	(out["info"] as Dictionary)["debuff"] = debuff
+	return out
+
+
+## Record only. `party_ids` already holds echo_id (it is appended before this runs).
+static func _resolve_party_met(inputs: Dictionary) -> Dictionary:
+	var out: Dictionary = new_outcome("sanctum.party_met")
+	var echo_id := str(inputs.get("echo_id", ""))
+	var ids_v: Variant = inputs.get("party_ids", [])
+	var ids: Array = ids_v if ids_v is Array else []
+	var pairs: Array = []
+	for other_v in ids:
+		var other := str(other_v)
+		if other == echo_id:
+			continue
+		pairs.append(canonical_pair(echo_id, other))
+	(out["info"] as Dictionary)["met_pairs"] = pairs
+	return out
+
+
+## Echo-faction actors in encounter order, and their ids split by `is_dead`.
+static func _combat_echoes(inputs: Dictionary) -> Dictionary:
+	var actors_v: Variant = inputs.get("actors", [])
+	var actors: Array = actors_v if actors_v is Array else []
+	var echoes: Array = []
+	var ko_ids: Array = []
+	var alive_ids: Array = []
+	for a_v in actors:
+		if not (a_v is Dictionary):
+			continue
+		var a: Dictionary = a_v
+		if str(a.get("faction", "")) != "echo":
+			continue
+		echoes.append(a)
+		if a.get("is_dead", false):
+			ko_ids.append(str(a.get("id", "")))
+		else:
+			alive_ids.append(str(a.get("id", "")))
+	return { "echoes": echoes, "ko_ids": ko_ids, "alive_ids": alive_ids }
+
+
+static func _guard_count(logs: Dictionary, id: String) -> int:
+	return int(logs.get(id, {}).get("guard_count", 0))
+
+
+## The friend pairs among `echoes` (by actor order) that have an edge, as "a|b" canonical keys.
+static func _friend_pair_keys(bonds: Array, thresholds: Dictionary, echoes: Array) -> Dictionary:
+	var keys: Dictionary = {}
+	for i in range(echoes.size()):
+		for j in range(i + 1, echoes.size()):
+			var a_id := str((echoes[i] as Dictionary).get("id", ""))
+			var b_id := str((echoes[j] as Dictionary).get("id", ""))
+			var edge: Dictionary = get_edge(bonds, a_id, b_id)
+			if not edge.is_empty() and get_bond_type(int(edge.get("strength", 0)), thresholds) == "friend":
+				keys["|".join(canonical_pair(a_id, b_id))] = true
+	return keys
+
+
+## In-pass order: protect and sacrifice read the type AFTER the earlier changes of the same pair,
+## so each change also moves a working copy. A0 pins this as a KNOWN DEFECT; keep it until Phase B.
+## info.new_friend_pairs lists [a_id, b_id] in actor order for pairs that became friends.
+static func _resolve_combat_triggers(inputs: Dictionary, bonds: Array, cfg: Dictionary) -> Dictionary:
+	var out: Dictionary = new_outcome("combat.triggers")
+	var trig_v: Variant = cfg.get("triggers", {})
+	var trig: Dictionary = trig_v if trig_v is Dictionary else {}
+	var rivals_v: Variant = cfg.get("rival_archetypes", [])
+	var rival_pairs: Array = rivals_v if rivals_v is Array else []
+	var thresholds: Dictionary = _thresholds(cfg)
+	var logs_v: Variant = inputs.get("action_logs", {})
+	var logs: Dictionary = logs_v if logs_v is Dictionary else {}
+	var split: Dictionary = _combat_echoes(inputs)
+	var echoes: Array = split["echoes"]
+	var ko_ids: Array = split["ko_ids"]
+	var is_victory: bool = str(inputs.get("outcome", "")) == "win"
+	var near_wipe: bool = is_victory and not ko_ids.is_empty()
+	var work: Array = bonds.duplicate(true)
+	var pre_friends: Dictionary = _friend_pair_keys(work, thresholds, echoes)
+
+	for i in range(echoes.size()):
+		for j in range(i + 1, echoes.size()):
+			var a: Dictionary = echoes[i]
+			var b: Dictionary = echoes[j]
+			var a_id := str(a.get("id", ""))
+			var b_id := str(b.get("id", ""))
+			var is_incompat := is_rival_archetype_pair(str(a.get("archetype_birth", "")), str(b.get("archetype_birth", "")), rival_pairs)
+			var a_ko := a_id in ko_ids
+			var b_ko := b_id in ko_ids
+			var a_guards := _guard_count(logs, a_id)
+			var b_guards := _guard_count(logs, b_id)
+
+			_trigger(out, work, cfg, a_id, b_id, int(trig.get("shared_combat_proximity", 1)), "shared_combat_proximity")
+			if is_victory:
+				_trigger(out, work, cfg, a_id, b_id, int(trig.get("shared_stage_win", 3)), "shared_stage_win")
+			else:
+				_trigger(out, work, cfg, a_id, b_id, int(trig.get("stage_defeat_shared", -3)), "stage_defeat_shared")
+			if is_incompat:
+				_trigger(out, work, cfg, a_id, b_id, int(trig.get("archetype_incompatible_shared_stage", -5)), "archetype_incompatible_shared_stage")
+			if is_incompat and (a_ko or b_ko) and a_guards == 0 and b_guards == 0:
+				_trigger(out, work, cfg, a_id, b_id, int(trig.get("ko_incompatible_no_protect", -10)), "ko_incompatible_no_protect")
+			if (a_guards > 0 or b_guards > 0) and type_of(work, cfg, a_id, b_id) == "friend":
+				_trigger(out, work, cfg, a_id, b_id, int(trig.get("protect_action_for_ally", 8)), "protect_action_for_ally")
+			if (a_ko or b_ko) and not (a_ko and b_ko):
+				var edge_sac: Dictionary = get_edge(work, a_id, b_id)
+				if not edge_sac.is_empty() and get_bond_type(int(edge_sac.get("strength", 0)), thresholds) != "neutral":
+					_trigger(out, work, cfg, a_id, b_id, int(trig.get("witnessed_ally_sacrifice", 12)), "witnessed_ally_sacrifice")
+			if near_wipe and not a_ko and not b_ko:
+				_trigger(out, work, cfg, a_id, b_id, int(trig.get("near_wipe_survival_together", 10)), "near_wipe_survival_together")
+
+	var new_friend_pairs: Array = []
+	var post_friends: Dictionary = _friend_pair_keys(work, thresholds, echoes)
+	for i in range(echoes.size()):
+		for j in range(i + 1, echoes.size()):
+			var a_id := str((echoes[i] as Dictionary).get("id", ""))
+			var b_id := str((echoes[j] as Dictionary).get("id", ""))
+			var key := "|".join(canonical_pair(a_id, b_id))
+			if post_friends.has(key) and not pre_friends.has(key):
+				new_friend_pairs.append([a_id, b_id])
+
+	var info: Dictionary = out["info"]
+	info["echo_count"] = echoes.size()
+	info["ko_count"] = ko_ids.size()
+	info["near_wipe"] = near_wipe
+	info["new_friend_pairs"] = new_friend_pairs
+	return out
+
+
+static func _trigger(out: Dictionary, work: Array, cfg: Dictionary, a: String, b: String, delta: int, reason: String) -> void:
+	if delta == 0:
+		return
+	var change: Dictionary = _pair_change(a, b, delta, reason, "combat.triggers")
+	(out["pair_changes"] as Array).append(change)
+	apply_pair_changes(work, [change], cfg)
+
+
+## Surviving roster Echoes only, in roster_ids order. Grief: a non-neutral partner (rival too) was KO'd.
+## Shared survival: near-wipe victory, no grief, and a friend partner survived. info.no_cfg when the
+## recovery table is empty.
+static func _resolve_combat_aftermath(inputs: Dictionary, bonds: Array, cfg: Dictionary) -> Dictionary:
+	var out: Dictionary = new_outcome("combat.aftermath")
+	var rec_v: Variant = cfg.get("recovery", {})
+	var rec: Dictionary = rec_v if rec_v is Dictionary else {}
+	if rec.is_empty():
+		(out["info"] as Dictionary)["no_cfg"] = true
+		return out
+	var thresholds: Dictionary = _thresholds(cfg)
+	var split: Dictionary = _combat_echoes(inputs)
+	var ko_ids: Array = split["ko_ids"]
+	var alive_ids: Array = split["alive_ids"]
+	var near_wipe: bool = str(inputs.get("outcome", "")) == "win" and not ko_ids.is_empty()
+	var roster_v: Variant = inputs.get("roster_ids", [])
+	var roster_ids: Array = roster_v if roster_v is Array else []
+	var grief_ids: Array = []
+	var shared_ids: Array = []
+
+	for id_v in roster_ids:
+		var echo_id := str(id_v)
+		if not (echo_id in alive_ids):
+			continue
+		var bonded_ko := false
+		for ko_id in ko_ids:
+			var edge: Dictionary = get_edge(bonds, echo_id, ko_id)
+			if not edge.is_empty() and get_bond_type(int(edge.get("strength", 0)), thresholds) != "neutral":
+				bonded_ko = true
+				break
+		if bonded_ko:
+			(out["recovery_modifiers"] as Array).append({ "echo_id": echo_id, "reason": "grief",
+				"morale_mul": float(rec.get("grief_morale_mul", 0.5)), "fear_mul": float(rec.get("grief_fear_mul", 1.5)),
+				"ticks": int(rec.get("grief_ticks", 3)) })
+			grief_ids.append(echo_id)
+		elif near_wipe:
+			var friend_survived := false
+			for surv_id in alive_ids:
+				if surv_id == echo_id:
+					continue
+				var edge: Dictionary = get_edge(bonds, echo_id, surv_id)
+				if not edge.is_empty() and get_bond_type(int(edge.get("strength", 0)), thresholds) == "friend":
+					friend_survived = true
+					break
+			if friend_survived:
+				(out["recovery_modifiers"] as Array).append({ "echo_id": echo_id, "reason": "shared_survival",
+					"morale_mul": float(rec.get("shared_survival_morale_mul", 1.5)), "fear_mul": float(rec.get("shared_survival_fear_mul", 0.7)),
+					"ticks": int(rec.get("shared_survival_ticks", 2)) })
+				shared_ids.append(echo_id)
+
+	(out["info"] as Dictionary)["grief_ids"] = grief_ids
+	(out["info"] as Dictionary)["shared_survival_ids"] = shared_ids
+	return out
+
+
+## Rival-type pairs among the echo actors, canonical, that `incidents` does not hold yet. A pair seen
+## twice in one pass is seeded once.
+static func _resolve_rival_seeds(inputs: Dictionary, bonds: Array, cfg: Dictionary) -> Dictionary:
+	var out: Dictionary = new_outcome("combat.rival_seeds")
+	var thresholds: Dictionary = _thresholds(cfg)
+	var echoes: Array = _combat_echoes(inputs)["echoes"]
+	var inc_v: Variant = inputs.get("incidents", [])
+	var known: Array = (inc_v as Array).duplicate() if inc_v is Array else []
+	var seeds: Array = out["incident_seeds"]
+	for i in range(echoes.size()):
+		for j in range(i + 1, echoes.size()):
+			var a_id := str((echoes[i] as Dictionary).get("id", ""))
+			var b_id := str((echoes[j] as Dictionary).get("id", ""))
+			var edge: Dictionary = get_edge(bonds, a_id, b_id)
+			if edge.is_empty() or get_bond_type(int(edge.get("strength", 0)), thresholds) != "rival":
+				continue
+			var pair := canonical_pair(a_id, b_id)
+			var seeded := false
+			for inc_entry in known:
+				if inc_entry is Array and (inc_entry as Array).size() >= 2 \
+						and str(inc_entry[0]) == pair[0] and str(inc_entry[1]) == pair[1]:
+					seeded = true
+					break
+			if not seeded:
+				known.append(pair)
+				seeds.append(pair)
+	return out
+
+
+# ---------------------------------------------------------------------------
+# Apply face: the only bond writer.
+# ---------------------------------------------------------------------------
+
+## Applies each change in order to the canonical pair: creates a missing record, clamps -100..100,
+## skips a zero delta and a change the clamp absorbs, logs "sanctum.bond_updated". Returns `bonds`.
+## A change with `once: true` and a non-empty `event_key` writes nothing when the pair already holds
+## that key. The other keys are situation labels that repeat on purpose (two contact turns).
+static func apply_pair_changes(bonds: Array, pair_changes: Array, cfg: Dictionary, logger: StructuredLogger = null, t: int = 0) -> Array:
+	var thresholds: Dictionary = _thresholds(cfg)
+	var events_cap: int = _ring_size(cfg, "events_ring_size")
+	var keys_cap: int = _ring_size(cfg, "event_keys_ring_size")
+	for change_v in pair_changes:
+		if not (change_v is Dictionary):
+			continue
+		var change: Dictionary = change_v
+		var delta: int = int(change.get("delta", 0))
+		if delta == 0:
+			continue
+		var pair := canonical_pair(str(change.get("a", "")), str(change.get("b", "")))
+		var canon_a: String = str(pair[0])
+		var canon_b: String = str(pair[1])
+		var event_key: String = str(change.get("event_key", ""))
+		var once: bool = bool(change.get("once", false)) and not event_key.is_empty()
+
+		var edge: Dictionary = get_edge(bonds, canon_a, canon_b)
+		if once and event_key in (edge.get("event_keys", []) as Array):
+			continue
+		var strength_before: int = int(edge.get("strength", 0))
+		var strength_after: int = clampi(strength_before + delta, -100, 100)
+		if strength_after == strength_before:
+			continue
+
+		if edge.is_empty():
+			edge = new_pair_record(canon_a, canon_b)
+			bonds.append(edge)
+		edge["strength"] = strength_after
+		edge["last_changed_t"] = t
+		var events: Array = edge.get("events", [])
+		events.append({ "t": t, "delta": delta, "reason": str(change.get("reason", "")), "event_key": event_key })
+		edge["events"] = _trim_ring(events, events_cap)
+		if once:
+			var keys: Array = edge.get("event_keys", [])
+			keys.append(event_key)
+			edge["event_keys"] = _trim_ring(keys, keys_cap)
+
+		if logger != null:
+			logger.info(t, "sanctum.bond_updated", "Bond edge updated", {
+				"actor_a": canon_a,
+				"actor_b": canon_b,
+				"delta": delta,
+				"strength_before": strength_before,
+				"strength_after": strength_after,
+				"bond_type_before": get_bond_type(strength_before, thresholds),
+				"bond_type_after": get_bond_type(strength_after, thresholds),
+			})
+	return bonds
+
+
+## Writes `met` = { source, t } on each canonical pair that has none. A missing pair gets a
+## strength-0 record. The first meeting stays. Returns `bonds`.
+static func record_met(bonds: Array, pairs: Array, source: String, t: int) -> Array:
+	for pair_v in pairs:
+		if not (pair_v is Array) or (pair_v as Array).size() < 2:
+			continue
+		var pair := canonical_pair(str(pair_v[0]), str(pair_v[1]))
+		var edge: Dictionary = get_edge(bonds, pair[0], pair[1])
+		if edge.is_empty():
+			edge = new_pair_record(pair[0], pair[1])
+			bonds.append(edge)
+		if (edge.get("met", {}) as Dictionary).is_empty():
+			edge["met"] = { "source": source, "t": t }
+	return bonds
+
+
+## A fresh pair record. `last_changed_t` is -1 until a strength change.
+static func new_pair_record(canon_a: String, canon_b: String) -> Dictionary:
+	return {
+		"actor_a": canon_a, "actor_b": canon_b, "strength": 0,
+		"events": [], "event_keys": [], "marks": [], "last_changed_t": -1, "met": {},
+	}
+
+
+## Partners of actor_id whose pair record has a `met`, in bonds order.
+static func met_partners(bonds: Array, actor_id: String) -> Array:
+	var result: Array = []
+	for edge_v in get_bonds_for_actor(bonds, actor_id):
+		var edge: Dictionary = edge_v
+		if (edge.get("met", {}) as Dictionary).is_empty():
+			continue
+		result.append(str(edge.get("actor_b", "")) if str(edge.get("actor_a", "")) == actor_id else str(edge.get("actor_a", "")))
+	return result
+
+
+## A record that exists only because the pair met: strength 0, no change yet. Writers that hit
+## "every edge" skip it, so a meeting alone never makes a pair a target.
+static func is_met_only(edge: Dictionary) -> bool:
+	return int(edge.get("strength", 0)) == 0 and (edge.get("events", []) as Array).is_empty() \
+		and not (edge.get("met", {}) as Dictionary).is_empty()
+
+
+static func _trim_ring(ring: Array, cap: int) -> Array:
+	while ring.size() > cap:
+		ring.pop_front()
+	return ring
+
+
+# ---------------------------------------------------------------------------
+# cfg readers
+# ---------------------------------------------------------------------------
+
+static func _thresholds(cfg: Dictionary) -> Dictionary:
+	var v: Variant = cfg.get("thresholds", {})
+	return v if v is Dictionary else {}
+
+
+## Config numbers arrive as floats. A missing or malformed list falls back to the default cuts.
+static func _cuts(cfg: Dictionary) -> Array:
+	var v: Variant = cfg.get("tier_cuts", null)
+	if not (v is Array) or (v as Array).size() != DEFAULT_TIER_CUTS.size():
+		return DEFAULT_TIER_CUTS
+	return v
+
+
+static func _ring_size(cfg: Dictionary, key: String) -> int:
+	var v: Variant = cfg.get("limits", {})
+	var limits: Dictionary = v if v is Dictionary else {}
+	return clampi(int(limits.get(key, DEFAULT_RING_SIZE)), RING_SIZE_FLOOR, RING_SIZE_CAP)
