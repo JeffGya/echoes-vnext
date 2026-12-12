@@ -4,8 +4,8 @@ Written in STE. Decisions: `docs/stories/v2-bond-004/decisions.md` D-01 to D-36 
 All numbers are PROPOSED DEFAULTS. All player lines are AGENT-WRITTEN until Jeff approves them (ANSWERS #89).
 Nothing below is built yet. Jeff judges scope at this plan.
 
-## PROGRESS (live; the main chat updates this after every step; last update 2026-12-11)
-Legend: [x] done and checked, [~] built, waiting for proof or review, [ ] not started. Nothing is committed yet.
+## PROGRESS (live; the main chat updates this after every step; last update 2026-12-12)
+Legend: [x] done and checked, [~] built, waiting for proof or review, [ ] not started. Committed on the branch; Phase A pull request #150 is open (github.com/JeffGya/echoes-vnext/pull/150). Phase B work is on branch `claude/echoes-v2-bond-004-phase-b`.
 
 Phase 0
 - [x] P0 feasibility. Report in `p0-feasibility.md`; answers recorded as D-38 to D-45.
@@ -13,7 +13,7 @@ Phase 0
 - [x] P2 mockup: v4 LOCKED and APPROVED by Jeff 2026-12-11 (`mockups/v4/`; decisions D-58 to D-63). Scope: build all of it including general stage UI changes (D-63). Crossing glow still undecided. Art list and prompts still to come (artist). COMMITTED (d230e3fa).
 - [x] Art list: written by the artist (`art-list.md`, 2026-12-11). Jeff: crossing glow KEPT (D-64); UI art comes later, so the build uses placeholder files with final names and a solid border for the rite box (D-65); tag and pill text 14 px and ink waiting ring decided by main chat as recommended (Jeff may change). Real art is Jeff's job later; swap is a same-name file.
 - [~] P2 (old note, history): v4 after picks D-58 to D-61; v1 rejected v1 rejected (not like the game). v2 reviewed by Jeff 2026-12-11: layout accepted, 12 changes (D-55); bond lines removed everywhere. v3 revision in progress (`mockups/v3/`), must use the real Resolve, Sanctum and combat screens. Sanctum spacing cut (D-55 k). Animation and keyboard not checked by the agent. Look in `mockup-look.md`. Art list comes after the mockup is approved.
-- [ ] P3 commit of docs: only when Jeff asks.
+- [x] P3 commit of docs: done (f27a609d and later).
 
 Phase A (behaviour-neutral)
 - [x] A0 `bond_char` suite: 25 tests, all pass.
@@ -25,9 +25,9 @@ Phase A (behaviour-neutral)
 - [x] A6 `BondConsequenceService` becomes a caller (6a triggers, 6b aftermath, 6c rival seeds): 9 short suites pass; 5400-case parity test against a frozen copy of the old code (mutation check fails as it should); main chat ran the 15 fingerprint and baseline suites one by one: all 0 failed, code diff hash unchanged by the run. Combat events now store `reason` and `event_key` "combat.triggers" in the pair events ring; no fingerprint moved. COMMITTED.
 - [x] A7 delete `SocialGraphService` and old getters: 14 short suites pass; main chat ran 7 fingerprint and baseline suites one by one, all 0 failed, code hash unchanged. `SocialGraphService.gd` deleted, callers and tests moved, CONVENTIONS and canon-index minimally corrected (full rewrite in Phase E). Two unwired prototype files stay broken (D-62, note in Phase E). COMMITTED (5b6cad72). Commits: f27a609d docs, c4df363e A0-A5, 85222530 A6, 5b6cad72 A7, d230e3fa mockups and docs.
 - [x] A8 DONE and COMMITTED (fixes: F2, F4, met-only combat test; `snapshot_fingerprint` 2/2, code hash unchanged). QA of the combined tree (qa-verifier, opus): verdict: no moved strength, emotion, recovery, RNG or combat value; 15 short suites pass. Findings: F1 same-tier party row order may change (Jeff accepts, D-66); F2 `bond_tier_cuts` reaches no production reader; F3 old saves show no bond rows (new game needed for the playtest); F4 one A0 contact assertion lost coverage plus stale labels; F5 docs name deleted classes (Phase E); F6 unused Ask functions are Phase C scaffolding. Fixes for F2, F4 and a combat-with-met-only test are in progress (sonnet agent).
-- [x] Temporary bond ledger dump (committed d3666651, remove at story close: `grep -rn "TEMP V2-BOND-004 ledger" core tests`). [x] Jeff's Phase A playtest ACCEPTED 2026-12-12 (D-67; scenarios 1, 2, 6, 8, 9, 10, 11 played, 3 in part; 4, 5, 7, 12 and the `main` diff skipped by Jeff). [ ] Phase A pull request: only when Jeff says. Phase B starts.
+- [x] Temporary bond ledger dump (committed d3666651, remove at story close: `grep -rn "TEMP V2-BOND-004 ledger" core tests`). [x] Jeff's Phase A playtest ACCEPTED 2026-12-12 (D-67; scenarios 1, 2, 6, 8, 9, 10, 11 played, 3 in part; 4, 5, 7, 12 and the `main` diff skipped by Jeff). [x] Phase A pull request #150 OPEN (2026-12-12), not merged. Phase B started: B1 proposal in progress (opus, analysis only).
 
-Phase B: [ ] B1 recovery compose, [ ] B2 floor and cap, [ ] B3 `met` = deployed together.
+Phase B: [x] B1 recovery compose DONE and COMMITTED (recovery_compose 10/10, bond_char 25, bond_system 30, bond_trigger 8, sanctum_pulse 13, institution 14, save_integrity 22, vow 29; main chat ran venture_char 17, retreat 45, continuity 9, snapshot_fingerprint 2, combat_baseline 18, fingerprint_combat 1: all 0 failed, tree hash unchanged; D-68, D-70, D-71), [x] B2 floor -60 and per-dispatch cap 25 DONE and COMMITTED (bond_system 39, bond_char 25 +11 short suites; main chat ran 10 fingerprint/baseline/stage/weave_thread_char/echo_party/conversation_repair suites: all 0 failed, hash unchanged; moved: rite -80 test, 240 of 5400 parity cases, cause D-25/D-44; Phase C must share one budget when rescue/abandon and combat write one pair in a dispatch), [x] B3 `met` = deployed together DONE and COMMITTED (bond_system 45, bond_char 25 + 12 short suites; main chat ran 11 long suites incl. fingerprints, combat_baseline, stage, seam, pickup_debug: all 0 failed, hash unchanged; D-72). Phase B complete. Phase C must add rescue/abandon keys to `BondService.VISIBLE_EVENT_KEYS`.
 Phase C: [ ] C0 refusal getter, [ ] C1 to C9 (stage rescue and abandon).
 Phase D: [ ] D1 to D5, Jeff's playtest, pull request.
 Phase E: [ ] docs, backlog notes, cleanup.

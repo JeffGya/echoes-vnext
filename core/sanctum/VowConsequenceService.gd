@@ -399,7 +399,7 @@ func _apply_vow_emotion_to_party(
 				MaturityExpressionService.get_expression_band_for_echo(echo, band_by_standing))
 
 
-# VOW-001: Apply EmotionRecoveryService.set_modifier on vow break (shared between manual and
+# VOW-001: Write the "vow.break" recovery source on vow break (shared between manual and
 # auto-break paths). Public: VowController.handle_break() calls this after VowService.break_vow()
 # succeeds, since a controller may call a service (only controller-to-controller calls are
 # forbidden).
@@ -495,7 +495,7 @@ func apply_vow_break_aftermath(summary: Dictionary, cfg: Dictionary, t: int) -> 
 			EmotionService.apply_fear_delta(echo, fear_d, "vow.break", fear_threshold, logger, t,
 				echo.get("resilience_traits", []) as Array,
 				MaturityExpressionService.get_expression_band_for_echo(echo, band_by_standing))
-		EmotionRecoveryService.set_modifier(echo, vow_morale_mul, vow_fear_mul, mod_ticks, logger, t)
+		EmotionRecoveryService.compose_modifier(echo, "vow.break", vow_morale_mul, vow_fear_mul, mod_ticks, logger, t)
 
 	# V2-VOW-002: enrich vow_outcome with proverb_twi, bond_score_delta, echoes_affected.
 	flow_ctx.vow_outcome["proverb_twi"]      = str(_break_defn.get("proverb_twi", ""))

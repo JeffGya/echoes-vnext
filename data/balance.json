@@ -211,7 +211,10 @@
 			"bond_tier_cuts": [10, 30, 50, 70, 90],
 			"bond_limits": {
 				"events_ring_size": 12,
-				"event_keys_ring_size": 12
+				"event_keys_ring_size": 12,
+				"automatic_floor": -60,
+				"per_dispatch_cap": 25,
+				"exempt_events": ["vow.break", "recruit.companion_join", "bond.rupture"]
 			},
 			"bond_triggers": {
 				"_comment": "All values are integers. BOND-001 defines the schema only — triggers fire in BOND-002.",
@@ -301,7 +304,12 @@
 					"shared_survival_fear_mul": 0.7,
 					"shared_survival_ticks": 2
 				},
-				"modifier_vow_break_morale_mul": 0.5
+				"modifier_vow_break_morale_mul": 0.5,
+				"compose": {
+					"_comment": "V2-BOND-004 B1 (D-68): bounds on the composed recovery multiplier. Applied when the slot is read, and to a stored institution entry.",
+					"multiplier_floor": 0.25,
+					"multiplier_cap": 2.25
+				}
 			}
 		},
 		"weaving_rite": {

@@ -21,6 +21,13 @@ const DEFAULT_RING_SIZE: int = 12
 const RING_SIZE_FLOOR: int = 8
 const RING_SIZE_CAP: int = 16
 
+const MET_SOURCE_DEPLOYED: String = "deployed"
+## A `met` written before records carried a source.
+const MET_SOURCE_LEGACY: String = "legacy"
+## Event keys the player sees happen. A pair with one of these in `events` shows on the party
+## screen before it meets (D-22). Phase C adds the rescue and abandon keys here.
+const VISIBLE_EVENT_KEYS: Array = ["weave.non_chosen"]
+
 
 # ---------------------------------------------------------------------------
 # Primitives (the former SocialGraphService math)
@@ -277,7 +284,7 @@ static func new_outcome(event_key: String = "") -> Dictionary:
 ##   rite_non_chosen { consequences, chosen_id, roster }
 ##   vow_break       { bond_delta, vow_id }  hits every edge in `bonds`
 ##   companion_join  { echo_id, existing_ids, debuff }
-##   party_met       { echo_id, party_ids }
+##   party_met       { party_ids, echo_id }  echo_id empty: every pair in party_ids
 ##   combat_triggers  { actors, outcome, action_logs }  actors = encounter actors; only faction "echo" counts
 ##   combat_aftermath { actors, outcome, roster_ids }
 ##   rival_seeds      { actors, incidents }
@@ -411,18 +418,23 @@ static func _resolve_companion_join(inputs: Dictionary) -> Dictionary:
 	return out
 
 
-## Record only. `party_ids` already holds echo_id (it is appended before this runs).
+## Record only. info.met_pairs: canonical pairs in party order. With echo_id, only its pairs.
 static func _resolve_party_met(inputs: Dictionary) -> Dictionary:
 	var out: Dictionary = new_outcome("sanctum.party_met")
 	var echo_id := str(inputs.get("echo_id", ""))
 	var ids_v: Variant = inputs.get("party_ids", [])
 	var ids: Array = ids_v if ids_v is Array else []
 	var pairs: Array = []
-	for other_v in ids:
-		var other := str(other_v)
-		if other == echo_id:
+	for i in range(ids.size()):
+		var a := str(ids[i])
+		if not echo_id.is_empty():
+			if a != echo_id:
+				pairs.append(canonical_pair(echo_id, a))
 			continue
-		pairs.append(canonical_pair(echo_id, other))
+		for j in range(i + 1, ids.size()):
+			var b := str(ids[j])
+			if a != b:
+				pairs.append(canonical_pair(a, b))
 	(out["info"] as Dictionary)["met_pairs"] = pairs
 	return out
 
@@ -483,6 +495,7 @@ static func _resolve_combat_triggers(inputs: Dictionary, bonds: Array, cfg: Dict
 	var is_victory: bool = str(inputs.get("outcome", "")) == "win"
 	var near_wipe: bool = is_victory and not ko_ids.is_empty()
 	var work: Array = bonds.duplicate(true)
+	var budget: Dictionary = {}
 	var pre_friends: Dictionary = _friend_pair_keys(work, thresholds, echoes)
 
 	for i in range(echoes.size()):
@@ -497,23 +510,23 @@ static func _resolve_combat_triggers(inputs: Dictionary, bonds: Array, cfg: Dict
 			var a_guards := _guard_count(logs, a_id)
 			var b_guards := _guard_count(logs, b_id)
 
-			_trigger(out, work, cfg, a_id, b_id, int(trig.get("shared_combat_proximity", 1)), "shared_combat_proximity")
+			_trigger(out, work, budget, cfg, a_id, b_id, int(trig.get("shared_combat_proximity", 1)), "shared_combat_proximity")
 			if is_victory:
-				_trigger(out, work, cfg, a_id, b_id, int(trig.get("shared_stage_win", 3)), "shared_stage_win")
+				_trigger(out, work, budget, cfg, a_id, b_id, int(trig.get("shared_stage_win", 3)), "shared_stage_win")
 			else:
-				_trigger(out, work, cfg, a_id, b_id, int(trig.get("stage_defeat_shared", -3)), "stage_defeat_shared")
+				_trigger(out, work, budget, cfg, a_id, b_id, int(trig.get("stage_defeat_shared", -3)), "stage_defeat_shared")
 			if is_incompat:
-				_trigger(out, work, cfg, a_id, b_id, int(trig.get("archetype_incompatible_shared_stage", -5)), "archetype_incompatible_shared_stage")
+				_trigger(out, work, budget, cfg, a_id, b_id, int(trig.get("archetype_incompatible_shared_stage", -5)), "archetype_incompatible_shared_stage")
 			if is_incompat and (a_ko or b_ko) and a_guards == 0 and b_guards == 0:
-				_trigger(out, work, cfg, a_id, b_id, int(trig.get("ko_incompatible_no_protect", -10)), "ko_incompatible_no_protect")
+				_trigger(out, work, budget, cfg, a_id, b_id, int(trig.get("ko_incompatible_no_protect", -10)), "ko_incompatible_no_protect")
 			if (a_guards > 0 or b_guards > 0) and type_of(work, cfg, a_id, b_id) == "friend":
-				_trigger(out, work, cfg, a_id, b_id, int(trig.get("protect_action_for_ally", 8)), "protect_action_for_ally")
+				_trigger(out, work, budget, cfg, a_id, b_id, int(trig.get("protect_action_for_ally", 8)), "protect_action_for_ally")
 			if (a_ko or b_ko) and not (a_ko and b_ko):
 				var edge_sac: Dictionary = get_edge(work, a_id, b_id)
 				if not edge_sac.is_empty() and get_bond_type(int(edge_sac.get("strength", 0)), thresholds) != "neutral":
-					_trigger(out, work, cfg, a_id, b_id, int(trig.get("witnessed_ally_sacrifice", 12)), "witnessed_ally_sacrifice")
+					_trigger(out, work, budget, cfg, a_id, b_id, int(trig.get("witnessed_ally_sacrifice", 12)), "witnessed_ally_sacrifice")
 			if near_wipe and not a_ko and not b_ko:
-				_trigger(out, work, cfg, a_id, b_id, int(trig.get("near_wipe_survival_together", 10)), "near_wipe_survival_together")
+				_trigger(out, work, budget, cfg, a_id, b_id, int(trig.get("near_wipe_survival_together", 10)), "near_wipe_survival_together")
 
 	var new_friend_pairs: Array = []
 	var post_friends: Dictionary = _friend_pair_keys(work, thresholds, echoes)
@@ -533,12 +546,13 @@ static func _resolve_combat_triggers(inputs: Dictionary, bonds: Array, cfg: Dict
 	return out
 
 
-static func _trigger(out: Dictionary, work: Array, cfg: Dictionary, a: String, b: String, delta: int, reason: String) -> void:
+## `work` takes the same limits as the final apply, so the type reads in the pass see the applied strength.
+static func _trigger(out: Dictionary, work: Array, budget: Dictionary, cfg: Dictionary, a: String, b: String, delta: int, reason: String) -> void:
 	if delta == 0:
 		return
 	var change: Dictionary = _pair_change(a, b, delta, reason, "combat.triggers")
 	(out["pair_changes"] as Array).append(change)
-	apply_pair_changes(work, [change], cfg)
+	apply_pair_changes(work, [change], cfg, null, 0, budget)
 
 
 ## Surviving roster Echoes only, in roster_ids order. Grief: a non-neutral partner (rival too) was KO'd.
@@ -633,10 +647,30 @@ static func _resolve_rival_seeds(inputs: Dictionary, bonds: Array, cfg: Dictiona
 ## skips a zero delta and a change the clamp absorbs, logs "sanctum.bond_updated". Returns `bonds`.
 ## A change with `once: true` and a non-empty `event_key` writes nothing when the pair already holds
 ## that key. The other keys are situation labels that repeat on purpose (two contact turns).
-static func apply_pair_changes(bonds: Array, pair_changes: Array, cfg: Dictionary, logger: StructuredLogger = null, t: int = 0) -> Array:
+##
+## Limits (D-25, D-44), from cfg.limits. A missing key turns that limit off.
+## A change is AUTOMATIC when its `event_key` is non-empty and not in `exempt_events`.
+## An empty key is a raw write (test setup, tools) and is never limited.
+##   per_dispatch_cap C: `budget` holds the requested sum R per pair. A change may move the pair by
+##     clamp(R + delta, -C, C) - clamp(R, -C, C), so the applied net is the requested net clamped to
+##     [-C, C], in any order. Example: +30 then -10 applies +25 then -5 (net +20).
+##   automatic_floor F: a negative automatic change stops at F. A pair at or below F does not
+##     go lower and is not raised.
+## A limited change appends an event with the applied `delta` and `clamped: {reason, requested,
+## applied}` (reason "floor" when the floor binds, else "cap"), also when it applies 0, and logs
+## "sanctum.bond_limited". One dispatch shares one `budget`; null gives a fresh budget for this call.
+static func apply_pair_changes(bonds: Array, pair_changes: Array, cfg: Dictionary, logger: StructuredLogger = null, t: int = 0, budget: Variant = null) -> Array:
 	var thresholds: Dictionary = _thresholds(cfg)
 	var events_cap: int = _ring_size(cfg, "events_ring_size")
 	var keys_cap: int = _ring_size(cfg, "event_keys_ring_size")
+	var limits_v: Variant = cfg.get("limits", {})
+	var limits: Dictionary = limits_v if limits_v is Dictionary else {}
+	var has_floor: bool = limits.has("automatic_floor")
+	var floor_v: int = int(limits.get("automatic_floor", -100))
+	var cap: int = int(limits.get("per_dispatch_cap", 0))
+	var exempt_v: Variant = limits.get("exempt_events", [])
+	var exempt: Array = exempt_v if exempt_v is Array else []
+	var sums: Dictionary = budget if budget is Dictionary else {}
 	for change_v in pair_changes:
 		if not (change_v is Dictionary):
 			continue
@@ -654,24 +688,57 @@ static func apply_pair_changes(bonds: Array, pair_changes: Array, cfg: Dictionar
 		if once and event_key in (edge.get("event_keys", []) as Array):
 			continue
 		var strength_before: int = int(edge.get("strength", 0))
+
+		var clamped: Dictionary = {}
+		if not event_key.is_empty() and not (event_key in exempt) and (has_floor or cap > 0):
+			var applied: int = delta
+			var clamp_reason: String = ""
+			if cap > 0:
+				var sum_key: String = canon_a + "|" + canon_b
+				var r_before: int = int(sums.get(sum_key, 0))
+				sums[sum_key] = r_before + delta
+				applied = clampi(r_before + delta, -cap, cap) - clampi(r_before, -cap, cap)
+				if applied != delta:
+					clamp_reason = "cap"
+			if has_floor and applied < 0 and strength_before + applied < floor_v:
+				applied = mini(0, floor_v - strength_before)
+				clamp_reason = "floor"
+			if not clamp_reason.is_empty():
+				clamped = { "reason": clamp_reason, "requested": delta, "applied": applied }
+				delta = applied
+
 		var strength_after: int = clampi(strength_before + delta, -100, 100)
-		if strength_after == strength_before:
+		if strength_after == strength_before and clamped.is_empty():
 			continue
 
 		if edge.is_empty():
 			edge = new_pair_record(canon_a, canon_b)
 			bonds.append(edge)
 		edge["strength"] = strength_after
-		edge["last_changed_t"] = t
+		if strength_after != strength_before:
+			edge["last_changed_t"] = t
 		var events: Array = edge.get("events", [])
-		events.append({ "t": t, "delta": delta, "reason": str(change.get("reason", "")), "event_key": event_key })
+		var event: Dictionary = { "t": t, "delta": delta, "reason": str(change.get("reason", "")), "event_key": event_key }
+		if not clamped.is_empty():
+			event["clamped"] = clamped
+		events.append(event)
 		edge["events"] = _trim_ring(events, events_cap)
 		if once:
 			var keys: Array = edge.get("event_keys", [])
 			keys.append(event_key)
 			edge["event_keys"] = _trim_ring(keys, keys_cap)
 
-		if logger != null:
+		if logger != null and not clamped.is_empty():
+			logger.info(t, "sanctum.bond_limited", "Bond change limited", {
+				"actor_a": canon_a,
+				"actor_b": canon_b,
+				"event_key": event_key,
+				"reason": clamped["reason"],
+				"requested": clamped["requested"],
+				"applied": clamped["applied"],
+				"strength_before": strength_before,
+			})
+		if logger != null and strength_after != strength_before:
 			logger.info(t, "sanctum.bond_updated", "Bond edge updated", {
 				"actor_a": canon_a,
 				"actor_b": canon_b,
@@ -695,7 +762,7 @@ static func record_met(bonds: Array, pairs: Array, source: String, t: int) -> Ar
 		if edge.is_empty():
 			edge = new_pair_record(pair[0], pair[1])
 			bonds.append(edge)
-		if (edge.get("met", {}) as Dictionary).is_empty():
+		if not has_met(edge):
 			edge["met"] = { "source": source, "t": t }
 	return bonds
 
@@ -710,20 +777,52 @@ static func new_pair_record(canon_a: String, canon_b: String) -> Dictionary:
 
 ## Partners of actor_id whose pair record has a `met`, in bonds order.
 static func met_partners(bonds: Array, actor_id: String) -> Array:
+	return _partners_where(bonds, actor_id, false)
+
+
+## Partners the party screen shows: met, or changed by an event in VISIBLE_EVENT_KEYS. In bonds order.
+static func shown_partners(bonds: Array, actor_id: String) -> Array:
+	return _partners_where(bonds, actor_id, true)
+
+
+static func _partners_where(bonds: Array, actor_id: String, or_visible_event: bool) -> Array:
 	var result: Array = []
 	for edge_v in get_bonds_for_actor(bonds, actor_id):
 		var edge: Dictionary = edge_v
-		if (edge.get("met", {}) as Dictionary).is_empty():
+		if not has_met(edge) and not (or_visible_event and _has_visible_event(edge)):
 			continue
 		result.append(str(edge.get("actor_b", "")) if str(edge.get("actor_a", "")) == actor_id else str(edge.get("actor_a", "")))
 	return result
+
+
+static func _has_visible_event(edge: Dictionary) -> bool:
+	var events_v: Variant = edge.get("events", [])
+	for ev_v in (events_v if events_v is Array else []):
+		if ev_v is Dictionary and str((ev_v as Dictionary).get("event_key", "")) in VISIBLE_EVENT_KEYS:
+			return true
+	return false
+
+
+static func has_met(edge: Dictionary) -> bool:
+	return not met_source(edge).is_empty()
+
+
+## "" when the pair has not met. A `met` with no source reads as MET_SOURCE_LEGACY; saves are not rewritten.
+static func met_source(edge: Dictionary) -> String:
+	var met_v: Variant = edge.get("met", {})
+	if met_v is Dictionary:
+		if (met_v as Dictionary).is_empty():
+			return ""
+		var src := str((met_v as Dictionary).get("source", ""))
+		return src if not src.is_empty() else MET_SOURCE_LEGACY
+	return MET_SOURCE_LEGACY if met_v else ""
 
 
 ## A record that exists only because the pair met: strength 0, no change yet. Writers that hit
 ## "every edge" skip it, so a meeting alone never makes a pair a target.
 static func is_met_only(edge: Dictionary) -> bool:
 	return int(edge.get("strength", 0)) == 0 and (edge.get("events", []) as Array).is_empty() \
-		and not (edge.get("met", {}) as Dictionary).is_empty()
+		and has_met(edge)
 
 
 static func _trim_ring(ring: Array, cap: int) -> Array:

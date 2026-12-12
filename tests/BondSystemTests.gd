@@ -38,6 +38,21 @@ const _TESTS: Array = [
 	"party_rows_follow_tier_cuts",
 	"met_records_do_not_change_real_combat",
 	"ledger_dump_read_only",  # TEMP V2-BOND-004 ledger, remove at story close
+	"limits_config_keys",
+	"floor_stops_automatic_drop",
+	"pair_below_floor_is_not_raised",
+	"cap_limits_combat_triggers_in_one_dispatch",
+	"positive_cap_and_shared_budget",
+	"named_events_are_exempt",
+	"cap_uses_net_with_mixed_signs",
+	"clamp_reason_and_log",
+	"limits_deterministic",
+	"deploy_records_met_not_toggle",
+	"double_deploy_keeps_first_meeting",
+	"visible_event_pair_shows_without_met",
+	"join_seed_hidden_until_deployed",
+	"met_partners_without_a_party",
+	"legacy_met_reads_legacy",
 ]
 
 
@@ -677,6 +692,13 @@ static func _real_cfg() -> Dictionary:
 	return ConfigService.get_bond_cfg(_cs())
 
 
+static func _limits_off(cfg: Dictionary) -> Dictionary:
+	var off: Dictionary = cfg.duplicate(true)
+	(off["limits"] as Dictionary).erase("automatic_floor")
+	(off["limits"] as Dictionary).erase("per_dispatch_cap")
+	return off
+
+
 static func _grid_actors(arches: Array, kos: Array) -> Array:
 	var actors: Array = []
 	var ids: Array = ["a", "b", "c"]
@@ -761,10 +783,14 @@ static func _legacy_triggers(actors: Array, logs: Dictionary, outcome: String, b
 	return { "bonds": bonds, "near_wipe": near_wipe, "ko_count": ko.size(), "echo_count": echo_actors.size(), "new_friend_pairs": new_pairs }
 
 
+## B2: parity holds with the floor and cap off. With them on, only pairs at -100 move (240 cases).
 static func _t_combat_triggers_match_legacy() -> Dictionary:
 	var errs: Array = []
-	var cfg: Dictionary = _real_cfg()
+	var cfg: Dictionary = _limits_off(_real_cfg())
+	var limited_cfg: Dictionary = _real_cfg()
 	var cases: int = 0
+	var moved: int = 0
+	var moved_starts: Dictionary = {}
 	for arches: Array in _ARCHES:
 		for ab: Variant in _STARTS:
 			for ac: Variant in [null, -35, 27, 31]:
@@ -781,6 +807,11 @@ static func _t_combat_triggers_match_legacy() -> Dictionary:
 							var bonds: Array = _grid_bonds(ab, ac)
 							var res: Dictionary = BondService.resolve("combat_triggers", { "actors": actors, "outcome": outcome, "action_logs": logs }, bonds, cfg)
 							bonds = BondService.apply_pair_changes(bonds, res["pair_changes"], cfg, lg_new, 5)
+							var limited: Array = BondService.apply_pair_changes(_grid_bonds(ab, ac), BondService.resolve("combat_triggers",
+								{ "actors": actors, "outcome": outcome, "action_logs": logs }, _grid_bonds(ab, ac), limited_cfg)["pair_changes"], limited_cfg)
+							if JSON.stringify(_strip_a5(limited)) != JSON.stringify(_strip_a5(bonds)):
+								moved += 1
+								moved_starts[ab] = true
 							var label := "%s %s %s %s %s %s" % [arches, ab, ac, kos, guards, outcome]
 							var info: Dictionary = res["info"]
 							if JSON.stringify(_strip_a5(bonds)) != JSON.stringify(old["bonds"]) \
@@ -790,6 +821,7 @@ static func _t_combat_triggers_match_legacy() -> Dictionary:
 								errs.append(label)
 							cases += 1
 	_eq(errs, "case count", cases, 3 * 15 * 4 * 5 * 3 * 2)
+	_eq(errs, "limits move only the -100 start", [moved, moved_starts.keys()], [240, [-100]])
 	if errs.size() > 5:
 		errs = errs.slice(0, 5) + ["... and more"]
 	return _res(errs)
@@ -855,6 +887,16 @@ static func _legacy_aftermath(actors: Array, roster: Array, bonds: Array, outcom
 	return { "grief_ids": grief, "shared_survival_ids": shared }
 
 
+## D-68: the source key differs by design ("bond.grief" against the oracle's "legacy"), so the
+## oracle compares the cached aggregate fields only.
+static func _no_sources(roster: Array) -> Array:
+	var out: Array = roster.duplicate(true)
+	for e: Dictionary in out:
+		if e.get("recovery_modifiers", null) is Dictionary:
+			(e["recovery_modifiers"] as Dictionary).erase("sources")
+	return out
+
+
 static func _t_combat_aftermath_matches_legacy() -> Dictionary:
 	var errs: Array = []
 	var cs := _cs()
@@ -874,7 +916,7 @@ static func _t_combat_aftermath_matches_legacy() -> Dictionary:
 						fc.encounter_ctx.actors = actors
 						var got: Dictionary = BondConsequenceService.new(fc, cs, StructuredLogger.new()).apply_bond_aftermath_modifiers(0, outcome)
 						var new_roster: Array = (fc.save_data["sanctum"] as Dictionary)["roster"]
-						if JSON.stringify(got) != JSON.stringify(old) or JSON.stringify(new_roster) != JSON.stringify(old_roster):
+						if JSON.stringify(got) != JSON.stringify(old) or JSON.stringify(_no_sources(new_roster)) != JSON.stringify(_no_sources(old_roster)):
 							errs.append("%s %s %s %s %s" % [arches, ab, ac, kos, outcome])
 	if errs.size() > 5:
 		errs = errs.slice(0, 5) + ["... and more"]
@@ -1047,4 +1089,299 @@ static func _t_ledger_dump_read_only() -> Dictionary:
 	_eq(errs, "dump lists the pair with history", first.contains("strength=45"), true)
 	_eq(errs, "dump shows emotion and recovery slots", first.contains("morale_current=62") and first.contains("morale_multiplier=0.5"), true)
 	_eq(errs, "dump counts met-only", first.contains("met_only_records=1"), true)
+	return _res(errs)
+
+
+# ── B2: floor and per-dispatch cap for automatic deltas (D-25, D-44) ──────────
+
+static func _lim_cfg() -> Dictionary:
+	return _real_cfg()
+
+
+static func _auto(a: String, b: String, delta: int, key: String = "combat.triggers") -> Dictionary:
+	return { "a": a, "b": b, "delta": delta, "reason": "r", "event_key": key }
+
+
+static func _seed(strength: int) -> Array:
+	return BondService.apply_pair_changes([], [{ "a": "a", "b": "b", "delta": strength }], { "thresholds": _CFG["thresholds"] })
+
+
+static func _t_limits_config_keys() -> Dictionary:
+	var errs: Array = []
+	var limits: Dictionary = _lim_cfg()["limits"]
+	_eq(errs, "floor and cap", [int(limits["automatic_floor"]), int(limits["per_dispatch_cap"])], [-60, 25])
+	_eq(errs, "exempt list", limits["exempt_events"], ["vow.break", "recruit.companion_join", "bond.rupture"])
+	_eq(errs, "an unlabelled write is not limited", BondService.apply_pair_changes([], [{ "a": "a", "b": "b", "delta": 40 }], _lim_cfg())[0]["strength"], 40)
+	_eq(errs, "a cfg without limits is not limited", BondService.apply_pair_changes([], [_auto("a", "b", 40)], _CFG)[0]["strength"], 40)
+	return _res(errs)
+
+
+static func _t_floor_stops_automatic_drop() -> Dictionary:
+	var errs: Array = []
+	var bonds: Array = BondService.apply_pair_changes(_seed(-55), [_auto("a", "b", -10)], _lim_cfg(), null, 3)
+	_eq(errs, "stops at -60", bonds[0]["strength"], -60)
+	_eq(errs, "event shows the clamp", bonds[0]["events"][-1],
+		{ "t": 3, "delta": -5, "reason": "r", "event_key": "combat.triggers", "clamped": { "reason": "floor", "requested": -10, "applied": -5 } })
+	bonds = BondService.apply_pair_changes(_seed(-40), [_auto("a", "b", -15, "contact.social")], _lim_cfg())
+	_eq(errs, "a change above the floor is not clamped", [bonds[0]["strength"], bonds[0]["events"][-1].has("clamped")], [-55, false])
+	return _res(errs)
+
+
+static func _t_pair_below_floor_is_not_raised() -> Dictionary:
+	var errs: Array = []
+	var bonds: Array = BondService.apply_pair_changes(_seed(-75), [_auto("a", "b", -5, "weave.non_chosen")], _lim_cfg(), null, 4)
+	_eq(errs, "-75 stays -75", bonds[0]["strength"], -75)
+	_eq(errs, "the absorbed change is recorded", bonds[0]["events"][-1]["clamped"], { "reason": "floor", "requested": -5, "applied": 0 })
+	_eq(errs, "last_changed_t only on a strength change", bonds[0]["last_changed_t"], 0)
+	bonds = BondService.apply_pair_changes(bonds, [_auto("a", "b", 3)], _lim_cfg(), null, 5)
+	_eq(errs, "a positive change still applies", bonds[0]["strength"], -72)
+	return _res(errs)
+
+
+static func _t_cap_limits_combat_triggers_in_one_dispatch() -> Dictionary:
+	var errs: Array = []
+	var cfg: Dictionary = _lim_cfg()
+	(cfg["limits"] as Dictionary)["per_dispatch_cap"] = 10
+	var actors: Array = [{ "id": "a", "faction": "echo", "archetype_birth": "loyal", "is_dead": false },
+		{ "id": "b", "faction": "echo", "archetype_birth": "loyal", "is_dead": false }]
+	var bonds: Array = _seed(40)
+	var res: Dictionary = BondService.resolve("combat_triggers", { "actors": actors, "outcome": "win", "action_logs": { "a": { "guard_count": 1 } } }, bonds, cfg)
+	var requested: Array = []
+	for c: Dictionary in res["pair_changes"]:
+		requested.append(c["delta"])
+	_eq(errs, "three triggers requested", requested, [1, 3, 8])
+	bonds = BondService.apply_pair_changes(bonds, res["pair_changes"], cfg)
+	_eq(errs, "sum capped at 10", bonds[0]["strength"], 50)
+	_eq(errs, "third trigger clamped", bonds[0]["events"][-1]["clamped"], { "reason": "cap", "requested": 8, "applied": 6 })
+	var real: Dictionary = BondService.resolve("combat_triggers", { "actors": actors, "outcome": "win", "action_logs": { "a": { "guard_count": 1 } } }, _seed(40), _lim_cfg())
+	_eq(errs, "the real cap 25 does not bind on 12", BondService.apply_pair_changes(_seed(40), real["pair_changes"], _lim_cfg())[0]["strength"], 52)
+	return _res(errs)
+
+
+static func _t_positive_cap_and_shared_budget() -> Dictionary:
+	var errs: Array = []
+	var three: Array = [_auto("a", "b", 10, "contact.social"), _auto("b", "a", 10, "contact.social"), _auto("a", "b", 10, "contact.social")]
+	var bonds: Array = BondService.apply_pair_changes([], three, _lim_cfg())
+	_eq(errs, "+30 capped at +25", bonds[0]["strength"], 25)
+	_eq(errs, "event deltas", [bonds[0]["events"][0]["delta"], bonds[0]["events"][1]["delta"], bonds[0]["events"][2]["delta"]], [10, 10, 5])
+	var budget: Dictionary = {}
+	var stepped: Array = []
+	for c: Dictionary in three:
+		stepped = BondService.apply_pair_changes(stepped, [c], _lim_cfg(), null, 0, budget)
+	_eq(errs, "one budget across calls", stepped[0]["strength"], 25)
+	var fresh: Array = []
+	for c: Dictionary in three:
+		fresh = BondService.apply_pair_changes(fresh, [c], _lim_cfg())
+	_eq(errs, "no budget: each call is its own dispatch", fresh[0]["strength"], 30)
+	return _res(errs)
+
+
+static func _t_named_events_are_exempt() -> Dictionary:
+	var errs: Array = []
+	var vow: Dictionary = BondService.resolve("vow_break", { "bond_delta": -50, "vow_id": "v" }, _seed(-55), _lim_cfg())
+	var bonds: Array = BondService.apply_pair_changes(_seed(-55), vow["pair_changes"], _lim_cfg())
+	_eq(errs, "vow break goes below -60", [bonds[0]["strength"], bonds[0]["events"][-1].has("clamped")], [-100, false])
+	var join: Dictionary = BondService.resolve("companion_join", { "echo_id": "z", "existing_ids": ["a"], "debuff": -30 }, [], _lim_cfg())
+	_eq(errs, "join seed -30 is not capped", BondService.apply_pair_changes([], join["pair_changes"], _lim_cfg())[0]["strength"], -30)
+	var rupture: Array = BondService.apply_pair_changes(_seed(-55), [_auto("a", "b", -40, "bond.rupture")], _lim_cfg())
+	_eq(errs, "rupture key is exempt", rupture[0]["strength"], -95)
+	return _res(errs)
+
+
+## The applied net is the requested net clamped to the cap, in either order.
+static func _t_cap_uses_net_with_mixed_signs() -> Dictionary:
+	var errs: Array = []
+	var fwd: Array = BondService.apply_pair_changes([], [_auto("a", "b", 30), _auto("a", "b", -10)], _lim_cfg())
+	_eq(errs, "+30 then -10", [fwd[0]["strength"], fwd[0]["events"][0]["delta"], fwd[0]["events"][1]["delta"]], [20, 25, -5])
+	_eq(errs, "the -10 is clamped too", fwd[0]["events"][1]["clamped"], { "reason": "cap", "requested": -10, "applied": -5 })
+	var rev: Array = BondService.apply_pair_changes([], [_auto("a", "b", -10), _auto("a", "b", 30)], _lim_cfg())
+	_eq(errs, "-10 then +30", [rev[0]["strength"], rev[0]["events"][0].has("clamped"), rev[0]["events"][1].has("clamped")], [20, false, false])
+	var neg: Array = BondService.apply_pair_changes(_seed(0), [_auto("a", "b", -20), _auto("a", "b", -20), _auto("a", "b", 10)], _lim_cfg())
+	_eq(errs, "-20, -20, +10: requested net -30 applies -25", [neg[0]["strength"], neg[0]["events"][-1]["clamped"]],
+		[-25, { "reason": "cap", "requested": 10, "applied": 0 }])
+	return _res(errs)
+
+
+static func _t_clamp_reason_and_log() -> Dictionary:
+	var errs: Array = []
+	var lg := StructuredLogger.new()
+	lg.set_level("info")
+	BondService.apply_pair_changes(_seed(-58), [_auto("a", "b", -4)], _lim_cfg(), lg, 6)
+	var limited: Array = lg.get_logs().filter(func(e: Dictionary) -> bool: return str(e["type"]) == "sanctum.bond_limited")
+	_eq(errs, "one limited line", limited.size(), 1)
+	_eq(errs, "line data", limited[0]["data"], { "actor_a": "a", "actor_b": "b", "event_key": "combat.triggers", "reason": "floor",
+		"requested": -4, "applied": -2, "strength_before": -58 })
+	var updated: Array = lg.get_logs().filter(func(e: Dictionary) -> bool: return str(e["type"]) == "sanctum.bond_updated")
+	_eq(errs, "update line shows the applied delta", [updated.size(), updated[0]["data"]["delta"], updated[0]["data"]["strength_after"]], [1, -2, -60])
+	var lg2 := StructuredLogger.new()
+	lg2.set_level("info")
+	BondService.apply_pair_changes(_seed(-75), [_auto("a", "b", -4)], _lim_cfg(), lg2, 6)
+	_eq(errs, "absorbed change: limited line only", lg2.get_logs().map(func(e: Dictionary) -> String: return str(e["type"])).filter(func(k: String) -> bool: return k.begins_with("sanctum.bond")), ["sanctum.bond_limited"])
+	return _res(errs)
+
+
+static func _t_limits_deterministic() -> Dictionary:
+	var errs: Array = []
+	var changes: Array = [_auto("a", "b", 30), _auto("c", "a", -8, "weave.non_chosen"), _auto("a", "b", -10), _auto("a", "c", -70),
+		_auto("b", "a", 9, "contact.social"), _auto("a", "c", -5, "vow.break")]
+	var runs: Array = []
+	for i in range(2):
+		var lg := StructuredLogger.new()
+		lg.set_level("info")
+		var bonds: Array = BondService.apply_pair_changes(_seed(-50), changes, _lim_cfg(), lg, 2)
+		runs.append(JSON.stringify(bonds) + JSON.stringify(lg.get_logs()))
+	_eq(errs, "two runs equal", runs[0], runs[1])
+	var last: Array = BondService.apply_pair_changes(_seed(-50), changes, _lim_cfg())
+	_eq(errs, "strengths", [BondService.view(last, _CFG, "a", "b")["strength"], BondService.view(last, _CFG, "a", "c")["strength"]], [-25, -30])
+	return _res(errs)
+
+
+# ── B3: met = deployed together (D-32, D-33, D-22) ──────────────────────────
+
+static func _deploy_svc(party: Array, bonds: Array) -> BondConsequenceService:
+	var fc := FlowContext.new()
+	fc.save_data = { "sanctum": { "roster": [], "active_party_ids": party, "bonds": bonds } }
+	var lg := StructuredLogger.new()
+	lg.set_level("off")
+	return BondConsequenceService.new(fc, _cs(), lg)
+
+
+static func _deploy_bonds(svc: BondConsequenceService) -> Array:
+	return (svc.flow_ctx.save_data["sanctum"] as Dictionary)["bonds"]
+
+
+## The real dispatch path: toggles in the Sanctum write nothing; Begin (go_state to stage_explore) writes
+## a "deployed" meeting for every pair of the saved party, at the dispatch tick.
+static func _t_deploy_records_met_not_toggle() -> Dictionary:
+	var errs: Array = []
+	var env: Dictionary = FlowSnapshotFingerprintTests._setup_sanctum_env("bond_sys_deploy")
+	if not bool(env.get("ok", false)):
+		return { "ok": false, "error": "fixture: %s" % str(env.get("error", "")) }
+	var runtime: FlowRuntime = env["runtime"]
+	var fc: FlowContext = runtime.flow_ctx
+	var sanctum: Dictionary = fc.save_data["sanctum"]
+	var data: Dictionary = fc.config_service.get_balance()["data"]
+	var lg := StructuredLogger.new()
+	lg.set_level("off")
+	for i in range(2):
+		var e: Dictionary = EchoFactory.generate("bond_sys_deploy", "echo.%d" % i, i, "summon",
+			data["summoning"] as Dictionary, data["maturity_expression"] as Dictionary)
+		e["id"] = "echo_90%02d" % (i + 1)
+		e["name"] = "Deploy %d" % (i + 1)
+		EmotionService.init_echo(e, lg, 0)
+		VectorService.init_vectors(e, data["vectors"] as Dictionary, lg, 0)
+		(sanctum["roster"] as Array).append(e)
+	sanctum["active_party_ids"] = []
+	sanctum["bonds"] = []
+	var ids: Array = []
+	for e_v: Variant in sanctum["roster"]:
+		ids.append(str((e_v as Dictionary)["id"]))
+		runtime.dispatch({ "type": "sanctum.party.toggle", "payload": { "echo_id": ids[-1] } })
+	_eq(errs, "three Echoes in the party", (fc.save_data["sanctum"] as Dictionary)["active_party_ids"], ids)
+	_eq(errs, "toggles write no pair record", ((fc.save_data["sanctum"] as Dictionary)["bonds"] as Array).size(), 0)
+	runtime.dispatch({ "type": "flow.select_realm", "realm_id": "realm.01" })
+	runtime.dispatch({ "type": "flow.select_stage", "stage_id": "stage.0" })
+	var out: Dictionary = runtime.dispatch({ "type": "flow.go_state", "to": FlowStateIds.STAGE_EXPLORE })
+	_eq(errs, "reached stage_explore", str(out.get("type", "")), FlowStateIds.STAGE_EXPLORE)
+	var bonds: Array = (fc.save_data["sanctum"] as Dictionary)["bonds"]
+	var got: Array = []
+	var ticks: Dictionary = {}
+	for e: Dictionary in bonds:
+		got.append([e["actor_a"], e["actor_b"], e["strength"], BondService.met_source(e)])
+		ticks[int((e["met"] as Dictionary)["t"])] = true
+	var want: Array = []
+	for i in range(ids.size()):
+		for j in range(i + 1, ids.size()):
+			var pair: Array = BondService.canonical_pair(ids[i], ids[j])
+			want.append([pair[0], pair[1], 0, "deployed"])
+	_eq(errs, "one deployed meeting per pair", got, want)
+	_eq(errs, "one tick for all pairs", ticks.size(), 1)
+	return _res(errs)
+
+
+static func _t_double_deploy_keeps_first_meeting() -> Dictionary:
+	var errs: Array = []
+	var runs: Array = []
+	for _i in range(2):
+		var svc := _deploy_svc(["a", "b", "c"], BondService.record_met([], [["b", "a"]], "party_toggle", 1))
+		var first: int = svc.record_deployed_party(5)
+		var again: int = svc.record_deployed_party(6)
+		(svc.flow_ctx.save_data["sanctum"] as Dictionary)["active_party_ids"] = ["c", "d", "a", "b"]
+		var grown: int = svc.record_deployed_party(9)
+		_eq(errs, "new meetings per call", [first, again, grown], [2, 0, 3])
+		var mets: Array = []
+		for e: Dictionary in _deploy_bonds(svc):
+			mets.append([e["actor_a"], e["actor_b"], e["met"]])
+		_eq(errs, "first source and t stay", mets, [
+			["a", "b", { "source": "party_toggle", "t": 1 }], ["a", "c", { "source": "deployed", "t": 5 }],
+			["b", "c", { "source": "deployed", "t": 5 }], ["c", "d", { "source": "deployed", "t": 9 }],
+			["a", "d", { "source": "deployed", "t": 9 }], ["b", "d", { "source": "deployed", "t": 9 }]])
+		runs.append(JSON.stringify(_deploy_bonds(svc)))
+	_eq(errs, "deterministic", runs[0], runs[1])
+	_eq(errs, "an empty or single party writes nothing", [_deploy_svc([], []).record_deployed_party(1), _deploy_svc(["a"], []).record_deployed_party(1)], [0, 0])
+	return _res(errs)
+
+
+## Rows from both production builders for echo_0001, as "partner|strength".
+static func _shown_rows(bonds: Array) -> Dictionary:
+	var fc := _row_fixture(_cs())
+	(fc.save_data["sanctum"] as Dictionary)["bonds"] = bonds
+	var out: Dictionary = {}
+	var party: Array = (FlowEchoPartyState.build_snapshot(fc, 0)["data"] as Dictionary)["echoes"]
+	var detail: Array = (SanctumSnapshotBuilder.build(fc, 0)["data"] as Dictionary)["echo_detail_roster"]
+	for pair: Array in [["party", party], ["sanctum", detail]]:
+		var rows: Array = []
+		for r_v: Variant in ((pair[1] as Array)[0] as Dictionary)["bond_entries"]:
+			rows.append("%s|%d" % [(r_v as Dictionary)["echo_id"], int((r_v as Dictionary)["strength"])])
+		out[pair[0]] = rows
+	return out
+
+
+static func _t_visible_event_pair_shows_without_met() -> Dictionary:
+	var errs: Array = []
+	_eq(errs, "visible keys", BondService.VISIBLE_EVENT_KEYS, ["weave.non_chosen"])
+	var cfg: Dictionary = ConfigService.get_bond_cfg(_cs())
+	var bonds: Array = BondService.apply_pair_changes([], [
+		{ "a": "echo_0002", "b": "echo_0001", "delta": -8, "reason": "weave.non_chosen", "event_key": "weave.non_chosen" },
+		{ "a": "echo_0001", "b": "echo_0003", "delta": 6, "reason": "contact", "event_key": "contact.social" }], cfg)
+	_eq(errs, "no meeting", BondService.met_partners(bonds, "echo_0001"), [])
+	_eq(errs, "rite pair shown, other event hidden", BondService.shown_partners(bonds, "echo_0001"), ["echo_0002"])
+	_eq(errs, "builders show the rite pair", _shown_rows(bonds), { "party": ["echo_0002|-8"], "sanctum": ["echo_0002|-8"] })
+	return _res(errs)
+
+
+## D-22: the -30 join seed (and a vow break on it) stays hidden until the pair is deployed together.
+static func _t_join_seed_hidden_until_deployed() -> Dictionary:
+	var errs: Array = []
+	var cfg: Dictionary = ConfigService.get_bond_cfg(_cs())
+	var join: Dictionary = BondService.resolve("companion_join", { "echo_id": "echo_0003", "existing_ids": ["echo_0001"], "debuff": -30 }, [], cfg)
+	var bonds: Array = BondService.apply_pair_changes([], join["pair_changes"], cfg)
+	bonds = BondService.apply_pair_changes(bonds, BondService.resolve("vow_break", { "bond_delta": -5 }, bonds, cfg)["pair_changes"], cfg)
+	_eq(errs, "seed hidden", _shown_rows(bonds), { "party": [], "sanctum": [] })
+	var svc := _deploy_svc(["echo_0001", "echo_0003"], bonds)
+	svc.record_deployed_party(4)
+	_eq(errs, "shown after deploy", _shown_rows(_deploy_bonds(svc)), { "party": ["echo_0003|-35"], "sanctum": ["echo_0003|-35"] })
+	return _res(errs)
+
+
+## D-33: a meeting needs no party. Any caller can record one for any two Echo ids.
+static func _t_met_partners_without_a_party() -> Dictionary:
+	var errs: Array = []
+	var bonds: Array = BondService.record_met([], [["y", "x"]], "event", 2)
+	_eq(errs, "partners", [BondService.met_partners(bonds, "x"), BondService.met_partners(bonds, "y")], [["y"], ["x"]])
+	_eq(errs, "source", BondService.met_source(bonds[0]), "event")
+	_eq(errs, "shown too", BondService.shown_partners(bonds, "x"), ["y"])
+	return _res(errs)
+
+
+static func _t_legacy_met_reads_legacy() -> Dictionary:
+	var errs: Array = []
+	var legacy: Dictionary = { "actor_a": "a", "actor_b": "b", "strength": 12, "met": { "t": 4 } }
+	var bonds: Array = [legacy, { "actor_a": "a", "actor_b": "c", "strength": 5, "met": {} }, { "actor_a": "a", "actor_b": "d", "strength": 0, "met": true }]
+	_eq(errs, "sources", [BondService.met_source(bonds[0]), BondService.met_source(bonds[1]), BondService.met_source(bonds[2]), BondService.met_source({})],
+		["legacy", "", "legacy", ""])
+	_eq(errs, "partners", BondService.met_partners(bonds, "a"), ["b", "d"])
+	var before: String = JSON.stringify(bonds)
+	BondService.record_met(bonds, [["a", "b"], ["a", "d"]], "deployed", 9)
+	_eq(errs, "a legacy meeting is not rewritten", JSON.stringify(bonds), before)
 	return _res(errs)

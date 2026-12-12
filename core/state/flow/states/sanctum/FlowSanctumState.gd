@@ -103,7 +103,7 @@ static func _build_echo_detail_roster(
 			"skill_entries": _build_skill_entries_for_echo(echo, skills_cfg, ase_balance),
 			"bond_entries": BondService.entries_for(
 				str(echo.get("id", "")),
-				BondService.met_partners(bonds, str(echo.get("id", ""))),
+				BondService.shown_partners(bonds, str(echo.get("id", ""))),
 				roster,
 				bonds,
 				bond_cfg
