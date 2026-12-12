@@ -164,6 +164,10 @@ static func _t_cfg_assembles_from_current_homes() -> Dictionary:
 	_eq(errs, "rival archetypes", cfg["rival_archetypes"], ConfigService.get_rival_archetypes_cfg(cs))
 	_eq(errs, "bond_scale max_bonds", float(cfg["bond_scale"]["max_bonds"]), 4.0)
 	_eq(errs, "null service gives empty", ConfigService.get_bond_cfg(null), {})
+	var pull: Dictionary = cfg["pull"]
+	var w: Dictionary = pull["weights"]
+	_eq(errs, "pull weights sum to 1.0", is_equal_approx(float(w["bond"]) + float(w["lean"]) + float(w["emotion"]) + float(w["judgment"]), 1.0), true)
+	_eq(errs, "pull edges, ceiling, reluctance", [float(pull["band_weak_below"]), float(pull["band_strong_from"]), int(pull["override_max_per_echo"]), int(pull["reluctant_strength_below"])], [0.40, 0.70, 1, 15])
 	return _res(errs)
 
 

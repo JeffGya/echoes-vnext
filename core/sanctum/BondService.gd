@@ -21,8 +21,19 @@ const DEFAULT_RING_SIZE: int = 12
 const DEFAULT_DISTRESS_SHARE: float = 0.25
 const DISTRESS_SHARE_FLOOR: float = 0.10
 const DISTRESS_SHARE_CAP: float = 0.95
+const PULL_WEIGHTS: Dictionary = { "bond": 0.45, "lean": 0.20, "emotion": 0.15, "judgment": 0.20 }
+const PULL_WEAK_BELOW: float = 0.40
+const PULL_WEAK_RANGE: Array = [0.25, 0.55]
+const PULL_STRONG_FROM: float = 0.70
+const PULL_STRONG_RANGE: Array = [0.55, 0.90]
+const PULL_BAND_GAP: float = 0.10
+const PULL_OVERRIDE_MAX: int = 1
+const PULL_RELUCTANT_BELOW: int = 15
+const PULL_EDGE_EPSILON: float = 0.000001
 const RING_SIZE_FLOOR: int = 8
 const RING_SIZE_CAP: int = 16
+
+const StagePartyStanceScript := preload("res://core/movement/StagePartyStance.gd")
 
 const MET_SOURCE_DEPLOYED: String = "deployed"
 ## A `met` written before records carried a source.
@@ -258,6 +269,122 @@ static func support_and_density_of(edges: Array, cfg: Dictionary) -> Dictionary:
 	return {
 		"support": clampf(support_sum / max_bonds, -1.0, 1.0),
 		"density": clampf(density_sum / max_bonds, 0.0, 1.0),
+	}
+
+
+## The pull of one party Echo toward a distressed Echo (D-24, D-46). Pure: reads, never writes, draws nothing.
+## `ctx` is { party: roster Echoes, bonds: save bonds, cfg_data: the balance `data` block }; `cfg` is the bond cfg.
+## pull = w.bond x bond + w.lean x lean + w.emotion x emotion + w.judgment x judgment, each term 0..1:
+##   bond      strength / 100 for a friend pair; 0 for a rival or neutral pair.
+##   lean      (rescue_willingness + 1) / 2, the willingness clamped to -1..1; the StagePartyStance lean table, no second reader.
+##   emotion   (band lean + 1) / 2, the band lean StagePartyStance reads.
+##   judgment  Judgment read with no bonds at all, so the bond is counted once (D-24).
+## `reluctant`: pair strength under `reluctant_strength_below` (D-45), or the rescuer's own fear at its refusal level.
+## A rescuer who is not in `ctx.party` reads pull 0.0, band weak, reluctant.
+## Returns { pull, band: "weak"|"medium"|"strong", reluctant, parts: { bond, lean, emotion, judgment }, strength, rescuer_id, rescued_id }.
+static func pull_of(rescuer_id: String, rescued_id: String, ctx: Dictionary, cfg: Dictionary) -> Dictionary:
+	var party_v: Variant = ctx.get("party", [])
+	for echo_v in (party_v if party_v is Array else []):
+		if echo_v is Dictionary and str((echo_v as Dictionary).get("id", "")) == rescuer_id:
+			return _pull_from_echo(echo_v, rescued_id, ctx, cfg)
+	return {
+		"pull": 0.0, "band": "weak", "reluctant": true,
+		"parts": { "bond": 0.0, "lean": 0.0, "emotion": 0.0, "judgment": 0.0 },
+		"strength": 0, "rescuer_id": rescuer_id, "rescued_id": rescued_id,
+	}
+
+
+## The pull of each OTHER Echo in `party` toward `rescued_id`, in party order. Reads only the pairs that hold the rescued Echo.
+static func pulls_for(rescued_id: String, party: Array, ctx: Dictionary, cfg: Dictionary) -> Array:
+	var rows: Array = []
+	for echo_v in party:
+		if echo_v is Dictionary and str((echo_v as Dictionary).get("id", "")) != rescued_id:
+			rows.append(_pull_from_echo(echo_v, rescued_id, ctx, cfg))
+	return rows
+
+
+## The weighted sum of four 0..1 terms { bond, lean, emotion, judgment }. The weights come from `cfg.pull.weights`.
+static func pull_from_parts(parts: Dictionary, cfg: Dictionary) -> float:
+	var weights: Dictionary = _pull_cfg(cfg)["weights"]
+	var pull: float = 0.0
+	for key: String in PULL_WEIGHTS.keys():
+		pull += float(weights[key]) * clampf(float(parts.get(key, 0.0)), 0.0, 1.0)
+	return pull
+
+
+## Band of a pull value. The weak edge is exclusive and the strong edge is inclusive.
+static func pull_band(pull: float, cfg: Dictionary) -> String:
+	var edges: Dictionary = _pull_cfg(cfg)
+	if pull >= float(edges["strong"]) - PULL_EDGE_EPSILON:
+		return "strong"
+	if pull < float(edges["weak"]) - PULL_EDGE_EPSILON:
+		return "weak"
+	return "medium"
+
+
+## The one Echo (id) a bond stop speaks for when several are distressed in one Advance (D-12).
+## Order: the larger damage share, then fear at the refusal level over damage alone, then the lowest id.
+## `ctx.stage_damage` is explore_map.stage_damage. "" when no id in `distressed_ids` is in `party`.
+static func strongest_distress(distressed_ids: Array, party: Array, ctx: Dictionary, _cfg: Dictionary) -> String:
+	var cfg_data_v: Variant = ctx.get("cfg_data", {})
+	var cfg_data: Dictionary = cfg_data_v if cfg_data_v is Dictionary else {}
+	var damage_v: Variant = ctx.get("stage_damage", {})
+	var damage: Dictionary = damage_v if damage_v is Dictionary else {}
+	var best_id: String = ""
+	var best_share: float = 0.0
+	var best_fear: bool = false
+	for echo_v in party:
+		if not (echo_v is Dictionary) or not (str((echo_v as Dictionary).get("id", "")) in distressed_ids):
+			continue
+		var read: Dictionary = distress_of(echo_v, damage, cfg_data)
+		var id: String = str(read["echo_id"])
+		var share: float = float(read["damage_share"])
+		var by_fear: bool = int(read["fear"]) >= int(read["threshold"])
+		var better: bool = best_id.is_empty()
+		if not better:
+			if absf(share - best_share) > PULL_EDGE_EPSILON:
+				better = share > best_share
+			elif by_fear != best_fear:
+				better = by_fear
+			else:
+				better = id < best_id
+		if better:
+			best_id = id
+			best_share = share
+			best_fear = by_fear
+	return best_id
+
+
+static func _pull_from_echo(echo: Dictionary, rescued_id: String, ctx: Dictionary, cfg: Dictionary) -> Dictionary:
+	var cfg_data_v: Variant = ctx.get("cfg_data", {})
+	var cfg_data: Dictionary = cfg_data_v if cfg_data_v is Dictionary else {}
+	var bonds_v: Variant = ctx.get("bonds", [])
+	var bonds: Array = bonds_v if bonds_v is Array else []
+	var rescuer_id: String = str(echo.get("id", ""))
+	var pull_cfg: Dictionary = _pull_cfg(cfg)
+	var pair: Dictionary = view(bonds, cfg, rescuer_id, rescued_id)
+	var strength: int = int(pair["strength"])
+	var stance_v: Variant = (cfg_data.get("stages", {}) as Dictionary).get("party_stance", {}) if cfg_data.get("stages", {}) is Dictionary else {}
+	var stance_cfg: Dictionary = stance_v if stance_v is Dictionary else {}
+	var read: Dictionary = StagePartyStanceScript.read_echo(EchoActor.from_echo(echo), [], {}, cfg_data)
+	var willingness: float = clampf(StagePartyStanceScript.echo_lean(read, "rescue_willingness", stance_cfg), -1.0, 1.0)
+	var parts: Dictionary = {
+		"bond": clampf(float(strength) / 100.0, 0.0, 1.0) if str(pair["type"]) == "friend" else 0.0,
+		"lean": (willingness + 1.0) / 2.0,
+		"emotion": (clampf(float(read.get("lean", 0.0)), -1.0, 1.0) + 1.0) / 2.0,
+		"judgment": clampf(float(read.get("width", 0.0)), 0.0, 1.0),
+	}
+	var pull: float = pull_from_parts(parts, cfg)
+	var fear_read: Dictionary = distress_of(echo, {}, cfg_data)
+	var own_fear: bool = int(fear_read["fear"]) >= int(fear_read["threshold"])
+	return {
+		"pull": pull,
+		"band": pull_band(pull, cfg),
+		"reluctant": strength < int(pull_cfg["reluctant_below"]) or own_fear,
+		"parts": parts,
+		"strength": strength,
+		"rescuer_id": rescuer_id,
+		"rescued_id": rescued_id,
 	}
 
 
@@ -907,3 +1034,25 @@ static func _distress_share_min(cfg_data: Dictionary) -> float:
 	var d_v: Variant = (bi_v as Dictionary).get("distress", {}) if bi_v is Dictionary else {}
 	var raw: Variant = (d_v as Dictionary).get("hp_share_min", DEFAULT_DISTRESS_SHARE) if d_v is Dictionary else DEFAULT_DISTRESS_SHARE
 	return clampf(float(raw), DISTRESS_SHARE_FLOOR, DISTRESS_SHARE_CAP)
+
+
+## data.sanctum.bond_pull with floors and caps. A missing key reads today's default. Weights are used as given
+## (clamped 0..1 each); the shipped file sums them to 1.0 and a test holds that.
+## Returns { weights: {bond, lean, emotion, judgment}, weak, strong, override_max, reluctant_below }.
+static func _pull_cfg(cfg: Dictionary) -> Dictionary:
+	var v: Variant = cfg.get("pull", {})
+	var raw: Dictionary = v if v is Dictionary else {}
+	var w_v: Variant = raw.get("weights", {})
+	var w_raw: Dictionary = w_v if w_v is Dictionary else {}
+	var weights: Dictionary = {}
+	for key: String in PULL_WEIGHTS.keys():
+		weights[key] = clampf(float(w_raw.get(key, PULL_WEIGHTS[key])), 0.0, 1.0)
+	var weak: float = clampf(float(raw.get("band_weak_below", PULL_WEAK_BELOW)), float(PULL_WEAK_RANGE[0]), float(PULL_WEAK_RANGE[1]))
+	var strong: float = clampf(float(raw.get("band_strong_from", PULL_STRONG_FROM)), float(PULL_STRONG_RANGE[0]), float(PULL_STRONG_RANGE[1]))
+	return {
+		"weights": weights,
+		"weak": weak,
+		"strong": maxf(strong, weak + PULL_BAND_GAP),
+		"override_max": clampi(int(raw.get("override_max_per_echo", PULL_OVERRIDE_MAX)), 0, 3),
+		"reluctant_below": clampi(int(raw.get("reluctant_strength_below", PULL_RELUCTANT_BELOW)), -30, 30),
+	}

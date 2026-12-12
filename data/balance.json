@@ -216,6 +216,14 @@
 				"per_dispatch_cap": 25,
 				"exempt_events": ["vow.break", "recruit.companion_join", "bond.rupture"]
 			},
+			"bond_pull": {
+				"_comment": "V2-BOND-004 C2. PROPOSED DEFAULTS (D-46), retune after play. pull = w.bond x bond + w.lean x lean + w.emotion x emotion + w.judgment x judgment (Judgment without its bond term, D-24). Weights sum to 1.0. bond = strength / 100 for a friend pair, 0 otherwise. Below band_weak_below the Echo obeys; from band_strong_from it breaks away; between is the override. reluctant_strength_below: a pair under this strength is reluctant (D-45). Lean dial: data.stages.party_stance.leans.rescue_willingness.",
+				"weights": { "bond": 0.45, "lean": 0.20, "emotion": 0.15, "judgment": 0.20 },
+				"band_weak_below": 0.40,
+				"band_strong_from": 0.70,
+				"override_max_per_echo": 1,
+				"reluctant_strength_below": 15
+			},
 			"bond_triggers": {
 				"_comment": "All values are integers. BOND-001 defines the schema only — triggers fire in BOND-002.",
 				"archetype_incompatible_shared_stage": -5,
@@ -3225,6 +3233,7 @@
 						"stop_willingness": 0.12,
 						"commitment_fraction": 0.1,
 						"escape_bonus": 6,
+						"rescue_willingness": 1.0,
 						"readiness_steps": 1
 					},
 					"lean_strength": {
@@ -3255,6 +3264,13 @@
 							"calling_anchor": 1.0,
 							"calling_sight": 0.5,
 							"morale_low": -0.5
+						},
+						"rescue_willingness": {
+							"_comment": "PROPOSED DEFAULT (D-46). Read by BondService.pull_of, never by the stance build (not in DIALS). Signed willingness to rescue a distressed friend, clamped to -1..1 and turned into a 0..1 pull term by (w + 1) / 2.",
+							"calling_anchor": 1.0,
+							"calling_sight": 0.5,
+							"calling_edge": -0.5,
+							"morale": 0.25
 						},
 						"category_weight": {
 							"intel": {

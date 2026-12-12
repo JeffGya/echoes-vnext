@@ -164,6 +164,7 @@ static func get_bond_cfg(config_service: ConfigService) -> Dictionary:
 		"rival_archetypes": get_rival_archetypes_cfg(config_service),
 		"bond_scale": _data_subtree(config_service, ["maturity_expression", "autonomy_outputs", "bond_scale"]),
 		"limits": _data_subtree(config_service, ["sanctum", "bond_limits"]),
+		"pull": _data_subtree(config_service, ["sanctum", "bond_pull"]),
 	}
 
 

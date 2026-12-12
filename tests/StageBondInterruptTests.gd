@@ -17,7 +17,19 @@ const _TESTS: Array = [
 	"party_scan_order_and_small_parties",
 	"reader_has_no_pair_walk",
 	"deterministic_and_pure",
+	"pull_config_and_lean_dial",
+	"pull_worked_examples",
+	"pull_real_echoes",
+	"pull_reluctance",
+	"pull_band_edges",
+	"pull_no_double_count",
+	"pulls_for_order_and_scope",
+	"pull_reader_has_no_pair_walk",
+	"strongest_distress_tie_rules",
+	"pull_deterministic_and_pure",
 ]
+
+const StagePartyStanceScript := preload("res://core/movement/StagePartyStance.gd")
 
 const _BAND_RANK: Dictionary = { "nascent": 1, "forming": 3, "grounded": 6, "whole": 9 }
 
@@ -67,6 +79,23 @@ static func _combat_threshold(echo: Dictionary, data: Dictionary) -> int:
 	var res: Dictionary = MaturityExpressionService.derive_expression(actor, {}, expr)
 	return MaturityExpressionService.refusal_threshold(str(res["expression_band"]), res["calling_behavior"] as Dictionary,
 		actor.get("resilience_traits", []) as Array, false, data)
+
+
+## A pair record for two Echoes at one strength.
+static func _edge(a: Dictionary, b: Dictionary, strength: int) -> Dictionary:
+	var ids: Array = BondService.canonical_pair(str(a["id"]), str(b["id"]))
+	var edge: Dictionary = BondService.new_pair_record(str(ids[0]), str(ids[1]))
+	edge["strength"] = strength
+	return edge
+
+
+## The bond cfg the pull reader reads, built from the shipped balance data.
+static func _cfg(d: Dictionary) -> Dictionary:
+	return { "pull": ((d["sanctum"] as Dictionary)["bond_pull"] as Dictionary).duplicate(true) }
+
+
+static func _ctx(d: Dictionary, party: Array, bonds: Array, damage: Dictionary = {}) -> Dictionary:
+	return { "party": party, "bonds": bonds, "cfg_data": d, "stage_damage": damage }
 
 
 # ── tests ───────────────────────────────────────────────────────────────────
@@ -239,4 +268,217 @@ static func _t_deterministic_and_pure() -> Dictionary:
 	var second: Variant = [BondService.distressed_ids(party, dmg, d), BondService.distress_of(party[0], dmg, d), BondService.distress_of(party[1], dmg, d)]
 	_eq(errs, "double run", JSON.stringify(first), JSON.stringify(second))
 	_eq(errs, "inputs unchanged", JSON.stringify([party, dmg, d]), before)
+	return _res(errs)
+
+
+
+static func _t_pull_config_and_lean_dial() -> Dictionary:
+	var errs: Array = []
+	var d: Dictionary = _data()
+	var pull: Dictionary = (d["sanctum"] as Dictionary)["bond_pull"]
+	var w: Dictionary = pull["weights"]
+	_eq(errs, "weights sum to 1.0", is_equal_approx(float(w["bond"]) + float(w["lean"]) + float(w["emotion"]) + float(w["judgment"]), 1.0), true)
+	_eq(errs, "weights", [w["bond"], w["lean"], w["emotion"], w["judgment"]], [0.45, 0.20, 0.15, 0.20])
+	_eq(errs, "edges", [pull["band_weak_below"], pull["band_strong_from"]], [0.40, 0.70])
+	_eq(errs, "override ceiling and reluctance", [int(pull["override_max_per_echo"]), int(pull["reluctant_strength_below"])], [1, 15])
+	var stance: Dictionary = (d["stages"] as Dictionary)["party_stance"]
+	var rw: Dictionary = (stance["leans"] as Dictionary)["rescue_willingness"]
+	_eq(errs, "lean dial", [rw["calling_anchor"], rw["calling_sight"], rw["calling_edge"], rw["morale"]], [1.0, 0.5, -0.5, 0.25])
+	_eq(errs, "dial bound", (stance["bounds"] as Dictionary)["rescue_willingness"], 1.0)
+	_eq(errs, "not a stance dial", StagePartyStanceScript.DIALS.has("rescue_willingness"), false)
+	var cs := ConfigService.new()
+	cs.load_balance()
+	_eq(errs, "bond cfg carries the block", (ConfigService.get_bond_cfg(cs)["pull"] as Dictionary)["weights"], w)
+	return _res(errs)
+
+
+## Inputs are stated per example: the p1-numbers rows give the pair strength only, so the other terms are chosen to match its totals.
+static func _t_pull_worked_examples() -> Dictionary:
+	var errs: Array = []
+	var cfg: Dictionary = _cfg(_data())
+	var rows: Array = [
+		["S1 friend 35", { "bond": 0.35, "lean": 0.50, "emotion": 0.50, "judgment": 0.1875 }, 0.37, "weak"],
+		["S6 friend 70", { "bond": 0.70, "lean": 0.75, "emotion": 0.50, "judgment": 0.60 }, 0.66, "medium"],
+		["S9 friend 95", { "bond": 0.95, "lean": 1.00, "emotion": 0.85, "judgment": 0.65 }, 0.885, "strong"],
+	]
+	for row: Array in rows:
+		var got: float = BondService.pull_from_parts(row[1] as Dictionary, cfg)
+		if absf(got - float(row[2])) > 0.0005:
+			errs.append("%s: pull %s, want %s" % [row[0], str(got), str(row[2])])
+		_eq(errs, str(row[0]) + " band", BondService.pull_band(got, cfg), row[3])
+	return _res(errs)
+
+
+## Real Echoes, real lean table. Morale is set to 50 (grounded, emotion term 0.5). Measured pulls: about 0.33, 0.61, 0.74.
+static func _t_pull_real_echoes() -> Dictionary:
+	var errs: Array = []
+	var d: Dictionary = _data()
+	var cfg: Dictionary = _cfg(d)
+	var rows: Array = [[1, "", 35, "weak"], [6, "okofor", 70, "medium"], [9, "okofor", 95, "strong"]]
+	for row: Array in rows:
+		var a: Dictionary = _echo(d, 0, int(row[0]), 0, 100, str(row[1]))
+		var b: Dictionary = _echo(d, 1, 6, 0)
+		(a["emotion"] as Dictionary)["morale_current"] = 50
+		var r: Dictionary = BondService.pull_of(str(a["id"]), str(b["id"]), _ctx(d, [a, b], [_edge(a, b, int(row[2]))]), cfg)
+		_eq(errs, "rank %d band" % int(row[0]), r["band"], row[3])
+		_eq(errs, "rank %d reluctant" % int(row[0]), r["reluctant"], false)
+		_eq(errs, "rank %d strength" % int(row[0]), r["strength"], row[2])
+		_eq(errs, "rank %d bond term" % int(row[0]), is_equal_approx(float(r["parts"]["bond"]), float(row[2]) / 100.0), true)
+	var anchor: Dictionary = _echo(d, 0, 6, 0, 100, "okofor")
+	var sight: Dictionary = _echo(d, 1, 6, 0, 100, "okomfo")
+	var edge: Dictionary = _echo(d, 2, 6, 0, 100, "aduro")
+	var friend: Dictionary = _echo(d, 3, 6, 0)
+	var party: Array = [anchor, sight, edge, friend]
+	var bonds: Array = [_edge(anchor, friend, 70), _edge(sight, friend, 70), _edge(edge, friend, 70)]
+	var rows2: Array = BondService.pulls_for(str(friend["id"]), party, _ctx(d, party, bonds), cfg)
+	var lean: Array = []
+	for r: Dictionary in rows2:
+		lean.append(float((r["parts"] as Dictionary)["lean"]))
+	_eq(errs, "anchor leans above sight above edge", lean[0] > lean[1] and lean[1] > lean[2], true)
+	return _res(errs)
+
+
+static func _t_pull_reluctance() -> Dictionary:
+	var errs: Array = []
+	var d: Dictionary = _data()
+	var cfg: Dictionary = _cfg(d)
+	var a: Dictionary = _echo(d, 0, 6, 0)
+	var b: Dictionary = _echo(d, 1, 6, 0)
+	var rows: Array = [[-60, true, 0.0], [-30, true, 0.0], [0, true, 0.0], [14, true, 0.0], [15, false, 0.0], [29, false, 0.0], [30, false, 0.30], [95, false, 0.95]]
+	for row: Array in rows:
+		var r: Dictionary = BondService.pull_of(str(a["id"]), str(b["id"]), _ctx(d, [a, b], [_edge(a, b, int(row[0]))]), cfg)
+		_eq(errs, "strength %d reluctant" % int(row[0]), r["reluctant"], row[1])
+		_eq(errs, "strength %d bond term" % int(row[0]), is_equal_approx(float(r["parts"]["bond"]), float(row[2])), true)
+	_eq(errs, "no pair at all", BondService.pull_of(str(a["id"]), str(b["id"]), _ctx(d, [a, b], []), cfg)["reluctant"], true)
+	var th: int = int(BondService.distress_of(a, {}, d)["threshold"])
+	var edge: Array = [_edge(a, b, 95)]
+	for delta: int in [-1, 0, 1]:
+		(a["emotion"] as Dictionary)["fear_current"] = th + delta
+		_eq(errs, "own fear %+d vs refusal level" % delta, BondService.pull_of(str(a["id"]), str(b["id"]), _ctx(d, [a, b], edge), cfg)["reluctant"], delta >= 0)
+	(a["emotion"] as Dictionary)["fear_current"] = 0
+	(b["emotion"] as Dictionary)["fear_current"] = 100
+	_eq(errs, "the rescued Echo's fear does not make the rescuer reluctant", BondService.pull_of(str(a["id"]), str(b["id"]), _ctx(d, [a, b], edge), cfg)["reluctant"], false)
+	_eq(errs, "unknown rescuer", [BondService.pull_of("echo_9999", str(b["id"]), _ctx(d, [a, b], edge), cfg)["pull"], BondService.pull_of("echo_9999", str(b["id"]), _ctx(d, [a, b], edge), cfg)["reluctant"]], [0.0, true])
+	return _res(errs)
+
+
+static func _t_pull_band_edges() -> Dictionary:
+	var errs: Array = []
+	var cfg: Dictionary = _cfg(_data())
+	var rows: Array = [[0.0, "weak"], [0.39, "weak"], [0.3999999, "medium"], [0.40, "medium"], [0.45 * 0.5 + 0.15 * 1.0 + 0.20 * 0.125, "medium"], [0.69, "medium"], [0.70, "strong"], [0.45 * 1.0 + 0.2 * 1.0 + 0.15 * 0.5 + 0.2 * 0.375, "strong"], [1.0, "strong"]]
+	for row: Array in rows:
+		_eq(errs, "pull %s" % str(row[0]), BondService.pull_band(float(row[0]), cfg), row[1])
+	var moved: Dictionary = { "pull": { "band_weak_below": 0.10, "band_strong_from": 0.99 } }
+	_eq(errs, "weak floor 0.25", BondService.pull_band(0.24, moved), "weak")
+	_eq(errs, "weak floor, 0.25 is medium", BondService.pull_band(0.25, moved), "medium")
+	_eq(errs, "strong cap 0.90", BondService.pull_band(0.90, moved), "strong")
+	var crowded: Dictionary = { "pull": { "band_weak_below": 0.55, "band_strong_from": 0.55 } }
+	_eq(errs, "strong stays 0.10 above weak", [BondService.pull_band(0.64, crowded), BondService.pull_band(0.65, crowded)], ["medium", "strong"])
+	_eq(errs, "empty cfg reads the defaults", [BondService.pull_band(0.39, {}), BondService.pull_band(0.40, {}), BondService.pull_band(0.70, {})], ["weak", "medium", "strong"])
+	return _res(errs)
+
+
+## A bonded pair lifts the combat Judgment; the pull reads Judgment with no bonds, so the bond enters once.
+static func _t_pull_no_double_count() -> Dictionary:
+	var errs: Array = []
+	var d: Dictionary = _data()
+	var cfg: Dictionary = _cfg(d)
+	var a: Dictionary = _echo(d, 0, 6, 0, 100, "okofor")
+	var b: Dictionary = _echo(d, 1, 6, 0)
+	var actor: Dictionary = EchoActor.from_echo(a)
+	var living: Dictionary = { str(a["id"]): true, str(b["id"]): true }
+	var strong: Array = [_edge(a, b, 95)]
+	var with_bond: float = float(StagePartyStanceScript.read_echo(actor, strong, living, d)["width"])
+	var without: float = float(StagePartyStanceScript.read_echo(actor, [], living, d)["width"])
+	_eq(errs, "a bonded pair lifts stage Judgment", with_bond > without, true)
+	var weak_pair: float = float(BondService.pull_of(str(a["id"]), str(b["id"]), _ctx(d, [a, b], [_edge(a, b, 5)]), cfg)["parts"]["judgment"])
+	var strong_pair: float = float(BondService.pull_of(str(a["id"]), str(b["id"]), _ctx(d, [a, b], strong), cfg)["parts"]["judgment"])
+	_eq(errs, "pull Judgment equals Judgment with no bonds", [weak_pair, strong_pair], [without, without])
+	var other: Dictionary = _echo(d, 2, 6, 0)
+	var crowd: Array = [_edge(a, other, 95), _edge(a, b, 95)]
+	_eq(errs, "other bonds do not reach the pull Judgment", BondService.pull_of(str(a["id"]), str(b["id"]), _ctx(d, [a, b, other], crowd), cfg)["parts"]["judgment"], without)
+	return _res(errs)
+
+
+static func _t_pulls_for_order_and_scope() -> Dictionary:
+	var errs: Array = []
+	var d: Dictionary = _data()
+	var cfg: Dictionary = _cfg(d)
+	var p: Array = [_echo(d, 0, 6, 0, 100, "okofor"), _echo(d, 1, 3, 0), _echo(d, 2, 9, 0, 100, "okomfo"), _echo(d, 3, 6, 0)]
+	var ids: Array = []
+	for e: Dictionary in p:
+		ids.append(str(e["id"]))
+	var bonds: Array = [_edge(p[0], p[2], 80), _edge(p[1], p[2], -40), _edge(p[0], p[1], 90), _edge(p[1], p[3], -90)]
+	var rows: Array = BondService.pulls_for(ids[2], p, _ctx(d, p, bonds), cfg)
+	var got: Array = []
+	for r: Dictionary in rows:
+		got.append(r["rescuer_id"])
+		_eq(errs, "rescued id", r["rescued_id"], ids[2])
+	_eq(errs, "party order, rescued Echo left out", got, [ids[0], ids[1], ids[3]])
+	_eq(errs, "reversed party", BondService.pulls_for(ids[2], [p[3], p[2], p[1], p[0]], _ctx(d, p, bonds), cfg).map(func(r: Dictionary) -> String: return str(r["rescuer_id"])), [ids[3], ids[1], ids[0]])
+	_eq(errs, "friend, rival, none", [rows[0]["parts"]["bond"], rows[1]["parts"]["bond"], rows[2]["parts"]["bond"]], [0.8, 0.0, 0.0])
+	_eq(errs, "reluctant per rescuer", [rows[0]["reluctant"], rows[1]["reluctant"], rows[2]["reluctant"]], [false, true, true])
+	var other_pairs: Array = [_edge(p[0], p[2], 80), _edge(p[1], p[2], -40), _edge(p[0], p[1], -90), _edge(p[1], p[3], 90), _edge(p[0], p[3], 70)]
+	_eq(errs, "pairs without the rescued Echo change nothing", JSON.stringify(BondService.pulls_for(ids[2], p, _ctx(d, p, other_pairs), cfg)), JSON.stringify(rows))
+	_eq(errs, "one Echo alone", BondService.pulls_for(ids[0], [p[0]], _ctx(d, p, bonds), cfg), [])
+	var one: Dictionary = BondService.pull_of(ids[0], ids[2], _ctx(d, p, bonds), cfg)
+	_eq(errs, "pull_of equals the pulls_for row", JSON.stringify(one), JSON.stringify(rows[0]))
+	return _res(errs)
+
+
+static func _t_pull_reader_has_no_pair_walk() -> Dictionary:
+	var errs: Array = []
+	var src: String = FileAccess.get_file_as_string("res://core/sanctum/BondService.gd")
+	var from: int = src.find("static func pull_of(")
+	var to: int = src.find("## Distress on the path")
+	if from < 0 or to < from:
+		return { "ok": false, "error": "pull reader source not found" }
+	var body: String = src.substr(from, to - from)
+	for fn: String in ["static func pulls_for(", "static func strongest_distress(", "static func _pull_from_echo("]:
+		if not body.contains(fn):
+			errs.append("source lacks " + fn)
+	for banned: String in ["web(", "near(", "rival_count(", "pairs_in_party(", "support_and_density", "entries_for(", "get_bonds_for_actor(", "randf", "randi", "Time."]:
+		if body.contains(banned):
+			errs.append("pull reader source contains " + banned)
+	return _res(errs)
+
+
+static func _t_strongest_distress_tie_rules() -> Dictionary:
+	var errs: Array = []
+	var d: Dictionary = _data()
+	var cfg: Dictionary = _cfg(d)
+	var p: Array = [_echo(d, 0, 6, 0), _echo(d, 1, 6, 0), _echo(d, 2, 6, 0), _echo(d, 3, 6, 0)]
+	var ids: Array = []
+	for e: Dictionary in p:
+		ids.append(str(e["id"]))
+	var th: int = int(BondService.distress_of(p[0], {}, d)["threshold"])
+	_eq(errs, "none distressed", BondService.strongest_distress([], p, _ctx(d, p, []), cfg), "")
+	_eq(errs, "one distressed", BondService.strongest_distress([ids[2]], p, _ctx(d, p, [], { ids[2]: 30 }), cfg), ids[2])
+	_eq(errs, "bigger damage share wins", BondService.strongest_distress([ids[0], ids[1], ids[3]], p, _ctx(d, p, [], { ids[0]: 30, ids[1]: 60, ids[3]: 45 }), cfg), ids[1])
+	_eq(errs, "damage share beats fear", BondService.strongest_distress([ids[0], ids[1]], p, _ctx(d, p, [], { ids[0]: 25, ids[1]: 40 }), cfg), ids[1])
+	(p[3]["emotion"] as Dictionary)["fear_current"] = th
+	(p[2]["emotion"] as Dictionary)["fear_current"] = th
+	_eq(errs, "equal share: fear at the refusal level wins", BondService.strongest_distress([ids[0], ids[1], ids[3]], p, _ctx(d, p, [], { ids[0]: 30, ids[1]: 30, ids[3]: 30 }), cfg), ids[3])
+	_eq(errs, "equal share, equal fear: lowest id", BondService.strongest_distress([ids[3], ids[2]], p, _ctx(d, p, [], { ids[3]: 30, ids[2]: 30 }), cfg), ids[2])
+	_eq(errs, "no damage anywhere: fear first, then lowest id", BondService.strongest_distress([ids[3], ids[2], ids[0]], p, _ctx(d, p, []), cfg), ids[2])
+	_eq(errs, "no damage, no fear: lowest id", BondService.strongest_distress([ids[1], ids[0]], p, _ctx(d, p, []), cfg), ids[0])
+	_eq(errs, "list order does not matter", BondService.strongest_distress([ids[0], ids[1]], p, _ctx(d, p, [], { ids[0]: 30, ids[1]: 30 }), cfg), BondService.strongest_distress([ids[1], ids[0]], [p[1], p[0]], _ctx(d, p, [], { ids[0]: 30, ids[1]: 30 }), cfg))
+	_eq(errs, "an id outside the party", BondService.strongest_distress(["echo_9999"], p, _ctx(d, p, []), cfg), "")
+	return _res(errs)
+
+
+static func _t_pull_deterministic_and_pure() -> Dictionary:
+	var errs: Array = []
+	var d: Dictionary = _data()
+	var cfg: Dictionary = _cfg(d)
+	var p: Array = [_echo(d, 0, 3, 90, 100, "aduro"), _echo(d, 1, 6, 0, 100, "okofor"), _echo(d, 2, 9, 0)]
+	var bonds: Array = [_edge(p[0], p[2], 60), _edge(p[1], p[2], 95)]
+	var dmg := { str(p[2]["id"]): 40 }
+	var ctx: Dictionary = _ctx(d, p, bonds, dmg)
+	var before: String = JSON.stringify([p, ctx, cfg])
+	var ids: Array = [str(p[0]["id"]), str(p[2]["id"])]
+	var first: String = JSON.stringify([BondService.pulls_for(ids[1], p, ctx, cfg), BondService.pull_of(ids[0], ids[1], ctx, cfg), BondService.strongest_distress(ids, p, ctx, cfg)])
+	var second: String = JSON.stringify([BondService.pulls_for(ids[1], p, ctx, cfg), BondService.pull_of(ids[0], ids[1], ctx, cfg), BondService.strongest_distress(ids, p, ctx, cfg)])
+	_eq(errs, "double run", first, second)
+	_eq(errs, "inputs unchanged", JSON.stringify([p, ctx, cfg]), before)
 	return _res(errs)
