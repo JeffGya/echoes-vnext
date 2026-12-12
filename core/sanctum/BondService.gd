@@ -18,6 +18,9 @@ const DEFAULT_RIVAL_MAX: int = -30
 const DEFAULT_FRIEND_MIN: int = 30
 const DEFAULT_MAX_BONDS: float = 4.0
 const DEFAULT_RING_SIZE: int = 12
+const DEFAULT_DISTRESS_SHARE: float = 0.25
+const DISTRESS_SHARE_FLOOR: float = 0.10
+const DISTRESS_SHARE_CAP: float = 0.95
 const RING_SIZE_FLOOR: int = 8
 const RING_SIZE_CAP: int = 16
 
@@ -256,6 +259,49 @@ static func support_and_density_of(edges: Array, cfg: Dictionary) -> Dictionary:
 		"support": clampf(support_sum / max_bonds, -1.0, 1.0),
 		"density": clampf(density_sum / max_bonds, 0.0, 1.0),
 	}
+
+
+## Distress on the path (D-01): fear at the refusal level, or stage damage at a config share of max health.
+## `echo` is a roster Echo, `stage_damage` is explore_map.stage_damage, `cfg_data` is the balance `data` block (not the bond cfg).
+## Band and threshold come from the same calls as combat (`last_echo_standing` is false on the path). Pure: no pairs, RNG or writes.
+## Returns { in_distress, cause: "fear"|"damage"|"both"|"", echo_id, fear, threshold, damage_share, damage_share_min }.
+static func distress_of(echo: Dictionary, stage_damage: Dictionary, cfg_data: Dictionary) -> Dictionary:
+	var expr_v: Variant = cfg_data.get("maturity_expression", {})
+	var expr_cfg: Dictionary = expr_v if expr_v is Dictionary else {}
+	var band: String = MaturityExpressionService.get_expression_band(int(echo.get("rank", 1)), expr_cfg.get("band_by_standing", {}))
+	var calling: Dictionary = MaturityExpressionService.get_calling_behavior(echo, expr_cfg.get("calling_behavior", {}))
+	var traits_v: Variant = echo.get("resilience_traits", [])
+	var threshold: int = MaturityExpressionService.refusal_threshold(band, calling, traits_v if traits_v is Array else [], false, cfg_data)
+	var emotion_v: Variant = echo.get("emotion", {})
+	var fear: int = int((emotion_v as Dictionary).get("fear_current", 0)) if emotion_v is Dictionary else 0
+	var stats_v: Variant = echo.get("stats", {})
+	var max_hp: int = int((stats_v as Dictionary).get("max_hp", 0)) if stats_v is Dictionary else 0
+	var echo_id: String = str(echo.get("id", ""))
+	var share_min: float = _distress_share_min(cfg_data)
+	var share: float = float(int(stage_damage.get(echo_id, 0))) / float(max_hp) if max_hp > 0 else 0.0
+	var by_fear: bool = fear >= threshold
+	var by_damage: bool = share >= share_min - 0.000001
+	return {
+		"in_distress": by_fear or by_damage,
+		"cause": "both" if by_fear and by_damage else ("fear" if by_fear else ("damage" if by_damage else "")),
+		"echo_id": echo_id,
+		"fear": fear,
+		"threshold": threshold,
+		"damage_share": share,
+		"damage_share_min": share_min,
+	}
+
+
+## Ids of the distressed Echoes in `party` order. One call per Echo, O(party). A party of fewer than two Echoes returns []:
+## nobody is there to answer.
+static func distressed_ids(party: Array, stage_damage: Dictionary, cfg_data: Dictionary) -> Array:
+	var ids: Array = []
+	if party.size() < 2:
+		return ids
+	for echo_v in party:
+		if echo_v is Dictionary and bool(distress_of(echo_v, stage_damage, cfg_data)["in_distress"]):
+			ids.append(str((echo_v as Dictionary).get("id", "")))
+	return ids
 
 
 # ---------------------------------------------------------------------------
@@ -852,3 +898,12 @@ static func _ring_size(cfg: Dictionary, key: String) -> int:
 	var v: Variant = cfg.get("limits", {})
 	var limits: Dictionary = v if v is Dictionary else {}
 	return clampi(int(limits.get(key, DEFAULT_RING_SIZE)), RING_SIZE_FLOOR, RING_SIZE_CAP)
+
+
+## data.stages.bond_interrupt.distress.hp_share_min, clamped to its range. A missing key reads 0.25.
+static func _distress_share_min(cfg_data: Dictionary) -> float:
+	var stages_v: Variant = cfg_data.get("stages", {})
+	var bi_v: Variant = (stages_v as Dictionary).get("bond_interrupt", {}) if stages_v is Dictionary else {}
+	var d_v: Variant = (bi_v as Dictionary).get("distress", {}) if bi_v is Dictionary else {}
+	var raw: Variant = (d_v as Dictionary).get("hp_share_min", DEFAULT_DISTRESS_SHARE) if d_v is Dictionary else DEFAULT_DISTRESS_SHARE
+	return clampf(float(raw), DISTRESS_SHARE_FLOOR, DISTRESS_SHARE_CAP)
