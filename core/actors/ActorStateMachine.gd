@@ -201,51 +201,12 @@ func advance_turn(context: Dictionary, logger: StructuredLogger, t: int) -> Dict
 	# PROG-010: check last_echo_standing
 	var last_echo_standing := _is_last_echo_standing(context)
 
-	# COMBAT-003 + V2-PROG-006 + V2-PROG-010 + V2-PROG-012 Phase 7: Absolute Fear Rule — dynamic threshold.
-	# Band base from refusal_thresholds_by_band (nascent=65, forming=80, grounded=88, whole=95) is now
-	# genuinely load-bearing: the calling value composes as an OFFSET on top of the band baseline
-	# instead of replacing it outright, so "nascent breaks sooner, whole holds longer" (GDD:1422) holds
-	# for every calling, not just uncalled.
-	# Priority chain:
-	#   1. calling_behavior.absolute_fear_offset present → threshold = clamp(band_base + offset, 0, 100)
-	#   2. else → threshold = band base (global fallback 80 if band itself is unconfigured)
-	# V2-PROG-012 Phase 7 review-fix: the legacy flat `absolute_fear_threshold` override
-	# (pre-Phase-7 config shape) is no longer read here — every calling_behavior entry in
-	# data/balance.json now authors absolute_fear_offset, and AGENTS.md's additive-schema
-	# exception for this story requires migrating every consumer rather than keeping a
-	# silent fallback alive. See tests/MaturityExpressionTests.gd's
-	# expr/legacy_absolute_fear_threshold_key_ignored for the regression guard.
-	var refusal_by_band: Dictionary = expr_cfg.get("refusal_thresholds_by_band", {})
-	var band_base_threshold: int    = int(refusal_by_band.get(_expression_band, \
-		cfg_data.get("emotion", {}).get("fear_threshold", 80)))
-	var fear_threshold: int
-	# V2-PROG-012 Phase 4: track WHICH rule set the final threshold so a refusal
-	# carries evidence of why the threshold sat where it did (combat.action_refused).
-	var fear_threshold_reason: String
-	if _calling_behavior.has("absolute_fear_offset"):
-		var fear_offset: int = int(_calling_behavior.get("absolute_fear_offset", 0))
-		fear_threshold = clampi(band_base_threshold + fear_offset, 0, 100)
-		fear_threshold_reason = "expression band + calling offset"
-	else:
-		fear_threshold = band_base_threshold
-		fear_threshold_reason = "expression band"
-	if last_echo_standing:
-		var ls_thresholds: Dictionary = expr_cfg.get("last_stand_fear_threshold", {})
-		if _expression_band == "whole":
-			fear_threshold = int(ls_thresholds.get("whole", 95))
-			fear_threshold_reason = "last stand"
-		elif _expression_band == "grounded":
-			fear_threshold = int(ls_thresholds.get("grounded", 88))
-			fear_threshold_reason = "last stand"
-		elif _expression_band == "forming":
-			fear_threshold = int(ls_thresholds.get("forming", 88))
-			fear_threshold_reason = "last stand"
-	# suppress_panic_spiral: raises threshold +5. Any band past the rawest gets relief.
-	if "suppress_panic_spiral" in resilience_traits and _expression_band != "nascent":
-		fear_threshold = min(fear_threshold + 5, 100)
-		fear_threshold_reason += " (steadied)"
+	# Absolute Fear Rule threshold. MaturityExpressionService owns the formula.
+	var fear_detail: Dictionary = MaturityExpressionService.refusal_threshold_detail(
+		_expression_band, _calling_behavior, resilience_traits, last_echo_standing, cfg_data)
+	var fear_threshold: int = int(fear_detail["threshold"])
 	_actor["_fear_threshold"]        = fear_threshold
-	_actor["_fear_threshold_reason"] = fear_threshold_reason
+	_actor["_fear_threshold_reason"] = str(fear_detail["reason"])
 
 	# V2-PROG-006: self_regulate tick — +3 morale per round. Any band past the rawest gets relief.
 	if _expression_band != "nascent" and "self_regulate" in resilience_traits:

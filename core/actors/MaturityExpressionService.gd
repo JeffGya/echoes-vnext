@@ -458,3 +458,41 @@ static func get_calling_behavior(actor: Dictionary, calling_cfg: Dictionary) -> 
 		return calling_cfg[calling]
 	# Fallback: uncalled behavior
 	return calling_cfg.get("uncalled", {})
+
+
+# ── Absolute Fear Rule threshold ──────────────────────────────────────────────
+
+# The fear level at which an Echo refuses to act. Combat and the stage rescue must
+# share this one formula, so do not copy it.
+# The last-stand override REPLACES the calling offset, and nascent has no override.
+static func refusal_threshold(band: String, calling_behavior: Dictionary, resilience_traits: Array,
+		last_echo_standing: bool, cfg_data: Dictionary) -> int:
+	return int(refusal_threshold_detail(band, calling_behavior, resilience_traits,
+		last_echo_standing, cfg_data)["threshold"])
+
+
+# Same as refusal_threshold(), plus "reason": which rule set the value.
+# combat.action_refused logs the reason, so its text is a recorded value.
+static func refusal_threshold_detail(band: String, calling_behavior: Dictionary, resilience_traits: Array,
+		last_echo_standing: bool, cfg_data: Dictionary) -> Dictionary:
+	var expr_cfg: Dictionary = cfg_data.get("maturity_expression", {})
+	var refusal_by_band: Dictionary = expr_cfg.get("refusal_thresholds_by_band", {})
+	var band_base: int = int(refusal_by_band.get(band,
+		cfg_data.get("emotion", {}).get("fear_threshold", 80)))
+	var threshold: int
+	var reason: String
+	if calling_behavior.has("absolute_fear_offset"):
+		threshold = clampi(band_base + int(calling_behavior.get("absolute_fear_offset", 0)), 0, 100)
+		reason = "expression band + calling offset"
+	else:
+		threshold = band_base
+		reason = "expression band"
+	if last_echo_standing and band in ["whole", "grounded", "forming"]:
+		var ls_thresholds: Dictionary = expr_cfg.get("last_stand_fear_threshold", {})
+		var ls_default: int = 95 if band == "whole" else 88
+		threshold = int(ls_thresholds.get(band, ls_default))
+		reason = "last stand"
+	if "suppress_panic_spiral" in resilience_traits and band != "nascent":
+		threshold = mini(threshold + 5, 100)
+		reason += " (steadied)"
+	return { "threshold": threshold, "reason": reason }

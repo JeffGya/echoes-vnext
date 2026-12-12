@@ -156,6 +156,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("expr/calling_character_preserved_at_same_band",        Callable(MaturityExpressionTests, "_t_calling_character_preserved_at_same_band"))
 	runner.register_test("expr/legacy_absolute_fear_threshold_key_ignored",      Callable(MaturityExpressionTests, "_t_legacy_absolute_fear_threshold_key_ignored"))
 	runner.register_test("expr/absolute_fear_offset_clamps_to_valid_range",      Callable(MaturityExpressionTests, "_t_absolute_fear_offset_clamps_to_valid_range"))
+	runner.register_test("expr/refusal_threshold_matches_old_inline_formula",   Callable(MaturityExpressionTests, "_t_refusal_threshold_matches_old_inline_formula"))
 
 
 # ─── Test 1 ────────────────────────────────────────────────────────────────
@@ -1603,7 +1604,7 @@ static func _t_legacy_absolute_fear_threshold_key_ignored() -> Dictionary:
 # inferring it from refuse/no-refuse — a refusal check alone couldn't
 # distinguish "clamped to 100" from "clamped to 1000", so this test pins the
 # exact clamped value.
-# Falsifiable: if the clampi() in ActorStateMachine.gd were removed, the high
+# Falsifiable: if the clampi() in MaturityExpressionService.refusal_threshold_detail() were removed, the high
 # case would resolve to 140 (not 100) and the low case to -35 (not 0) — both
 # assertions below fail.
 static func _t_absolute_fear_offset_clamps_to_valid_range() -> Dictionary:
@@ -1709,4 +1710,83 @@ static func _t_build_ctx_inputs_matches_old_inline_reader() -> Dictionary:
 			return { "ok": false, "error": "case %d: judgment %s vs %s" % [i, str(j_old), str(j_new)] }
 		if c[3] and (new_in["bonds"] as Array).size() != 1:
 			return { "ok": false, "error": "case %d: expected 1 living bond, got %d" % [i, (new_in["bonds"] as Array).size()] }
+	return { "ok": true }
+
+
+## Oracle: the ActorStateMachine Absolute Fear Rule block before V2-BOND-004 C0, copied verbatim
+## except that its locals became parameters. Do not edit it to follow the service.
+static func _old_inline_refusal(_expression_band: String, _calling_behavior: Dictionary,
+		resilience_traits: Array, last_echo_standing: bool, cfg_data: Dictionary) -> Dictionary:
+	var expr_cfg: Dictionary = cfg_data.get("maturity_expression", {})
+	var refusal_by_band: Dictionary = expr_cfg.get("refusal_thresholds_by_band", {})
+	var band_base_threshold: int    = int(refusal_by_band.get(_expression_band, \
+		cfg_data.get("emotion", {}).get("fear_threshold", 80)))
+	var fear_threshold: int
+	var fear_threshold_reason: String
+	if _calling_behavior.has("absolute_fear_offset"):
+		var fear_offset: int = int(_calling_behavior.get("absolute_fear_offset", 0))
+		fear_threshold = clampi(band_base_threshold + fear_offset, 0, 100)
+		fear_threshold_reason = "expression band + calling offset"
+	else:
+		fear_threshold = band_base_threshold
+		fear_threshold_reason = "expression band"
+	if last_echo_standing:
+		var ls_thresholds: Dictionary = expr_cfg.get("last_stand_fear_threshold", {})
+		if _expression_band == "whole":
+			fear_threshold = int(ls_thresholds.get("whole", 95))
+			fear_threshold_reason = "last stand"
+		elif _expression_band == "grounded":
+			fear_threshold = int(ls_thresholds.get("grounded", 88))
+			fear_threshold_reason = "last stand"
+		elif _expression_band == "forming":
+			fear_threshold = int(ls_thresholds.get("forming", 88))
+			fear_threshold_reason = "last stand"
+	if "suppress_panic_spiral" in resilience_traits and _expression_band != "nascent":
+		fear_threshold = min(fear_threshold + 5, 100)
+		fear_threshold_reason += " (steadied)"
+	return { "threshold": fear_threshold, "reason": fear_threshold_reason }
+
+
+# Parity grid: every band (plus one unconfigured), last stand on and off, each calling
+# offset kind, each trait case, and config shapes that change the threshold: the
+# production balance, empty config (all code defaults), a band missing from the table,
+# partial last-stand table, and float values.
+static func _t_refusal_threshold_matches_old_inline_formula() -> Dictionary:
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/balance.json"))
+	if not (raw is Dictionary) or not ((raw as Dictionary).get("data") is Dictionary):
+		return { "ok": false, "error": "could not load production balance.json" }
+	var cfgs: Array = [
+		(raw as Dictionary)["data"],
+		{},
+		{ "emotion": { "fear_threshold": 72.0 }, "maturity_expression": {
+			"refusal_thresholds_by_band": { "whole": 91 },
+			"last_stand_fear_threshold": { "grounded": 93.0 } } },
+		{ "maturity_expression": {
+			"refusal_thresholds_by_band": { "nascent": 60.0, "forming": 77.5, "grounded": 99, "whole": 100 },
+			"last_stand_fear_threshold": { "forming": 120, "grounded": 0, "whole": 97.9 } } },
+	]
+	var bands: Array = ["nascent", "forming", "grounded", "whole", "unconfigured"]
+	var behaviors: Array = [
+		{}, { "absolute_fear_offset": 0 }, { "absolute_fear_offset": -10 },
+		{ "absolute_fear_offset": 5.0 }, { "absolute_fear_offset": 50 }, { "absolute_fear_offset": -100 },
+	]
+	var trait_sets: Array = [[], ["suppress_panic_spiral"], ["self_regulate"], ["self_regulate", "suppress_panic_spiral"]]
+	var checked: int = 0
+	for ci in cfgs.size():
+		for band in bands:
+			for behavior in behaviors:
+				for traits in trait_sets:
+					for last_stand in [false, true]:
+						var want: Dictionary = _old_inline_refusal(band, behavior, traits, last_stand, cfgs[ci])
+						var got: Dictionary = MaturityExpressionService.refusal_threshold_detail(
+							band, behavior, traits, last_stand, cfgs[ci])
+						var got_int: int = MaturityExpressionService.refusal_threshold(
+							band, behavior, traits, last_stand, cfgs[ci])
+						if typeof(got["threshold"]) != TYPE_INT or int(got["threshold"]) != int(want["threshold"]) \
+								or got_int != int(want["threshold"]) or str(got["reason"]) != str(want["reason"]):
+							return { "ok": false, "error": "cfg %d band=%s behavior=%s traits=%s last_stand=%s: old=%s new=%s new_int=%d" % [
+								ci, band, str(behavior), str(traits), str(last_stand), str(want), str(got), got_int] }
+						checked += 1
+	if checked != 4 * 5 * 6 * 4 * 2:
+		return { "ok": false, "error": "parity grid ran %d cases" % checked }
 	return { "ok": true }
