@@ -227,9 +227,9 @@ func apply_emotion_recovery_if_needed(now_unix: int, t: int) -> void:
 	flow_ctx.request_save("emotion.recovery_clock")
 
 
-# V2-SANCTUM-001: sets a timed morale/fear recovery-rate modifier on every active party echo
-# after a run resolves (victory/defeat/withdrawal), then composes it with any active
-# V2-SANCTUM-002 institution condition modifier. Called from flow.go_state→SANCTUM (victory),
+# V2-SANCTUM-001: writes the timed "run.outcome" recovery source on every active party echo
+# after a run resolves (victory/defeat/withdrawal), then restarts the echo's
+# V2-SANCTUM-002 institution source at one step. Called from flow.go_state→SANCTUM (victory),
 # flow.go_state→SANCTUM defeat path, and encounter.retreat (withdrawal).
 func apply_run_emotion_modifiers(outcome: String, t: int) -> void:
 	var cfg := ConfigService.get_emotion_recovery_cfg(config_service)
@@ -265,7 +265,7 @@ func apply_run_emotion_modifiers(outcome: String, t: int) -> void:
 				fear_mul   = float(cfg.get("modifier_defeat_fear_mul",     0.5))
 			"withdrawal":
 				morale_mul = float(cfg.get("modifier_survived_morale_mul", 1.25))
-		EmotionRecoveryService.set_modifier(echo, morale_mul, fear_mul, ticks, logger, t)
+		EmotionRecoveryService.compose_modifier(echo, "run.outcome", morale_mul, fear_mul, ticks, logger, t)
 
 	# V2-SANCTUM-002: compose institution modifiers with run-outcome modifiers for party echoes
 	var _inst_cfg := ConfigService.get_institutions_cfg(config_service)
@@ -288,10 +288,13 @@ func apply_run_emotion_modifiers(outcome: String, t: int) -> void:
 			var inst_morale := float(b_cfg.get("morale_mul_" + cond, 1.0))
 			var inst_fear   := float(b_cfg.get("fear_mul_"   + cond, 1.0))
 			var inst_ticks  := int(b_cfg.get("ticks", ticks))
-			var rm: Dictionary = echo2.get("recovery_modifiers", {}) as Dictionary
-			var existing_morale := float(rm.get("morale_multiplier", 1.0))
-			var existing_fear   := float(rm.get("fear_multiplier",   1.0))
-			EmotionRecoveryService.set_modifier(echo2, existing_morale * inst_morale, existing_fear * inst_fear, inst_ticks, logger, t)
+			# D-70: a run outcome restarts the institution chain at one step, and the run entry
+			# takes the institution's ticks, as the single slot did before D-23.
+			EmotionRecoveryService.compose_modifier(echo2, "institution." + inst_for,
+				inst_morale, inst_fear, inst_ticks, logger, t)
+			var run_entry: Dictionary = (echo2["recovery_modifiers"] as Dictionary)["sources"]["run.outcome"]
+			EmotionRecoveryService.compose_modifier(echo2, "run.outcome",
+				float(run_entry["morale_mul"]), float(run_entry["fear_mul"]), inst_ticks, logger, t)
 
 	flow_ctx.request_save("emotion.run_modifier")
 

@@ -30,7 +30,7 @@ const _TESTS: Array = [
 	"party_rows_show_only_met_pairs",
 	"threshold_readers_agree_on_default",
 	"threshold_readers_diverge_when_config_moves",
-	"recovery_slot_last_writer_wins",
+	"recovery_slot_composes",
 	"judgment_bond_support_and_density",
 	"combat_bond_bias_and_style_pressure",
 	"tier_table_and_bond_type",
@@ -836,9 +836,9 @@ static func _t_threshold_readers_diverge_when_config_moves() -> Dictionary:
 
 # ── 11. the recovery slot ───────────────────────────────────────────────────
 
-## KNOWN DEFECT (V2-BOND-004 will change this): the recovery modifier is one slot. Each writer
-## overwrites it, so the last writer wins and an earlier grief is erased.
-static func _t_recovery_slot_last_writer_wins() -> Dictionary:
+## D-23 (fixed in B1, D-68): each writer keeps its own source entry. The slot reads the product, so
+## no writer erases another and the write order does not matter.
+static func _t_recovery_slot_composes() -> Dictionary:
 	var errs: Array = []
 	var cs := _cs()
 	var rows: Array = [["echo_0001", "echo_0002", 40]]
@@ -849,30 +849,36 @@ static func _t_recovery_slot_last_writer_wins() -> Dictionary:
 	var after_bond: Array = _mod(a["echo"])
 	(a["emo"] as EmotionConsequenceService).apply_run_emotion_modifiers("victory", _T)
 	_eq(errs, "A: grief set first", after_bond, [0.5, 1.5, 3])
-	_eq(errs, "A: run modifier erases grief", _mod(a["echo"]), [1.5, 1.0, 3])
+	_eq(errs, "A: grief and victory compose", _mod(a["echo"]), [0.75, 1.5, 3])
 
 	var b := _slot_fixture(cs, rows)
 	(b["emo"] as EmotionConsequenceService).apply_run_emotion_modifiers("victory", _T)
 	(b["bond"] as BondConsequenceService).apply_bond_aftermath_modifiers(_T, "win")
-	_eq(errs, "B: grief written last wins", _mod(b["echo"]), [0.5, 1.5, 3])
+	_eq(errs, "B: same result in the other order", _mod(b["echo"]), [0.75, 1.5, 3])
 
-	# The vow break writes the whole roster and overwrites in the same way.
+	# The vow break writes the whole roster; it composes with the grief.
 	var c := _slot_fixture(cs, rows)
 	(c["bond"] as BondConsequenceService).apply_bond_aftermath_modifiers(_T, "win")
 	var vow := VowConsequenceService.new(c["fc"], cs, EconomyService.new((c["fc"] as FlowContext).save_data), _logger())
 	vow.apply_vow_break_aftermath({ "vow_id": "tikoro_nko_agyina", "tier": 1, "morale_delta": 0, "fear_delta": 0, "ase_spent": 0, "bond_score_delta": 0 }, cs.get_balance(), _T)
-	_eq(errs, "vow break erases grief", _mod(c["echo"]), [0.5, 0.5, 3])
+	_eq(errs, "vow break composes with grief", _mod(c["echo"]), [0.25, 0.75, 3])
 
-	# Institution multiplies the existing slot and overwrites its ticks.
+	# Institution: its own entry, own ticks. The grief expires first, the hearth stays.
 	var d := _slot_fixture(cs, rows)
 	(d["bond"] as BondConsequenceService).apply_bond_aftermath_modifiers(_T, "win")
 	var dsave: Dictionary = (d["fc"] as FlowContext).save_data
 	(dsave["sanctum"] as Dictionary)["institutions"] = { "hearth": { "unlocked": true, "condition": "healthy", "occupant_ids": ["echo_0001"] } }
 	var bldg: Dictionary = ConfigService.get_buildings_cfg(cs)
-	InstitutionService.apply_institution_modifiers(dsave, bldg, ConfigService.get_institutions_cfg(cs), _logger(), _T)
+	var rec_cfg: Dictionary = ConfigService.get_emotion_recovery_cfg(cs)
+	InstitutionService.apply_institution_modifiers(dsave, bldg, ConfigService.get_institutions_cfg(cs), _logger(), _T, rec_cfg)
 	var hearth: Dictionary = bldg["hearth"]
-	_eqn(errs, "institution multiplies grief and sets its own ticks", _mod(d["echo"]),
-		[0.5 * float(hearth["morale_mul_healthy"]), 1.5 * float(hearth["fear_mul_healthy"]), int(hearth.get("ticks", 4))])
+	var h_m := float(hearth["morale_mul_healthy"])
+	var h_f := float(hearth["fear_mul_healthy"])
+	var h_t := int(hearth.get("ticks", 4))
+	_eqn(errs, "institution composes with grief", _mod(d["echo"]), [0.5 * h_m, 1.5 * h_f, h_t])
+	for _i in range(3):
+		EmotionRecoveryService.apply_recovery_from_elapsed([d["echo"]], 600, rec_cfg, 80, _logger(), _T)
+	_eqn(errs, "grief expires after 3 ticks, hearth stays", _mod(d["echo"]), [h_m, h_f, h_t - 3])
 
 	var echo: Dictionary = { "id": "x" }
 	EmotionRecoveryService.set_modifier(echo, 2.0, 3.0, -5, _logger(), _T)

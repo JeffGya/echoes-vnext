@@ -855,6 +855,16 @@ static func _legacy_aftermath(actors: Array, roster: Array, bonds: Array, outcom
 	return { "grief_ids": grief, "shared_survival_ids": shared }
 
 
+## D-68: the source key differs by design ("bond.grief" against the oracle's "legacy"), so the
+## oracle compares the cached aggregate fields only.
+static func _no_sources(roster: Array) -> Array:
+	var out: Array = roster.duplicate(true)
+	for e: Dictionary in out:
+		if e.get("recovery_modifiers", null) is Dictionary:
+			(e["recovery_modifiers"] as Dictionary).erase("sources")
+	return out
+
+
 static func _t_combat_aftermath_matches_legacy() -> Dictionary:
 	var errs: Array = []
 	var cs := _cs()
@@ -874,7 +884,7 @@ static func _t_combat_aftermath_matches_legacy() -> Dictionary:
 						fc.encounter_ctx.actors = actors
 						var got: Dictionary = BondConsequenceService.new(fc, cs, StructuredLogger.new()).apply_bond_aftermath_modifiers(0, outcome)
 						var new_roster: Array = (fc.save_data["sanctum"] as Dictionary)["roster"]
-						if JSON.stringify(got) != JSON.stringify(old) or JSON.stringify(new_roster) != JSON.stringify(old_roster):
+						if JSON.stringify(got) != JSON.stringify(old) or JSON.stringify(_no_sources(new_roster)) != JSON.stringify(_no_sources(old_roster)):
 							errs.append("%s %s %s %s %s" % [arches, ab, ac, kos, outcome])
 	if errs.size() > 5:
 		errs = errs.slice(0, 5) + ["... and more"]

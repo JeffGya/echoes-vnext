@@ -183,7 +183,7 @@ static func remove_echo(inst_id: String, echo_id: String, save_data: Dictionary,
 	return true
 
 
-static func apply_institution_modifiers(save_data: Dictionary, bldg_cfg: Dictionary, inst_cfg: Dictionary, logger: StructuredLogger, t: int) -> void:
+static func apply_institution_modifiers(save_data: Dictionary, bldg_cfg: Dictionary, inst_cfg: Dictionary, logger: StructuredLogger, t: int, recovery_cfg: Dictionary = {}) -> void:
 	var sanctum: Dictionary = _get_sanctum(save_data)
 	var roster: Array = sanctum.get("roster", []) as Array
 	for inst_id in ALL_INSTITUTIONS:
@@ -204,10 +204,8 @@ static func apply_institution_modifiers(save_data: Dictionary, bldg_cfg: Diction
 			var echo := _find_echo_in_roster(str(eid), roster)
 			if echo.is_empty():
 				continue
-			var rm: Dictionary = echo.get("recovery_modifiers", {}) as Dictionary
-			var existing_morale := float(rm.get("morale_multiplier", 1.0))
-			var existing_fear   := float(rm.get("fear_multiplier",   1.0))
-			EmotionRecoveryService.set_modifier(echo, existing_morale * inst_morale, existing_fear * inst_fear, ticks, logger, t)
+			EmotionRecoveryService.compound_modifier(echo, "institution." + inst_id,
+				inst_morale, inst_fear, ticks, recovery_cfg, logger, t)
 
 
 # ---- Lookup helpers ----
@@ -430,11 +428,11 @@ static func apply_passive_effects(save_data: Dictionary, hours_elapsed: float, i
 ## regardless of inst_cfg (it degrades to per-institution defaults via its own
 ## `inst_cfg.get(inst_id, {})` reads — see apply_passive_effects above). This asymmetry is
 ## original behaviour, not a bug introduced by this move; do not "fix" it here.
-static func run_settle_tick(save_data: Dictionary, inst_cfg: Dictionary, bldg_cfg: Dictionary, now_unix: int, hours_elapsed: float, logger: StructuredLogger, t: int) -> void:
+static func run_settle_tick(save_data: Dictionary, inst_cfg: Dictionary, bldg_cfg: Dictionary, now_unix: int, hours_elapsed: float, logger: StructuredLogger, t: int, recovery_cfg: Dictionary = {}) -> void:
 	if not inst_cfg.is_empty():
 		for inst_id in ALL_INSTITUTIONS:
 			update_condition(inst_id, save_data, inst_cfg.get(inst_id, {}) as Dictionary, now_unix, logger, t)
-		apply_institution_modifiers(save_data, bldg_cfg, inst_cfg, logger, t)
+		apply_institution_modifiers(save_data, bldg_cfg, inst_cfg, logger, t, recovery_cfg)
 
 	if hours_elapsed > 0.0:
 		apply_passive_effects(save_data, hours_elapsed, inst_cfg, logger, t)

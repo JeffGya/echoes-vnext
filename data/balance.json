@@ -301,7 +301,12 @@
 					"shared_survival_fear_mul": 0.7,
 					"shared_survival_ticks": 2
 				},
-				"modifier_vow_break_morale_mul": 0.5
+				"modifier_vow_break_morale_mul": 0.5,
+				"compose": {
+					"_comment": "V2-BOND-004 B1 (D-68): bounds on the composed recovery multiplier. Applied when the slot is read, and to a stored institution entry.",
+					"multiplier_floor": 0.25,
+					"multiplier_cap": 2.25
+				}
 			}
 		},
 		"weaving_rite": {

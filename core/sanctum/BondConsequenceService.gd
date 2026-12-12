@@ -141,7 +141,6 @@ func apply_bond_aftermath_modifiers(t: int, outcome: String) -> Dictionary:
 	if info.get("no_cfg", false):
 		return {}
 
-	# Same slot, last writer wins (EmotionRecoveryService.set_modifier overwrites). Compose is B1.
 	var mod_by_id: Dictionary = {}
 	for m_v in res["recovery_modifiers"]:
 		mod_by_id[str((m_v as Dictionary)["echo_id"])] = m_v
@@ -151,7 +150,8 @@ func apply_bond_aftermath_modifiers(t: int, outcome: String) -> Dictionary:
 		var echo: Dictionary = echo_v
 		var m: Variant = mod_by_id.get(str(echo.get("id", "")), null)
 		if m is Dictionary:
-			EmotionRecoveryService.set_modifier(echo, float(m["morale_mul"]), float(m["fear_mul"]), int(m["ticks"]), logger, t)
+			EmotionRecoveryService.compose_modifier(echo, "bond." + str(m["reason"]),
+				float(m["morale_mul"]), float(m["fear_mul"]), int(m["ticks"]), logger, t)
 
 	return { "grief_ids": info["grief_ids"], "shared_survival_ids": info["shared_survival_ids"] }
 
