@@ -702,6 +702,9 @@ func dispatch(action: Dictionary) -> Dictionary:
 
 			"stage.standoff_return":  # D-116: the standoff card's action, back to the path (or the Sanctum confirm)
 				_apply_action_outcome(_venture_controller().handle_standoff_return(action, t), t)
+
+			"stage.bond_interrupt.resolve":  # V2-BOND-004: the answer to a bond stop (rescue or abandon)
+				_apply_action_outcome(_venture_controller().handle_bond_interrupt_resolve(action, t), t)
 	
 			# ---- Stage Exploration V2-STAGE-003: NPC Contact conversation ----
 			# V2-INFRA-003 Phase 5 Slice C: routed to ContactController. The controller reports

@@ -344,6 +344,17 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 			"slot":         "cta.ignore_situation",
 		}
 
+	# The two answers to a bond stop; absent otherwise, so an idle snapshot keeps its key set.
+	# AGENT-WRITTEN placeholder labels (ANSWERS #89): Jeff has not approved them.
+	if has_bond:
+		for _bond_choice: String in ["rescue", "abandon"]:
+			actions["cta.bond_" + _bond_choice] = {
+				"type":   "stage.bond_interrupt.resolve",
+				"choice": _bond_choice,
+				"label":  "Go back" if _bond_choice == "rescue" else "Keep going",
+				"slot":   "cta.bond_" + _bond_choice,
+			}
+
 	# Stage-complete gate: ObjectiveModel.stage_completable (D-82). Skipping an optional
 	# objective is allowed; the "one overcome" term is the D94 guard, so a stage with no
 	# required objective cannot complete on entry or on dismissing a popup.

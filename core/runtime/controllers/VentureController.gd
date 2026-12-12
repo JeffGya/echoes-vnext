@@ -158,6 +158,8 @@ extends RefCounted
 ## Before Phase 8 this path silently used the "F" default, i.e. `"broken"`.
 const NO_COMBAT_GRADE: String = "C"
 const StagePartyStanceScript := preload("res://core/movement/StagePartyStance.gd")
+const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
+const BOND_CHOICES: Array[String] = ["rescue", "abandon"]
 
 var flow_ctx: FlowContext
 var config_service: ConfigService
@@ -244,6 +246,8 @@ func handle_advance_turn(_action: Dictionary, t: int) -> FlowActionOutcome:
 ## seam service); choice panel → overlay on the explore snapshot; everything else → the
 ## situation resolve card on flow.resolve.
 func handle_engage_situation(action: Dictionary, t: int) -> FlowActionOutcome:
+	if _bond_stop_pending():
+		return _refuse_while_bond_stop("stage.engage_situation", t)
 	var sit_id := str(action.get("situation_id", ""))
 	var verdict := _situation_engagement_service().engage_situation(sit_id, econ, t)
 	match str(verdict.get("outcome", "")):
@@ -283,6 +287,8 @@ func handle_engage_situation(action: Dictionary, t: int) -> FlowActionOutcome:
 ## stage.resolve_situation_choice — player picked an option on a choice overlay
 ## (obstacle / structure). Payload: { "situation_id": String, "choice_id": String }.
 func handle_resolve_situation_choice(action: Dictionary, t: int) -> FlowActionOutcome:
+	if _bond_stop_pending():
+		return _refuse_while_bond_stop("stage.resolve_situation_choice", t)
 	var verdict := _situation_engagement_service().resolve_situation_choice(
 		str(action.get("situation_id", "")), str(action.get("choice_id", "")), t
 	)
@@ -326,6 +332,8 @@ func _situation_resolve_outcome(verdict: Dictionary, t: int) -> FlowActionOutcom
 ## DETERMINISM: the turn_count READ below is the counterpart of the increment inside
 ## StageExploreTurnService.advance_turn(). Do not move either relative to the other.
 func handle_return_home(_action: Dictionary, t: int) -> FlowActionOutcome:
+	if _bond_stop_pending():
+		return _refuse_while_bond_stop("stage.return_home", t)
 	var _on_type := str(flow_ctx.last_snapshot.get("type", ""))
 	if _on_type != FlowStateIds.STAGE_EXPLORE:
 		logger.info(t, "stage.return.denied", "return_home refused: the party is not on the path", {
@@ -406,6 +414,8 @@ func handle_return_home(_action: Dictionary, t: int) -> FlowActionOutcome:
 ## Clears pending_situation_id — intel gathered (revealed state) is preserved. Party stays
 ## parked at the situation's position; the next Advance naturally bypasses it.
 func handle_ignore_situation(_action: Dictionary, t: int) -> FlowActionOutcome:
+	if _bond_stop_pending():
+		return _refuse_while_bond_stop("stage.ignore_situation", t)
 	var stage := RealmService.selected_stage(flow_ctx)
 	if stage.is_empty():
 		return FlowActionOutcome.handled_outcome()
@@ -476,6 +486,51 @@ func handle_dismiss_overlay(_action: Dictionary, t: int) -> FlowActionOutcome:
 	if RealmService.selected_stage(flow_ctx).is_empty():
 		return FlowActionOutcome.handled_outcome()
 	return FlowActionOutcome.snapshot_outcome(StageExploreSnapshotBuilder.build(flow_ctx, t))
+
+
+## stage.bond_interrupt.resolve — the Keeper answers the bond stop. Payload: { "choice": "rescue" | "abandon" }.
+## Both choices end the stop, so the party can always Advance again. A refusal writes nothing.
+func handle_bond_interrupt_resolve(action: Dictionary, t: int) -> FlowActionOutcome:
+	# Off the path, the explore snapshot this handler returns would replace another screen's snapshot.
+	if str(flow_ctx.last_snapshot.get("type", "")) != FlowStateIds.STAGE_EXPLORE:
+		logger.debug(t, "stage.bond_interrupt.refused", "The party is not on the path", { "reason_key": "not_on_path" })
+		return FlowActionOutcome.error_outcome("not_on_path")
+	if not _bond_stop_pending():
+		logger.debug(t, "stage.bond_interrupt.refused", "No bond stop waits for an answer", { "reason_key": "no_bond_stop" })
+		return FlowActionOutcome.error_outcome("no_bond_stop")
+	var choice := str(action.get("choice", ""))
+	if not BOND_CHOICES.has(choice):
+		logger.debug(t, "stage.bond_interrupt.refused", "Unknown bond stop choice", { "reason_key": "unknown_choice", "choice": choice })
+		return FlowActionOutcome.error_outcome("unknown_choice")
+	var stage := RealmService.selected_stage(flow_ctx)
+	var explore_map: Dictionary = stage["explore_map"]
+	var record: Dictionary = (explore_map[StageBondInterruptScript.PENDING_KEY] as Dictionary).duplicate(true)
+	StageBondInterruptScript.finish(explore_map, config_service)
+	_bond_interrupt_outcome(record, choice, t)
+	RealmService.write_stage_back(flow_ctx, stage)
+	flow_ctx.request_save("stage.bond_interrupt.resolve")
+	logger.info(t, "stage.bond_interrupt.resolved", "The Keeper answered the bond stop", {
+		"echo_id": str(record.get("echo_id", "")), "choice": choice })
+	return FlowActionOutcome.snapshot_outcome(StageExploreSnapshotBuilder.build(flow_ctx, t))
+
+
+## C5 SEAM: the bond consequence of the choice (situations `distress_rescue` and `distress_abandon`).
+## Empty until C5; the C6 rescue cost joins it there.
+func _bond_interrupt_outcome(_record: Dictionary, _choice: String, _t: int) -> Dictionary:
+	return BondService.new_outcome()
+
+
+## True while a bond stop waits on the selected stage. Every action that moves the party or leaves the
+## path refuses then, so no exit skips the choice (D-74 f); dispatch does not enforce a disabled slot.
+func _bond_stop_pending() -> bool:
+	var map_v: Variant = RealmService.selected_stage(flow_ctx).get("explore_map", {})
+	return map_v is Dictionary and (map_v as Dictionary).has(StageBondInterruptScript.PENDING_KEY)
+
+
+func _refuse_while_bond_stop(action_type: String, t: int) -> FlowActionOutcome:
+	logger.debug(t, "stage.bond_interrupt.refused", "A bond stop waits for an answer", {
+		"reason_key": "bond_pending", "action": action_type })
+	return FlowActionOutcome.error_outcome("bond_pending")
 
 
 # ---------------------------------------------------------------------------
@@ -584,6 +639,8 @@ func handle_ledger_mark_seen(t: int) -> FlowActionOutcome:
 ## and route to REALM_SELECT. `destination` overrides the non-completed destination (cta.continue
 ## on victory routes to SANCTUM instead of STAGE_MAP); realm completion always wins.
 func handle_complete_stage(action: Dictionary, t: int) -> FlowActionOutcome:
+	if _bond_stop_pending():
+		return _refuse_while_bond_stop("flow.complete_stage", t)
 	var realm := RealmService.get_active(flow_ctx)
 	var stage := RealmService.selected_stage(flow_ctx)
 	# The selected stage can still point to the last fight after the Realm advances.

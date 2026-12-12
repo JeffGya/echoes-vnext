@@ -43,6 +43,16 @@ const _TESTS: Array = [
 	"order_ambush_waits",
 	"stop_deterministic_double_run",
 	"escape_seed_unchanged",
+	"resolve_each_choice_ends_the_stop",
+	"resolve_gives_back_the_deferred_popup",
+	"resolve_with_nothing_pending_is_refused",
+	"resolve_unknown_choice_is_refused",
+	"resolve_routes_through_dispatch",
+	"gated_actions_refused_while_pending",
+	"gated_actions_pass_when_idle",
+	"bond_slots_only_while_pending",
+	"no_second_stop_after_resolve",
+	"dispatch_count_and_action_listed",
 ]
 
 const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
@@ -841,4 +851,191 @@ static func _t_escape_seed_unchanged() -> Dictionary:
 		_eq(errs, "stop only when on", _pending(rt).is_empty(), not enabled)
 	_eq(errs, "same seed path", seeds[0], seeds[1])
 	_eq(errs, "one turn", seeds[0], "stage.escape.stage.0.1")
+	return _res(errs)
+
+
+# ── C4: the answer to a bond stop (stage.bond_interrupt.resolve; D-74 f) ─────
+
+## A runtime whose first Advance raised a bond stop for Echo 0 (friend Echo 1), with the snapshot on the path.
+static func _rt_stopped(sits: Array = [], terrain: Dictionary = {}) -> FlowRuntime:
+	var rt := _rt(2, [[0, 1, 50]], { 0: 30 }, true, terrain, sits)
+	_adv(rt)
+	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+	rt.flow_ctx.save_request = false
+	return rt
+
+
+static func _resolve(rt: FlowRuntime, choice: Variant, t: int = 5) -> FlowActionOutcome:
+	return rt._venture_controller().handle_bond_interrupt_resolve({ "type": "stage.bond_interrupt.resolve", "choice": choice }, t)
+
+
+static func _t_resolve_each_choice_ends_the_stop() -> Dictionary:
+	var errs: Array = []
+	for choice: String in ["rescue", "abandon"]:
+		var rt := _rt_stopped()
+		if _pending(rt).is_empty():
+			return { "ok": false, "error": "fixture: no stop" }
+		var outcome := _resolve(rt, choice)
+		_eq(errs, "%s: no error" % choice, outcome.error_code, "")
+		_eq(errs, "%s: record cleared" % choice, _map(rt).has(StageBondInterruptScript.PENDING_KEY), false)
+		_eq(errs, "%s: cooldown started" % choice, _map(rt).get(StageBondInterruptScript.COOLDOWN_KEY, 0), 3)
+		_eq(errs, "%s: save requested" % choice, rt.flow_ctx.save_request, true)
+		var snap: Dictionary = outcome.replacement_snapshot
+		_eq(errs, "%s: rebuilt snapshot" % choice, outcome.has_replacement_snapshot, true)
+		_eq(errs, "%s: no bond key" % choice, (snap["data"] as Dictionary).has("bond_interrupt"), false)
+		_eq(errs, "%s: Advance enabled" % choice, snap["actions"]["cta.advance_turn"]["disabled"], false)
+		_eq(errs, "%s: Advance walks again" % choice, _adv(rt, 6), "advanced")
+		_eq(errs, "%s: Advance moved the party" % choice, (_map(rt)["last_traveled_path"] as Array).size() > 0, true)
+	return _res(errs)
+
+
+static func _t_resolve_gives_back_the_deferred_popup() -> Dictionary:
+	var errs: Array = []
+	var sit: Dictionary = SituationModel.make("sit.npc", SituationModel.TYPE_NPC, 2, 5, 901, false)
+	sit["revealed"] = true
+	var rt := _rt_stopped([sit], TraversalModelTests._corridor_terrain(30, 11, 5))
+	_eq(errs, "popup held in the record", _pending(rt).get("deferred_situation_id", ""), "sit.npc")
+	var outcome := _resolve(rt, "abandon")
+	_eq(errs, "popup back", _map(rt)["pending_situation_id"], "sit.npc")
+	_eq(errs, "engage slot back", (outcome.replacement_snapshot["actions"] as Dictionary).has("cta.engage_situation"), true)
+	return _res(errs)
+
+
+static func _t_resolve_with_nothing_pending_is_refused() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt(2, [[0, 1, 50]], {})
+	_adv(rt)
+	rt.flow_ctx.save_request = false
+	var before := JSON.stringify(rt.flow_ctx.save_data)
+	for choice: String in ["rescue", "abandon"]:
+		var outcome := _resolve(rt, choice)
+		_eq(errs, "%s: refused" % choice, outcome.error_code, "no_bond_stop")
+		_eq(errs, "%s: no snapshot" % choice, [outcome.has_replacement_snapshot, outcome.transition_to], [false, ""])
+	_eq(errs, "save bytes", JSON.stringify(rt.flow_ctx.save_data) == before, true)
+	_eq(errs, "no save request", rt.flow_ctx.save_request, false)
+	_eq(errs, "no cooldown started", _map(rt).has(StageBondInterruptScript.COOLDOWN_KEY), false)
+	return _res(errs)
+
+
+static func _t_resolve_unknown_choice_is_refused() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_stopped()
+	var before := JSON.stringify(rt.flow_ctx.save_data)
+	for choice: Variant in ["", "flee", "Rescue", null]:
+		_eq(errs, "%s: refused" % [choice], _resolve(rt, choice).error_code, "unknown_choice")
+	rt.flow_ctx.last_snapshot = { "type": FlowStateIds.STAGE_MAP, "data": {}, "actions": {}, "meta": {} }
+	_eq(errs, "off the path: refused", _resolve(rt, "rescue").error_code, "not_on_path")
+	_eq(errs, "save bytes", JSON.stringify(rt.flow_ctx.save_data) == before, true)
+	_eq(errs, "no save request", rt.flow_ctx.save_request, false)
+	_eq(errs, "stop still waits", _pending(rt).is_empty(), false)
+	return _res(errs)
+
+
+## The real dispatch path: the action reaches VentureController and the stop ends.
+static func _t_resolve_routes_through_dispatch() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_stopped()
+	var echo_id := str(_pending(rt)["echo_id"])
+	rt.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": "rescue" })
+	_eq(errs, "record cleared", _map(rt).has(StageBondInterruptScript.PENDING_KEY), false)
+	_eq(errs, "snapshot has no bond slots", (rt.flow_ctx.last_snapshot["actions"] as Dictionary).has("cta.bond_rescue"), false)
+	_eq(errs, "guard kept", (_map(rt)["stop_events_seen"] as Dictionary).has("party:" + echo_id), true)
+	return _res(errs)
+
+
+## Every handler that moves the party or leaves the path. [label, call].
+static func _gated_calls(rt: FlowRuntime) -> Array:
+	var vc := rt._venture_controller()
+	return [
+		["stage.return_home", func() -> FlowActionOutcome: return vc.handle_return_home({ "type": "stage.return_home" }, 9)],
+		["stage.engage_situation", func() -> FlowActionOutcome: return vc.handle_engage_situation({ "type": "stage.engage_situation", "situation_id": "sit.npc" }, 9)],
+		["stage.resolve_situation_choice", func() -> FlowActionOutcome: return vc.handle_resolve_situation_choice(
+			{ "type": "stage.resolve_situation_choice", "situation_id": "sit.npc", "choice_id": "x" }, 9)],
+		["stage.ignore_situation", func() -> FlowActionOutcome: return vc.handle_ignore_situation({ "type": "stage.ignore_situation" }, 9)],
+		["flow.complete_stage", func() -> FlowActionOutcome: return vc.handle_complete_stage({ "type": "flow.complete_stage" }, 9)],
+	]
+
+
+static func _npc() -> Dictionary:
+	var sit: Dictionary = SituationModel.make("sit.npc", SituationModel.TYPE_NPC, 20, 5, 901, false)
+	sit["revealed"] = true
+	return sit
+
+
+static func _t_gated_actions_refused_while_pending() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_stopped([_npc()])
+	if _pending(rt).is_empty():
+		return { "ok": false, "error": "fixture: no stop" }
+	var before := JSON.stringify(rt.flow_ctx.save_data)
+	var snap_before := JSON.stringify(rt.flow_ctx.last_snapshot)
+	for row: Array in _gated_calls(rt):
+		var outcome: FlowActionOutcome = (row[1] as Callable).call()
+		_eq(errs, "%s: refused" % row[0], outcome.error_code, "bond_pending")
+		_eq(errs, "%s: no snapshot, no transition" % row[0], [outcome.has_replacement_snapshot, outcome.transition_to, outcome.save_reasons.size()], [false, "", 0])
+	_eq(errs, "save bytes", JSON.stringify(rt.flow_ctx.save_data) == before, true)
+	_eq(errs, "no save request", rt.flow_ctx.save_request, false)
+	_eq(errs, "snapshot untouched", JSON.stringify(rt.flow_ctx.last_snapshot) == snap_before, true)
+	return _res(errs)
+
+
+## With nothing pending each of the five gated handlers runs its own body: none refuses with bond_pending.
+static func _t_gated_actions_pass_when_idle() -> Dictionary:
+	var errs: Array = []
+	var acted: Array = []
+	for i in 5:
+		var rt := _rt(2, [], {}, true, {}, [_npc()])
+		_map(rt)["pending_situation_id"] = "sit.npc"
+		rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+		rt.flow_ctx.save_request = false
+		var before := JSON.stringify(rt.flow_ctx.save_data)
+		var row: Array = _gated_calls(rt)[i]
+		var outcome: FlowActionOutcome = (row[1] as Callable).call()
+		_eq(errs, "%s: not refused" % row[0], outcome.error_code != "bond_pending", true)
+		# An unknown choice id makes resolve_situation_choice a no-op by its own rules; the other four must act.
+		if row[0] != "stage.resolve_situation_choice":
+			acted.append([row[0], JSON.stringify(rt.flow_ctx.save_data) != before or outcome.has_replacement_snapshot or outcome.transition_to != ""])
+	_eq(errs, "each handler acted", acted.filter(func(a: Array) -> bool: return not a[1]), [])
+	return _res(errs)
+
+
+static func _t_bond_slots_only_while_pending() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt(2, [[0, 1, 50]], { 0: 30 })
+	var idle: Array = (StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)["actions"] as Dictionary).keys()
+	idle.sort()
+	_adv(rt)
+	var acts: Dictionary = StageExploreSnapshotBuilder.build(rt.flow_ctx, 2)["actions"]
+	var extra: Array = acts.keys().filter(func(k: String) -> bool: return not idle.has(k))
+	extra.sort()
+	_eq(errs, "pending adds the two slots only", extra, ["cta.bond_abandon", "cta.bond_rescue"])
+	for choice: String in ["rescue", "abandon"]:
+		var a: Dictionary = acts["cta.bond_" + choice]
+		_eq(errs, "%s slot" % choice, [a["type"], a["choice"], a["slot"], a.get("disabled", false)],
+			["stage.bond_interrupt.resolve", choice, "cta.bond_" + choice, false])
+	_resolve(rt, "rescue")
+	var after: Array = (StageExploreSnapshotBuilder.build(rt.flow_ctx, 3)["actions"] as Dictionary).keys()
+	after.sort()
+	_eq(errs, "after resolve: idle key set", after, idle)
+	return _res(errs)
+
+
+## The guard still holds after a resolve: the same Echo, still burnt, raises no second stop on this path.
+static func _t_no_second_stop_after_resolve() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_stopped()
+	_resolve(rt, "abandon")
+	var verdicts: Array = []
+	for t in 6:
+		verdicts.append(_adv(rt, 10 + t))
+	_eq(errs, "no stop again", _map(rt).has(StageBondInterruptScript.PENDING_KEY), false)
+	_eq(errs, "never bond_pending", verdicts.has("bond_pending"), false)
+	return _res(errs)
+
+
+static func _t_dispatch_count_and_action_listed() -> Dictionary:
+	var errs: Array = []
+	var labels: Array = FlowTransactionTests._dispatch_action_labels()
+	_eq(errs, "count", [labels.size(), FlowTransactionTests.EXPECTED_ACTION_COUNT], [96, 96])
+	_eq(errs, "listed once", labels.count("stage.bond_interrupt.resolve"), 1)
 	return _res(errs)
