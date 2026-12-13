@@ -1343,7 +1343,7 @@ static func _shown_rows(bonds: Array) -> Dictionary:
 
 static func _t_visible_event_pair_shows_without_met() -> Dictionary:
 	var errs: Array = []
-	_eq(errs, "visible keys", BondService.VISIBLE_EVENT_KEYS, ["weave.non_chosen"])
+	_eq(errs, "visible keys", BondService.VISIBLE_EVENT_KEYS, ["weave.non_chosen", "bond.rescue", "bond.rescue_forced", "bond.abandon"])
 	var cfg: Dictionary = ConfigService.get_bond_cfg(_cs())
 	var bonds: Array = BondService.apply_pair_changes([], [
 		{ "a": "echo_0002", "b": "echo_0001", "delta": -8, "reason": "weave.non_chosen", "event_key": "weave.non_chosen" },

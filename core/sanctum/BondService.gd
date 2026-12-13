@@ -1,5 +1,6 @@
 # res://core/sanctum/BondService.gd
-# V2-BOND-004: the bond system. Pure static, no state, no RNG, no save call.
+# V2-BOND-004: the bond system. Pure static, no state, no save call. The one random draw is the rescue
+# split (D-34): a seeded stream from its own CampaignSeed path, rebuilt from the inputs on each call.
 # Ask: read-only questions about the bonds array. Resolve: situation to Outcome. Apply: the only writer.
 # `cfg` is the dictionary from ConfigService.get_bond_cfg(). A cfg that lacks a key
 # falls back to today's literal, so a caller may pass { "thresholds": {...} } alone.
@@ -39,8 +40,29 @@ const MET_SOURCE_DEPLOYED: String = "deployed"
 ## A `met` written before records carried a source.
 const MET_SOURCE_LEGACY: String = "legacy"
 ## Event keys the player sees happen. A pair with one of these in `events` shows on the party
-## screen before it meets (D-22). Phase C adds the rescue and abandon keys here.
-const VISIBLE_EVENT_KEYS: Array = ["weave.non_chosen"]
+## screen before it meets (D-22).
+const VISIBLE_EVENT_KEYS: Array = ["weave.non_chosen", "bond.rescue", "bond.rescue_forced", "bond.abandon"]
+
+## Path rescue and abandon numbers (p1-numbers groups 4 and 5), read from data.sanctum.bond_situations.
+## Each row is [default] or [default, floor, cap]; floor and cap exist only where p1 gives a range.
+const SITUATION_DEFAULTS: Dictionary = {
+	"rescue": {
+		"friend_gain": [8, 2, 15], "neutral_gain": [3, 0, 8], "gain_limit_per_pair_per_path": [16, 8, 30],
+		"rescued_morale": [6], "rescued_fear": [-8], "witness_friend_morale": [3], "witness_friend_fear": [-2],
+	},
+	"forced_rescue": { "bond_drop": [-3, -8, 0], "morale_drop": [-3], "split_drop": [-2, -6, 0] },
+	"abandon": {
+		"friend": [-10], "neutral": [-2], "rival": [0], "abandoned_morale": [-10], "abandoned_fear": [10],
+		"witness_friend_morale": [-5], "witness_friend_fear": [4], "witness_other_morale": [-1], "witness_other_fear": [1],
+	},
+}
+## Split chance (p1 group 5): A = 0.7 A_bond + 0.3 (1 - E), A_bond = (15 - strength) / 75, p = clamp((A - 0.25) / 0.5, 0, 1).
+const SPLIT_BOND_WEIGHT: float = 0.7
+const SPLIT_STRENGTH_ZERO: float = 15.0
+const SPLIT_STRENGTH_SPAN: float = 75.0
+const SPLIT_P_OFFSET: float = 0.25
+const SPLIT_P_SPAN: float = 0.5
+const MARK_LEFT_BEHIND: String = "left_behind"
 
 
 # ---------------------------------------------------------------------------
@@ -461,8 +483,14 @@ static func new_outcome(event_key: String = "") -> Dictionary:
 ##   combat_triggers  { actors, outcome, action_logs }  actors = encounter actors; only faction "echo" counts
 ##   combat_aftermath { actors, outcome, roster_ids }
 ##   rival_seeds      { actors, incidents }
+##   distress_rescue  { record, party, cfg_data, seed_root, stage_id, gains }  record = explore_map.pending_bond_interrupt
+##   distress_abandon { record, party }
 static func resolve(situation: String, inputs: Dictionary, bonds: Array, cfg: Dictionary) -> Dictionary:
 	match situation:
+		"distress_rescue":
+			return _resolve_distress_rescue(inputs, bonds, cfg)
+		"distress_abandon":
+			return _resolve_distress_abandon(inputs, bonds, cfg)
 		"combat_triggers":
 			return _resolve_combat_triggers(inputs, bonds, cfg)
 		"combat_aftermath":
@@ -812,6 +840,150 @@ static func _resolve_rival_seeds(inputs: Dictionary, bonds: Array, cfg: Dictiona
 	return out
 
 
+## The Keeper chose Go back (D-04, D-21, D-34, D-45). Each candidate of the stop record still in `party` is a rescuer:
+##   willing (record flag not reluctant): friend +friend_gain, else +neutral_gain (a rival 0), cut to what is left of
+##     gain_limit_per_pair_per_path in `gains` ({ "a|b": gain so far on this path }).
+##   forced (reluctant): bond_drop toward the rescued Echo, morale_drop, and with chance p a split_drop toward
+##     each willing rescuer. The draw reads only this rescuer's own seed path.
+## The rescued Echo gets rescued_morale / rescued_fear; each friend of the rescued Echo gets the witness pair.
+## Types and strengths are read before any change. info.gains_after is the new `gains` map.
+static func _resolve_distress_rescue(inputs: Dictionary, bonds: Array, cfg: Dictionary) -> Dictionary:
+	var out: Dictionary = new_outcome("bond.rescue")
+	var rec: Dictionary = inputs.get("record", {}) if inputs.get("record", {}) is Dictionary else {}
+	var rescued_id := str(rec.get("echo_id", ""))
+	var rescue: Dictionary = situation_numbers(cfg, "rescue")
+	var forced: Dictionary = situation_numbers(cfg, "forced_rescue")
+	var party: Array = inputs.get("party", []) if inputs.get("party", []) is Array else []
+	var ctx := { "party": party, "bonds": bonds, "cfg_data": inputs.get("cfg_data", {}) }
+	var gains: Dictionary = (inputs.get("gains", {}) as Dictionary).duplicate() if inputs.get("gains", {}) is Dictionary else {}
+	var thresholds: Dictionary = _thresholds(cfg)
+	var rows: Array = []
+	var wanting: Array = []
+	for c_v in _candidates_in_party(rec, party):
+		var c: Dictionary = c_v
+		var id := str(c["echo_id"])
+		var pull: Dictionary = pull_of(id, rescued_id, ctx, cfg)
+		var strength := int(pull["strength"])
+		var row := { "echo_id": id, "type": get_bond_type(strength, thresholds), "strength": strength,
+			"reluctant": bool(c.get("reluctant", false)), "result": "willing", "gain": 0, "gain_limited": false, "p": 0.0, "split": false }
+		if row["reluctant"]:
+			row["result"] = "forced"
+			row["gain"] = int(forced["bond_drop"])
+			row["p"] = split_chance(strength, float((pull["parts"] as Dictionary)["emotion"]))
+			(out["pair_changes"] as Array).append(_pair_change(id, rescued_id, int(forced["bond_drop"]), "rescue_forced", "bond.rescue_forced"))
+			(out["emotion_deltas"] as Array).append({ "echo_id": id, "morale": int(forced["morale_drop"]), "fear": 0, "reason": "bond.rescue_forced", "step": 0 })
+		else:
+			var base: int = int(rescue["friend_gain"]) if row["type"] == "friend" else (int(rescue["neutral_gain"]) if row["type"] == "neutral" else 0)
+			var key := "|".join(canonical_pair(id, rescued_id))
+			var used := int(gains.get(key, 0))
+			var gain := clampi(base, 0, maxi(0, int(rescue["gain_limit_per_pair_per_path"]) - used))
+			row["gain"] = gain
+			row["gain_limited"] = gain < base
+			if gain > 0:
+				gains[key] = used + gain
+				(out["pair_changes"] as Array).append(_pair_change(id, rescued_id, gain, "rescue", "bond.rescue"))
+			wanting.append(id)
+		rows.append(row)
+	# Draws come after the loop: a split reaches every willing rescuer, also one later in party order.
+	var split_pairs: Array = []
+	for row_v in rows:
+		var row: Dictionary = row_v
+		if row["result"] != "forced":
+			continue
+		var path := split_seed_path(str(inputs.get("stage_id", "")), int(rec.get("turn", 0)), str(row["echo_id"]), rescued_id)
+		row["split"] = split_roll(float(row["p"]), int(inputs.get("seed_root", 0)), path)
+		if row["split"]:
+			for w in wanting:
+				(out["pair_changes"] as Array).append(_pair_change(str(row["echo_id"]), str(w), int(forced["split_drop"]), "rescue_split", "bond.rescue_forced"))
+				split_pairs.append([str(row["echo_id"]), str(w)])
+	(out["emotion_deltas"] as Array).append({ "echo_id": rescued_id, "morale": int(rescue["rescued_morale"]),
+		"fear": int(rescue["rescued_fear"]), "reason": "bond.rescue.rescued", "step": 0 })
+	var witnesses: Array = []
+	for row_v in rows:
+		if (row_v as Dictionary)["type"] == "friend":
+			witnesses.append(str((row_v as Dictionary)["echo_id"]))
+			(out["emotion_deltas"] as Array).append({ "echo_id": str((row_v as Dictionary)["echo_id"]), "morale": int(rescue["witness_friend_morale"]),
+				"fear": int(rescue["witness_friend_fear"]), "reason": "bond.rescue.witness", "step": 0 })
+	var info: Dictionary = out["info"]
+	info["situation"] = "distress_rescue"
+	info["rescued_id"] = rescued_id
+	info["rescuers"] = rows
+	info["split_pairs"] = split_pairs
+	info["witness_friend_ids"] = witnesses
+	info["gains_after"] = gains
+	# D-69 is open (what the fear multiplier means), so no relief recovery modifier is written, flag or not.
+	info["relief_enabled"] = bool(_situation_block(cfg, "relief").get("enabled", false))
+	return out
+
+
+## The Keeper chose Keep going (D-26, D-31). For each candidate still in `party`: the pair with the abandoned Echo moves by
+## the abandon value for its type (read before any change), gets the `left_behind` mark, and the candidate takes the
+## friend or other witness pair. The abandoned Echo takes abandoned_morale / abandoned_fear.
+static func _resolve_distress_abandon(inputs: Dictionary, bonds: Array, cfg: Dictionary) -> Dictionary:
+	var out: Dictionary = new_outcome("bond.abandon")
+	var rec: Dictionary = inputs.get("record", {}) if inputs.get("record", {}) is Dictionary else {}
+	var abandoned_id := str(rec.get("echo_id", ""))
+	var ab: Dictionary = situation_numbers(cfg, "abandon")
+	var party: Array = inputs.get("party", []) if inputs.get("party", []) is Array else []
+	var rows: Array = []
+	var marked: Array = []
+	for c_v in _candidates_in_party(rec, party):
+		var id := str((c_v as Dictionary)["echo_id"])
+		var pair: Dictionary = view(bonds, cfg, id, abandoned_id)
+		var type := str(pair["type"])
+		var delta := int(ab[type])
+		if delta != 0:
+			(out["pair_changes"] as Array).append(_pair_change(id, abandoned_id, delta, "abandon_" + type, "bond.abandon"))
+		(out["marks_add"] as Array).append({ "a": id, "b": abandoned_id, "mark": MARK_LEFT_BEHIND })
+		marked.append(canonical_pair(id, abandoned_id))
+		var side := "friend" if type == "friend" else "other"
+		(out["emotion_deltas"] as Array).append({ "echo_id": id, "morale": int(ab["witness_%s_morale" % side]),
+			"fear": int(ab["witness_%s_fear" % side]), "reason": "bond.abandon.witness", "step": 0 })
+		rows.append({ "echo_id": id, "type": type, "strength": int(pair["strength"]), "delta": delta })
+	(out["emotion_deltas"] as Array).append({ "echo_id": abandoned_id, "morale": int(ab["abandoned_morale"]),
+		"fear": int(ab["abandoned_fear"]), "reason": "bond.abandon.abandoned", "step": 0 })
+	var info: Dictionary = out["info"]
+	info["situation"] = "distress_abandon"
+	info["abandoned_id"] = abandoned_id
+	info["others"] = rows
+	info["marks_added"] = marked
+	return out
+
+
+## Stop record candidates whose Echo is in `party`, in record order.
+static func _candidates_in_party(rec: Dictionary, party: Array) -> Array:
+	var ids: Dictionary = {}
+	for e_v in party:
+		if e_v is Dictionary:
+			ids[str((e_v as Dictionary).get("id", ""))] = true
+	var out: Array = []
+	for c_v in (rec.get("candidates", []) if rec.get("candidates", []) is Array else []):
+		if c_v is Dictionary and ids.has(str((c_v as Dictionary).get("echo_id", ""))):
+			out.append(c_v)
+	return out
+
+
+## The chance that a forced rescue splits the party (p1 group 5). `emotion_term` is the pull's emotion term, 0..1.
+static func split_chance(strength: int, emotion_term: float) -> float:
+	var a_bond: float = (SPLIT_STRENGTH_ZERO - float(strength)) / SPLIT_STRENGTH_SPAN
+	var a: float = SPLIT_BOND_WEIGHT * a_bond + (1.0 - SPLIT_BOND_WEIGHT) * (1.0 - clampf(emotion_term, 0.0, 1.0))
+	return clampf((a - SPLIT_P_OFFSET) / SPLIT_P_SPAN, 0.0, 1.0)
+
+
+## One stream per forced rescuer per stop. Read by no other system.
+static func split_seed_path(stage_id: String, turn: int, rescuer_id: String, rescued_id: String) -> String:
+	return "bond.rescue_split.%s.%d.%s.%s" % [stage_id, turn, rescuer_id, rescued_id]
+
+
+## p 0 never splits and p 1 always splits, with no draw. Otherwise one randf() on the path's own stream.
+static func split_roll(p: float, seed_root: int, path: String) -> bool:
+	if p <= 0.0:
+		return false
+	if p >= 1.0:
+		return true
+	return CampaignSeed.get_rng_from(seed_root, path).randf() < p
+
+
 # ---------------------------------------------------------------------------
 # Apply face: the only bond writer.
 # ---------------------------------------------------------------------------
@@ -924,6 +1096,25 @@ static func apply_pair_changes(bonds: Array, pair_changes: Array, cfg: Dictionar
 	return bonds
 
 
+## Adds each { a, b, mark } once to its canonical pair; a missing pair gets a strength-0 record. Nothing here
+## removes a mark: a mark stays until a repair clears it (D-31). Returns `bonds`.
+static func apply_marks(bonds: Array, marks_add: Array) -> Array:
+	for m_v in marks_add:
+		if not (m_v is Dictionary):
+			continue
+		var m: Dictionary = m_v
+		var pair := canonical_pair(str(m.get("a", "")), str(m.get("b", "")))
+		var edge: Dictionary = get_edge(bonds, pair[0], pair[1])
+		if edge.is_empty():
+			edge = new_pair_record(pair[0], pair[1])
+			bonds.append(edge)
+		var marks: Array = edge.get("marks", []) if edge.get("marks", []) is Array else []
+		if not (str(m.get("mark", "")) in marks):
+			marks.append(str(m.get("mark", "")))
+		edge["marks"] = marks
+	return bonds
+
+
 ## Writes `met` = { source, t } on each canonical pair that has none. A missing pair gets a
 ## strength-0 record. The first meeting stays. Returns `bonds`.
 static func record_met(bonds: Array, pairs: Array, source: String, t: int) -> Array:
@@ -1025,6 +1216,25 @@ static func _ring_size(cfg: Dictionary, key: String) -> int:
 	var v: Variant = cfg.get("limits", {})
 	var limits: Dictionary = v if v is Dictionary else {}
 	return clampi(int(limits.get(key, DEFAULT_RING_SIZE)), RING_SIZE_FLOOR, RING_SIZE_CAP)
+
+
+## One block of data.sanctum.bond_situations ("rescue", "forced_rescue", "abandon") as ints: a missing key reads its
+## default, a key with a p1 range is clamped to it.
+static func situation_numbers(cfg: Dictionary, block: String) -> Dictionary:
+	var raw: Dictionary = _situation_block(cfg, block)
+	var spec: Dictionary = SITUATION_DEFAULTS.get(block, {})
+	var out: Dictionary = {}
+	for key: String in spec:
+		var row: Array = spec[key]
+		var v := int(raw.get(key, row[0]))
+		out[key] = clampi(v, int(row[1]), int(row[2])) if row.size() == 3 else v
+	return out
+
+
+static func _situation_block(cfg: Dictionary, block: String) -> Dictionary:
+	var s_v: Variant = cfg.get("situations", {})
+	var b_v: Variant = (s_v as Dictionary).get(block, {}) if s_v is Dictionary else {}
+	return b_v if b_v is Dictionary else {}
 
 
 ## data.stages.bond_interrupt.distress.hp_share_min, clamped to its range. A missing key reads 0.25.

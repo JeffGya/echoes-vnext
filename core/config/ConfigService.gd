@@ -165,6 +165,7 @@ static func get_bond_cfg(config_service: ConfigService) -> Dictionary:
 		"bond_scale": _data_subtree(config_service, ["maturity_expression", "autonomy_outputs", "bond_scale"]),
 		"limits": _data_subtree(config_service, ["sanctum", "bond_limits"]),
 		"pull": _data_subtree(config_service, ["sanctum", "bond_pull"]),
+		"situations": _data_subtree(config_service, ["sanctum", "bond_situations"]),
 	}
 
 

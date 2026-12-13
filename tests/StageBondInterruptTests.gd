@@ -53,6 +53,22 @@ const _TESTS: Array = [
 	"bond_slots_only_while_pending",
 	"no_second_stop_after_resolve",
 	"dispatch_count_and_action_listed",
+	"c5_config_block",
+	"c5_rescue_friend_and_neutral_gain",
+	"c5_forced_rescue_drop_morale_and_p",
+	"c5_split_chance_values",
+	"c5_split_reaches_every_wanting_echo",
+	"c5_floor_near_minus_60",
+	"c5_gain_limit_across_two_stops",
+	"c5_abandon_by_type_and_witnesses",
+	"c5_left_behind_mark_survives_save",
+	"c5_visible_keys_show_unmet_pair",
+	"c5_shared_budget",
+	"c5_deterministic_and_seed_path",
+	"c5_no_echofactory_and_one_stream",
+	"c5_disabled_flow_changes_nothing",
+	"c5_outcome_info_shape",
+	"c5_gains_key_carried_and_dropped",
 ]
 
 const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
@@ -1038,4 +1054,329 @@ static func _t_dispatch_count_and_action_listed() -> Dictionary:
 	var labels: Array = FlowTransactionTests._dispatch_action_labels()
 	_eq(errs, "count", [labels.size(), FlowTransactionTests.EXPECTED_ACTION_COUNT], [96, 96])
 	_eq(errs, "listed once", labels.count("stage.bond_interrupt.resolve"), 1)
+	return _res(errs)
+
+
+# ── C5: the rescue and abandon situations (D-04, D-21, D-26, D-31, D-34, D-45, D-46) ─────
+# Real Echoes, real bond records, the shipped numbers. The stop is raised by the real Advance, then answered by the handler.
+
+## A runtime stopped for Echo 0 (stage damage 30, fear `fear0`). `bonds` rows as in _rt; Echo 0 needs a friend.
+static func _rt_c5(n: int, bonds: Array, fear0: int = 20) -> FlowRuntime:
+	var rt := _rt(n, bonds, { 0: 30 })
+	for i in n:
+		(rt.flow_ctx.save_data["sanctum"]["roster"][i]["emotion"] as Dictionary)["fear_current"] = fear0 if i == 0 else 20
+	_adv(rt)
+	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+	return rt
+
+
+static func _str(rt: FlowRuntime, i: int, j: int) -> int:
+	return int(BondService.get_edge(rt.flow_ctx.save_data["sanctum"]["bonds"], _id(rt, i), _id(rt, j)).get("strength", 0))
+
+
+static func _edge_of(rt: FlowRuntime, i: int, j: int) -> Dictionary:
+	return BondService.get_edge(rt.flow_ctx.save_data["sanctum"]["bonds"], _id(rt, i), _id(rt, j))
+
+
+static func _emo(rt: FlowRuntime, i: int) -> Array:
+	var e: Dictionary = rt.flow_ctx.save_data["sanctum"]["roster"][i]["emotion"]
+	return [int(e["morale_current"]), int(e["fear_current"])]
+
+
+static func _last_event(rt: FlowRuntime, i: int, j: int) -> Dictionary:
+	var ev: Array = _edge_of(rt, i, j).get("events", [])
+	return ev.back() if not ev.is_empty() else {}
+
+
+## The real handler (stage.bond_interrupt.resolve) with the given choice.
+static func _answer(rt: FlowRuntime, choice: String, t: int = 5) -> FlowActionOutcome:
+	return _resolve(rt, choice, t)
+
+
+static func _pull(rt: FlowRuntime, i: int, rescued: int) -> Dictionary:
+	var ctx := { "party": StageBondInterruptScript.party_of(rt.flow_ctx.save_data), "bonds": rt.flow_ctx.save_data["sanctum"]["bonds"],
+		"cfg_data": ConfigService.get_balance_data(rt.config_service) }
+	return BondService.pull_of(_id(rt, i), _id(rt, rescued), ctx, ConfigService.get_bond_cfg(rt.config_service))
+
+
+static func _t_c5_config_block() -> Dictionary:
+	var errs: Array = []
+	var cs := ConfigService.new()
+	cs.load_balance()
+	var cfg := ConfigService.get_bond_cfg(cs)
+	_eq(errs, "rescue", BondService.situation_numbers(cfg, "rescue"), { "friend_gain": 8, "neutral_gain": 3, "gain_limit_per_pair_per_path": 16,
+		"rescued_morale": 6, "rescued_fear": -8, "witness_friend_morale": 3, "witness_friend_fear": -2 })
+	_eq(errs, "forced", BondService.situation_numbers(cfg, "forced_rescue"), { "bond_drop": -3, "morale_drop": -3, "split_drop": -2 })
+	_eq(errs, "abandon", BondService.situation_numbers(cfg, "abandon"), { "friend": -10, "neutral": -2, "rival": 0, "abandoned_morale": -10,
+		"abandoned_fear": 10, "witness_friend_morale": -5, "witness_friend_fear": 4, "witness_other_morale": -1, "witness_other_fear": 1 })
+	_eq(errs, "relief stub ships off", cfg["situations"]["relief"]["enabled"], false)
+	_eq(errs, "missing block reads defaults", BondService.situation_numbers({}, "rescue")["friend_gain"], 8)
+	var wild := { "situations": { "rescue": { "friend_gain": 99, "neutral_gain": -5, "gain_limit_per_pair_per_path": 1 },
+		"forced_rescue": { "bond_drop": -50, "split_drop": 4 } } }
+	_eq(errs, "rescue clamps", [BondService.situation_numbers(wild, "rescue")["friend_gain"], BondService.situation_numbers(wild, "rescue")["neutral_gain"],
+		BondService.situation_numbers(wild, "rescue")["gain_limit_per_pair_per_path"]], [15, 0, 8])
+	_eq(errs, "forced clamps", [BondService.situation_numbers(wild, "forced_rescue")["bond_drop"], BondService.situation_numbers(wild, "forced_rescue")["split_drop"]], [-8, 0])
+	return _res(errs)
+
+
+static func _t_c5_rescue_friend_and_neutral_gain() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(3, [[0, 1, 50], [0, 2, 20]])
+	var cands: Array = _pending(rt).get("candidates", [])
+	_eq(errs, "fixture: both willing", cands.map(func(c: Dictionary) -> bool: return bool(c["reluctant"])), [false, false])
+	_eq(errs, "no error", _answer(rt, "rescue").error_code, "")
+	_eq(errs, "friend +8", _str(rt, 0, 1), 58)
+	_eq(errs, "willing neutral +3", _str(rt, 0, 2), 23)
+	var ev := _last_event(rt, 0, 1)
+	_eq(errs, "event", [ev.get("event_key"), ev.get("reason"), ev.get("delta"), ev.get("t")], ["bond.rescue", "rescue", 8, 5])
+	_eq(errs, "rescued +6 / -8", _emo(rt, 0), [66, 12])
+	_eq(errs, "friend witness +3 / -2", _emo(rt, 1), [63, 18])
+	_eq(errs, "neutral is no witness", _emo(rt, 2), [60, 20])
+	var drift: Dictionary = rt.flow_ctx.save_data["sanctum"]["roster"][0]["emotion"].get("_last_drift", {})
+	_eq(errs, "written by EmotionService", drift.get("cause", ""), "bond.rescue.rescued")
+	_eq(errs, "gains saved", _map(rt).get(StageBondInterruptScript.GAINS_KEY, {}),
+		{ "|".join(BondService.canonical_pair(_id(rt, 0), _id(rt, 1))): 8, "|".join(BondService.canonical_pair(_id(rt, 0), _id(rt, 2))): 3 })
+	_eq(errs, "no mark on a rescue", _edge_of(rt, 0, 1)["marks"], [])
+	return _res(errs)
+
+
+static func _t_c5_forced_rescue_drop_morale_and_p() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(3, [[0, 1, 50], [0, 2, -40]])
+	var pull := _pull(rt, 2, 0)
+	var want_p := BondService.split_chance(-40, float(pull["parts"]["emotion"]))
+	var rec := _pending(rt).duplicate(true)
+	_eq(errs, "fixture: rival reluctant", (rec["candidates"] as Array)[1]["reluctant"], true)
+	var out := BondService.resolve("distress_rescue", { "record": rec, "party": StageBondInterruptScript.party_of(rt.flow_ctx.save_data),
+		"cfg_data": ConfigService.get_balance_data(rt.config_service), "seed_root": 900, "stage_id": rt.flow_ctx.stage_id, "gains": {} },
+		rt.flow_ctx.save_data["sanctum"]["bonds"], ConfigService.get_bond_cfg(rt.config_service))
+	var row: Dictionary = out["info"]["rescuers"][1]
+	_eq(errs, "row", [row["result"], row["type"], row["gain"]], ["forced", "rival", -3])
+	_eq(errs, "p from the formula", is_equal_approx(float(row["p"]), want_p), true)
+	_answer(rt, "rescue")
+	_eq(errs, "forced drop -3", _str(rt, 0, 2), -43)
+	_eq(errs, "forced event", [_last_event(rt, 0, 2).get("event_key"), _last_event(rt, 0, 2).get("reason")], ["bond.rescue_forced", "rescue_forced"])
+	_eq(errs, "reluctant morale -3, fear same", _emo(rt, 2), [57, 20])
+	_eq(errs, "split follows the row", _str(rt, 1, 2), -2 if bool(row["split"]) else 0)
+	_eq(errs, "no gain recorded for a forced pair", (_map(rt).get(StageBondInterruptScript.GAINS_KEY, {}) as Dictionary).has(
+		"|".join(BondService.canonical_pair(_id(rt, 0), _id(rt, 2)))), false)
+	return _res(errs)
+
+
+static func _t_c5_split_chance_values() -> Dictionary:
+	var errs: Array = []
+	var cases: Array = [[15, 1.0, 0.0], [15, 0.0, 0.1], [0, 0.5, 0.08], [-60, 1.0, 0.9], [-60, 0.0, 1.0], [90, 0.0, 0.0], [-100, 1.0, 1.0], [14, 0.8, 0.0]]
+	for c: Array in cases:
+		var p := BondService.split_chance(int(c[0]), float(c[1]))
+		_eq(errs, "p(%d, %.2f)" % [c[0], c[1]], is_equal_approx(p, float(c[2])), true)
+	_eq(errs, "exact 0 is exact", BondService.split_chance(15, 1.0) == 0.0, true)
+	_eq(errs, "exact 1 is exact", BondService.split_chance(-60, 0.0) == 1.0, true)
+	_eq(errs, "p 0 never splits", BondService.split_roll(0.0, 1, "x"), false)
+	_eq(errs, "p 1 always splits", BondService.split_roll(1.0, 1, "x"), true)
+	var hits: int = 0
+	for i in 200:
+		if BondService.split_roll(0.5, 77, "bond.rescue_split.s.%d.a.b" % i):
+			hits += 1
+	_eq(errs, "p 0.5 splits some, not all", hits > 60 and hits < 140, true)
+	return _res(errs)
+
+
+## Strength -90 gives p 1 (no draw): the split reaches each willing rescuer; the floor keeps the -90 pair where it is.
+static func _t_c5_split_reaches_every_wanting_echo() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(4, [[0, 1, 50], [0, 2, 60], [0, 3, -90], [1, 3, 10]])
+	_answer(rt, "rescue")
+	_eq(errs, "split -2 toward each willing", [_str(rt, 1, 3), _str(rt, 2, 3)], [8, -2])
+	_eq(errs, "split event", [_last_event(rt, 1, 3).get("event_key"), _last_event(rt, 1, 3).get("reason")], ["bond.rescue_forced", "rescue_split"])
+	_eq(errs, "gains", [_str(rt, 0, 1), _str(rt, 0, 2)], [58, 68])
+	_eq(errs, "below the floor: no lower", _str(rt, 0, 3), -90)
+	_eq(errs, "floor event", _last_event(rt, 0, 3).get("clamped", {}), { "reason": "floor", "requested": -3, "applied": 0 })
+	return _res(errs)
+
+
+static func _t_c5_floor_near_minus_60() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(3, [[0, 1, 50], [0, 2, -59]])
+	_answer(rt, "rescue")
+	_eq(errs, "stops at -60", _str(rt, 0, 2), -60)
+	_eq(errs, "clamped", _last_event(rt, 0, 2).get("clamped", {}), { "reason": "floor", "requested": -3, "applied": -1 })
+	var rt3 := _rt_c5(2, [[0, 1, 100]])
+	_answer(rt3, "rescue")
+	_eq(errs, "strength cap 100", _str(rt3, 0, 1), 100)
+	return _res(errs)
+
+
+## friend_gain 15: the first stop gives +15, the second stop on the same pair (roles swapped) only +1 (limit 16 per path).
+static func _t_c5_gain_limit_across_two_stops() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(2, [[0, 1, 50]])
+	(rt.config_service._balance["data"]["sanctum"]["bond_situations"]["rescue"] as Dictionary)["friend_gain"] = 15
+	_answer(rt, "rescue", 5)
+	_eq(errs, "first +15", _str(rt, 0, 1), 65)
+	_map(rt)["stage_damage"][_id(rt, 1)] = 30
+	var fired: Array = []
+	for t in 4:
+		_adv(rt, 10 + t)
+		fired.append(str(_pending(rt).get("echo_id", "")))
+	_eq(errs, "second stop for Echo 1", fired, ["", "", "", _id(rt, 1)])
+	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 20)
+	_answer(rt, "rescue", 21)
+	_eq(errs, "second limited to +1", _str(rt, 0, 1), 66)
+	_eq(errs, "gains at limit", _map(rt)[StageBondInterruptScript.GAINS_KEY], { "|".join(BondService.canonical_pair(_id(rt, 0), _id(rt, 1))): 16 })
+	var rt2 := _rt_c5(2, [[0, 1, 50]])
+	_map(rt2)[StageBondInterruptScript.GAINS_KEY] = { "|".join(BondService.canonical_pair(_id(rt2, 0), _id(rt2, 1))): 16 }
+	_answer(rt2, "rescue")
+	_eq(errs, "spent limit: no gain, no event", [_str(rt2, 0, 1), (_edge_of(rt2, 0, 1)["events"] as Array).size()], [50, 0])
+	return _res(errs)
+
+
+static func _t_c5_abandon_by_type_and_witnesses() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(4, [[0, 1, 50], [0, 2, 20], [0, 3, -40]])
+	_answer(rt, "abandon")
+	_eq(errs, "friend -10, neutral -2, rival 0", [_str(rt, 0, 1), _str(rt, 0, 2), _str(rt, 0, 3)], [40, 18, -40])
+	_eq(errs, "event", [_last_event(rt, 0, 1).get("event_key"), _last_event(rt, 0, 1).get("reason")], ["bond.abandon", "abandon_friend"])
+	_eq(errs, "rival pair: no event", (_edge_of(rt, 0, 3)["events"] as Array).size(), 0)
+	_eq(errs, "abandoned -10 / +10", _emo(rt, 0), [50, 30])
+	_eq(errs, "friend witness -5 / +4", _emo(rt, 1), [55, 24])
+	_eq(errs, "other witnesses -1 / +1", [_emo(rt, 2), _emo(rt, 3)], [[59, 21], [59, 21]])
+	_eq(errs, "marks on every pair with the abandoned Echo", [_edge_of(rt, 0, 1)["marks"], _edge_of(rt, 0, 2)["marks"], _edge_of(rt, 0, 3)["marks"]],
+		[["left_behind"], ["left_behind"], ["left_behind"]])
+	_eq(errs, "no mark between the others", _edge_of(rt, 1, 2).get("marks", []), [])
+	_eq(errs, "no gains key on abandon", _map(rt).has(StageBondInterruptScript.GAINS_KEY), false)
+	return _res(errs)
+
+
+static func _t_c5_left_behind_mark_survives_save() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(2, [[0, 1, 50]])
+	_answer(rt, "abandon")
+	var path: String = TestSaveHarness.fresh_save_path("c5_left_behind.json")
+	if not SaveService.save_to_file(path, rt.flow_ctx.save_data, null, 0):
+		return { "ok": false, "error": "save refused" }
+	var loaded: Dictionary = SaveService.load_from_file(path, null, 0)["data"]
+	TestSaveHarness.remove_save_artifacts(path)
+	var edge := BondService.get_edge(loaded["sanctum"]["bonds"], _id(rt, 0), _id(rt, 1))
+	_eq(errs, "mark after reload", edge.get("marks", []), ["left_behind"])
+	# Later bond writes leave the mark alone: a rescue, a combat-style change, a vow break.
+	var bonds: Array = loaded["sanctum"]["bonds"]
+	var cfg := ConfigService.get_bond_cfg(rt.config_service)
+	BondService.apply_pair_changes(bonds, [{ "a": _id(rt, 0), "b": _id(rt, 1), "delta": 20, "reason": "x", "event_key": "combat.triggers" }], cfg)
+	BondService.apply_pair_changes(bonds, BondService.resolve("vow_break", { "bond_delta": -30 }, bonds, cfg)["pair_changes"], cfg)
+	BondService.apply_marks(bonds, [{ "a": _id(rt, 1), "b": _id(rt, 0), "mark": "left_behind" }])
+	_eq(errs, "mark kept once", BondService.get_edge(bonds, _id(rt, 0), _id(rt, 1))["marks"], ["left_behind"])
+	return _res(errs)
+
+
+## An abandon on a pair that never met (strength 20, no `met`) shows it on the party screen.
+static func _t_c5_visible_keys_show_unmet_pair() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(3, [[0, 1, 50], [0, 2, 20]])
+	var bonds: Array = rt.flow_ctx.save_data["sanctum"]["bonds"]
+	_eq(errs, "before: not shown", BondService.shown_partners(bonds, _id(rt, 2)), [])
+	_answer(rt, "abandon")
+	_eq(errs, "after: shown", BondService.shown_partners(rt.flow_ctx.save_data["sanctum"]["bonds"], _id(rt, 2)), [_id(rt, 0)])
+	_eq(errs, "still not met", BondService.has_met(_edge_of(rt, 0, 2)), false)
+	for key: String in ["bond.rescue", "bond.rescue_forced", "bond.abandon"]:
+		_eq(errs, "%s visible" % key, key in BondService.VISIBLE_EVENT_KEYS, true)
+	return _res(errs)
+
+
+## A combat change earlier in the same dispatch has used the pair's cap: the rescue gain applies 0 and records the cap.
+static func _t_c5_shared_budget() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(2, [[0, 1, 50]])
+	var rec := _pending(rt).duplicate(true)
+	var key := "|".join(BondService.canonical_pair(_id(rt, 0), _id(rt, 1)))
+	var budget := { key: 25 }
+	var lg := StructuredLogger.new()
+	lg.set_level("off")
+	BondConsequenceService.new(rt.flow_ctx, rt.config_service, lg).apply_bond_interrupt(rec, "rescue", _map(rt), budget, 5)
+	_eq(errs, "no gain past the cap", _str(rt, 0, 1), 50)
+	_eq(errs, "cap recorded", _last_event(rt, 0, 1).get("clamped", {}), { "reason": "cap", "requested": 8, "applied": 0 })
+	_eq(errs, "budget shared", budget[key], 33)
+	return _res(errs)
+
+
+static func _t_c5_deterministic_and_seed_path() -> Dictionary:
+	var errs: Array = []
+	var runs: Array = []
+	for i in 2:
+		var rt := _rt_c5(4, [[0, 1, 50], [0, 2, 40], [0, 3, 0]])
+		_answer(rt, "rescue")
+		runs.append(JSON.stringify([rt.flow_ctx.save_data["sanctum"], _map(rt)]))
+	_eq(errs, "same save, same result", runs[0] == runs[1], true)
+	var a := BondService.split_seed_path("stage.0", 1, "echo_0004", "echo_0001")
+	var b := BondService.split_seed_path("stage.0", 5, "echo_0004", "echo_0001")
+	_eq(errs, "path string", a, "bond.rescue_split.stage.0.1.echo_0004.echo_0001")
+	_eq(errs, "another stop, another path", a != b, true)
+	_eq(errs, "another stop, another seed", CampaignSeed.derive_from(900, a) != CampaignSeed.derive_from(900, b), true)
+	_eq(errs, "not the escape path", a.begins_with("stage.escape"), false)
+	return _res(errs)
+
+
+## The draw is CampaignSeed.get_rng_from on its own path: BondService names no EchoFactory and makes one stream.
+## The turn count is not touched by an answer.
+static func _t_c5_no_echofactory_and_one_stream() -> Dictionary:
+	var errs: Array = []
+	var src := FileAccess.get_file_as_string("res://core/sanctum/BondService.gd")
+	_eq(errs, "no EchoFactory", src.contains("EchoFactory"), false)
+	_eq(errs, "one seeded stream", src.count("get_rng_from("), 1)
+	_eq(errs, "no unseeded RNG", src.contains("randomize(") or src.contains("RandomNumberGenerator.new("), false)
+	var rt := _rt_c5(3, [[0, 1, 50], [0, 2, -20]])
+	var turn := int(_map(rt)["turn_count"])
+	_answer(rt, "rescue")
+	_eq(errs, "turn_count unchanged", int(_map(rt)["turn_count"]), turn)
+	return _res(errs)
+
+
+## With the flag off a burnt, bonded party walks on: no stop, no bond write, no mark, no gains key, no emotion write.
+static func _t_c5_disabled_flow_changes_nothing() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt(3, [[0, 1, 50], [0, 2, -40]], { 0: 30, 1: 30 }, false)
+	var bonds_before := JSON.stringify(rt.flow_ctx.save_data["sanctum"])
+	for t in 4:
+		_adv(rt, t)
+	_eq(errs, "sanctum bytes unchanged", JSON.stringify(rt.flow_ctx.save_data["sanctum"]) == bonds_before, true)
+	_eq(errs, "no gains key", _map(rt).has(StageBondInterruptScript.GAINS_KEY), false)
+	_eq(errs, "answer refused", _resolve(rt, "rescue").error_code != "", true)
+	return _res(errs)
+
+
+static func _t_c5_outcome_info_shape() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(3, [[0, 1, 50], [0, 2, -40]])
+	var cfg := ConfigService.get_bond_cfg(rt.config_service)
+	var base := { "record": _pending(rt), "party": StageBondInterruptScript.party_of(rt.flow_ctx.save_data),
+		"cfg_data": ConfigService.get_balance_data(rt.config_service), "seed_root": 900, "stage_id": "stage.0", "gains": {} }
+	var bonds: Array = rt.flow_ctx.save_data["sanctum"]["bonds"]
+	var before := JSON.stringify(bonds)
+	var r := BondService.resolve("distress_rescue", base, bonds, cfg)
+	var keys: Array = (r["info"] as Dictionary).keys()
+	keys.sort()
+	_eq(errs, "rescue info keys", keys, ["gains_after", "relief_enabled", "rescued_id", "rescuers", "situation", "split_pairs", "witness_friend_ids"])
+	var rk: Array = (r["info"]["rescuers"][0] as Dictionary).keys()
+	rk.sort()
+	_eq(errs, "rescuer row keys", rk, ["echo_id", "gain", "gain_limited", "p", "reluctant", "result", "split", "strength", "type"])
+	_eq(errs, "rescue slots", [r["event_key"], r["recovery_modifiers"], r["marks_add"], r["health_delta"]], ["bond.rescue", [], [], 0])
+	_eq(errs, "relief not written", r["info"]["relief_enabled"], false)
+	var a := BondService.resolve("distress_abandon", base, bonds, cfg)
+	keys = (a["info"] as Dictionary).keys()
+	keys.sort()
+	_eq(errs, "abandon info keys", keys, ["abandoned_id", "marks_added", "others", "situation"])
+	_eq(errs, "abandon slots", [a["event_key"], a["recovery_modifiers"], a["health_delta"], (a["marks_add"] as Array).size()], ["bond.abandon", [], 0, 2])
+	_eq(errs, "resolve writes nothing", JSON.stringify(bonds) == before, true)
+	return _res(errs)
+
+
+static func _t_c5_gains_key_carried_and_dropped() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(2, [[0, 1, 50]])
+	_answer(rt, "rescue")
+	var want: Dictionary = _map(rt)[StageBondInterruptScript.GAINS_KEY].duplicate()
+	StageExploreStateScript._reset_session_state(rt.flow_ctx, 6)
+	_eq(errs, "kept on re-entry", _map(rt).get(StageBondInterruptScript.GAINS_KEY, {}), want)
+	_map(rt)["party_state"] = StageExploreModel.STATE_ESCAPED
+	StageExploreStateScript._reset_session_state(rt.flow_ctx, 7)
+	_eq(errs, "dropped by a return home", _map(rt).has(StageBondInterruptScript.GAINS_KEY), false)
 	return _res(errs)

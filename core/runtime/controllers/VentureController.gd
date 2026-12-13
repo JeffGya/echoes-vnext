@@ -506,7 +506,7 @@ func handle_bond_interrupt_resolve(action: Dictionary, t: int) -> FlowActionOutc
 	var explore_map: Dictionary = stage["explore_map"]
 	var record: Dictionary = (explore_map[StageBondInterruptScript.PENDING_KEY] as Dictionary).duplicate(true)
 	StageBondInterruptScript.finish(explore_map, config_service)
-	_bond_interrupt_outcome(record, choice, t)
+	_bond_interrupt_outcome(record, choice, explore_map, t)
 	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.bond_interrupt.resolve")
 	logger.info(t, "stage.bond_interrupt.resolved", "The Keeper answered the bond stop", {
@@ -514,10 +514,13 @@ func handle_bond_interrupt_resolve(action: Dictionary, t: int) -> FlowActionOutc
 	return FlowActionOutcome.snapshot_outcome(StageExploreSnapshotBuilder.build(flow_ctx, t))
 
 
-## C5 SEAM: the bond consequence of the choice (situations `distress_rescue` and `distress_abandon`).
-## Empty until C5; the C6 rescue cost joins it there.
-func _bond_interrupt_outcome(_record: Dictionary, _choice: String, _t: int) -> Dictionary:
-	return BondService.new_outcome()
+## The bond consequence of the choice. One bond budget per dispatch: any later bond write here shares it.
+func _bond_interrupt_outcome(record: Dictionary, choice: String, explore_map: Dictionary, t: int) -> Dictionary:
+	var bond_budget: Dictionary = {}
+	var outcome := BondConsequenceService.new(flow_ctx, config_service, logger).apply_bond_interrupt(record, choice, explore_map, bond_budget, t)
+	# C6 SEAM: on "rescue", the rescue cost (pack share, damage tick, tending Advance) goes here.
+	# C8 SEAM: on "abandon", bench str(record.echo_id) for the rest of the path here.
+	return outcome
 
 
 ## True while a bond stop waits on the selected stage. Every action that moves the party or leaves the

@@ -1,6 +1,7 @@
 extends RefCounted
 ## The bond stop on the path (V2-BOND-004 C3; D-12, D-26, D-42, D-43). Pure static, no RNG, no clock.
 ## Saved keys exist only while they mean something, so a path with no distress saves the same map as before:
+##   explore_map.bond_rescue_gains        { "a|b": rescue gain so far on this path } (gain limit, C5), written by a rescue
 ##   explore_map.pending_bond_interrupt  { echo_id, cause, candidates: [{ echo_id, band, reluctant }], col, row, turn,
 ##                                         deferred_situation_id }
 ##   explore_map.bond_interrupt_cooldown  walking Advances left before a new bond stop may fire (erased at 0)
@@ -9,6 +10,7 @@ extends RefCounted
 const PENDING_KEY := "pending_bond_interrupt"
 const COOLDOWN_KEY := "bond_interrupt_cooldown"
 const GUARD_PREFIX := "party:"
+const GAINS_KEY := "bond_rescue_gains"
 const DEFAULT_COOLDOWN := 3
 
 
@@ -28,7 +30,7 @@ static func after_walk(explore_map: Dictionary, save_data: Dictionary, config_se
 			else:
 				explore_map.erase(COOLDOWN_KEY)
 		return {}
-	var party := _party(save_data)
+	var party := party_of(save_data)
 	var damage: Dictionary = explore_map.get("stage_damage", {}) if explore_map.get("stage_damage", {}) is Dictionary else {}
 	var cfg_data := ConfigService.get_balance_data(config_service)
 	var distressed := BondService.distressed_ids(party, damage, cfg_data)
@@ -86,7 +88,7 @@ static func finish(explore_map: Dictionary, config_service: ConfigService) -> vo
 
 
 ## Roster Echoes in active_party_ids order (the order the candidates keep).
-static func _party(save_data: Dictionary) -> Array:
+static func party_of(save_data: Dictionary) -> Array:
 	var sanctum: Dictionary = save_data.get("sanctum", {}) if save_data.get("sanctum", {}) is Dictionary else {}
 	var roster: Array = sanctum.get("roster", []) if sanctum.get("roster", []) is Array else []
 	var out: Array = []

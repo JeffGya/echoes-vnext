@@ -224,6 +224,38 @@
 				"override_max_per_echo": 1,
 				"reluctant_strength_below": 15
 			},
+			"bond_situations": {
+				"_comment": "V2-BOND-004 C5. PROPOSED DEFAULTS (p1-numbers groups 4 and 5, D-75). Path rescue and abandon. Ranges where p1 gives one: friend_gain 2..15, neutral_gain 0..8, gain_limit_per_pair_per_path 8..30, bond_drop -8..0, split_drop -6..0. Split chance formula is in BondService (p1 group 5).",
+				"rescue": {
+					"friend_gain": 8,
+					"neutral_gain": 3,
+					"gain_limit_per_pair_per_path": 16,
+					"rescued_morale": 6,
+					"rescued_fear": -8,
+					"witness_friend_morale": 3,
+					"witness_friend_fear": -2
+				},
+				"forced_rescue": {
+					"bond_drop": -3,
+					"morale_drop": -3,
+					"split_drop": -2
+				},
+				"abandon": {
+					"friend": -10,
+					"neutral": -2,
+					"rival": 0,
+					"abandoned_morale": -10,
+					"abandoned_fear": 10,
+					"witness_friend_morale": -5,
+					"witness_friend_fear": 4,
+					"witness_other_morale": -1,
+					"witness_other_fear": 1
+				},
+				"relief": {
+					"_comment": "Stub. The rescue relief recovery modifier (p1: 1.25 / 0.85 / 2 ticks) is NOT written while D-69 (meaning of the fear multiplier) is open. Turning this on writes nothing yet.",
+					"enabled": false
+				}
+			},
 			"bond_triggers": {
 				"_comment": "All values are integers. BOND-001 defines the schema only — triggers fire in BOND-002.",
 				"archetype_incompatible_shared_stage": -5,
