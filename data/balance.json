@@ -251,6 +251,13 @@
 					"witness_other_morale": -1,
 					"witness_other_fear": 1
 				},
+				"override": {
+					"_comment": "V2-BOND-004 C7b (D-79). Designer defaults, tune after playtest. The price of an Echo acting against Keep going: the overrider's fear rises (fear_medium 0..12, fear_strong 0..16); each obeying party Echo (record band weak) drops its bond toward the overrider (obeyer_drop_medium -6..0, obeyer_drop_strong -8..0), event bond.override, floor and cap apply.",
+					"fear_medium": 4,
+					"fear_strong": 8,
+					"obeyer_drop_medium": -2,
+					"obeyer_drop_strong": -4
+				},
 				"relief": {
 					"_comment": "Stub. The rescue relief recovery modifier (p1: 1.25 / 0.85 / 2 ticks) is NOT written while D-69 (meaning of the fear multiplier) is open. Turning this on writes nothing yet.",
 					"enabled": false

@@ -531,9 +531,11 @@ func _bond_interrupt_outcome(record: Dictionary, choice: String, stage: Dictiona
 		(outcome["info"] as Dictionary)["cost"] = StageBondInterruptScript.apply_rescue_cost(cost_plan, record, stage, explore_map,
 			flow_ctx.save_data, ConfigService.get_rewards_cfg(config_service), logger, t)
 	if not override.is_empty():
+		var price: Dictionary = (outcome["info"] as Dictionary).get("override", {})
 		logger.info(t, "stage.bond_interrupt.override", "An Echo acted against Keep going", {
 			"rescued_id": str(record.get("echo_id", "")), "echo_id": str(override["echo_id"]), "band": str(override["band"]),
-			"break_away": bool(override["break_away"]) })
+			"break_away": bool(override["break_away"]), "fear_delta": int(price.get("fear_delta", 0)),
+			"obeyer_ids": (price.get("obeyers", []) as Array).map(func(o: Dictionary) -> String: return str(o["echo_id"])) })
 	# C8 SEAM: when `applied` is "abandon", bench str(record.echo_id) for the rest of the path here.
 	return outcome
 

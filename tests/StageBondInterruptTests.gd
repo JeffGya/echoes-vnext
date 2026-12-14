@@ -92,6 +92,19 @@ const _TESTS: Array = [
 	"c7_tie_break_through_the_handler",
 	"c7_go_back_is_never_overridden",
 	"c7_no_rng_and_no_party_write",
+	"c7b_config_block",
+	"c7b_medium_price",
+	"c7b_strong_price_keeps_break_away",
+	"c7b_party_of_two_has_no_obeyer",
+	"c7b_obeyer_without_pair_skipped",
+	"c7b_reluctant_candidate_obeys_on_override",
+	"c7b_floor_binds",
+	"c7b_cap_shares_the_budget",
+	"c7b_visible_key_shows_pair",
+	"c7b_go_back_and_weak_obey_carry_no_price",
+	"c7b_flag_off_changes_nothing",
+	"c7b_deterministic_double_run",
+	"c7b_fear_can_cross_refusal",
 ]
 
 const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
@@ -1726,6 +1739,7 @@ const _STRONG: Array = [9, "okofor", 95]
 
 ## A runtime stopped for Echo 0 (rank 6, stage damage 30). specs[k] = [rank, calling, strength to Echo 0] for Echo k+1.
 ## `extra` holds more [i, j, strength] rows. Every Echo has morale 50 and fear 20; `fear` maps index to another fear.
+## A negative value n reads as the Echo's refusal threshold + n + 1 (-1 is the threshold).
 static func _rt_c7(specs: Array, extra: Array = [], fear: Dictionary = {}) -> FlowRuntime:
 	var bonds: Array = extra.duplicate()
 	for k in specs.size():
@@ -1741,7 +1755,7 @@ static func _rt_c7(specs: Array, extra: Array = [], fear: Dictionary = {}) -> Fl
 		(e["emotion"] as Dictionary)["morale_current"] = 50
 		(e["emotion"] as Dictionary)["fear_current"] = 20
 	for i in fear:
-		(roster[int(i)]["emotion"] as Dictionary)["fear_current"] = int(BondService.distress_of(roster[int(i)], {}, _data())["threshold"]) if int(fear[i]) < 0 else int(fear[i])
+		(roster[int(i)]["emotion"] as Dictionary)["fear_current"] = int(BondService.distress_of(roster[int(i)], {}, _data())["threshold"]) + int(fear[i]) + 1 if int(fear[i]) < 0 else int(fear[i])
 	_adv(rt)
 	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
 	return rt
@@ -1789,10 +1803,12 @@ static func _t_c7_weak_obeys() -> Dictionary:
 	return _res(errs)
 
 
-## Medium: Keep going becomes the full Go back (situation and cost). The save equals a Go back save, apart from the ceiling key.
+## Medium: Keep going becomes the full Go back (situation and cost). The save equals a Go back save, apart from the ceiling
+## key and the overrider's emotion (C7b: fear +4, compared separately).
 static func _t_c7_medium_overrides_as_go_back() -> Dictionary:
 	var errs: Array = []
 	var runs: Array = []
+	var fears: Array = []
 	for choice: String in ["abandon", "rescue"]:
 		var rt := _rt_c7([_MEDIUM])
 		_eq(errs, "%s fixture: medium, willing" % choice, _bands(rt), [["medium", false]])
@@ -1808,11 +1824,15 @@ static func _t_c7_medium_overrides_as_go_back() -> Dictionary:
 			_eq(errs, "rescue gain, no abandon loss", _str(rt, 0, 1), 78)
 			_eq(errs, "no mark", _all_marks(rt), [])
 			_eq(errs, "rescue cost taken", [_packs(rt)[0] < 156, _map(rt).get(StageBondInterruptScript.TENDING_KEY, 0)], [true, 1])
-		runs.append(JSON.stringify([rt.flow_ctx.save_data["sanctum"], rt.flow_ctx.save_data["realms"]]))
-	_eq(errs, "override save equals the Go back save", runs[0] == runs[1], true)
+		fears.append(_emo(rt, 1)[1])
+		var sanctum: Dictionary = (rt.flow_ctx.save_data["sanctum"] as Dictionary).duplicate(true)
+		(sanctum["roster"][1] as Dictionary).erase("emotion")
+		runs.append(JSON.stringify([sanctum, rt.flow_ctx.save_data["realms"]]))
+	_eq(errs, "override save equals the Go back save, overrider emotion aside", runs[0] == runs[1], true)
+	_eq(errs, "overrider fear: Go back +4", fears[0], int(fears[1]) + 4)
 	var info: Dictionary = _answer_info(_rt_c7([_MEDIUM]), "abandon")["info"]
 	_eq(errs, "info: rescue with override", [info["situation"], info["override"], info.has("cost")],
-		["distress_rescue", { "echo_id": "echo_0002", "band": "medium", "break_away": false }, true])
+		["distress_rescue", { "echo_id": "echo_0002", "band": "medium", "break_away": false, "fear_delta": 4, "obeyers": [] }, true])
 	return _res(errs)
 
 
@@ -1836,7 +1856,7 @@ static func _t_c7_strong_writes_break_away() -> Dictionary:
 	var seen: Dictionary = loaded["realms"]["realm.01"]["stages"][0]["explore_map"]["stop_events_seen"]
 	_eq(errs, "ceiling key after reload", int(seen.get(StageBondInterruptScript.OVERRIDE_PREFIX + _id(rt, 1), 0)), 1)
 	var out: Dictionary = _answer_info(_rt_c7([_STRONG]), "abandon")
-	_eq(errs, "info override", out["info"]["override"], { "echo_id": "echo_0002", "band": "strong", "break_away": true })
+	_eq(errs, "info override", out["info"]["override"], { "echo_id": "echo_0002", "band": "strong", "break_away": true, "fear_delta": 8, "obeyers": [] })
 	_eq(errs, "one mark in the outcome", (out["marks_add"] as Array).size(), 1)
 	return _res(errs)
 
@@ -1886,8 +1906,8 @@ static func _t_c7_ceiling_one_per_echo_per_path() -> Dictionary:
 			_eq(errs, "third: Echo 3 overrides", info.get("override", {}).get("echo_id", ""), _id(rt, 3))
 			_eq(errs, "third: keys", _override_keys(rt), { "override:" + _id(rt, 1): 1, "override:" + _id(rt, 3): 1 })
 		else:
-			_eq(errs, "two: abandon goes through", [info["situation"], info.has("override"), _str(rt, 1, 2), _edge_of(rt, 1, 2)["marks"]],
-				["distress_abandon", false, 60, ["left_behind"]])
+			_eq(errs, "two: abandon goes through (70, -2 obeyer price at stop 1, -10)", [info["situation"], info.has("override"), _str(rt, 1, 2), _edge_of(rt, 1, 2)["marks"]],
+				["distress_abandon", false, 58, ["left_behind"]])
 			_map(rt)["party_state"] = StageExploreModel.STATE_ESCAPED
 			StageExploreStateScript._reset_session_state(rt.flow_ctx, 40)
 			_eq(errs, "two: ceiling kept after a return home", _override_keys(rt), { "override:" + _id(rt, 1): 1 })
@@ -1953,6 +1973,218 @@ static func _t_c7_go_back_is_never_overridden() -> Dictionary:
 	return _res(errs)
 
 
+# ── C7b: the override price (D-79, D-78, D-09, D-21) ─────────────────────────
+# Real Echoes and bonds. Echo 1 overrides; Echo 2 (rank 1, strength 35 to Echo 0) obeys with band weak.
+
+const _OBEYER_PAIR := 20
+
+
+## Echo 1 = o_spec, Echo 2 = _WEAK. `g_to_o` is the Echo 2 / Echo 1 strength, or null for no pair record.
+static func _rt_c7b(o_spec: Array = _MEDIUM, g_to_o: Variant = _OBEYER_PAIR, fear: Dictionary = {}) -> FlowRuntime:
+	return _rt_c7([o_spec, _WEAK], [] if g_to_o == null else [[1, 2, int(g_to_o)]], fear)
+
+
+static func _drift_cause(rt: FlowRuntime, i: int) -> String:
+	return str((rt.flow_ctx.save_data["sanctum"]["roster"][i]["emotion"] as Dictionary).get("_last_drift", {}).get("cause", ""))
+
+
+static func _keys_on(rt: FlowRuntime, i: int, j: int) -> Array:
+	return (_edge_of(rt, i, j).get("events", []) as Array).map(func(e: Dictionary) -> String: return str(e.get("event_key", "")))
+
+
+static func _t_c7b_config_block() -> Dictionary:
+	var errs: Array = []
+	var cs := ConfigService.new()
+	cs.load_balance()
+	var cfg := ConfigService.get_bond_cfg(cs)
+	_eq(errs, "shipped", BondService.situation_numbers(cfg, "override"),
+		{ "fear_medium": 4, "fear_strong": 8, "obeyer_drop_medium": -2, "obeyer_drop_strong": -4 })
+	_eq(errs, "missing block reads defaults", BondService.situation_numbers({}, "override")["fear_strong"], 8)
+	var wild := { "situations": { "override": { "fear_medium": 99, "fear_strong": -3, "obeyer_drop_medium": -50, "obeyer_drop_strong": 5 } } }
+	_eq(errs, "clamps", BondService.situation_numbers(wild, "override"),
+		{ "fear_medium": 12, "fear_strong": 0, "obeyer_drop_medium": -6, "obeyer_drop_strong": 0 })
+	_eq(errs, "not exempt", "bond.override" in (_data()["sanctum"]["bond_limits"]["exempt_events"] as Array), false)
+	_eq(errs, "visible", "bond.override" in BondService.VISIBLE_EVENT_KEYS, true)
+	return _res(errs)
+
+
+static func _t_c7b_medium_price() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7b()
+	_eq(errs, "fixture: medium overrider, weak obeyer", _bands(rt), [["medium", false], ["weak", false]])
+	var ids_before: Array = (rt.flow_ctx.save_data["sanctum"]["active_party_ids"] as Array).duplicate()
+	var turn := int(_map(rt)["turn_count"])
+	_eq(errs, "no error", _answer(rt, "abandon").error_code, "")
+	_eq(errs, "obeyer pair -2", _str(rt, 1, 2), _OBEYER_PAIR - 2)
+	var ev := _last_event(rt, 1, 2)
+	_eq(errs, "obeyer event", [ev.get("event_key"), ev.get("reason"), ev.get("delta"), ev.has("clamped")], ["bond.override", "override", -2, false])
+	_eq(errs, "overrider fear 20 - 2 witness + 4", _emo(rt, 1)[1], 22)
+	_eq(errs, "fear written by EmotionService", _drift_cause(rt, 1), "bond.override")
+	_eq(errs, "rescue still applied", _last_event(rt, 0, 1).get("event_key"), "bond.rescue")
+	_eq(errs, "turn_count unchanged", int(_map(rt)["turn_count"]), turn)
+	_eq(errs, "party unchanged", [rt.flow_ctx.save_data["sanctum"]["active_party_ids"], (rt.flow_ctx.save_data["sanctum"]["roster"] as Array).size()], [ids_before, 3])
+	_eq(errs, "no mark", _all_marks(rt), [])
+	var info: Dictionary = _answer_info(_rt_c7b(), "abandon")["info"]
+	_eq(errs, "info override", info["override"], { "echo_id": "echo_0002", "band": "medium", "break_away": false, "fear_delta": 4,
+		"obeyers": [{ "echo_id": "echo_0003", "delta": -2 }] })
+	return _res(errs)
+
+
+static func _t_c7b_strong_price_keeps_break_away() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7b(_STRONG)
+	_eq(errs, "fixture: strong overrider, weak obeyer", _bands(rt), [["strong", false], ["weak", false]])
+	_answer(rt, "abandon")
+	_eq(errs, "obeyer pair -4", _str(rt, 1, 2), _OBEYER_PAIR - 4)
+	_eq(errs, "obeyer event", [_last_event(rt, 1, 2).get("event_key"), _last_event(rt, 1, 2).get("delta")], ["bond.override", -4])
+	_eq(errs, "overrider fear 20 - 2 + 8", _emo(rt, 1)[1], 26)
+	_eq(errs, "fear cause", _drift_cause(rt, 1), "bond.override")
+	_eq(errs, "break-away mark still written", _edge_of(rt, 0, 1)["marks"], ["break_away:" + _id(rt, 1)])
+	_eq(errs, "info", _answer_info(_rt_c7b(_STRONG), "abandon")["info"]["override"]["obeyers"], [{ "echo_id": "echo_0003", "delta": -4 }])
+	return _res(errs)
+
+
+static func _t_c7b_party_of_two_has_no_obeyer() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7([_MEDIUM])
+	var bonds_n := (rt.flow_ctx.save_data["sanctum"]["bonds"] as Array).size()
+	_eq(errs, "no error", _answer(rt, "abandon").error_code, "")
+	_eq(errs, "fear +4 still applies", [_emo(rt, 1)[1], _drift_cause(rt, 1)], [22, "bond.override"])
+	_eq(errs, "no pair created", (rt.flow_ctx.save_data["sanctum"]["bonds"] as Array).size(), bonds_n)
+	_eq(errs, "no bond.override event", _keys_on(rt, 0, 1).has("bond.override"), false)
+	return _res(errs)
+
+
+static func _t_c7b_obeyer_without_pair_skipped() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7b(_MEDIUM, null)
+	_eq(errs, "fixture", _bands(rt), [["medium", false], ["weak", false]])
+	_answer(rt, "abandon")
+	_eq(errs, "no pair record created", _edge_of(rt, 1, 2).is_empty(), true)
+	_eq(errs, "fear +4", _emo(rt, 1)[1], 22)
+	_eq(errs, "info: no obeyer", _answer_info(_rt_c7b(_MEDIUM, null), "abandon")["info"]["override"]["obeyers"], [])
+	return _res(errs)
+
+
+## D-78, D-79: on an override the Keeper forced nobody. A reluctant candidate takes no forced drop, no morale drop and
+## no split roll. With band weak it is an obeyer and takes the override drop.
+static func _t_c7b_reluctant_candidate_obeys_on_override() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7([_MEDIUM, [6, "", 0]], [[1, 2, _OBEYER_PAIR]])
+	_eq(errs, "fixture: second candidate reluctant and weak", _bands(rt), [["medium", false], ["weak", true]])
+	var morale: int = _emo(rt, 2)[0]
+	_answer(rt, "abandon")
+	_eq(errs, "no forced drop toward the rescued Echo", [_str(rt, 0, 2), _keys_on(rt, 0, 2)], [0, []])
+	_eq(errs, "no forced morale drop", _emo(rt, 2)[0], morale)
+	_eq(errs, "obeyer drop toward the overrider", _str(rt, 1, 2), _OBEYER_PAIR - 2)
+	var out: Dictionary = _answer_info(_rt_c7([_MEDIUM, [6, "", 0]], [[1, 2, _OBEYER_PAIR]]), "abandon")
+	var row: Dictionary = (out["info"]["rescuers"] as Array)[1]
+	_eq(errs, "row obeyed, no split", [row["result"], row["gain"], row["p"], row["split"]], ["obeyed", 0, 0.0, false])
+	_eq(errs, "no split pairs", out["info"]["split_pairs"], [])
+	var rt2 := _rt_c7([_MEDIUM, [6, "", 0]], [[1, 2, _OBEYER_PAIR]])
+	_answer(rt2, "rescue")
+	_eq(errs, "Go back still forces the reluctant Echo", [_str(rt2, 0, 2), _str(rt2, 1, 2)], [-3, _OBEYER_PAIR])
+	return _res(errs)
+
+
+static func _t_c7b_floor_binds() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7b(_MEDIUM, -59)
+	_eq(errs, "fixture", _bands(rt), [["medium", false], ["weak", false]])
+	_answer(rt, "abandon")
+	_eq(errs, "stops at the floor", _str(rt, 1, 2), -60)
+	var ev := _last_event(rt, 1, 2)
+	_eq(errs, "floor recorded", [ev.get("event_key"), ev.get("delta"), ev.get("clamped")], ["bond.override", -1, { "reason": "floor", "requested": -2, "applied": -1 }])
+	return _res(errs)
+
+
+## The bond answer and the price use the caller's one budget. A pair with -25 already requested in this dispatch takes 0.
+static func _t_c7b_cap_shares_the_budget() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7b()
+	var rec := _pending(rt).duplicate(true)
+	StageBondInterruptScript.finish(_map(rt), rt.config_service)
+	var ov := StageBondInterruptScript.claim_override(rec, _map(rt), rt.flow_ctx.save_data, rt.config_service)
+	_eq(errs, "override claimed", str(ov.get("echo_id", "")), _id(rt, 1))
+	var g_o := "|".join(BondService.canonical_pair(_id(rt, 1), _id(rt, 2)))
+	var r_o := "|".join(BondService.canonical_pair(_id(rt, 0), _id(rt, 1)))
+	var budget := { g_o: -25 }
+	var lg := StructuredLogger.new()
+	lg.set_level("off")
+	BondConsequenceService.new(rt.flow_ctx, rt.config_service, lg).apply_bond_interrupt(rec, "rescue", _map(rt), budget, 5, ov)
+	_eq(errs, "pair unchanged", _str(rt, 1, 2), _OBEYER_PAIR)
+	var ev := _last_event(rt, 1, 2)
+	_eq(errs, "cap event at 0", [ev.get("event_key"), ev.get("delta"), ev.get("clamped")], ["bond.override", 0, { "reason": "cap", "requested": -2, "applied": 0 }])
+	_eq(errs, "budget shared", [budget[g_o], budget[r_o]], [-27, 8])
+	return _res(errs)
+
+
+static func _t_c7b_visible_key_shows_pair() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7b()
+	var before: Array = BondService.shown_partners(rt.flow_ctx.save_data["sanctum"]["bonds"], _id(rt, 2))
+	_eq(errs, "fixture: pair never met, hidden", [BondService.has_met(_edge_of(rt, 1, 2)), _id(rt, 1) in before], [false, false])
+	_answer(rt, "abandon")
+	_eq(errs, "shown after the override", _id(rt, 1) in BondService.shown_partners(rt.flow_ctx.save_data["sanctum"]["bonds"], _id(rt, 2)), true)
+	return _res(errs)
+
+
+static func _t_c7b_go_back_and_weak_obey_carry_no_price() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7b()
+	_answer(rt, "rescue")
+	_eq(errs, "Go back: obeyer pair unchanged", [_str(rt, 1, 2), _keys_on(rt, 1, 2)], [_OBEYER_PAIR, []])
+	_eq(errs, "Go back: witness only", [_emo(rt, 1)[1], _drift_cause(rt, 1)], [18, "bond.rescue.witness"])
+	var rt2 := _rt_c7b(_WEAK)
+	_eq(errs, "fixture: both weak", _bands(rt2), [["weak", false], ["weak", false]])
+	_answer(rt2, "abandon")
+	_eq(errs, "weak obey: no override", _override_keys(rt2), {})
+	_eq(errs, "weak obey: no bond.override", [_str(rt2, 1, 2), _keys_on(rt2, 1, 2)], [_OBEYER_PAIR, []])
+	return _res(errs)
+
+
+static func _t_c7b_flag_off_changes_nothing() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt(3, [[0, 1, 70], [0, 2, 35], [1, 2, _OBEYER_PAIR]], { 0: 30 }, false)
+	var before := JSON.stringify(rt.flow_ctx.save_data["sanctum"])
+	for k in 4:
+		_adv(rt, k)
+	_eq(errs, "no stop", _pending(rt).is_empty(), true)
+	_eq(errs, "no override key", _override_keys(rt), {})
+	_eq(errs, "sanctum unchanged", JSON.stringify(rt.flow_ctx.save_data["sanctum"]) == before, true)
+	return _res(errs)
+
+
+static func _t_c7b_deterministic_double_run() -> Dictionary:
+	var errs: Array = []
+	var runs: Array = []
+	for i in 2:
+		var rt := _rt_c7b(_STRONG)
+		_answer(rt, "abandon")
+		runs.append(JSON.stringify([rt.flow_ctx.save_data["sanctum"], _map(rt)]))
+	_eq(errs, "same save twice", runs[0] == runs[1], true)
+	return _res(errs)
+
+
+## The price can push the overrider to its refusal level. The guard `party:<id>` is set only for the Echo a stop fires
+## for, so the overrider is not guarded: after the cooldown a stop may fire for it.
+static func _t_c7b_fear_can_cross_refusal() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7b(_MEDIUM, _OBEYER_PAIR, { 1: -3 })
+	_eq(errs, "fixture: overrider willing", _bands(rt)[0][1], false)
+	var o: Dictionary = rt.flow_ctx.save_data["sanctum"]["roster"][1]
+	var threshold := int(BondService.distress_of(o, {}, _data())["threshold"])
+	_eq(errs, "fixture: fear 2 below refusal", _emo(rt, 1)[1], threshold - 2)
+	_answer(rt, "abandon")
+	_eq(errs, "overrider overrode", _override_keys(rt).has(StageBondInterruptScript.OVERRIDE_PREFIX + _id(rt, 1)), true)
+	_eq(errs, "fear now at refusal", _emo(rt, 1)[1] >= threshold, true)
+	_eq(errs, "overrider in distress by fear", bool(BondService.distress_of(o, {}, _data())["in_distress"]), true)
+	var seen: Dictionary = _map(rt).get("stop_events_seen", {})
+	_eq(errs, "guards: rescued only", [seen.has("party:" + _id(rt, 0)), seen.has("party:" + _id(rt, 1))], [true, false])
+	_eq(errs, "next stop is for the overrider", _until_stop(rt, 10), _id(rt, 1))
+	return _res(errs)
+
+
 ## The text of one function: from its head to the two blank lines that end it.
 static func _fn_body(src: String, head: String) -> String:
 	var from := src.find(head)
@@ -1969,6 +2201,7 @@ static func _t_c7_no_rng_and_no_party_write() -> Dictionary:
 		["res://core/sanctum/BondService.gd", "static func override_pick("],
 		["res://core/realms/StageBondInterrupt.gd", "static func claim_override("],
 		["res://core/runtime/controllers/VentureController.gd", "func _bond_interrupt_outcome("],
+		["res://core/sanctum/BondService.gd", "static func _add_override_price("],
 	]
 	for p: Array in parts:
 		var body := _fn_body(FileAccess.get_file_as_string(str(p[0])), str(p[1]))

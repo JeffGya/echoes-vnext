@@ -41,7 +41,7 @@ const MET_SOURCE_DEPLOYED: String = "deployed"
 const MET_SOURCE_LEGACY: String = "legacy"
 ## Event keys the player sees happen. A pair with one of these in `events` shows on the party
 ## screen before it meets (D-22).
-const VISIBLE_EVENT_KEYS: Array = ["weave.non_chosen", "bond.rescue", "bond.rescue_forced", "bond.abandon"]
+const VISIBLE_EVENT_KEYS: Array = ["weave.non_chosen", "bond.rescue", "bond.rescue_forced", "bond.abandon", "bond.override"]
 
 ## Path rescue and abandon numbers (p1-numbers groups 4 and 5), read from data.sanctum.bond_situations.
 ## Each row is [default] or [default, floor, cap]; floor and cap exist only where p1 gives a range.
@@ -55,6 +55,7 @@ const SITUATION_DEFAULTS: Dictionary = {
 		"friend": [-10], "neutral": [-2], "rival": [0], "abandoned_morale": [-10], "abandoned_fear": [10],
 		"witness_friend_morale": [-5], "witness_friend_fear": [4], "witness_other_morale": [-1], "witness_other_fear": [1],
 	},
+	"override": { "fear_medium": [4, 0, 12], "fear_strong": [8, 0, 16], "obeyer_drop_medium": [-2, -6, 0], "obeyer_drop_strong": [-4, -8, 0] },
 }
 ## Split chance (p1 group 5): A = 0.7 A_bond + 0.3 (1 - E), A_bond = (15 - strength) / 75, p = clamp((A - 0.25) / 0.5, 0, 1).
 const SPLIT_BOND_WEIGHT: float = 0.7
@@ -851,6 +852,7 @@ static func _resolve_rival_seeds(inputs: Dictionary, bonds: Array, cfg: Dictiona
 ##     gain_limit_per_pair_per_path in `gains` ({ "a|b": gain so far on this path }).
 ##   forced (reluctant): bond_drop toward the rescued Echo, morale_drop, and with chance p a split_drop toward
 ##     each willing rescuer. The draw reads only this rescuer's own seed path.
+##   on an override (inputs.override, D-78) a reluctant candidate is "obeyed": the Keeper forced nobody, so no drop or split.
 ## The rescued Echo gets rescued_morale / rescued_fear; each friend of the rescued Echo gets the witness pair.
 ## Types and strengths are read before any change. info.gains_after is the new `gains` map.
 static func _resolve_distress_rescue(inputs: Dictionary, bonds: Array, cfg: Dictionary) -> Dictionary:
@@ -863,6 +865,7 @@ static func _resolve_distress_rescue(inputs: Dictionary, bonds: Array, cfg: Dict
 	var ctx := { "party": party, "bonds": bonds, "cfg_data": inputs.get("cfg_data", {}) }
 	var gains: Dictionary = (inputs.get("gains", {}) as Dictionary).duplicate() if inputs.get("gains", {}) is Dictionary else {}
 	var thresholds: Dictionary = _thresholds(cfg)
+	var ov: Dictionary = inputs.get("override", {}) if inputs.get("override", {}) is Dictionary else {}
 	var rows: Array = []
 	var wanting: Array = []
 	for c_v in _candidates_in_party(rec, party):
@@ -872,7 +875,9 @@ static func _resolve_distress_rescue(inputs: Dictionary, bonds: Array, cfg: Dict
 		var strength := int(pull["strength"])
 		var row := { "echo_id": id, "type": get_bond_type(strength, thresholds), "strength": strength,
 			"reluctant": bool(c.get("reluctant", false)), "result": "willing", "gain": 0, "gain_limited": false, "p": 0.0, "split": false }
-		if row["reluctant"]:
+		if row["reluctant"] and not ov.is_empty():
+			row["result"] = "obeyed"
+		elif row["reluctant"]:
 			row["result"] = "forced"
 			row["gain"] = int(forced["bond_drop"])
 			row["p"] = split_chance(strength, float((pull["parts"] as Dictionary)["emotion"]))
@@ -919,12 +924,34 @@ static func _resolve_distress_rescue(inputs: Dictionary, bonds: Array, cfg: Dict
 	info["gains_after"] = gains
 	# D-69 is open (what the fear multiplier means), so no relief recovery modifier is written, flag or not.
 	info["relief_enabled"] = bool(_situation_block(cfg, "relief").get("enabled", false))
-	var ov: Dictionary = inputs.get("override", {}) if inputs.get("override", {}) is Dictionary else {}
 	if not ov.is_empty():
 		info["override"] = ov.duplicate()
 		if bool(ov.get("break_away", false)):
 			(out["marks_add"] as Array).append({ "a": str(ov["echo_id"]), "b": rescued_id, "mark": break_away_mark(str(ov["echo_id"])) })
+		_add_override_price(out, rec, party, bonds, cfg, ov)
 	return out
+
+
+## The override price (D-79), after the rescue changes so it shares their budget. B: the overrider's fear rises.
+## A: each obeying Echo drops its bond toward the overrider. Obeying = a record candidate in `party`, not the
+## overrider, with record band weak. A candidate with no pair record toward the overrider has no bond to drop.
+static func _add_override_price(out: Dictionary, rec: Dictionary, party: Array, bonds: Array, cfg: Dictionary, ov: Dictionary) -> void:
+	var price: Dictionary = situation_numbers(cfg, "override")
+	var size := "strong" if str(ov.get("band", "")) == "strong" else "medium"
+	var o_id := str(ov.get("echo_id", ""))
+	var fear := int(price["fear_" + size])
+	var drop := int(price["obeyer_drop_" + size])
+	(out["emotion_deltas"] as Array).append({ "echo_id": o_id, "morale": 0, "fear": fear, "reason": "bond.override", "step": 0 })
+	var obeyers: Array = []
+	for c_v in _candidates_in_party(rec, party):
+		var g_id := str((c_v as Dictionary).get("echo_id", ""))
+		if g_id == o_id or str((c_v as Dictionary).get("band", "")) != "weak" or get_edge(bonds, g_id, o_id).is_empty():
+			continue
+		(out["pair_changes"] as Array).append(_pair_change(g_id, o_id, drop, "override", "bond.override"))
+		obeyers.append({ "echo_id": g_id, "delta": drop })
+	var info_ov: Dictionary = (out["info"] as Dictionary)["override"]
+	info_ov["fear_delta"] = fear
+	info_ov["obeyers"] = obeyers
 
 
 ## The Keeper chose Keep going (D-26, D-31). For each candidate still in `party`: the pair with the abandoned Echo moves by
@@ -1256,7 +1283,7 @@ static func _ring_size(cfg: Dictionary, key: String) -> int:
 	return clampi(int(limits.get(key, DEFAULT_RING_SIZE)), RING_SIZE_FLOOR, RING_SIZE_CAP)
 
 
-## One block of data.sanctum.bond_situations ("rescue", "forced_rescue", "abandon") as ints: a missing key reads its
+## One block of data.sanctum.bond_situations ("rescue", "forced_rescue", "abandon", "override") as ints: a missing key reads its
 ## default, a key with a p1 range is clamped to it.
 static func situation_numbers(cfg: Dictionary, block: String) -> Dictionary:
 	var raw: Dictionary = _situation_block(cfg, block)
