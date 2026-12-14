@@ -3258,7 +3258,14 @@
 				"_comment_enabled": "V2-BOND-004 C3. Gates the bond stop on the path. FALSE until C4 and C5 ship a way to resolve the stop: a stop nobody can resolve must not reach players.",
 				"enabled": false,
 				"_comment_cooldown_advances": "V2-BOND-004 C3. PROPOSED DEFAULT (D-12, D-43). Walking Advances after a bond stop ends in which no new bond stop can fire (range 1 to 12). An Advance with no step (the tending Advance) does not count.",
-				"cooldown_advances": 3
+				"cooldown_advances": 3,
+				"cost": {
+					"_comment": "V2-BOND-004 C6. PROPOSED DEFAULTS (D-18, D-20, D-38, D-43, D-47, p1 group 6). The cost of Go back. pack_share: share of the open packs lost by band (Ase rounds up, at least 1 when held; Ekwan rounds down; range 0 to 1). damage_share: stage damage on the rescued Echo, share of max health (range 0.01 to 0.05), at least 1, never past max health minus 1. tending_advances: Advances after the rescue that take no step (range 0 to 3). discount: a band drops one step (light is the floor) when traits_needed of the three traits hold: an Echo of calling family anchor_family in the party; every other party Echo has a status in steady_statuses; the highest party Standing is at least standing_min.",
+					"pack_share": { "light": 0.10, "heavy": 0.15, "severe": 0.25 },
+					"damage_share": 0.03,
+					"tending_advances": 1,
+					"discount": { "traits_needed": 2, "anchor_family": "anchor", "steady_statuses": ["grounded", "whole", "radiant"], "standing_min": 6 }
+				}
 			},
 				"party_stance": {
 					"_comment": "PROPOSED DEFAULT. Party stance numbers for the stage Directive profile. Stage bounds never enter combat (combat has data.combat.movement.exposure_acceptance.fear_lean_bound). Every bound is under half the gap between the two Directive baselines, so a party softens a Directive but never inverts it.",

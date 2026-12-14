@@ -256,6 +256,9 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 	var steps := 0
 	var effective_steps := int(stance["effective_steps"])
 	var commitment_depth := int(stance["commitment_depth"])
+	# The tending Advance after a rescue (D-43): no step, so the bond cooldown does not count it; turn_count rose above.
+	if StageBondInterruptScript.take_tending(explore_map):
+		commitment_depth = 0
 	var profile := StagePartyMovementAdapterScript.build_profile(directive, effective_steps)
 	# Price map: hostile, known hazard and bridge exposure, max-merged. Fixed for the Advance.
 	var exposure_cfg_v: Variant = stance_cfg.get("exposure", {})

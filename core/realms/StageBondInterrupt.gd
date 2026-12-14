@@ -5,13 +5,20 @@ extends RefCounted
 ##   explore_map.pending_bond_interrupt  { echo_id, cause, candidates: [{ echo_id, band, reluctant }], col, row, turn,
 ##                                         deferred_situation_id }
 ##   explore_map.bond_interrupt_cooldown  walking Advances left before a new bond stop may fire (erased at 0)
+##   explore_map.bond_tending_advances    Advances left that take no step after a rescue (erased at 0)
 ## Guard: "party:<echo_id>" in explore_map.stop_events_seen, one stop per Echo per path.
+
+const StageHazardServiceScript := preload("res://core/realms/StageHazardService.gd")
 
 const PENDING_KEY := "pending_bond_interrupt"
 const COOLDOWN_KEY := "bond_interrupt_cooldown"
+const TENDING_KEY := "bond_tending_advances"
 const GUARD_PREFIX := "party:"
 const GAINS_KEY := "bond_rescue_gains"
 const DEFAULT_COOLDOWN := 3
+const COST_BANDS: Array = ["light", "heavy", "severe"]
+## Band by the stop record's cause (p1 group 6, ASSUMED mapping): fear only light, burn only heavy, both severe.
+const CAUSE_BAND: Dictionary = { "fear": 0, "damage": 1, "both": 2 }
 
 
 ## Runs once per Advance, after the walk and the arrival check. Returns the new pending record, or {}.
@@ -106,3 +113,110 @@ static func _has_friend(echo_id: String, party: Array, bonds: Array, bond_cfg: D
 		if other != echo_id and BondService.type_of(bonds, bond_cfg, echo_id, other) == "friend":
 			return true
 	return false
+
+
+# ── The rescue cost (C6; D-18, D-20, D-38, D-43, D-47) ─────────────────────────
+
+## `data.stages.bond_interrupt.cost`, clamped to the p1 ranges; p1 defaults when a key is absent.
+static func cost_cfg(cfg_data: Dictionary) -> Dictionary:
+	var stages_v: Variant = cfg_data.get("stages", {})
+	var bi_v: Variant = (stages_v as Dictionary).get("bond_interrupt", {}) if stages_v is Dictionary else {}
+	var c_v: Variant = (bi_v as Dictionary).get("cost", {}) if bi_v is Dictionary else {}
+	var c: Dictionary = c_v if c_v is Dictionary else {}
+	var shares_v: Variant = c.get("pack_share", {})
+	var shares: Dictionary = shares_v if shares_v is Dictionary else {}
+	var d_v: Variant = c.get("discount", {})
+	var d: Dictionary = d_v if d_v is Dictionary else {}
+	var steady_v: Variant = d.get("steady_statuses", ["grounded", "whole", "radiant"])
+	return {
+		"pack_share": {
+			"light": clampf(float(shares.get("light", 0.10)), 0.0, 1.0),
+			"heavy": clampf(float(shares.get("heavy", 0.15)), 0.0, 1.0),
+			"severe": clampf(float(shares.get("severe", 0.25)), 0.0, 1.0),
+		},
+		"damage_share": clampf(float(c.get("damage_share", 0.03)), 0.01, 0.05),
+		"tending_advances": clampi(int(c.get("tending_advances", 1)), 0, 3),
+		"traits_needed": clampi(int(d.get("traits_needed", 2)), 1, 3),
+		"anchor_family": str(d.get("anchor_family", "anchor")),
+		"steady_statuses": steady_v if steady_v is Array else [],
+		"standing_min": int(d.get("standing_min", 6)),
+	}
+
+
+## The three discount traits of the party (p1 group 6). `party` is roster Echoes; `rescued_id` is the distressed Echo.
+## anchor: a party Echo whose Calling (calling, else calling_origin) has family `anchor_family`.
+## steady: every OTHER party Echo has a status (EmotionStatusLean) in `steady_statuses`.
+## standing: the highest party Standing (`rank`) is at least `standing_min`.
+static func cost_traits(rescued_id: String, party: Array, cfg_data: Dictionary, cfg: Dictionary) -> Dictionary:
+	var calling_v: Variant = cfg_data.get("calling", {})
+	var defs_v: Variant = (calling_v as Dictionary).get("definitions", {}) if calling_v is Dictionary else {}
+	var defs: Dictionary = defs_v if defs_v is Dictionary else {}
+	var anchor := false
+	var others := 0
+	var calm := 0
+	var top_rank := 0
+	for e_v in party:
+		var e: Dictionary = e_v if e_v is Dictionary else {}
+		var calling := str(e.get("calling", ""))
+		if calling.is_empty():
+			calling = str(e.get("calling_origin", ""))
+		var def_v: Variant = defs.get(calling, {})
+		anchor = anchor or (def_v is Dictionary and str((def_v as Dictionary).get("family", "")) == str(cfg["anchor_family"]))
+		top_rank = maxi(top_rank, int(e.get("rank", 0)))
+		if str(e.get("id", "")) == rescued_id:
+			continue
+		var emotion_v: Variant = e.get("emotion", {})
+		others += 1
+		if (cfg["steady_statuses"] as Array).has(EmotionStatusLean.status_of_emotion(emotion_v if emotion_v is Dictionary else {})):
+			calm += 1
+	return { "anchor": anchor, "steady": others > 0 and calm == others, "standing": top_rank >= int(cfg["standing_min"]) }
+
+
+## The cost of Go back, read from the stop-time state BEFORE any write. Pure.
+static func rescue_cost_plan(record: Dictionary, save_data: Dictionary, cfg_data: Dictionary) -> Dictionary:
+	var cfg := cost_cfg(cfg_data)
+	var base := int(CAUSE_BAND.get(str(record.get("cause", "")), 0))
+	var traits := cost_traits(str(record.get("echo_id", "")), party_of(save_data), cfg_data, cfg)
+	var held: int = traits.values().count(true)
+	var discounted := held >= int(cfg["traits_needed"]) and base > 0
+	var band := str(COST_BANDS[base - 1 if discounted else base])
+	return {
+		"band": band, "base_band": str(COST_BANDS[base]), "traits": traits, "discounted": discounted,
+		"pack_share": float((cfg["pack_share"] as Dictionary)[band]), "damage_share": float(cfg["damage_share"]),
+		"tending": int(cfg["tending_advances"]),
+	}
+
+
+## Applies a `rescue_cost_plan`: the pack share is lost (EarningsService), the rescued Echo takes the stage damage tick
+## (StageHazardService, at least 1, never past max health minus 1), and the next `tending` Advances take no step.
+## `turn_count` is not written. Returns the numbers for the Resolve card.
+static func apply_rescue_cost(plan: Dictionary, record: Dictionary, stage: Dictionary, explore_map: Dictionary,
+		save_data: Dictionary, reward_cfg: Dictionary, logger: StructuredLogger, t: int) -> Dictionary:
+	var echo_id := str(record.get("echo_id", ""))
+	var share := float(plan["pack_share"])
+	var lost := EarningsService.lose_pack_share(stage, "rescue:%d:%s" % [int(record.get("turn", 0)), echo_id], "rescue",
+		share, share, reward_cfg, logger, t)
+	var rescued: Array = SanctumService.get_party_actors_static(save_data).filter(func(a: Dictionary) -> bool: return str(a.get("id", "")) == echo_id)
+	var rows := StageHazardServiceScript.add_stage_damage(explore_map, rescued, float(plan["damage_share"]))
+	var tending := int(plan["tending"])
+	if tending > 0:
+		explore_map[TENDING_KEY] = tending
+	var out := {
+		"band": plan["band"], "base_band": plan["base_band"], "discounted": plan["discounted"], "traits": (plan["traits"] as Dictionary).duplicate(),
+		"ase_lost": int(lost["ase"]), "ekwan_lost": int(lost["ekwan"]), "ase_held": int(lost["ase_held"]), "ekwan_held": int(lost["ekwan_held"]),
+		"damage": int((rows[0] as Dictionary)["amount"]) if not rows.is_empty() else 0, "damage_echo_id": echo_id, "tending": tending,
+	}
+	logger.info(t, "stage.bond_interrupt.rescue_cost", "The rescue cost was taken", out)
+	return out
+
+
+## Starts an Advance: true when this Advance is a tending one (no step). Counts the tending down.
+static func take_tending(explore_map: Dictionary) -> bool:
+	if not explore_map.has(TENDING_KEY):
+		return false
+	var left := int(explore_map[TENDING_KEY]) - 1
+	if left > 0:
+		explore_map[TENDING_KEY] = left
+	else:
+		explore_map.erase(TENDING_KEY)
+	return true

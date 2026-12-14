@@ -506,7 +506,7 @@ func handle_bond_interrupt_resolve(action: Dictionary, t: int) -> FlowActionOutc
 	var explore_map: Dictionary = stage["explore_map"]
 	var record: Dictionary = (explore_map[StageBondInterruptScript.PENDING_KEY] as Dictionary).duplicate(true)
 	StageBondInterruptScript.finish(explore_map, config_service)
-	_bond_interrupt_outcome(record, choice, explore_map, t)
+	_bond_interrupt_outcome(record, choice, stage, explore_map, t)
 	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.bond_interrupt.resolve")
 	logger.info(t, "stage.bond_interrupt.resolved", "The Keeper answered the bond stop", {
@@ -514,11 +514,16 @@ func handle_bond_interrupt_resolve(action: Dictionary, t: int) -> FlowActionOutc
 	return FlowActionOutcome.snapshot_outcome(StageExploreSnapshotBuilder.build(flow_ctx, t))
 
 
-## The bond consequence of the choice. One bond budget per dispatch: any later bond write here shares it.
-func _bond_interrupt_outcome(record: Dictionary, choice: String, explore_map: Dictionary, t: int) -> Dictionary:
+## The bond consequence of the choice, then the rescue cost. One bond budget per dispatch: any later bond write here
+## shares it. The cost plan reads the stop-time state, so it runs before the bond answer moves any emotion.
+func _bond_interrupt_outcome(record: Dictionary, choice: String, stage: Dictionary, explore_map: Dictionary, t: int) -> Dictionary:
 	var bond_budget: Dictionary = {}
+	var cost_plan: Dictionary = StageBondInterruptScript.rescue_cost_plan(record, flow_ctx.save_data,
+		ConfigService.get_balance_data(config_service)) if choice == "rescue" else {}
 	var outcome := BondConsequenceService.new(flow_ctx, config_service, logger).apply_bond_interrupt(record, choice, explore_map, bond_budget, t)
-	# C6 SEAM: on "rescue", the rescue cost (pack share, damage tick, tending Advance) goes here.
+	if not cost_plan.is_empty():
+		(outcome["info"] as Dictionary)["cost"] = StageBondInterruptScript.apply_rescue_cost(cost_plan, record, stage, explore_map,
+			flow_ctx.save_data, ConfigService.get_rewards_cfg(config_service), logger, t)
 	# C8 SEAM: on "abandon", bench str(record.echo_id) for the rest of the path here.
 	return outcome
 

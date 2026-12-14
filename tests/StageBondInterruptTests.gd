@@ -69,6 +69,20 @@ const _TESTS: Array = [
 	"c5_disabled_flow_changes_nothing",
 	"c5_outcome_info_shape",
 	"c5_gains_key_carried_and_dropped",
+	"c6_cost_config_block",
+	"c6_loss_table_and_rounding",
+	"c6_handler_loss_by_band",
+	"c6_empty_pack_still_rescues",
+	"c6_damage_tick_min_and_cap",
+	"c6_band_and_discount",
+	"c6_tending_advance_is_a_pause",
+	"c6_turn_count_and_escape_seed",
+	"c6_loss_through_the_choke_point",
+	"c6_deterministic_double_run",
+	"c6_abandon_takes_no_cost",
+	"c6_flag_off_changes_nothing",
+	"c6_outcome_info_cost",
+	"c6_tending_key_carried_and_dropped",
 ]
 
 const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
@@ -900,7 +914,10 @@ static func _t_resolve_each_choice_ends_the_stop() -> Dictionary:
 		_eq(errs, "%s: rebuilt snapshot" % choice, outcome.has_replacement_snapshot, true)
 		_eq(errs, "%s: no bond key" % choice, (snap["data"] as Dictionary).has("bond_interrupt"), false)
 		_eq(errs, "%s: Advance enabled" % choice, snap["actions"]["cta.advance_turn"]["disabled"], false)
-		_eq(errs, "%s: Advance walks again" % choice, _adv(rt, 6), "advanced")
+		# A rescue spends the next Advance tending (D-43): it takes no step; the one after it walks.
+		if choice == "rescue":
+			_eq(errs, "rescue: tending Advance", [_adv(rt, 6), (_map(rt)["last_traveled_path"] as Array).size()], ["advanced", 0])
+		_eq(errs, "%s: Advance walks again" % choice, _adv(rt, 7), "advanced")
 		_eq(errs, "%s: Advance moved the party" % choice, (_map(rt)["last_traveled_path"] as Array).size() > 0, true)
 	return _res(errs)
 
@@ -1215,10 +1232,11 @@ static func _t_c5_gain_limit_across_two_stops() -> Dictionary:
 	_eq(errs, "first +15", _str(rt, 0, 1), 65)
 	_map(rt)["stage_damage"][_id(rt, 1)] = 30
 	var fired: Array = []
-	for t in 4:
+	for t in 5:
 		_adv(rt, 10 + t)
 		fired.append(str(_pending(rt).get("echo_id", "")))
-	_eq(errs, "second stop for Echo 1", fired, ["", "", "", _id(rt, 1)])
+	# The first Advance after the rescue is the tending one; the cooldown counts only the three walks after it (D-43).
+	_eq(errs, "second stop for Echo 1", fired, ["", "", "", "", _id(rt, 1)])
 	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 20)
 	_answer(rt, "rescue", 21)
 	_eq(errs, "second limited to +1", _str(rt, 0, 1), 66)
@@ -1379,4 +1397,298 @@ static func _t_c5_gains_key_carried_and_dropped() -> Dictionary:
 	_map(rt)["party_state"] = StageExploreModel.STATE_ESCAPED
 	StageExploreStateScript._reset_session_state(rt.flow_ctx, 7)
 	_eq(errs, "dropped by a return home", _map(rt).has(StageBondInterruptScript.GAINS_KEY), false)
+	return _res(errs)
+
+
+# ── C6: the rescue cost (D-18, D-20, D-38, D-43, D-47) ───────────────────────
+# Real Echoes, a real stop raised by the Advance, the real handler, the shipped cost numbers.
+
+static func _stage(rt: FlowRuntime) -> Dictionary:
+	return rt.flow_ctx.save_data["realms"]["realm.01"]["stages"][0]
+
+
+## A runtime stopped for Echo 0 (friend Echo 1), packs of `ase` / `ekwan` base units in one found row, the record's
+## cause set to `cause`. `traits` switches each discount trait on (anchor: Echo 1 is okofor; steady: the others at
+## morale 60; standing: every Echo rank 6); off is rank 1, no Calling, morale 30 (hesitant).
+static func _rt_c6(ase: int, ekwan: int, cause: String = "damage", traits: Dictionary = {}) -> FlowRuntime:
+	var rt := _rt_c5(2, [[0, 1, 50]])
+	_stage(rt)["earnings"] = [EarningsService.make_row("found:c6", EarningsService.SOURCE_FOUND, "money", ase, ekwan)] if ase > 0 or ekwan > 0 else []
+	(_map(rt)[StageBondInterruptScript.PENDING_KEY] as Dictionary)["cause"] = cause
+	_set_traits(rt.flow_ctx.save_data["sanctum"]["roster"], traits)
+	return rt
+
+
+static func _set_traits(roster: Array, traits: Dictionary) -> void:
+	for i in roster.size():
+		var e: Dictionary = roster[i]
+		e["rank"] = 6 if bool(traits.get("standing", false)) else 1
+		e["calling"] = "okofor" if bool(traits.get("anchor", false)) and i == 1 else ""
+		e["calling_origin"] = e["calling"]
+		(e["emotion"] as Dictionary)["morale_current"] = 60 if bool(traits.get("steady", false)) else 30
+
+
+static func _packs(rt: FlowRuntime) -> Array:
+	var p := EarningsService.plan(_stage(rt), ConfigService.get_rewards_cfg(rt.config_service))
+	return [int(p["scaled_ase"]), int(p["scaled_ekwan"])]
+
+
+static func _max_hp(rt: FlowRuntime, i: int) -> int:
+	for a in SanctumService.get_party_actors_static(rt.flow_ctx.save_data):
+		if str(a.get("id", "")) == _id(rt, i):
+			return int((a["stats"] as Dictionary)["max_hp"])
+	return -1
+
+
+static func _t_c6_cost_config_block() -> Dictionary:
+	var errs: Array = []
+	var d := _data()
+	var c := StageBondInterruptScript.cost_cfg(d)
+	_eq(errs, "shares", c["pack_share"], { "light": 0.10, "heavy": 0.15, "severe": 0.25 })
+	_eq(errs, "damage, tending", [c["damage_share"], c["tending_advances"]], [0.03, 1])
+	_eq(errs, "discount", [c["traits_needed"], c["anchor_family"], c["steady_statuses"], c["standing_min"]], [2, "anchor", ["grounded", "whole", "radiant"], 6])
+	_eq(errs, "flag still off (D-75)", d["stages"]["bond_interrupt"]["enabled"], false)
+	var wild := { "stages": { "bond_interrupt": { "cost": { "pack_share": { "light": -1, "severe": 4 }, "damage_share": 0.5, "tending_advances": 9,
+		"discount": { "traits_needed": 0 } } } } }
+	var w := StageBondInterruptScript.cost_cfg(wild)
+	_eq(errs, "clamps", [w["pack_share"]["light"], w["pack_share"]["heavy"], w["pack_share"]["severe"], w["damage_share"], w["tending_advances"], w["traits_needed"]],
+		[0.0, 0.15, 1.0, 0.05, 3, 1])
+	_eq(errs, "missing block reads p1 defaults", StageBondInterruptScript.cost_cfg({}), c)
+	return _res(errs)
+
+
+## p1 group 6 loss table (S1 22/2, S6 156/18, S9 408/48), Ase up with at least 1, Ekwan down (D-20, D-47).
+static func _t_c6_loss_table_and_rounding() -> Dictionary:
+	var errs: Array = []
+	var table: Array = [[22, 2, [3, 0], [4, 0], [6, 0]], [156, 18, [16, 1], [24, 2], [39, 4]], [408, 48, [41, 4], [62, 7], [102, 12]]]
+	for row: Array in table:
+		var got: Array = []
+		for s: float in [0.10, 0.15, 0.25]:
+			got.append([EarningsService.lost_share(int(row[0]), s, true), EarningsService.lost_share(int(row[1]), s, false)])
+		_eq(errs, "pack %d/%d" % [row[0], row[1]], got, [row[2], row[3], row[4]])
+	_eq(errs, "Ase at least 1 when held", [EarningsService.lost_share(1, 0.10, true), EarningsService.lost_share(3, 0.10, true)], [1, 1])
+	_eq(errs, "Ekwan rounds down to 0", [EarningsService.lost_share(9, 0.10, false), EarningsService.lost_share(3, 0.25, false)], [0, 0])
+	_eq(errs, "exact products do not round up", [EarningsService.lost_share(20, 0.15, true), EarningsService.lost_share(40, 0.10, true)], [3, 4])
+	_eq(errs, "none held loses 0", [EarningsService.lost_share(0, 0.25, true), EarningsService.lost_share(-5, 0.25, true)], [0, 0])
+	_eq(errs, "never more than held", EarningsService.lost_share(2, 1.0, true), 2)
+	return _res(errs)
+
+
+## Five loss-table cells through the real handler: band by cause with no trait, the row written, the packs lower.
+static func _t_c6_handler_loss_by_band() -> Dictionary:
+	var errs: Array = []
+	var cases: Array = [[22, 2, "fear", [3, 0]], [156, 18, "damage", [24, 2]], [408, 48, "both", [102, 12]], [156, 18, "both", [39, 4]], [408, 48, "fear", [41, 4]]]
+	for c: Array in cases:
+		var rt := _rt_c6(int(c[0]), int(c[1]), str(c[2]))
+		var turn := int(_pending(rt)["turn"])
+		_eq(errs, "%s: no error" % str(c), _answer(rt, "rescue").error_code, "")
+		var row: Dictionary = (_stage(rt)["earnings"] as Array).back()
+		_eq(errs, "%s: loss row" % str(c), [row["id"], row["source"], row["kind"], row["ase"], row["ekwan"], row["scaled"], row["keep_on_defeat"]],
+			["rescue:%d:%s" % [turn, _id(rt, 0)], "loss", "rescue", -int(c[3][0]), -int(c[3][1]), true, false])
+		_eq(errs, "%s: packs" % str(c), _packs(rt), [int(c[0]) - int(c[3][0]), int(c[1]) - int(c[3][1])])
+	return _res(errs)
+
+
+## An empty pack loses 0 and writes no row; the rescue still goes through, with the damage tick and the tending.
+static func _t_c6_empty_pack_still_rescues() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(0, 0, "both")
+	_eq(errs, "no error", _answer(rt, "rescue").error_code, "")
+	_eq(errs, "no row", _stage(rt)["earnings"], [])
+	_eq(errs, "stop ended", _map(rt).has(StageBondInterruptScript.PENDING_KEY), false)
+	_eq(errs, "damage tick still taken", int(_map(rt)["stage_damage"][_id(rt, 0)]) > 30, true)
+	_eq(errs, "tending still armed", _map(rt).get(StageBondInterruptScript.TENDING_KEY, 0), 1)
+	var rt2 := _rt_c6(0, 5, "fear")
+	_answer(rt2, "rescue")
+	_eq(errs, "Ase missing, Ekwan rounds to 0: no row", _stage(rt2)["earnings"].size(), 1)
+	return _res(errs)
+
+
+## The rescued Echo alone takes ceil(0.03 x max health), at least 1, never past max health minus 1 (D-57).
+static func _t_c6_damage_tick_min_and_cap() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(10, 0)
+	var mhp := _max_hp(rt, 0)
+	_answer(rt, "rescue")
+	_eq(errs, "tick on the rescued Echo", int(_map(rt)["stage_damage"][_id(rt, 0)]), 30 + maxi(1, int(ceil(float(mhp) * 0.03 - 0.000001))))
+	_eq(errs, "no tick on the rescuer", (_map(rt)["stage_damage"] as Dictionary).has(_id(rt, 1)), false)
+	for row: Array in [[mhp - 2, mhp - 1], [mhp - 1, mhp - 1]]:
+		var rt2 := _rt_c6(10, 0)
+		_map(rt2)["stage_damage"][_id(rt2, 0)] = int(row[0])
+		_answer(rt2, "rescue")
+		_eq(errs, "nearly dead %d: capped" % row[0], int(_map(rt2)["stage_damage"][_id(rt2, 0)]), int(row[1]))
+	var rt3 := _rt_c6(10, 0)
+	(rt3.flow_ctx.save_data["sanctum"]["roster"][0]["stats"] as Dictionary)["max_hp"] = 10
+	_map(rt3)["stage_damage"][_id(rt3, 0)] = 2
+	var small := _max_hp(rt3, 0)
+	_answer(rt3, "rescue")
+	_eq(errs, "small Echo: at least 1", int(_map(rt3)["stage_damage"][_id(rt3, 0)]), 2 + maxi(1, int(ceil(float(small) * 0.03 - 0.000001))))
+	return _res(errs)
+
+
+## Band by cause, and the discount: two of three traits drop one band; light is the floor; the rescued Echo is not
+## part of "steady". Pure plan on real Echoes.
+static func _t_c6_band_and_discount() -> Dictionary:
+	var errs: Array = []
+	var d := _data()
+	var roster: Array = [_echo(d, 0, 1, 0), _echo(d, 1, 1, 0), _echo(d, 2, 1, 0)]
+	var save := { "sanctum": { "roster": roster, "active_party_ids": roster.map(func(e: Dictionary) -> String: return str(e["id"])) } }
+	var rec := { "echo_id": str(roster[0]["id"]) }
+	var plan := func(cause: String, traits: Dictionary) -> String:
+		_set_traits(roster, traits)
+		rec["cause"] = cause
+		return str(StageBondInterruptScript.rescue_cost_plan(rec, save, d)["band"])
+	_eq(errs, "by cause", [plan.call("fear", {}), plan.call("damage", {}), plan.call("both", {}), plan.call("", {})], ["light", "heavy", "severe", "light"])
+	var sets: Array = [{}, { "anchor": true }, { "steady": true }, { "standing": true }, { "anchor": true, "steady": true },
+		{ "anchor": true, "standing": true }, { "steady": true, "standing": true }, { "anchor": true, "steady": true, "standing": true }]
+	_eq(errs, "heavy with 0, 1, 2, 3 traits", sets.map(func(s: Dictionary) -> String: return plan.call("damage", s)),
+		["heavy", "heavy", "heavy", "heavy", "light", "light", "light", "light"])
+	_eq(errs, "severe drops one step only", [plan.call("both", sets[4]), plan.call("both", sets[7])], ["heavy", "heavy"])
+	_eq(errs, "light is the floor", plan.call("fear", sets[7]), "light")
+	_set_traits(roster, { "steady": true })
+	var traits: Dictionary = StageBondInterruptScript.cost_traits(str(roster[0]["id"]), roster, d, StageBondInterruptScript.cost_cfg(d))
+	_eq(errs, "traits read", traits, { "anchor": false, "steady": true, "standing": false })
+	(roster[0]["emotion"] as Dictionary)["morale_current"] = 5
+	_eq(errs, "a hollow rescued Echo keeps the party steady", StageBondInterruptScript.cost_traits(str(roster[0]["id"]), roster, d,
+		StageBondInterruptScript.cost_cfg(d))["steady"], true)
+	(roster[2]["emotion"] as Dictionary)["morale_current"] = 30
+	_eq(errs, "one unsteady other: not steady", StageBondInterruptScript.cost_traits(str(roster[0]["id"]), roster, d,
+		StageBondInterruptScript.cost_cfg(d))["steady"], false)
+	var rt := _rt_c6(156, 18, "damage", { "anchor": true, "standing": true })
+	_answer(rt, "rescue")
+	_eq(errs, "handler: discounted heavy pays light", _packs(rt), [156 - 16, 18 - 1])
+	return _res(errs)
+
+
+## The tending Advance: no step, turn_count rises, the cooldown does not count it; the next Advance walks.
+static func _t_c6_tending_advance_is_a_pause() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(10, 0)
+	_answer(rt, "rescue")
+	var em := _map(rt)
+	_eq(errs, "armed", [em.get(StageBondInterruptScript.TENDING_KEY, 0), em.get(StageBondInterruptScript.COOLDOWN_KEY, 0)], [1, 3])
+	var turn := int(em["turn_count"])
+	var pos: Dictionary = (em["party_pos"] as Dictionary).duplicate()
+	_eq(errs, "tending verdict", _adv(rt, 6), "advanced")
+	em = _map(rt)
+	_eq(errs, "no step", [(em["last_traveled_path"] as Array).size(), em["party_pos"], int(em["last_commitment_depth"])], [0, pos, 0])
+	_eq(errs, "turn_count rises normally", int(em["turn_count"]), turn + 1)
+	_eq(errs, "cooldown not counted", em.get(StageBondInterruptScript.COOLDOWN_KEY, 0), 3)
+	_eq(errs, "tending spent", em.has(StageBondInterruptScript.TENDING_KEY), false)
+	_adv(rt, 7)
+	em = _map(rt)
+	_eq(errs, "next Advance walks", (em["last_traveled_path"] as Array).size() > 0, true)
+	_eq(errs, "and counts", em.get(StageBondInterruptScript.COOLDOWN_KEY, 0), 2)
+	return _res(errs)
+
+
+## The cost writes no turn_count and leaves the escape-roll seed path as it was; the read site is unchanged.
+static func _t_c6_turn_count_and_escape_seed() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(156, 18, "both")
+	var before := "stage.escape.%s.%d" % [rt.flow_ctx.stage_id, int(_map(rt)["turn_count"])]
+	_answer(rt, "rescue")
+	_eq(errs, "seed path unchanged by the cost", "stage.escape.%s.%d" % [rt.flow_ctx.stage_id, int(_map(rt)["turn_count"])], before)
+	var src := FileAccess.get_file_as_string("res://core/runtime/controllers/VentureController.gd")
+	_eq(errs, "escape seed read site", src.contains("\"stage.escape.%s.%d\" % [flow_ctx.stage_id, turn_count]"), true)
+	var cost_src := FileAccess.get_file_as_string("res://core/realms/StageBondInterrupt.gd")
+	_eq(errs, "cost code writes no turn_count", cost_src.contains("[\"turn_count\"] ="), false)
+	return _res(errs)
+
+
+## The pack number changes only in EarningsService: the cost code names no earnings key, no Ase writer and no RNG.
+static func _t_c6_loss_through_the_choke_point() -> Dictionary:
+	var errs: Array = []
+	for path: String in ["res://core/realms/StageBondInterrupt.gd", "res://core/runtime/controllers/VentureController.gd"]:
+		var src := FileAccess.get_file_as_string(path)
+		var bads: Array = ["\"earnings\"", "add_ase(", "add_ekwan("]
+		if path.ends_with("StageBondInterrupt.gd"):
+			bads.append_array(["randf(", "randi(", "get_rng_from(", "Time."])
+		for bad: String in bads:
+			_eq(errs, "%s names %s" % [path.get_file(), bad], src.contains(bad), false)
+	var e_src := FileAccess.get_file_as_string("res://core/economy/EarningsService.gd")
+	_eq(errs, "the writer logs a loss", e_src.contains("\"earnings.pack_lost\""), true)
+	var lg := StructuredLogger.new()
+	lg.set_level("off")
+	var stage := { "earnings": [EarningsService.make_row("found:x", EarningsService.SOURCE_FOUND, "money", 22, 2)] }
+	var out := EarningsService.lose_pack_share(stage, "rescue:1:e", "rescue", 0.10, 0.10, {}, lg, 0)
+	_eq(errs, "writer result", out, { "ase": 3, "ekwan": 0, "ase_held": 22, "ekwan_held": 2 })
+	var again := EarningsService.lose_pack_share(stage, "rescue:1:e", "rescue", 0.10, 0.10, {}, lg, 0)
+	_eq(errs, "same id writes once", [(stage["earnings"] as Array).size(), again["ase"]], [2, 0])
+	_eq(errs, "plan source map has no loss part", EarningsService.plan(stage, {})["sources"].has(EarningsService.SOURCE_LOSS), false)
+	_eq(errs, "leave settles the loss row", EarningsService.plan(stage, {})["ids"], ["found:x", "rescue:1:e"])
+	_eq(errs, "defeat marks the loss row lost", [EarningsService.mark_lost(stage), EarningsService.sums(EarningsService.unsettled(stage["earnings"]))["scaled_ase"]], [2, 0])
+	return _res(errs)
+
+
+static func _t_c6_deterministic_double_run() -> Dictionary:
+	var errs: Array = []
+	var runs: Array = []
+	for i in 2:
+		var rt := _rt_c6(408, 48, "both", { "steady": true })
+		_answer(rt, "rescue")
+		_adv(rt, 6)
+		runs.append(JSON.stringify([rt.flow_ctx.save_data["realms"], rt.flow_ctx.save_data["sanctum"]]))
+	_eq(errs, "same save, same result", runs[0] == runs[1], true)
+	return _res(errs)
+
+
+## Abandon takes no cost: same packs, same stage damage, no tending (its price is the bond loss and the bench, C8).
+static func _t_c6_abandon_takes_no_cost() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(156, 18, "both")
+	var damage := JSON.stringify(_map(rt)["stage_damage"])
+	var earnings := JSON.stringify(_stage(rt)["earnings"])
+	_answer(rt, "abandon")
+	_eq(errs, "packs", JSON.stringify(_stage(rt)["earnings"]), earnings)
+	_eq(errs, "damage", JSON.stringify(_map(rt)["stage_damage"]), damage)
+	_eq(errs, "no tending", _map(rt).has(StageBondInterruptScript.TENDING_KEY), false)
+	_eq(errs, "next Advance walks", [_adv(rt, 6), (_map(rt)["last_traveled_path"] as Array).size() > 0], ["advanced", true])
+	return _res(errs)
+
+
+## Flag off: a burnt bonded party with packs walks on; packs, damage beyond the walk, and the tending key stay untouched.
+static func _t_c6_flag_off_changes_nothing() -> Dictionary:
+	var errs: Array = []
+	var out: Array = []
+	for with_cost: bool in [false, true]:
+		var rt := _rt(2, [[0, 1, 50]], { 0: 30 }, false)
+		_stage(rt)["earnings"] = [EarningsService.make_row("found:c6", EarningsService.SOURCE_FOUND, "money", 156, 18)]
+		for t in 3:
+			_adv(rt, t)
+		if with_cost:
+			_eq(errs, "answer refused", _resolve(rt, "rescue").error_code != "", true)
+		_eq(errs, "no tending key", _map(rt).has(StageBondInterruptScript.TENDING_KEY), false)
+		out.append(JSON.stringify(rt.flow_ctx.save_data["realms"]))
+	_eq(errs, "a refused answer writes nothing", out[0] == out[1], true)
+	return _res(errs)
+
+
+## The Resolve card numbers ride on the outcome info (Phase D reads them).
+static func _t_c6_outcome_info_cost() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(156, 18, "damage")
+	var rec := _pending(rt).duplicate(true)
+	var stage := _stage(rt)
+	StageBondInterruptScript.finish(_map(rt), rt.config_service)
+	var out: Dictionary = rt._venture_controller()._bond_interrupt_outcome(rec, "rescue", stage, _map(rt), 5)
+	var cost: Dictionary = out["info"].get("cost", {})
+	var keys: Array = cost.keys()
+	keys.sort()
+	_eq(errs, "keys", keys, ["ase_held", "ase_lost", "band", "base_band", "damage", "damage_echo_id", "discounted", "ekwan_held", "ekwan_lost", "tending", "traits"])
+	_eq(errs, "numbers", [cost["band"], cost["ase_lost"], cost["ekwan_lost"], cost["tending"], cost["damage_echo_id"], cost["damage"] >= 1],
+		["heavy", 24, 2, 1, _id(rt, 0), true])
+	var ab: Dictionary = rt._venture_controller()._bond_interrupt_outcome(rec, "abandon", stage, _map(rt), 6)
+	_eq(errs, "abandon has no cost info", (ab["info"] as Dictionary).has("cost"), false)
+	return _res(errs)
+
+
+static func _t_c6_tending_key_carried_and_dropped() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(10, 0)
+	_answer(rt, "rescue")
+	StageExploreStateScript._reset_session_state(rt.flow_ctx, 6)
+	_eq(errs, "kept on re-entry", _map(rt).get(StageBondInterruptScript.TENDING_KEY, 0), 1)
+	_map(rt)["party_state"] = StageExploreModel.STATE_ESCAPED
+	StageExploreStateScript._reset_session_state(rt.flow_ctx, 7)
+	_eq(errs, "dropped by a return home", _map(rt).has(StageBondInterruptScript.TENDING_KEY), false)
 	return _res(errs)
