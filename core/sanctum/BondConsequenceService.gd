@@ -76,8 +76,10 @@ func record_deployed_party(t: int) -> int:
 ## The bond answer to a path bond stop: situation distress_rescue ("rescue") or distress_abandon ("abandon").
 ## `record` is the stop record (already removed from the map); `explore_map` is the live map, which keeps the
 ## per-path rescue gains. `budget` is the one bond budget of the dispatch. Emotion goes through EmotionService
-## before the pair changes; the Outcome is returned for the Resolve card.
-func apply_bond_interrupt(record: Dictionary, choice: String, explore_map: Dictionary, budget: Dictionary, t: int) -> Dictionary:
+## before the pair changes; the Outcome is returned for the Resolve card. `override` (a BondService.override_pick
+## result) goes to the rescue situation, which records it and writes the break-away mark.
+func apply_bond_interrupt(record: Dictionary, choice: String, explore_map: Dictionary, budget: Dictionary, t: int,
+		override: Dictionary = {}) -> Dictionary:
 	var sanctum_v: Variant = flow_ctx.save_data.get("sanctum", {})
 	if not (sanctum_v is Dictionary):
 		return BondService.new_outcome()
@@ -93,6 +95,7 @@ func apply_bond_interrupt(record: Dictionary, choice: String, explore_map: Dicti
 		"seed_root": int(flow_ctx.save_data.get("realms", {}).get(flow_ctx.realm_id, {}).get("seed", 0)),
 		"stage_id": flow_ctx.stage_id,
 		"gains": explore_map.get(gains_key, {}),
+		"override": override,
 	}, bonds, cfg)
 
 	var fear_threshold := int(ConfigService.get_emotion_drift_cfg(config_service).get("fear_threshold", 80))

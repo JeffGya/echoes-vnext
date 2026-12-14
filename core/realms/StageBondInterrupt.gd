@@ -7,6 +7,7 @@ extends RefCounted
 ##   explore_map.bond_interrupt_cooldown  walking Advances left before a new bond stop may fire (erased at 0)
 ##   explore_map.bond_tending_advances    Advances left that take no step after a rescue (erased at 0)
 ## Guard: "party:<echo_id>" in explore_map.stop_events_seen, one stop per Echo per path.
+## Ceiling: "override:<echo_id>" in explore_map.stop_events_seen counts that Echo's overrides on this path (C7, D-46).
 
 const StageHazardServiceScript := preload("res://core/realms/StageHazardService.gd")
 
@@ -14,6 +15,7 @@ const PENDING_KEY := "pending_bond_interrupt"
 const COOLDOWN_KEY := "bond_interrupt_cooldown"
 const TENDING_KEY := "bond_tending_advances"
 const GUARD_PREFIX := "party:"
+const OVERRIDE_PREFIX := "override:"
 const GAINS_KEY := "bond_rescue_gains"
 const DEFAULT_COOLDOWN := 3
 const COST_BANDS: Array = ["light", "heavy", "severe"]
@@ -92,6 +94,24 @@ static func finish(explore_map: Dictionary, config_service: ConfigService) -> vo
 				explore_map["pending_situation_id"] = deferred
 	var n := clampi(int(ConfigService.get_stage_bond_interrupt_cfg(config_service).get("cooldown_advances", DEFAULT_COOLDOWN)), 1, 12)
 	explore_map[COOLDOWN_KEY] = n
+
+
+## Keep going was chosen: the Echo that acts against it (BondService.override_pick), or {}. A pick spends one of its
+## overrides on this path. stop_events_seen survives a return home, so the ceiling holds for the whole path.
+static func claim_override(record: Dictionary, explore_map: Dictionary, save_data: Dictionary, config_service: ConfigService) -> Dictionary:
+	var seen: Dictionary = explore_map.get("stop_events_seen", {}) if explore_map.get("stop_events_seen", {}) is Dictionary else {}
+	var used: Dictionary = {}
+	for key: String in seen.keys():
+		if key.begins_with(OVERRIDE_PREFIX):
+			used[key.trim_prefix(OVERRIDE_PREFIX)] = int(seen[key])
+	var sanctum: Dictionary = save_data.get("sanctum", {}) if save_data.get("sanctum", {}) is Dictionary else {}
+	var bonds: Array = sanctum.get("bonds", []) if sanctum.get("bonds", []) is Array else []
+	var pick := BondService.override_pick(record, party_of(save_data), bonds, ConfigService.get_bond_cfg(config_service), used)
+	if not pick.is_empty():
+		var id := str(pick["echo_id"])
+		seen[OVERRIDE_PREFIX + id] = int(used.get(id, 0)) + 1
+		explore_map["stop_events_seen"] = seen
+	return pick
 
 
 ## Roster Echoes in active_party_ids order (the order the candidates keep).

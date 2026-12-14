@@ -506,25 +506,35 @@ func handle_bond_interrupt_resolve(action: Dictionary, t: int) -> FlowActionOutc
 	var explore_map: Dictionary = stage["explore_map"]
 	var record: Dictionary = (explore_map[StageBondInterruptScript.PENDING_KEY] as Dictionary).duplicate(true)
 	StageBondInterruptScript.finish(explore_map, config_service)
-	_bond_interrupt_outcome(record, choice, stage, explore_map, t)
+	var outcome := _bond_interrupt_outcome(record, choice, stage, explore_map, t)
 	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.bond_interrupt.resolve")
+	var override: Dictionary = (outcome["info"] as Dictionary).get("override", {})
 	logger.info(t, "stage.bond_interrupt.resolved", "The Keeper answered the bond stop", {
-		"echo_id": str(record.get("echo_id", "")), "choice": choice })
+		"echo_id": str(record.get("echo_id", "")), "choice": choice, "override_echo_id": str(override.get("echo_id", "")) })
 	return FlowActionOutcome.snapshot_outcome(StageExploreSnapshotBuilder.build(flow_ctx, t))
 
 
 ## The bond consequence of the choice, then the rescue cost. One bond budget per dispatch: any later bond write here
 ## shares it. The cost plan reads the stop-time state, so it runs before the bond answer moves any emotion.
+## An Echo that overrides Keep going (D-09) turns it into the full rescue; `info.override` tells the caller.
 func _bond_interrupt_outcome(record: Dictionary, choice: String, stage: Dictionary, explore_map: Dictionary, t: int) -> Dictionary:
 	var bond_budget: Dictionary = {}
+	var override: Dictionary = StageBondInterruptScript.claim_override(record, explore_map, flow_ctx.save_data,
+		config_service) if choice == "abandon" else {}
+	var applied := "rescue" if not override.is_empty() else choice
 	var cost_plan: Dictionary = StageBondInterruptScript.rescue_cost_plan(record, flow_ctx.save_data,
-		ConfigService.get_balance_data(config_service)) if choice == "rescue" else {}
-	var outcome := BondConsequenceService.new(flow_ctx, config_service, logger).apply_bond_interrupt(record, choice, explore_map, bond_budget, t)
+		ConfigService.get_balance_data(config_service)) if applied == "rescue" else {}
+	var outcome := BondConsequenceService.new(flow_ctx, config_service, logger).apply_bond_interrupt(record, applied, explore_map,
+		bond_budget, t, override)
 	if not cost_plan.is_empty():
 		(outcome["info"] as Dictionary)["cost"] = StageBondInterruptScript.apply_rescue_cost(cost_plan, record, stage, explore_map,
 			flow_ctx.save_data, ConfigService.get_rewards_cfg(config_service), logger, t)
-	# C8 SEAM: on "abandon", bench str(record.echo_id) for the rest of the path here.
+	if not override.is_empty():
+		logger.info(t, "stage.bond_interrupt.override", "An Echo acted against Keep going", {
+			"rescued_id": str(record.get("echo_id", "")), "echo_id": str(override["echo_id"]), "band": str(override["band"]),
+			"break_away": bool(override["break_away"]) })
+	# C8 SEAM: when `applied` is "abandon", bench str(record.echo_id) for the rest of the path here.
 	return outcome
 
 

@@ -63,6 +63,11 @@ const SPLIT_STRENGTH_SPAN: float = 75.0
 const SPLIT_P_OFFSET: float = 0.25
 const SPLIT_P_SPAN: float = 0.5
 const MARK_LEFT_BEHIND: String = "left_behind"
+## `break_away:<echo_id>` on the pair of the overriding Echo and the rescued Echo. The id names the Echo who acted,
+## because a pair mark has no direction. BOND-003 reads it; nothing here removes an Echo from the party (D-03).
+const MARK_BREAK_AWAY_PREFIX: String = "break_away:"
+## Pull bands that may act against Keep going (D-09), in rank order.
+const OVERRIDE_BAND_RANK: Dictionary = { "medium": 1, "strong": 2 }
 
 
 # ---------------------------------------------------------------------------
@@ -483,7 +488,8 @@ static func new_outcome(event_key: String = "") -> Dictionary:
 ##   combat_triggers  { actors, outcome, action_logs }  actors = encounter actors; only faction "echo" counts
 ##   combat_aftermath { actors, outcome, roster_ids }
 ##   rival_seeds      { actors, incidents }
-##   distress_rescue  { record, party, cfg_data, seed_root, stage_id, gains }  record = explore_map.pending_bond_interrupt
+##   distress_rescue  { record, party, cfg_data, seed_root, stage_id, gains, override? }  record = explore_map.pending_bond_interrupt;
+##                    override = an override_pick result when an Echo acted against Keep going
 ##   distress_abandon { record, party }
 static func resolve(situation: String, inputs: Dictionary, bonds: Array, cfg: Dictionary) -> Dictionary:
 	match situation:
@@ -913,6 +919,11 @@ static func _resolve_distress_rescue(inputs: Dictionary, bonds: Array, cfg: Dict
 	info["gains_after"] = gains
 	# D-69 is open (what the fear multiplier means), so no relief recovery modifier is written, flag or not.
 	info["relief_enabled"] = bool(_situation_block(cfg, "relief").get("enabled", false))
+	var ov: Dictionary = inputs.get("override", {}) if inputs.get("override", {}) is Dictionary else {}
+	if not ov.is_empty():
+		info["override"] = ov.duplicate()
+		if bool(ov.get("break_away", false)):
+			(out["marks_add"] as Array).append({ "a": str(ov["echo_id"]), "b": rescued_id, "mark": break_away_mark(str(ov["echo_id"])) })
 	return out
 
 
@@ -948,6 +959,33 @@ static func _resolve_distress_abandon(inputs: Dictionary, bonds: Array, cfg: Dic
 	info["others"] = rows
 	info["marks_added"] = marked
 	return out
+
+
+## The Echo that acts against Keep going (D-09, D-46), or {}. Threshold only, no draw.
+## Qualifies: a stop record candidate in `party`, not reluctant, band medium or strong (stop-time values), with fewer
+## than `pull.override_max` overrides in `used` ({ echo_id: count on this path }).
+## Order: strong before medium, then the higher pair strength now, then the lower id.
+## Returns { echo_id, band, break_away } where break_away is true for the strong band.
+static func override_pick(rec: Dictionary, party: Array, bonds: Array, cfg: Dictionary, used: Dictionary) -> Dictionary:
+	var max_n: int = int(_pull_cfg(cfg)["override_max"])
+	var rescued_id := str(rec.get("echo_id", ""))
+	var best: Dictionary = {}
+	var best_key: Array = []
+	for c_v in _candidates_in_party(rec, party):
+		var c: Dictionary = c_v
+		var id := str(c.get("echo_id", ""))
+		var band := str(c.get("band", ""))
+		if bool(c.get("reluctant", true)) or not OVERRIDE_BAND_RANK.has(band) or int(used.get(id, 0)) >= max_n:
+			continue
+		var key: Array = [int(OVERRIDE_BAND_RANK[band]), int(view(bonds, cfg, id, rescued_id)["strength"])]
+		if best.is_empty() or key[0] > best_key[0] or (key[0] == best_key[0] and (key[1] > best_key[1] or (key[1] == best_key[1] and id < str(best["echo_id"])))):
+			best = { "echo_id": id, "band": band, "break_away": band == "strong" }
+			best_key = key
+	return best
+
+
+static func break_away_mark(echo_id: String) -> String:
+	return MARK_BREAK_AWAY_PREFIX + echo_id
 
 
 ## Stop record candidates whose Echo is in `party`, in record order.

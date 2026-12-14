@@ -83,6 +83,15 @@ const _TESTS: Array = [
 	"c6_flag_off_changes_nothing",
 	"c6_outcome_info_cost",
 	"c6_tending_key_carried_and_dropped",
+	"c7_weak_obeys",
+	"c7_medium_overrides_as_go_back",
+	"c7_strong_writes_break_away",
+	"c7_reluctant_medium_does_not_override",
+	"c7_ceiling_one_per_echo_per_path",
+	"c7_pick_order_and_ceiling",
+	"c7_tie_break_through_the_handler",
+	"c7_go_back_is_never_overridden",
+	"c7_no_rng_and_no_party_write",
 ]
 
 const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
@@ -905,6 +914,7 @@ static func _t_resolve_each_choice_ends_the_stop() -> Dictionary:
 		var rt := _rt_stopped()
 		if _pending(rt).is_empty():
 			return { "ok": false, "error": "fixture: no stop" }
+		_obey(rt)
 		var outcome := _resolve(rt, choice)
 		_eq(errs, "%s: no error" % choice, outcome.error_code, "")
 		_eq(errs, "%s: record cleared" % choice, _map(rt).has(StageBondInterruptScript.PENDING_KEY), false)
@@ -1110,6 +1120,13 @@ static func _answer(rt: FlowRuntime, choice: String, t: int = 5) -> FlowActionOu
 	return _resolve(rt, choice, t)
 
 
+## Every candidate of the pending stop reads the weak band, so Keep going is obeyed (no override, C7). Abandon tests
+## from C4 to C6 use it: their rank-6 friend at strength 50 reads medium and would override.
+static func _obey(rt: FlowRuntime) -> void:
+	for c_v in _pending(rt).get("candidates", []):
+		(c_v as Dictionary)["band"] = "weak"
+
+
 static func _pull(rt: FlowRuntime, i: int, rescued: int) -> Dictionary:
 	var ctx := { "party": StageBondInterruptScript.party_of(rt.flow_ctx.save_data), "bonds": rt.flow_ctx.save_data["sanctum"]["bonds"],
 		"cfg_data": ConfigService.get_balance_data(rt.config_service) }
@@ -1251,6 +1268,7 @@ static func _t_c5_gain_limit_across_two_stops() -> Dictionary:
 static func _t_c5_abandon_by_type_and_witnesses() -> Dictionary:
 	var errs: Array = []
 	var rt := _rt_c5(4, [[0, 1, 50], [0, 2, 20], [0, 3, -40]])
+	_obey(rt)
 	_answer(rt, "abandon")
 	_eq(errs, "friend -10, neutral -2, rival 0", [_str(rt, 0, 1), _str(rt, 0, 2), _str(rt, 0, 3)], [40, 18, -40])
 	_eq(errs, "event", [_last_event(rt, 0, 1).get("event_key"), _last_event(rt, 0, 1).get("reason")], ["bond.abandon", "abandon_friend"])
@@ -1268,6 +1286,7 @@ static func _t_c5_abandon_by_type_and_witnesses() -> Dictionary:
 static func _t_c5_left_behind_mark_survives_save() -> Dictionary:
 	var errs: Array = []
 	var rt := _rt_c5(2, [[0, 1, 50]])
+	_obey(rt)
 	_answer(rt, "abandon")
 	var path: String = TestSaveHarness.fresh_save_path("c5_left_behind.json")
 	if not SaveService.save_to_file(path, rt.flow_ctx.save_data, null, 0):
@@ -1292,6 +1311,7 @@ static func _t_c5_visible_keys_show_unmet_pair() -> Dictionary:
 	var rt := _rt_c5(3, [[0, 1, 50], [0, 2, 20]])
 	var bonds: Array = rt.flow_ctx.save_data["sanctum"]["bonds"]
 	_eq(errs, "before: not shown", BondService.shown_partners(bonds, _id(rt, 2)), [])
+	_obey(rt)
 	_answer(rt, "abandon")
 	_eq(errs, "after: shown", BondService.shown_partners(rt.flow_ctx.save_data["sanctum"]["bonds"], _id(rt, 2)), [_id(rt, 0)])
 	_eq(errs, "still not met", BondService.has_met(_edge_of(rt, 0, 2)), false)
@@ -1636,6 +1656,7 @@ static func _t_c6_deterministic_double_run() -> Dictionary:
 static func _t_c6_abandon_takes_no_cost() -> Dictionary:
 	var errs: Array = []
 	var rt := _rt_c6(156, 18, "both")
+	_obey(rt)
 	var damage := JSON.stringify(_map(rt)["stage_damage"])
 	var earnings := JSON.stringify(_stage(rt)["earnings"])
 	_answer(rt, "abandon")
@@ -1667,6 +1688,7 @@ static func _t_c6_flag_off_changes_nothing() -> Dictionary:
 static func _t_c6_outcome_info_cost() -> Dictionary:
 	var errs: Array = []
 	var rt := _rt_c6(156, 18, "damage")
+	_obey(rt)
 	var rec := _pending(rt).duplicate(true)
 	var stage := _stage(rt)
 	StageBondInterruptScript.finish(_map(rt), rt.config_service)
@@ -1691,4 +1713,266 @@ static func _t_c6_tending_key_carried_and_dropped() -> Dictionary:
 	_map(rt)["party_state"] = StageExploreModel.STATE_ESCAPED
 	StageExploreStateScript._reset_session_state(rt.flow_ctx, 7)
 	_eq(errs, "dropped by a return home", _map(rt).has(StageBondInterruptScript.TENDING_KEY), false)
+	return _res(errs)
+
+
+# ── C7: override and break-away (D-09, D-21, D-26, D-46) ─────────────────────
+# Real Echoes, real bonds; the record bands come from the real pull at stop time. Threshold only, no draw.
+
+const _WEAK: Array = [1, "", 35]
+const _MEDIUM: Array = [6, "okofor", 70]
+const _STRONG: Array = [9, "okofor", 95]
+
+
+## A runtime stopped for Echo 0 (rank 6, stage damage 30). specs[k] = [rank, calling, strength to Echo 0] for Echo k+1.
+## `extra` holds more [i, j, strength] rows. Every Echo has morale 50 and fear 20; `fear` maps index to another fear.
+static func _rt_c7(specs: Array, extra: Array = [], fear: Dictionary = {}) -> FlowRuntime:
+	var bonds: Array = extra.duplicate()
+	for k in specs.size():
+		bonds.append([0, k + 1, int(specs[k][2])])
+	var rt := _rt(specs.size() + 1, bonds, { 0: 30 })
+	var roster: Array = rt.flow_ctx.save_data["sanctum"]["roster"]
+	for i in roster.size():
+		var e: Dictionary = roster[i]
+		if i > 0:
+			e["rank"] = int(specs[i - 1][0])
+			e["calling"] = str(specs[i - 1][1])
+			e["calling_origin"] = e["calling"]
+		(e["emotion"] as Dictionary)["morale_current"] = 50
+		(e["emotion"] as Dictionary)["fear_current"] = 20
+	for i in fear:
+		(roster[int(i)]["emotion"] as Dictionary)["fear_current"] = int(BondService.distress_of(roster[int(i)], {}, _data())["threshold"]) if int(fear[i]) < 0 else int(fear[i])
+	_adv(rt)
+	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+	return rt
+
+
+static func _bands(rt: FlowRuntime) -> Array:
+	return (_pending(rt).get("candidates", []) as Array).map(func(c: Dictionary) -> Array: return [str(c["band"]), bool(c["reluctant"])])
+
+
+## The outcome the handler builds, read directly (the handler returns only the snapshot).
+static func _answer_info(rt: FlowRuntime, choice: String, t: int = 5) -> Dictionary:
+	var rec := _pending(rt).duplicate(true)
+	StageBondInterruptScript.finish(_map(rt), rt.config_service)
+	return rt._venture_controller()._bond_interrupt_outcome(rec, choice, _stage(rt), _map(rt), t)
+
+
+static func _override_keys(rt: FlowRuntime) -> Dictionary:
+	var out: Dictionary = {}
+	var seen: Dictionary = _map(rt).get("stop_events_seen", {})
+	for k: String in seen.keys():
+		if k.begins_with(StageBondInterruptScript.OVERRIDE_PREFIX):
+			out[k] = seen[k]
+	return out
+
+
+static func _all_marks(rt: FlowRuntime) -> Array:
+	var out: Array = []
+	for e_v in rt.flow_ctx.save_data["sanctum"]["bonds"]:
+		out.append_array((e_v as Dictionary).get("marks", []))
+	return out
+
+
+static func _t_c7_weak_obeys() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7([_WEAK])
+	_eq(errs, "fixture: weak, willing", _bands(rt), [["weak", false]])
+	_stage(rt)["earnings"] = [EarningsService.make_row("found:c7", EarningsService.SOURCE_FOUND, "money", 156, 18)]
+	_eq(errs, "no error", _answer(rt, "abandon").error_code, "")
+	_eq(errs, "abandon: friend -10", _str(rt, 0, 1), 25)
+	_eq(errs, "left_behind mark", _edge_of(rt, 0, 1)["marks"], ["left_behind"])
+	_eq(errs, "no override spent", _override_keys(rt), {})
+	_eq(errs, "no cost", [_packs(rt), _map(rt).has(StageBondInterruptScript.TENDING_KEY)], [[156, 18], false])
+	var info: Dictionary = _answer_info(_rt_c7([_WEAK]), "abandon")["info"]
+	_eq(errs, "info: abandon, no override", [info["situation"], info.has("override"), info.has("cost")], ["distress_abandon", false, false])
+	return _res(errs)
+
+
+## Medium: Keep going becomes the full Go back (situation and cost). The save equals a Go back save, apart from the ceiling key.
+static func _t_c7_medium_overrides_as_go_back() -> Dictionary:
+	var errs: Array = []
+	var runs: Array = []
+	for choice: String in ["abandon", "rescue"]:
+		var rt := _rt_c7([_MEDIUM])
+		_eq(errs, "%s fixture: medium, willing" % choice, _bands(rt), [["medium", false]])
+		_stage(rt)["earnings"] = [EarningsService.make_row("found:c7", EarningsService.SOURCE_FOUND, "money", 156, 18)]
+		var ids_before: Array = (rt.flow_ctx.save_data["sanctum"]["active_party_ids"] as Array).duplicate()
+		var turn := int(_map(rt)["turn_count"])
+		_eq(errs, "%s: no error" % choice, _answer(rt, choice).error_code, "")
+		_eq(errs, "%s: party unchanged" % choice, [rt.flow_ctx.save_data["sanctum"]["active_party_ids"], (rt.flow_ctx.save_data["sanctum"]["roster"] as Array).size()], [ids_before, 2])
+		_eq(errs, "%s: turn_count unchanged" % choice, int(_map(rt)["turn_count"]), turn)
+		if choice == "abandon":
+			_eq(errs, "ceiling key spent", _override_keys(rt), { StageBondInterruptScript.OVERRIDE_PREFIX + _id(rt, 1): 1 })
+			(_map(rt)["stop_events_seen"] as Dictionary).erase(StageBondInterruptScript.OVERRIDE_PREFIX + _id(rt, 1))
+			_eq(errs, "rescue gain, no abandon loss", _str(rt, 0, 1), 78)
+			_eq(errs, "no mark", _all_marks(rt), [])
+			_eq(errs, "rescue cost taken", [_packs(rt)[0] < 156, _map(rt).get(StageBondInterruptScript.TENDING_KEY, 0)], [true, 1])
+		runs.append(JSON.stringify([rt.flow_ctx.save_data["sanctum"], rt.flow_ctx.save_data["realms"]]))
+	_eq(errs, "override save equals the Go back save", runs[0] == runs[1], true)
+	var info: Dictionary = _answer_info(_rt_c7([_MEDIUM]), "abandon")["info"]
+	_eq(errs, "info: rescue with override", [info["situation"], info["override"], info.has("cost")],
+		["distress_rescue", { "echo_id": "echo_0002", "band": "medium", "break_away": false }, true])
+	return _res(errs)
+
+
+static func _t_c7_strong_writes_break_away() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7([_STRONG])
+	_eq(errs, "fixture: strong, willing", _bands(rt), [["strong", false]])
+	var ids_before: Array = (rt.flow_ctx.save_data["sanctum"]["active_party_ids"] as Array).duplicate()
+	_answer(rt, "abandon")
+	var mark := "break_away:" + _id(rt, 1)
+	_eq(errs, "break-away mark names the Echo who acted", _edge_of(rt, 0, 1)["marks"], [mark])
+	_eq(errs, "mark helper", BondService.break_away_mark(_id(rt, 1)), mark)
+	_eq(errs, "rescue, not abandon", _last_event(rt, 0, 1).get("event_key"), "bond.rescue")
+	_eq(errs, "party unchanged", [rt.flow_ctx.save_data["sanctum"]["active_party_ids"], (rt.flow_ctx.save_data["sanctum"]["roster"] as Array).size()], [ids_before, 2])
+	var path: String = TestSaveHarness.fresh_save_path("c7_break_away.json")
+	if not SaveService.save_to_file(path, rt.flow_ctx.save_data, null, 0):
+		return { "ok": false, "error": "save refused" }
+	var loaded: Dictionary = SaveService.load_from_file(path, null, 0)["data"]
+	TestSaveHarness.remove_save_artifacts(path)
+	_eq(errs, "mark after reload", BondService.get_edge(loaded["sanctum"]["bonds"], _id(rt, 0), _id(rt, 1)).get("marks", []), [mark])
+	var seen: Dictionary = loaded["realms"]["realm.01"]["stages"][0]["explore_map"]["stop_events_seen"]
+	_eq(errs, "ceiling key after reload", int(seen.get(StageBondInterruptScript.OVERRIDE_PREFIX + _id(rt, 1), 0)), 1)
+	var out: Dictionary = _answer_info(_rt_c7([_STRONG]), "abandon")
+	_eq(errs, "info override", out["info"]["override"], { "echo_id": "echo_0002", "band": "strong", "break_away": true })
+	_eq(errs, "one mark in the outcome", (out["marks_add"] as Array).size(), 1)
+	return _res(errs)
+
+
+## Own fear at the refusal level makes the medium friend reluctant: Keep going is obeyed.
+static func _t_c7_reluctant_medium_does_not_override() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7([_STRONG], [], { 1: -1 })
+	var bands := _bands(rt)
+	_eq(errs, "fixture: reluctant, band medium or strong", [bool(bands[0][1]), str(bands[0][0]) in ["medium", "strong"]], [true, true])
+	_eq(errs, "stop is for Echo 0", _pending(rt).get("echo_id", ""), _id(rt, 0))
+	_answer(rt, "abandon")
+	_eq(errs, "abandon went through", [_str(rt, 0, 1), _edge_of(rt, 0, 1)["marks"]], [85, ["left_behind"]])
+	_eq(errs, "no override spent", _override_keys(rt), {})
+	return _res(errs)
+
+
+## Advances until a bond stop waits (at most 6). Returns the stopped Echo id or "".
+static func _until_stop(rt: FlowRuntime, t0: int) -> String:
+	for k in 6:
+		_adv(rt, t0 + k)
+		if not _pending(rt).is_empty():
+			rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, t0 + 10)
+			return str(_pending(rt)["echo_id"])
+	return ""
+
+
+## One override per Echo per path: Echo 1 overrides at the first stop; at a second stop on the same path it obeys,
+## while Echo 3, who has not overridden, still can. The key survives a return home (path scope, not journey).
+static func _t_c7_ceiling_one_per_echo_per_path() -> Dictionary:
+	var errs: Array = []
+	for with_third: bool in [false, true]:
+		var specs: Array = [_MEDIUM, [6, "", 0]]
+		var extra: Array = [[1, 2, 70]]
+		if with_third:
+			specs.append([6, "okofor", 0])
+			extra.append([3, 2, 70])
+		var rt := _rt_c7(specs, extra)
+		var tag := "third" if with_third else "two"
+		_eq(errs, "%s: first stop overridden by Echo 1" % tag, _answer_info(rt, "abandon")["info"].get("override", {}).get("echo_id", ""), _id(rt, 1))
+		_map(rt)["stage_damage"][_id(rt, 2)] = 30
+		_eq(errs, "%s: second stop for Echo 2" % tag, _until_stop(rt, 10), _id(rt, 2))
+		var cands: Array = _pending(rt).get("candidates", [])
+		_eq(errs, "%s: Echo 1 still medium and willing" % tag, [str(cands[1]["band"]), bool(cands[1]["reluctant"])], ["medium", false])
+		var info: Dictionary = _answer_info(rt, "abandon", 30)["info"]
+		if with_third:
+			_eq(errs, "third: Echo 3 overrides", info.get("override", {}).get("echo_id", ""), _id(rt, 3))
+			_eq(errs, "third: keys", _override_keys(rt), { "override:" + _id(rt, 1): 1, "override:" + _id(rt, 3): 1 })
+		else:
+			_eq(errs, "two: abandon goes through", [info["situation"], info.has("override"), _str(rt, 1, 2), _edge_of(rt, 1, 2)["marks"]],
+				["distress_abandon", false, 60, ["left_behind"]])
+			_map(rt)["party_state"] = StageExploreModel.STATE_ESCAPED
+			StageExploreStateScript._reset_session_state(rt.flow_ctx, 40)
+			_eq(errs, "two: ceiling kept after a return home", _override_keys(rt), { "override:" + _id(rt, 1): 1 })
+	return _res(errs)
+
+
+## Pure pick on real Echoes and bonds: band first, then strength, then the lower id; reluctant, weak, spent, absent skipped.
+static func _t_c7_pick_order_and_ceiling() -> Dictionary:
+	var errs: Array = []
+	var d := _data()
+	var party: Array = [_echo(d, 0, 6, 0), _echo(d, 1, 6, 0), _echo(d, 2, 6, 0), _echo(d, 3, 6, 0)]
+	var ids: Array = party.map(func(e: Dictionary) -> String: return str(e["id"]))
+	var bonds: Array = [_edge(party[1], party[0], 70), _edge(party[2], party[0], 75), _edge(party[3], party[0], 70)]
+	var cfg := _cfg(d)
+	var pick := func(rows: Array, used: Dictionary = {}, c: Dictionary = cfg) -> String:
+		var cands: Array = []
+		for r: Array in rows:
+			cands.append({ "echo_id": ids[int(r[0])] if int(r[0]) >= 0 else "echo_9999", "band": r[1], "reluctant": r[2] })
+		return str(BondService.override_pick({ "echo_id": ids[0], "candidates": cands }, party, bonds, c, used).get("echo_id", ""))
+	_eq(errs, "higher strength", pick.call([[1, "medium", false], [2, "medium", false], [3, "medium", false]]), ids[2])
+	_eq(errs, "strong before strength", pick.call([[1, "strong", false], [2, "medium", false]]), ids[1])
+	_eq(errs, "tie: lower id", pick.call([[3, "medium", false], [1, "medium", false]]), ids[1])
+	_eq(errs, "spent skipped", pick.call([[1, "medium", false], [2, "medium", false], [3, "medium", false]], { ids[2]: 1 }), ids[1])
+	_eq(errs, "reluctant skipped", pick.call([[2, "strong", true], [3, "medium", false]]), ids[3])
+	_eq(errs, "weak never", pick.call([[1, "weak", false]]), "")
+	_eq(errs, "not in party", pick.call([[-1, "strong", false]]), "")
+	var c0 := cfg.duplicate(true)
+	(c0["pull"] as Dictionary)["override_max_per_echo"] = 0
+	_eq(errs, "ceiling 0: none", pick.call([[1, "strong", false]], {}, c0), "")
+	var c2 := cfg.duplicate(true)
+	(c2["pull"] as Dictionary)["override_max_per_echo"] = 2
+	_eq(errs, "ceiling 2: second override", pick.call([[2, "medium", false]], { ids[2]: 1 }, c2), ids[2])
+	_eq(errs, "result shape", BondService.override_pick({ "echo_id": ids[0], "candidates": [{ "echo_id": ids[1], "band": "strong", "reluctant": false }] }, party, bonds, cfg, {}),
+		{ "echo_id": ids[1], "band": "strong", "break_away": true })
+	return _res(errs)
+
+
+## Two medium friends through the real handler: equal strength gives the lower id, higher strength wins; twice the same.
+static func _t_c7_tie_break_through_the_handler() -> Dictionary:
+	var errs: Array = []
+	var runs: Array = []
+	for i in 2:
+		var rt := _rt_c7([_MEDIUM, _MEDIUM])
+		_eq(errs, "fixture: two medium", _bands(rt), [["medium", false], ["medium", false]])
+		_eq(errs, "equal strength: lower id", _answer_info(rt, "abandon")["info"]["override"]["echo_id"], _id(rt, 1))
+		runs.append(JSON.stringify([rt.flow_ctx.save_data["sanctum"], _map(rt)]))
+	_eq(errs, "deterministic", runs[0] == runs[1], true)
+	var rt2 := _rt_c7([_MEDIUM, [6, "okofor", 75]])
+	_eq(errs, "fixture: 75 also medium", _bands(rt2), [["medium", false], ["medium", false]])
+	_eq(errs, "higher strength wins", _answer_info(rt2, "abandon")["info"]["override"]["echo_id"], _id(rt2, 2))
+	return _res(errs)
+
+
+## D-21: no Echo acts against Go back. No override record, no break-away mark, the normal rescue.
+static func _t_c7_go_back_is_never_overridden() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7([_MEDIUM, _STRONG])
+	_eq(errs, "fixture: medium and strong", _bands(rt), [["medium", false], ["strong", false]])
+	var info: Dictionary = _answer_info(rt, "rescue")["info"]
+	_eq(errs, "plain rescue", [info["situation"], info.has("override")], ["distress_rescue", false])
+	_eq(errs, "no ceiling key", _override_keys(rt), {})
+	_eq(errs, "no mark", _all_marks(rt), [])
+	return _res(errs)
+
+
+## The text of one function: from its head to the two blank lines that end it.
+static func _fn_body(src: String, head: String) -> String:
+	var from := src.find(head)
+	if from < 0:
+		return ""
+	var to := src.find("\n\n\n", from)
+	return src.substr(from, (to - from) if to > 0 else -1)
+
+
+## The override code is threshold only and never writes the party.
+static func _t_c7_no_rng_and_no_party_write() -> Dictionary:
+	var errs: Array = []
+	var parts: Array = [
+		["res://core/sanctum/BondService.gd", "static func override_pick("],
+		["res://core/realms/StageBondInterrupt.gd", "static func claim_override("],
+		["res://core/runtime/controllers/VentureController.gd", "func _bond_interrupt_outcome("],
+	]
+	for p: Array in parts:
+		var body := _fn_body(FileAccess.get_file_as_string(str(p[0])), str(p[1]))
+		_eq(errs, "%s found" % p[1], body.length() > 100, true)
+		for bad: String in ["randf", "randi", "EchoFactory", "CampaignSeed", "get_rng_from", "RandomNumberGenerator", "active_party_ids", "\"roster\""]:
+			_eq(errs, "%s names %s" % [p[1], bad], body.contains(bad), false)
 	return _res(errs)
