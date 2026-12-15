@@ -140,6 +140,21 @@ static func benched_ids(explore_map: Dictionary) -> Array:
 	return v if v is Array else []
 
 
+## Sanctum return (D-81): erases the bench in every stage of every realm, like `StageHazardService.clear_all_stage_damage` (D-56).
+## Returns how many stages changed. A changed party at the Sanctum can then never be all benched.
+static func clear_all_benches(save_data: Dictionary) -> int:
+	var cleared := 0
+	var realms_v: Variant = save_data.get("realms", {})
+	for realm_v in (realms_v as Dictionary).values() if realms_v is Dictionary else []:
+		var stages_v: Variant = (realm_v as Dictionary).get("stages", []) if realm_v is Dictionary else []
+		for stage_v in stages_v if stages_v is Array else []:
+			var map_v: Variant = (stage_v as Dictionary).get("explore_map", {}) if stage_v is Dictionary else {}
+			if map_v is Dictionary and (map_v as Dictionary).has(BENCH_KEY):
+				(map_v as Dictionary).erase(BENCH_KEY)
+				cleared += 1
+	return cleared
+
+
 ## Benches `echo_id` for the rest of the path. True when every party Echo is now benched.
 static func bench(explore_map: Dictionary, save_data: Dictionary, echo_id: String) -> bool:
 	var ids: Array = benched_ids(explore_map).duplicate()

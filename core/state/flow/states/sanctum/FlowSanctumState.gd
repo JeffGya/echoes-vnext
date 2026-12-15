@@ -3,6 +3,7 @@ class_name FlowSanctumState
 extends State
 
 const StageHazardServiceScript = preload("res://core/realms/StageHazardService.gd")
+const StageBondInterruptScript = preload("res://core/realms/StageBondInterrupt.gd")
 
 func _init(id: String = FlowStateIds.SANCTUM) -> void:
 	super(id)
@@ -20,6 +21,10 @@ func enter(ctx: RefCounted, t:int) -> void:
 	# D-56: an unused stage damage counter clears on every entry here. Idempotent; saves only when it changed something.
 	if StageHazardServiceScript.clear_all_stage_damage(flow_ctx.save_data) > 0:
 		flow_ctx.request_save("stage.damage_cleared")
+
+	# D-81: the bench (V2-BOND-004) ends on every Sanctum entry, like the stage damage above. Idempotent.
+	if StageBondInterruptScript.clear_all_benches(flow_ctx.save_data) > 0:
+		flow_ctx.request_save("stage.bench_cleared")
 
 	# V2-INFRA-003 Phase 3: repair/ensure the sanctum layout before projecting the snapshot.
 	# ensure_layout() writes save_data["sanctum"]["layout"] in place (creates it on first

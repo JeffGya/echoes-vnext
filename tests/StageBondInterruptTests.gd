@@ -114,6 +114,7 @@ const _TESTS: Array = [
 	"c8_pickup_chooser_skips_benched",
 	"c8_burn_and_stance_still_read_benched",
 	"c8_bench_carried_and_dropped",
+	"c8_bench_cleared_at_sanctum_entry",
 	"c8_bench_survives_save",
 	"c8_partial_bench_keeps_the_path",
 	"c8_all_benched_forced_leave",
@@ -2431,6 +2432,24 @@ static func _t_c8_bench_carried_and_dropped() -> Dictionary:
 	StageExploreStateScript._reset_session_state(rt.flow_ctx, 7)
 	_eq(errs, "dropped by a return home", _map(rt).has(StageBondInterruptScript.BENCH_KEY), false)
 	_eq(errs, "next path: a fresh map has no bench", StageExploreModel.make(30, 11, []).has(StageBondInterruptScript.BENCH_KEY), false)
+	return _res(errs)
+
+
+static func _t_c8_bench_cleared_at_sanctum_entry() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c8(2)
+	_answer(rt, "abandon")
+	_eq(errs, "benched before the Sanctum", _bench(rt), [_id(rt, 0)])
+	_eq(errs, "one stage changed", StageBondInterruptScript.clear_all_benches(rt.flow_ctx.save_data), 1)
+	_eq(errs, "bench gone", _map(rt).has(StageBondInterruptScript.BENCH_KEY), false)
+	_eq(errs, "idempotent", StageBondInterruptScript.clear_all_benches(rt.flow_ctx.save_data), 0)
+	# The real entry point: benched again, then FlowSanctumState.enter runs the clear and asks for a save.
+	var rt2 := _rt_c8(2)
+	_answer(rt2, "abandon")
+	var state := FlowSanctumState.new()
+	state.enter(rt2.flow_ctx, 8)
+	_eq(errs, "bench gone after Sanctum enter", _map(rt2).has(StageBondInterruptScript.BENCH_KEY), false)
+	_eq(errs, "roster party unchanged", rt2.flow_ctx.save_data["sanctum"]["active_party_ids"].size(), 2)
 	return _res(errs)
 
 
