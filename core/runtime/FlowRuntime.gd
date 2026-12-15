@@ -810,7 +810,7 @@ func dispatch(action: Dictionary) -> Dictionary:
 	# The one SETTER — stage.return_home (VentureController), which then builds the scout-return
 	# snapshot in the same dispatch — is unchanged and stays where it is. A combat retreat sets none of these.
 	if str(out.get("type", "")) == FlowStateIds.RESOLVE \
-			and str((out.get("data", {}) as Dictionary).get("run_type", "")) == "scout_return":
+			and str((out.get("data", {}) as Dictionary).get("run_type", "")) in ["scout_return", "all_benched"]:
 		flow_ctx.pending_scout_return_ase         = 0
 		flow_ctx.pending_scout_return_ekwan       = 0
 		flow_ctx.pending_scout_return_intel_count = 0

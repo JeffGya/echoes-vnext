@@ -6,6 +6,7 @@ extends RefCounted
 ##                                         deferred_situation_id }
 ##   explore_map.bond_interrupt_cooldown  walking Advances left before a new bond stop may fire (erased at 0)
 ##   explore_map.bond_tending_advances    Advances left that take no step after a rescue (erased at 0)
+##   explore_map.benched_echo_ids         Echoes abandoned on this path (C8; D-26, D-41): no fight seat until the path ends
 ## Guard: "party:<echo_id>" in explore_map.stop_events_seen, one stop per Echo per path.
 ## Ceiling: "override:<echo_id>" in explore_map.stop_events_seen counts that Echo's overrides on this path (C7, D-46).
 
@@ -17,6 +18,7 @@ const TENDING_KEY := "bond_tending_advances"
 const GUARD_PREFIX := "party:"
 const OVERRIDE_PREFIX := "override:"
 const GAINS_KEY := "bond_rescue_gains"
+const BENCH_KEY := "benched_echo_ids"
 const DEFAULT_COOLDOWN := 3
 const COST_BANDS: Array = ["light", "heavy", "severe"]
 ## Band by the stop record's cause (p1 group 6, ASSUMED mapping): fear only light, burn only heavy, both severe.
@@ -59,9 +61,13 @@ static func after_walk(explore_map: Dictionary, save_data: Dictionary, config_se
 	var echo_id := BondService.strongest_distress(eligible, party, ctx, bond_cfg)
 	if echo_id.is_empty():
 		return {}
+	# A benched friend still lets the stop fire (else the last Echo could never be benched), but it is no candidate.
+	var benched := benched_ids(explore_map)
 	var candidates: Array = []
 	for row_v in BondService.pulls_for(echo_id, party, ctx, bond_cfg):
 		var row: Dictionary = row_v
+		if benched.has(str(row["rescuer_id"])):
+			continue
 		candidates.append({ "echo_id": str(row["rescuer_id"]), "band": str(row["band"]), "reluctant": bool(row["reluctant"]) })
 	var cause := ""
 	for e_v in party:
@@ -125,6 +131,61 @@ static func party_of(save_data: Dictionary) -> Array:
 				out.append(e_v)
 				break
 	return out
+
+
+# ── The bench (C8; D-26, D-36, D-41) ────────────────────────────────────────────
+
+static func benched_ids(explore_map: Dictionary) -> Array:
+	var v: Variant = explore_map.get(BENCH_KEY, [])
+	return v if v is Array else []
+
+
+## Benches `echo_id` for the rest of the path. True when every party Echo is now benched.
+static func bench(explore_map: Dictionary, save_data: Dictionary, echo_id: String) -> bool:
+	var ids: Array = benched_ids(explore_map).duplicate()
+	if not ids.has(echo_id):
+		ids.append(echo_id)
+	explore_map[BENCH_KEY] = ids
+	var party_ids := _party_ids(save_data)
+	return not party_ids.is_empty() and party_ids.all(func(id: String) -> bool: return ids.has(id))
+
+
+## The benched Echoes of the stage that are in the party now, in party order. [] for a stage with no bench.
+static func benched_in_party(save_data: Dictionary, stage: Dictionary) -> Array:
+	var map_v: Variant = stage.get("explore_map", {})
+	var ids := benched_ids(map_v if map_v is Dictionary else {})
+	if ids.is_empty():
+		return []
+	return _party_ids(save_data).filter(func(id: String) -> bool: return ids.has(id))
+
+
+## The out cards of the fight bar (D-54): one row per benched party Echo. `seat` is its index in the party order.
+## Health is the value the spawn would give (StageHazardService.consume_spawn_damage), without consuming the damage.
+static func benched_cards(save_data: Dictionary, stage: Dictionary) -> Array:
+	var ids := benched_in_party(save_data, stage)
+	if ids.is_empty():
+		return []
+	var map_v: Variant = stage.get("explore_map", {})
+	var damage_v: Variant = (map_v as Dictionary).get("stage_damage", {}) if map_v is Dictionary else {}
+	var damage: Dictionary = damage_v if damage_v is Dictionary else {}
+	var party_ids := _party_ids(save_data)
+	var out: Array = []
+	for e_v in party_of(save_data):
+		var id := str((e_v as Dictionary).get("id", ""))
+		if not ids.has(id):
+			continue
+		var actor := EchoActor.from_echo(e_v)
+		var max_hp := int((actor.get("stats", {}) as Dictionary).get("max_hp", 1))
+		var hp := maxi(1, max_hp - int(damage[id])) if damage.has(id) else int(actor.get("current_hp", max_hp))
+		out.append({ "id": id, "name": str(actor.get("name", "")), "hp": hp, "max_hp": max_hp,
+			"calling_origin": str(actor.get("calling_origin", "")), "seat": party_ids.find(id) })
+	return out
+
+
+static func _party_ids(save_data: Dictionary) -> Array:
+	var sanctum: Dictionary = save_data.get("sanctum", {}) if save_data.get("sanctum", {}) is Dictionary else {}
+	var ids_v: Variant = sanctum.get("active_party_ids", [])
+	return (ids_v as Array).map(func(id: Variant) -> String: return str(id)) if ids_v is Array else []
 
 
 static func _has_friend(echo_id: String, party: Array, bonds: Array, bond_cfg: Dictionary) -> bool:

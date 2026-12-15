@@ -492,12 +492,15 @@ static func new_outcome(event_key: String = "") -> Dictionary:
 ##   distress_rescue  { record, party, cfg_data, seed_root, stage_id, gains, override? }  record = explore_map.pending_bond_interrupt;
 ##                    override = an override_pick result when an Echo acted against Keep going
 ##   distress_abandon { record, party }
+##   soft_defeat      { party_ids }  every pair takes triggers.stage_defeat_shared (D-35)
 static func resolve(situation: String, inputs: Dictionary, bonds: Array, cfg: Dictionary) -> Dictionary:
 	match situation:
 		"distress_rescue":
 			return _resolve_distress_rescue(inputs, bonds, cfg)
 		"distress_abandon":
 			return _resolve_distress_abandon(inputs, bonds, cfg)
+		"soft_defeat":
+			return _resolve_soft_defeat(inputs, cfg)
 		"combat_triggers":
 			return _resolve_combat_triggers(inputs, bonds, cfg)
 		"combat_aftermath":
@@ -985,6 +988,21 @@ static func _resolve_distress_abandon(inputs: Dictionary, bonds: Array, cfg: Dic
 	info["abandoned_id"] = abandoned_id
 	info["others"] = rows
 	info["marks_added"] = marked
+	return out
+
+
+## Every party Echo was benched and the party left (D-27, D-35): the shared-defeat trigger on every pair of `party_ids`.
+static func _resolve_soft_defeat(inputs: Dictionary, cfg: Dictionary) -> Dictionary:
+	var out: Dictionary = new_outcome("bond.soft_defeat")
+	var trig: Dictionary = cfg.get("triggers", {}) if cfg.get("triggers", {}) is Dictionary else {}
+	var delta := int(trig.get("stage_defeat_shared", -3))
+	var ids: Array = inputs.get("party_ids", []) if inputs.get("party_ids", []) is Array else []
+	for i in range(ids.size()):
+		for j in range(i + 1, ids.size()):
+			if delta != 0:
+				(out["pair_changes"] as Array).append(_pair_change(str(ids[i]), str(ids[j]), delta, "stage_defeat_shared", "bond.soft_defeat"))
+	(out["info"] as Dictionary)["situation"] = "soft_defeat"
+	(out["info"] as Dictionary)["pair_count"] = (out["pair_changes"] as Array).size()
 	return out
 
 

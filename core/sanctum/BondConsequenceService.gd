@@ -124,6 +124,23 @@ func apply_bond_interrupt(record: Dictionary, choice: String, explore_map: Dicti
 	return out
 
 
+## The soft defeat of an all-benched leave (D-35): situation soft_defeat on the saved party, inside the dispatch's
+## bond budget. Returns { pair_changes } for the durable result.
+func apply_soft_defeat(budget: Dictionary, t: int) -> Dictionary:
+	var sanctum_v: Variant = flow_ctx.save_data.get("sanctum", {})
+	if not (sanctum_v is Dictionary):
+		return {}
+	var sanctum: Dictionary = sanctum_v
+	var bonds: Array = sanctum.get("bonds", []) if sanctum.get("bonds", []) is Array else []
+	var cfg := ConfigService.get_bond_cfg(config_service)
+	var out: Dictionary = BondService.resolve("soft_defeat", { "party_ids": sanctum.get("active_party_ids", []) }, bonds, cfg)
+	sanctum["bonds"] = BondService.apply_pair_changes(bonds, out["pair_changes"], cfg, logger, t, budget)
+	flow_ctx.request_save("bond.soft_defeat")
+	logger.info(t, "bond.soft_defeat.applied", "Shared-defeat trigger on every party pair", {
+		"pairs": int((out["info"] as Dictionary)["pair_count"]) })
+	return { "pair_changes": (out["pair_changes"] as Array).duplicate(true) }
+
+
 # BOND-002: Fires all bond score deltas after a combat encounter ends.
 # Must be called BEFORE encounter_ctx is nulled (reads ectx.actors + echo_action_logs).
 #

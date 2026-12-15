@@ -53,6 +53,8 @@
 class_name StageSettlementService
 extends RefCounted
 
+const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
+
 const RECEIPT_VERSION: int = 1
 
 var flow_ctx: FlowContext
@@ -281,6 +283,10 @@ func _echo_home(realm_model: Dictionary, reward_cfg: Dictionary,
 		var all_lost := ActiveStageService.lost_echo_names_with(flow_ctx, ectx.actors)
 		tally = RewardCalc.echo_tally(ectx.actors, all_lost)
 		tally["lost"] = all_lost
+		# A benched Echo is not an actor but counts as home (D-41). The branch below reads the party, so it counts her already.
+		var benched_n := StageBondInterruptScript.benched_in_party(flow_ctx.save_data, RealmService.selected_stage(flow_ctx)).size()
+		tally["started"] = int(tally["started"]) + benched_n
+		tally["alive"] = int(tally["alive"]) + benched_n
 	else:
 		var sanctum_v: Variant = flow_ctx.save_data.get("sanctum", {})
 		var sanctum: Dictionary = sanctum_v if sanctum_v is Dictionary else {}

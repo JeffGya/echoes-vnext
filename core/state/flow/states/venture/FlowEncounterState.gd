@@ -4,6 +4,7 @@ extends State
 
 const FEAR_THRESHOLD_DEFAULT: int = 80
 const LeadershipEmotionService = preload("res://core/combat/LeadershipEmotionService.gd")
+const StageBondInterruptScript = preload("res://core/realms/StageBondInterrupt.gd")
 
 func _init(id: String = FlowStateIds.ENCOUNTER) -> void:
 	super(id)
@@ -146,6 +147,10 @@ static func build_final_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 			total_echoes += 1
 			if status != "dead":
 				echoes_survived += 1
+	# A benched Echo counts as home for the rank and the fight pay (D-41): started and alive.
+	var _benched_n := StageBondInterruptScript.benched_in_party(flow_ctx.save_data, RealmService.selected_stage(flow_ctx)).size()
+	total_echoes += _benched_n
+	echoes_survived += _benched_n
 
 	if encounter_id == "keeper_intro.first_trial":
 		return EncounterSnapshotBuilder._build_keeper_intro_final_snapshot(

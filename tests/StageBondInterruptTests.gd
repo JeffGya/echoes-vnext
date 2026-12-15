@@ -105,6 +105,22 @@ const _TESTS: Array = [
 	"c7b_flag_off_changes_nothing",
 	"c7b_deterministic_double_run",
 	"c7b_fear_can_cross_refusal",
+	"c8_abandon_benches_only_that_echo",
+	"c8_rescue_and_override_bench_nobody",
+	"c8_benched_echo_is_no_candidate",
+	"c8_spawn_skips_benched_echo",
+	"c8_round_snapshot_benched_only_while_benched",
+	"c8_stipend_and_rank_count_benched_home",
+	"c8_pickup_chooser_skips_benched",
+	"c8_burn_and_stance_still_read_benched",
+	"c8_bench_carried_and_dropped",
+	"c8_bench_survives_save",
+	"c8_partial_bench_keeps_the_path",
+	"c8_all_benched_forced_leave",
+	"c8_all_benched_packs_match_player_leave",
+	"c8_all_benched_deterministic_double_run",
+	"c8_flag_off_changes_nothing",
+	"c8_no_rng_in_bench_code",
 ]
 
 const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
@@ -2207,5 +2223,334 @@ static func _t_c7_no_rng_and_no_party_write() -> Dictionary:
 		var body := _fn_body(FileAccess.get_file_as_string(str(p[0])), str(p[1]))
 		_eq(errs, "%s found" % p[1], body.length() > 100, true)
 		for bad: String in ["randf", "randi", "EchoFactory", "CampaignSeed", "get_rng_from", "RandomNumberGenerator", "active_party_ids", "\"roster\""]:
+			_eq(errs, "%s names %s" % [p[1], bad], body.contains(bad), false)
+	return _res(errs)
+
+
+# ── C8: the benched state (D-26, D-27, D-35, D-36, D-41, D-54) ───────────────
+# Real Echoes, real stops raised by the Advance, the real handler and dispatch.
+
+## A party of `n` rank-6 Echoes, every pair friends at 50, stopped for Echo 0 with every candidate weak (no override).
+static func _rt_c8(n: int) -> FlowRuntime:
+	var bonds: Array = []
+	for i in n:
+		for j in range(i + 1, n):
+			bonds.append([i, j, 50])
+	var rt := _rt_c5(n, bonds)
+	_obey(rt)
+	return rt
+
+
+static func _bench(rt: FlowRuntime) -> Array:
+	return _map(rt).get(StageBondInterruptScript.BENCH_KEY, [])
+
+
+## Echo 0 abandoned and benched, then a second stop raised for Echo `next`.
+static func _rt_second_stop(n: int, next: int) -> FlowRuntime:
+	var rt := _rt_c8(n)
+	_answer(rt, "abandon")
+	_map(rt)["stage_damage"][_id(rt, next)] = 30
+	_until_stop(rt, 10)
+	_obey(rt)
+	return rt
+
+
+static func _setup_fight(rt: FlowRuntime) -> EncounterContext:
+	rt.flow_ctx.encounter_ctx = null
+	rt.flow_ctx.encounter_machine = null
+	rt.flow_ctx.encounter_id = "realm.01.stage.0"
+	var lg := StructuredLogger.new()
+	lg.set_level("off")
+	EncounterSetupService.new(rt.flow_ctx, rt.config_service, lg).setup(3)
+	return rt.flow_ctx.encounter_ctx
+
+
+static func _spawn_rows(ectx: EncounterContext, faction: String) -> Array:
+	var out: Array = []
+	for a: Dictionary in ectx.actors:
+		if str(a.get("faction", "")) == faction:
+			out.append([str(a["id"]), a.get("grid_pos", {}), int(a.get("current_hp", 0))])
+	return out
+
+
+static func _t_c8_abandon_benches_only_that_echo() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c8(3)
+	var roster_ids: Array = (rt.flow_ctx.save_data["sanctum"]["roster"] as Array).map(func(e: Dictionary) -> String: return str(e["id"]))
+	var party_before: Array = (rt.flow_ctx.save_data["sanctum"]["active_party_ids"] as Array).duplicate()
+	var info: Dictionary = _answer_info(rt, "abandon")["info"]
+	_eq(errs, "bench holds Echo 0", _bench(rt), [_id(rt, 0)])
+	_eq(errs, "info", [info.get("benched_id"), info.get("all_benched"), info.has("soft_defeat")], [_id(rt, 0), false, false])
+	_eq(errs, "party seats unchanged", rt.flow_ctx.save_data["sanctum"]["active_party_ids"], party_before)
+	_eq(errs, "roster unchanged", (rt.flow_ctx.save_data["sanctum"]["roster"] as Array).map(func(e: Dictionary) -> String: return str(e["id"])), roster_ids)
+	var rt2 := _rt_c8(3)
+	_answer(rt2, "abandon")
+	_eq(errs, "handler benches too", _bench(rt2), [_id(rt2, 0)])
+	_eq(errs, "handler stays on the path", str(rt2.flow_ctx.last_snapshot.get("type", "")), FlowStateIds.STAGE_EXPLORE)
+	return _res(errs)
+
+
+static func _t_c8_rescue_and_override_bench_nobody() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c8(2)
+	var info: Dictionary = _answer_info(rt, "rescue")["info"]
+	_eq(errs, "rescue: no bench key", _map(rt).has(StageBondInterruptScript.BENCH_KEY), false)
+	_eq(errs, "rescue: no bench info", [info.has("benched_id"), info.has("all_benched")], [false, false])
+	var rt2 := _rt_c7([_MEDIUM])
+	var info2: Dictionary = _answer_info(rt2, "abandon")["info"]
+	_eq(errs, "fixture: override", info2.has("override"), true)
+	_eq(errs, "override: no bench key", _map(rt2).has(StageBondInterruptScript.BENCH_KEY), false)
+	return _res(errs)
+
+
+## D-78 note and D-26: a benched Echo is no rescuer and no overrider. A benched friend still lets the stop fire.
+## The benched Echo raises no second stop: its guard `party:<id>` holds for the path.
+static func _t_c8_benched_echo_is_no_candidate() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_second_stop(3, 1)
+	_eq(errs, "second stop for Echo 1", str(_pending(rt).get("echo_id", "")), _id(rt, 1))
+	_eq(errs, "candidates skip the benched Echo", (_pending(rt)["candidates"] as Array).map(func(c: Dictionary) -> String: return str(c["echo_id"])), [_id(rt, 2)])
+	var rt2 := _rt_second_stop(2, 1)
+	_eq(errs, "benched friend still lets the stop fire", str(_pending(rt2).get("echo_id", "")), _id(rt2, 1))
+	_eq(errs, "no candidate left", _pending(rt2)["candidates"], [])
+	var rt3 := _rt_c8(2)
+	_answer(rt3, "abandon")
+	_eq(errs, "benched Echo still burnt", int(_map(rt3)["stage_damage"].get(_id(rt3, 0), 0)) > 0, true)
+	_eq(errs, "benched Echo raises no second stop", _until_stop(rt3, 10), "")
+	# Override with a medium friend benched: no override, the abandon goes through.
+	var rt4 := _rt_c7([_MEDIUM, [6, "", 0]], [[1, 2, 50]])
+	StageBondInterruptScript.finish(_map(rt4), rt4.config_service)
+	_map(rt4)[StageBondInterruptScript.BENCH_KEY] = [_id(rt4, 1)]
+	_map(rt4).erase(StageBondInterruptScript.COOLDOWN_KEY)
+	_map(rt4)["stage_damage"][_id(rt4, 2)] = 30
+	_until_stop(rt4, 10)
+	_eq(errs, "fixture: stop for Echo 2", str(_pending(rt4).get("echo_id", "")), _id(rt4, 2))
+	_eq(errs, "benched medium friend is no candidate", (_pending(rt4)["candidates"] as Array).map(func(c: Dictionary) -> String: return str(c["echo_id"])).has(_id(rt4, 1)), false)
+	return _res(errs)
+
+
+## The benched Echo has no actor. The others spawn as for a party without her: same ids, cells, health, seeds, terrain.
+static func _t_c8_spawn_skips_benched_echo() -> Dictionary:
+	var errs: Array = []
+	var a := _rt(3, [], {})
+	_map(a)[StageBondInterruptScript.BENCH_KEY] = [_id(a, 0)]
+	var b := _rt(3, [], {})
+	b.flow_ctx.save_data["sanctum"]["active_party_ids"] = [_id(b, 1), _id(b, 2)]
+	var c := _rt(3, [], {})
+	var ea := _setup_fight(a)
+	var eb := _setup_fight(b)
+	var ec := _setup_fight(c)
+	_eq(errs, "fixture: full party spawns 3", _spawn_rows(ec, "echo").size(), 3)
+	_eq(errs, "benched: echoes as the party without her", _spawn_rows(ea, "echo"), _spawn_rows(eb, "echo"))
+	_eq(errs, "benched: no actor for her", _spawn_rows(ea, "echo").map(func(r: Array) -> String: return str(r[0])).has(_id(a, 0)), false)
+	_eq(errs, "enemies as without her", _spawn_rows(ea, "enemy"), _spawn_rows(eb, "enemy"))
+	_eq(errs, "enemies as the full party", _spawn_rows(ea, "enemy"), _spawn_rows(ec, "enemy"))
+	_eq(errs, "placement seed", [ea.placement_seed, eb.placement_seed], [ec.placement_seed, ec.placement_seed])
+	_eq(errs, "terrain", JSON.stringify(ea.terrain) == JSON.stringify(ec.terrain), true)
+	_eq(errs, "pre-fight morale skips her", ea.pre_encounter_morale.keys().has(_id(a, 0)), false)
+	_eq(errs, "her stage damage waits", _map(a)["stage_damage"], {})
+	return _res(errs)
+
+
+static func _t_c8_round_snapshot_benched_only_while_benched() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt(3, [], { 0: 30 })
+	_setup_fight(rt)
+	_eq(errs, "no key without a bench", (EncounterSnapshotBuilder.build_round_snapshot(rt.flow_ctx, 4)["data"] as Dictionary).has("benched"), false)
+	var a := _rt(3, [], { 1: 30 })
+	_map(a)[StageBondInterruptScript.BENCH_KEY] = [_id(a, 1)]
+	_setup_fight(a)
+	var rows: Array = EncounterSnapshotBuilder.build_round_snapshot(a.flow_ctx, 4)["data"].get("benched", [])
+	var max_hp := _max_hp(a, 1)
+	_eq(errs, "one out card", rows, [{ "id": _id(a, 1), "name": str(a.flow_ctx.save_data["sanctum"]["roster"][1]["name"]),
+		"hp": max_hp - 30, "max_hp": max_hp, "calling_origin": "", "seat": 1 }])
+	return _res(errs)
+
+
+## D-41: a benched Echo counts in both started and alive, for the stipend and for the rank.
+static func _t_c8_stipend_and_rank_count_benched_home() -> Dictionary:
+	var errs: Array = []
+	var got: Array = []
+	for benched: bool in [false, true]:
+		var rt := _rt(3, [], {})
+		if benched:
+			_map(rt)[StageBondInterruptScript.BENCH_KEY] = [_id(rt, 0)]
+		var ectx := _setup_fight(rt)
+		var lg := StructuredLogger.new()
+		lg.set_level("off")
+		var home: Dictionary = StageSettlementService.new(rt.flow_ctx, rt.config_service, rt.econ, lg)._echo_home(
+			RealmService.get_active(rt.flow_ctx), ConfigService.get_rewards_cfg(rt.config_service), lg, 3)
+		ectx.combat_result = { "victory": true }
+		var card: Dictionary = FlowEncounterState.build_final_snapshot(rt.flow_ctx, 6)["data"]
+		got.append([int(home["started"]), int(home["alive"]), int(card.get("echoes_survived", -1)), str(card.get("rank", ""))])
+	_eq(errs, "no bench: 3 actors", got[0].slice(0, 3), [3, 3, 3])
+	_eq(errs, "bench: 2 actors + 1 benched home", got[1].slice(0, 3), [3, 3, 3])
+	_eq(errs, "same rank as all home", got[1][3], got[0][3])
+	return _res(errs)
+
+
+## D-41: not a pickup chooser. The debug chooser must stand: the benched Echo opens nothing, another Echo does.
+static func _t_c8_pickup_chooser_skips_benched() -> Dictionary:
+	var errs: Array = []
+	var got: Array = []
+	for who: int in [0, 1]:
+		var rt := _rt(2, [], {})
+		_map(rt)[StageBondInterruptScript.BENCH_KEY] = [_id(rt, 0)]
+		var rec := PickupEventService.open_after_win(rt.flow_ctx, "sit.c8", "S", [], FlowStateIds.STAGE_EXPLORE,
+			PickupStateTests._finds(PickupDebugTests._IDS4), 5, { "count": 1, "chooser_id": _id(rt, who) })
+		got.append(rec.is_empty())
+		if who == 1 and not rec.is_empty():
+			_eq(errs, "standing list skips her", rec.get("standing_ids", []), [_id(rt, 1)])
+	_eq(errs, "benched chooser refused, other opens", got, [true, false])
+	return _res(errs)
+
+
+## D-41: the bench changes neither the party the burn reads nor the party the stance reads.
+static func _t_c8_burn_and_stance_still_read_benched() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c8(2)
+	_answer(rt, "abandon")
+	var before := int(_map(rt)["stage_damage"].get(_id(rt, 0), 0))
+	var rows: Array = preload("res://core/realms/StageHazardService.gd").add_stage_damage(_map(rt), SanctumService.get_party_actors_static(rt.flow_ctx.save_data), 0.1)
+	_eq(errs, "burn row for the benched Echo", rows.map(func(r: Dictionary) -> String: return str(r.get("echo_id", r.get("id", "")))).has(_id(rt, 0)), true)
+	_eq(errs, "burn damage grows", int(_map(rt)["stage_damage"][_id(rt, 0)]) > before, true)
+	var src := FileAccess.get_file_as_string("res://core/realms/StageHazardService.gd")
+	_eq(errs, "burn reads the whole party", src.contains("add_stage_damage(explore_map, SanctumService.get_party_actors_static(fx[\"save_data\"])"), true)
+	var stance_ids: Array = TraversalModelTests._adv_service(rt).read_party_echoes().map(func(e: Dictionary) -> String: return str(e.get("id", "")))
+	_eq(errs, "stance reads the benched Echo", stance_ids.has(_id(rt, 0)), true)
+	return _res(errs)
+
+
+static func _t_c8_bench_carried_and_dropped() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c8(2)
+	_answer(rt, "abandon")
+	StageExploreStateScript._reset_session_state(rt.flow_ctx, 6)
+	_eq(errs, "kept on re-entry", _bench(rt), [_id(rt, 0)])
+	_map(rt)["party_state"] = StageExploreModel.STATE_ESCAPED
+	StageExploreStateScript._reset_session_state(rt.flow_ctx, 7)
+	_eq(errs, "dropped by a return home", _map(rt).has(StageBondInterruptScript.BENCH_KEY), false)
+	_eq(errs, "next path: a fresh map has no bench", StageExploreModel.make(30, 11, []).has(StageBondInterruptScript.BENCH_KEY), false)
+	return _res(errs)
+
+
+static func _t_c8_bench_survives_save() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c8(2)
+	_answer(rt, "abandon")
+	var path: String = TestSaveHarness.fresh_save_path("c8_bench.json")
+	if not SaveService.save_to_file(path, rt.flow_ctx.save_data, null, 0):
+		return { "ok": false, "error": "save refused" }
+	var loaded: Dictionary = SaveService.load_from_file(path, null, 0)["data"]
+	TestSaveHarness.remove_save_artifacts(path)
+	_eq(errs, "bench after reload", loaded["realms"]["realm.01"]["stages"][0]["explore_map"].get(StageBondInterruptScript.BENCH_KEY, []), [_id(rt, 0)])
+	return _res(errs)
+
+
+static func _t_c8_partial_bench_keeps_the_path() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c8(2)
+	rt.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": "abandon" })
+	_eq(errs, "party of 2, one benched: still on the path", str(rt.flow_ctx.last_snapshot.get("type", "")), FlowStateIds.STAGE_EXPLORE)
+	_eq(errs, "not escaped", str(_map(rt)["party_state"]), StageExploreModel.STATE_EXPLORING)
+	_eq(errs, "no pending result", PendingResultService.has_pending(rt.flow_ctx.save_data), false)
+	return _res(errs)
+
+
+## D-27, D-35: every Echo benched ends the path as a forced early leave and a soft defeat.
+static func _t_c8_all_benched_forced_leave() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_second_stop(2, 1)
+	var str_before := _str(rt, 0, 1)
+	var turn := int(_map(rt)["turn_count"])
+	var shared := int((ConfigService.get_bond_cfg(rt.config_service)["triggers"] as Dictionary)["stage_defeat_shared"])
+	var abandon_delta := int(BondService.situation_numbers(ConfigService.get_bond_cfg(rt.config_service), "abandon")["friend"])
+	_eq(errs, "fixture: stop for Echo 1, no candidate", [str(_pending(rt).get("echo_id", "")), _pending(rt)["candidates"]], [_id(rt, 1), []])
+	rt.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": "abandon" })
+	var snap: Dictionary = rt.flow_ctx.last_snapshot
+	_eq(errs, "card", [str(snap.get("type", "")), str(snap["data"].get("run_type", ""))], [FlowStateIds.RESOLVE, "all_benched"])
+	_eq(errs, "classified as a defeat", PendingResultService.classify(snap), PendingResultService.OUTCOME_DEFEAT)
+	var pr := PendingResultService.read(rt.flow_ctx.save_data)
+	_eq(errs, "durable result", [pr.get("outcome"), pr.get("source"), pr.get("stage_complete")], ["defeat", "all_benched", false])
+	_eq(errs, "bond outcome recorded", (pr.get("bond_outcome", {}) as Dictionary).has("soft_defeat"), true)
+	_eq(errs, "shared-defeat trigger on the pair (no abandon change: no candidate)", _str(rt, 0, 1), str_before + shared)
+	_eq(errs, "fixture: abandon delta not applied twice", abandon_delta != shared, true)
+	var seg: Dictionary = (pr.get("thread_outcome", {}) as Dictionary).get("segment", {})
+	_eq(errs, "compromised Thread segment", str(seg.get("quality_tier", "")), "compromised")
+	_eq(errs, "no rank on the card", str(snap["data"].get("rank", "x")), "")
+	_eq(errs, "path not cleared, party out", [str(_map(rt)["party_state"]), int(_map(rt)["objectives_found"])], [StageExploreModel.STATE_ESCAPED, 0])
+	_eq(errs, "turn_count unchanged", int(_map(rt)["turn_count"]), turn)
+	_eq(errs, "both benched until the path ends", _bench(rt), [_id(rt, 0), _id(rt, 1)])
+	_eq(errs, "one-shot fields cleared after publish", [rt.flow_ctx.pending_scout_return_ase, rt.flow_ctx.pending_scout_return_settle_outcome], [0, ""])
+	return _res(errs)
+
+
+## ANSWERS #87: the packs settle by the usual early-leave roll. The player leave on a twin path gives the same result.
+static func _t_c8_all_benched_packs_match_player_leave() -> Dictionary:
+	var errs: Array = []
+	var runs: Array = []
+	for forced: bool in [true, false]:
+		var rt := _rt_c8(2)
+		_stage(rt)["earnings"] = [EarningsService.make_row("found:c8", EarningsService.SOURCE_FOUND, "money", 40, 6)]
+		_answer(rt, "abandon")
+		_map(rt)["stage_damage"][_id(rt, 1)] = 30
+		_until_stop(rt, 10)
+		var out: FlowActionOutcome
+		if forced:
+			out = _answer(rt, "abandon", 30)
+		else:
+			StageBondInterruptScript.finish(_map(rt), rt.config_service)
+			(rt.config_service._balance["data"]["stages"] as Dictionary)["escape_base_threshold"] = 0
+			out = rt._venture_controller().handle_return_home({}, 30)
+		var data: Dictionary = out.replacement_snapshot.get("data", {})
+		runs.append([out.transition_to, str(data.get("settle_outcome", "")), int(rt.flow_ctx.save_data["economy"].get("ase", 0)),
+			int(rt.flow_ctx.save_data["economy"].get("ekwan", 0)), int(_stage(rt).get("settled_ase", 0)), int(_stage(rt).get("settle_count", 0))])
+	_eq(errs, "a roll happened", ["none", "some", "all"].has(runs[0][1]), true)
+	_eq(errs, "forced leave = player leave", runs[0], runs[1])
+	return _res(errs)
+
+
+static func _t_c8_all_benched_deterministic_double_run() -> Dictionary:
+	var errs: Array = []
+	var runs: Array = []
+	for i in 2:
+		var rt := _rt_second_stop(2, 1)
+		rt.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": "abandon" })
+		var sd: Dictionary = rt.flow_ctx.save_data.duplicate(true)
+		(sd.get("meta", {}) as Dictionary).erase("last_saved_at_unix")
+		(sd.get("meta", {}) as Dictionary).erase("save_generation")
+		runs.append(JSON.stringify([sd["sanctum"], sd["realms"], sd["economy"], (sd["flow"] as Dictionary).get("pending_result", {})]))
+	_eq(errs, "same save twice", runs[0] == runs[1], true)
+	return _res(errs)
+
+
+static func _t_c8_flag_off_changes_nothing() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt(2, [[0, 1, 50]], { 0: 30 }, false)
+	for k in 4:
+		_adv(rt, k)
+	_eq(errs, "no bench key", _map(rt).has(StageBondInterruptScript.BENCH_KEY), false)
+	var ectx := _setup_fight(rt)
+	_eq(errs, "both spawn", _spawn_rows(ectx, "echo").size(), 2)
+	_eq(errs, "no benched key in the fight snapshot", (EncounterSnapshotBuilder.build_round_snapshot(rt.flow_ctx, 4)["data"] as Dictionary).has("benched"), false)
+	return _res(errs)
+
+
+## The bench code draws nothing and names no RNG; only the shared leave tail reaches the settle roll.
+static func _t_c8_no_rng_in_bench_code() -> Dictionary:
+	var errs: Array = []
+	var parts: Array = [
+		["res://core/realms/StageBondInterrupt.gd", "static func bench("],
+		["res://core/realms/StageBondInterrupt.gd", "static func benched_in_party("],
+		["res://core/realms/StageBondInterrupt.gd", "static func benched_cards("],
+		["res://core/sanctum/BondService.gd", "static func _resolve_soft_defeat("],
+		["res://core/sanctum/BondConsequenceService.gd", "func apply_soft_defeat("],
+		["res://core/runtime/controllers/VentureController.gd", "func _all_benched_leave("],
+		["res://core/runtime/controllers/VentureController.gd", "func _finish_leave("],
+	]
+	for p: Array in parts:
+		var body := _fn_body(FileAccess.get_file_as_string(str(p[0])), str(p[1]))
+		_eq(errs, "%s found" % p[1], body.length() > 100, true)
+		for bad: String in ["randf", "randi", "EchoFactory", "CampaignSeed", "get_rng", "RandomNumberGenerator", "turn_count"]:
 			_eq(errs, "%s names %s" % [p[1], bad], body.contains(bad), false)
 	return _res(errs)
