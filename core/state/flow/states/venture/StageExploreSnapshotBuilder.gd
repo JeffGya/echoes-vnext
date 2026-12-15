@@ -253,6 +253,8 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 				break
 
 	var is_exploring := party_state == StageExploreModelScript.STATE_EXPLORING
+	var bond_interrupt := _project_bond_interrupt(explore_map, roster)
+	var has_bond := not bond_interrupt.is_empty()
 
 	# V2-STAGE-002: project stage objectives with label, reveal_hint, completed, required.
 	var objectives: Array = FlowStageExploreState._build_objective_entries(flow_ctx, stage, explore_map)
@@ -274,13 +276,13 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 			"type":     "stage.advance_turn",
 			"label":    "Advance",
 			"slot":     "cta.advance_turn",
-			"disabled": not is_exploring or has_pending,
+			"disabled": not is_exploring or has_pending or has_bond,
 		},
 		"cta.return_home": {
 			"type":     "stage.return_home",
 			"label":    "Return Home",
 			"slot":     "cta.return_home",
-			"disabled": has_pending,
+			"disabled": has_pending or has_bond,
 		},
 		"nav.back": {
 			"type":     "flow.go_state",
@@ -342,10 +344,21 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 			"slot":         "cta.ignore_situation",
 		}
 
+	# The two answers to a bond stop; absent otherwise, so an idle snapshot keeps its key set.
+	# AGENT-WRITTEN placeholder labels (ANSWERS #89): Jeff has not approved them.
+	if has_bond:
+		for _bond_choice: String in ["rescue", "abandon"]:
+			actions["cta.bond_" + _bond_choice] = {
+				"type":   "stage.bond_interrupt.resolve",
+				"choice": _bond_choice,
+				"label":  "Go back" if _bond_choice == "rescue" else "Keep going",
+				"slot":   "cta.bond_" + _bond_choice,
+			}
+
 	# Stage-complete gate: ObjectiveModel.stage_completable (D-82). Skipping an optional
 	# objective is allowed; the "one overcome" term is the D94 guard, so a stage with no
 	# required objective cannot complete on entry or on dismissing a popup.
-	if is_exploring and not has_pending and ObjectiveModel.stage_completable(objectives):
+	if is_exploring and not has_pending and not has_bond and ObjectiveModel.stage_completable(objectives):
 		actions["cta.proceed_to_stage_map"] = {
 			"type":  "flow.complete_stage",
 			"label": "Stage Complete",
@@ -470,7 +483,29 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 	# One-shot, present only when true: the standoff card's Sanctum button asks the UI to open the return confirmation.
 	if flow_ctx.pending_return_confirm:
 		snap["data"]["return_confirm_requested"] = true
+	# Present only while a bond stop waits, so the snapshot of a path with no stop keeps its key set.
+	if has_bond:
+		snap["data"]["bond_interrupt"] = bond_interrupt
 	return snap
+
+
+## The waiting bond stop: { echo_id, name, cause, candidates: [{ echo_id, name, band, reluctant }] } in party order; {} when none.
+static func _project_bond_interrupt(explore_map: Dictionary, roster: Array) -> Dictionary:
+	var raw := _dict(explore_map.get("pending_bond_interrupt", {}))
+	if raw.is_empty():
+		return {}
+	var names: Dictionary = {}
+	for e_v in roster:
+		if e_v is Dictionary:
+			names[str((e_v as Dictionary).get("id", ""))] = str((e_v as Dictionary).get("name", ""))
+	var candidates: Array = []
+	for c_v in (raw.get("candidates", []) if raw.get("candidates", []) is Array else []):
+		var c := _dict(c_v)
+		var cid := str(c.get("echo_id", ""))
+		candidates.append({ "echo_id": cid, "name": str(names.get(cid, "")), "band": str(c.get("band", "")),
+			"reluctant": bool(c.get("reluctant", false)) })
+	var id := str(raw.get("echo_id", ""))
+	return { "echo_id": id, "name": str(names.get(id, "")), "cause": str(raw.get("cause", "")), "candidates": candidates }
 
 
 ## The carry-home preview. `items_at_risk` is present only when an item is at risk: [{ type_id, kind, grade,
@@ -521,7 +556,7 @@ static func _hazard_log_why(explore_map: Dictionary, party_pos: Dictionary) -> D
 	var beats := _project_hazard_beats(explore_map)
 	var path := FlowStageExploreState._project_traveled_path(explore_map)
 	why["hazard_log"] = StageStopPolicyScript.hazard_log(beats, path, note, _project_hazard_damage(explore_map))
-	why["known_slowing"] = _project_stop(explore_map, party_pos)["kind"] == "held_up" and note == ""
+	why["known_slowing"] = _project_stop(explore_map, party_pos)["kind"] == "held_up" and note == "" and why["cause"] != "party"
 	why["hazard_log_echo_id"] = str(StageStopPolicyScript.avoided_beat(beats, path).get("echo_id", "")) if why["hazard_log"] == "noticed_avoided" else ""
 	return why
 

@@ -15,6 +15,8 @@ const SOURCE_OBJECTIVE := "objective"
 const SOURCE_ENCOUNTER := "encounter"
 const SOURCE_FOUND := "found"
 const SOURCE_ITEM := "item"
+## A negative row: a share of the packs that is lost, not paid (`lose_pack_share`). Not a `plan()` source.
+const SOURCE_LOSS := "loss"
 const KIND_FIGHT := "fight"
 ## The encounter id of a hostile-Claimant forced fight ends with this.
 const CLAIMANT_FIGHT_SUFFIX := ".claimant"
@@ -43,7 +45,7 @@ static func row_of(stage: Dictionary, id: String) -> Dictionary:
 	return {}
 
 
-## The one writer. Returns false and writes nothing when the id exists, the id is empty, or the row
+## The writer of every earned row (`lose_pack_share` writes the only negative row). Returns false and writes nothing when the id exists, the id is empty, or the row
 ## holds no Ase, no Ekwan and no item.
 static func add_row(stage: Dictionary, row: Dictionary) -> bool:
 	var id := str(row.get("id", ""))
@@ -162,6 +164,42 @@ static func mark_lost(stage: Dictionary) -> int:
 		(r_v as Dictionary)["lost"] = true
 		n += 1
 	return n
+
+
+# ---------------------------------------------------------------------------
+# Lost share
+# ---------------------------------------------------------------------------
+
+## Base units lost from `held` at `share` (D-20). Ase rounds up and is at least 1 when any is held; Ekwan rounds
+## down. Never more than `held`, never below 0. The epsilon keeps 20 x 0.15 from rounding up to 4.
+static func lost_share(held: int, share: float, round_up: bool) -> int:
+	if held <= 0 or share <= 0.0:
+		return 0
+	var raw := float(held) * minf(share, 1.0)
+	var n := maxi(1, int(ceil(raw - 0.000001))) if round_up else int(floor(raw + 0.000001))
+	return clampi(n, 0, held)
+
+
+## Writes ONE negative `loss` row: a share of the open packs (`plan()` sums, base units) is lost. The payers then
+## pay less, a leave settles the row with the others, a defeat marks it lost with the others. Writes nothing
+## when the id exists or the share comes to 0 (an empty pack loses 0). Never refuses for poverty.
+## Returns { ase, ekwan, ase_held, ekwan_held } in base units.
+static func lose_pack_share(stage: Dictionary, id: String, kind: String, ase_share: float, ekwan_share: float,
+		reward_cfg: Dictionary, logger: StructuredLogger = null, t: int = 0) -> Dictionary:
+	var held := plan(stage, reward_cfg)
+	var out := { "ase": 0, "ekwan": 0, "ase_held": maxi(0, int(held["scaled_ase"])), "ekwan_held": maxi(0, int(held["scaled_ekwan"])) }
+	if id.is_empty() or has_row(stage, id):
+		return out
+	out["ase"] = lost_share(int(out["ase_held"]), ase_share, true)
+	out["ekwan"] = lost_share(int(out["ekwan_held"]), ekwan_share, false)
+	if int(out["ase"]) <= 0 and int(out["ekwan"]) <= 0:
+		return out
+	var rows := rows_of(stage)
+	rows.append(make_row(id, SOURCE_LOSS, kind, -int(out["ase"]), -int(out["ekwan"])))
+	stage["earnings"] = rows
+	if logger != null:
+		logger.info(t, "earnings.pack_lost", "A share of the packs was lost", { "id": id, "kind": kind }.merged(out))
+	return out
 
 
 # ---------------------------------------------------------------------------

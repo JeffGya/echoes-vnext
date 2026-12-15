@@ -640,6 +640,8 @@ func _run_tests(parts: Array) -> void:
 	BondTriggerTests.register(runner)  # BOND-002
 	BondCharTests.register(runner)  # V2-BOND-004 step A0: bond_char
 	BondSystemTests.register(runner)  # V2-BOND-004 step A1: bond_system
+	RecoveryComposeTests.register(runner)  # V2-BOND-004 step B1: recovery_compose
+	StageBondInterruptTests.register(runner)  # V2-BOND-004 step C1: stage_bond_interrupt
 	VowServiceTests.register(runner)  # VOW-001
 	SaveBridgeTests.register(runner)  # V2-MIG-002
 	SaveIntegrityTestsScript.register(runner)

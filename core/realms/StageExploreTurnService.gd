@@ -51,6 +51,7 @@ const StageExposureMapScript           := preload("res://core/movement/StageExpo
 const StagePartyStanceScript           := preload("res://core/movement/StagePartyStance.gd")
 const StageStopPolicyScript            := preload("res://core/movement/StageStopPolicy.gd")
 const StageHazardServiceScript         := preload("res://core/realms/StageHazardService.gd")
+const StageBondInterruptScript         := preload("res://core/realms/StageBondInterrupt.gd")
 
 var flow_ctx: FlowContext
 var config_service: ConfigService
@@ -123,6 +124,7 @@ func get_last_result() -> Dictionary:
 ##   "no_stage"      — no active stage           → rebuild + refresh
 ##   "not_exploring" — party not exploring       → BARE refresh (no rebuild) — the one path
 ##                     that needs FlowActionOutcome.refresh_outcome()
+##   "bond_pending"  — a bond stop waits         → BARE refresh, nothing written
 ##   "no_target"     — nothing left to explore   → rebuild + refresh
 ##   "advanced"      — a turn was consumed       → rebuild + refresh
 ##
@@ -149,6 +151,11 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 			"party_state": explore_map.get("party_state", "")
 		})
 		return "not_exploring"
+
+	# D-42: dispatch does not enforce a disabled slot, so the handler refuses before any write or bond read.
+	if explore_map.has(StageBondInterruptScript.PENDING_KEY):
+		logger.debug(t, "stage.advance.bond_pending", "advance_turn: a bond stop waits for an answer", {})
+		return "bond_pending"
 
 	explore_map["hazard_beats"] = []
 	explore_map["hazard_damage"] = []
@@ -249,6 +256,9 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 	var steps := 0
 	var effective_steps := int(stance["effective_steps"])
 	var commitment_depth := int(stance["commitment_depth"])
+	# The tending Advance after a rescue (D-43): no step, so the bond cooldown does not count it; turn_count rose above.
+	if StageBondInterruptScript.take_tending(explore_map):
+		commitment_depth = 0
 	var profile := StagePartyMovementAdapterScript.build_profile(directive, effective_steps)
 	# Price map: hostile, known hazard and bridge exposure, max-merged. Fixed for the Advance.
 	var exposure_cfg_v: Variant = stance_cfg.get("exposure", {})
@@ -573,6 +583,9 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 		explore_map["in_transit"]          = true
 		explore_map["target_situation_id"] = target_sit_id if not is_frontier else ""
 
+	# After the arrival check, so a popup or ambush queued by this Advance waits inside the bond stop (D-42).
+	var bond_stop := StageBondInterruptScript.after_walk(explore_map, flow_ctx.save_data, config_service, not stepped.is_empty(), logger, t)
+
 	# V2-STAGE-004 Phase 5: travel-beat selection (bark or Anansi snippet).
 	# Fires only when the party actually travelled this turn (stepped ≥1 tile).
 	# Transient — same lifecycle as last_traveled_path: overwritten every advance,
@@ -598,6 +611,10 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 	if reveal_kind == "held_up":
 		cause = "terrain"
 	var named_id := str(why.get("decisive_contributor_id", "")) if cause == "echo" else ""
+	if not bond_stop.is_empty():
+		stop_kind = "held_up"
+		cause = "party"
+		named_id = str(bond_stop["echo_id"])
 	explore_map["last_effective_steps"] = int(stance["effective_steps"])
 	explore_map["last_commitment_depth"] = commitment_depth
 	explore_map["last_stop"] = { "kind": stop_kind, "col": int(party_pos["col"]), "row": int(party_pos["row"]), "echo_id": named_id }

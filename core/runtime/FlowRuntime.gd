@@ -702,6 +702,9 @@ func dispatch(action: Dictionary) -> Dictionary:
 
 			"stage.standoff_return":  # D-116: the standoff card's action, back to the path (or the Sanctum confirm)
 				_apply_action_outcome(_venture_controller().handle_standoff_return(action, t), t)
+
+			"stage.bond_interrupt.resolve":  # V2-BOND-004: the answer to a bond stop (rescue or abandon)
+				_apply_action_outcome(_venture_controller().handle_bond_interrupt_resolve(action, t), t)
 	
 			# ---- Stage Exploration V2-STAGE-003: NPC Contact conversation ----
 			# V2-INFRA-003 Phase 5 Slice C: routed to ContactController. The controller reports
@@ -807,7 +810,7 @@ func dispatch(action: Dictionary) -> Dictionary:
 	# The one SETTER — stage.return_home (VentureController), which then builds the scout-return
 	# snapshot in the same dispatch — is unchanged and stays where it is. A combat retreat sets none of these.
 	if str(out.get("type", "")) == FlowStateIds.RESOLVE \
-			and str((out.get("data", {}) as Dictionary).get("run_type", "")) == "scout_return":
+			and str((out.get("data", {}) as Dictionary).get("run_type", "")) in ["scout_return", "all_benched"]:
 		flow_ctx.pending_scout_return_ase         = 0
 		flow_ctx.pending_scout_return_ekwan       = 0
 		flow_ctx.pending_scout_return_intel_count = 0
@@ -924,6 +927,8 @@ func _apply_victory_return_to_explore(t: int) -> void:
 	# V2-VOW-002: evaluate vow condition on actual stage entry (covers first entry
 	# via "Begin" and re-entry after defeat — both route through go_state→STAGE_EXPLORE).
 	_vow_consequence_service().apply_vow_stage_entry_condition(t)
+	# D-32: the party that takes the field has met. Same entry point as the vow check above.
+	_bond_consequence_service().record_deployed_party(t)
 
 
 func _handle_new_game(t: int) -> void:

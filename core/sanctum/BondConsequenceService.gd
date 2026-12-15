@@ -11,7 +11,9 @@
 #   - No UI or scene-tree reference. No flow_machine reference — this class does not (and
 #     structurally cannot) transition state or rebuild a snapshot.
 #
-# THIS IS A SERVICE, NOT A CONTROLLER. All three methods are combat-teardown consequence hooks.
+# THIS IS A SERVICE, NOT A CONTROLLER. record_deployed_party runs on stage entry (D-32);
+# apply_bond_interrupt runs when the Keeper answers a path bond stop (VentureController).
+# The other three methods are combat-teardown consequence hooks.
 # They must run BEFORE flow_ctx.encounter_ctx is nulled (they read ectx.actors +
 # echo_action_logs). Putting them on a controller would force the calling controller to call
 # into this one — and controller-to-controller calls are forbidden.
@@ -34,6 +36,8 @@
 class_name BondConsequenceService
 extends RefCounted
 
+const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
+
 var flow_ctx: FlowContext
 var config_service: ConfigService
 var logger: StructuredLogger
@@ -43,6 +47,98 @@ func _init(_flow_ctx: FlowContext, _config_service: ConfigService, _logger: Stru
 	flow_ctx = _flow_ctx
 	config_service = _config_service
 	logger = _logger
+
+
+## D-32: every pair in the saved party meets, source "deployed". A pair keeps its first meeting,
+## so a re-entry with the same party writes nothing. Returns the number of new meetings.
+func record_deployed_party(t: int) -> int:
+	var sanctum_v: Variant = flow_ctx.save_data.get("sanctum", {})
+	if not (sanctum_v is Dictionary):
+		return 0
+	var sanctum: Dictionary = sanctum_v
+	var ids_v: Variant = sanctum.get("active_party_ids", [])
+	var bonds_v: Variant = sanctum.get("bonds", [])
+	var bonds: Array = bonds_v if bonds_v is Array else []
+	var met: Dictionary = BondService.resolve("party_met", { "party_ids": ids_v if ids_v is Array else [] }, bonds, {})
+	var new_pairs: Array = []
+	for pair_v in (met["info"] as Dictionary)["met_pairs"]:
+		var pair: Array = pair_v
+		if not BondService.has_met(BondService.get_edge(bonds, pair[0], pair[1])):
+			new_pairs.append(pair)
+	if new_pairs.is_empty():
+		return 0
+	sanctum["bonds"] = BondService.record_met(bonds, new_pairs, BondService.MET_SOURCE_DEPLOYED, t)
+	flow_ctx.request_save("bond.deployed_met")
+	logger.info(t, "bond.deployed_met", "Deployed party pairs met", { "pairs": new_pairs })
+	return new_pairs.size()
+
+
+## The bond answer to a path bond stop: situation distress_rescue ("rescue") or distress_abandon ("abandon").
+## `record` is the stop record (already removed from the map); `explore_map` is the live map, which keeps the
+## per-path rescue gains. `budget` is the one bond budget of the dispatch. Emotion goes through EmotionService
+## before the pair changes; the Outcome is returned for the Resolve card. `override` (a BondService.override_pick
+## result) goes to the rescue situation, which records it and writes the break-away mark.
+func apply_bond_interrupt(record: Dictionary, choice: String, explore_map: Dictionary, budget: Dictionary, t: int,
+		override: Dictionary = {}) -> Dictionary:
+	var sanctum_v: Variant = flow_ctx.save_data.get("sanctum", {})
+	if not (sanctum_v is Dictionary):
+		return BondService.new_outcome()
+	var sanctum: Dictionary = sanctum_v
+	var bonds: Array = sanctum.get("bonds", []) if sanctum.get("bonds", []) is Array else []
+	var cfg := ConfigService.get_bond_cfg(config_service)
+	var situation := "distress_rescue" if choice == "rescue" else "distress_abandon"
+	var gains_key: String = StageBondInterruptScript.GAINS_KEY
+	var out: Dictionary = BondService.resolve(situation, {
+		"record": record,
+		"party": StageBondInterruptScript.party_of(flow_ctx.save_data),
+		"cfg_data": ConfigService.get_balance_data(config_service),
+		"seed_root": int(flow_ctx.save_data.get("realms", {}).get(flow_ctx.realm_id, {}).get("seed", 0)),
+		"stage_id": flow_ctx.stage_id,
+		"gains": explore_map.get(gains_key, {}),
+		"override": override,
+	}, bonds, cfg)
+
+	var fear_threshold := int(ConfigService.get_emotion_drift_cfg(config_service).get("fear_threshold", 80))
+	var band_by_standing := ConfigService.get_maturity_expression_band_by_standing(config_service)
+	for emotion_v in out["emotion_deltas"]:
+		var emotion: Dictionary = emotion_v
+		var echo_ref := SanctumService.find_roster_echo(flow_ctx.save_data, str(emotion["echo_id"]))
+		if echo_ref.is_empty():
+			continue
+		if int(emotion["morale"]) != 0:
+			EmotionService.apply_morale_delta(echo_ref, int(emotion["morale"]), str(emotion["reason"]), logger, t)
+		if int(emotion["fear"]) != 0:
+			EmotionService.apply_fear_delta(echo_ref, int(emotion["fear"]), str(emotion["reason"]), fear_threshold, logger, t,
+				echo_ref.get("resilience_traits", []) as Array,
+				MaturityExpressionService.get_expression_band_for_echo(echo_ref, band_by_standing))
+	bonds = BondService.apply_pair_changes(bonds, out["pair_changes"], cfg, logger, t, budget)
+	bonds = BondService.apply_marks(bonds, out["marks_add"])
+	sanctum["bonds"] = bonds
+
+	var gains_after: Dictionary = (out["info"] as Dictionary).get("gains_after", {})
+	if not gains_after.is_empty():
+		explore_map[gains_key] = gains_after
+	logger.info(t, "bond.interrupt.applied", "Bond stop answer applied", {
+		"situation": situation, "echo_id": str(record.get("echo_id", "")),
+		"pair_changes": (out["pair_changes"] as Array).size(), "marks": (out["marks_add"] as Array).size() })
+	return out
+
+
+## The soft defeat of an all-benched leave (D-35): situation soft_defeat on the saved party, inside the dispatch's
+## bond budget. Returns { pair_changes } for the durable result.
+func apply_soft_defeat(budget: Dictionary, t: int) -> Dictionary:
+	var sanctum_v: Variant = flow_ctx.save_data.get("sanctum", {})
+	if not (sanctum_v is Dictionary):
+		return {}
+	var sanctum: Dictionary = sanctum_v
+	var bonds: Array = sanctum.get("bonds", []) if sanctum.get("bonds", []) is Array else []
+	var cfg := ConfigService.get_bond_cfg(config_service)
+	var out: Dictionary = BondService.resolve("soft_defeat", { "party_ids": sanctum.get("active_party_ids", []) }, bonds, cfg)
+	sanctum["bonds"] = BondService.apply_pair_changes(bonds, out["pair_changes"], cfg, logger, t, budget)
+	flow_ctx.request_save("bond.soft_defeat")
+	logger.info(t, "bond.soft_defeat.applied", "Shared-defeat trigger on every party pair", {
+		"pairs": int((out["info"] as Dictionary)["pair_count"]) })
+	return { "pair_changes": (out["pair_changes"] as Array).duplicate(true) }
 
 
 # BOND-002: Fires all bond score deltas after a combat encounter ends.
@@ -141,7 +237,6 @@ func apply_bond_aftermath_modifiers(t: int, outcome: String) -> Dictionary:
 	if info.get("no_cfg", false):
 		return {}
 
-	# Same slot, last writer wins (EmotionRecoveryService.set_modifier overwrites). Compose is B1.
 	var mod_by_id: Dictionary = {}
 	for m_v in res["recovery_modifiers"]:
 		mod_by_id[str((m_v as Dictionary)["echo_id"])] = m_v
@@ -151,7 +246,8 @@ func apply_bond_aftermath_modifiers(t: int, outcome: String) -> Dictionary:
 		var echo: Dictionary = echo_v
 		var m: Variant = mod_by_id.get(str(echo.get("id", "")), null)
 		if m is Dictionary:
-			EmotionRecoveryService.set_modifier(echo, float(m["morale_mul"]), float(m["fear_mul"]), int(m["ticks"]), logger, t)
+			EmotionRecoveryService.compose_modifier(echo, "bond." + str(m["reason"]),
+				float(m["morale_mul"]), float(m["fear_mul"]), int(m["ticks"]), logger, t)
 
 	return { "grief_ids": info["grief_ids"], "shared_survival_ids": info["shared_survival_ids"] }
 

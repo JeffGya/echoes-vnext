@@ -47,6 +47,9 @@ extends RefCounted
 ##
 ## Lifecycle work — EncounterSetupService.setup() and any save_data repair — belongs in
 ## FlowEncounterState.enter() BEFORE these are called. Never add lifecycle work here.
+
+const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
+
 # ────────────────────────────────────────────────────────────────────────────
 # COMBAT-007: Pure static helper functions — projection and objective state.
 # ────────────────────────────────────────────────────────────────────────────
@@ -440,6 +443,7 @@ static func build_round_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 			}
 
 	var objective_state := _build_objective_state(ectx, combat_state)
+	var benched_cards: Array = StageBondInterruptScript.benched_cards(flow_ctx.save_data, RealmService.selected_stage(flow_ctx))
 	if objective_state["type"] == EncounterResolutionModes.PURSUE:
 		var objective_params: Dictionary = ectx.objective_params if combat_state.is_empty() else combat_state.get("objective_params", {})
 		var completed_rounds: int = maxi(0, round - 1) if round_phase == "actor_turn" else round
@@ -447,7 +451,7 @@ static func build_round_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 		objective_state["pursue_rounds_left"] = 0 if combat_over else maxi(0, window_turns - completed_rounds)
 		objective_state["quarry_exit"] = ectx.pursue_exit.duplicate(true)
 
-	return {
+	var snap := {
 		"type": FlowStateIds.KEEPER_TRIAL if encounter_id == "keeper_intro.first_trial" else FlowStateIds.ENCOUNTER,
 		"data": {
 			"title":                   "Encounter",
@@ -489,6 +493,10 @@ static func build_round_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 		"actions": actions,
 		"meta":    { "t": t },
 	}
+	# The out cards of benched Echoes (C8, D-54); the key exists only while one is benched.
+	if not benched_cards.is_empty():
+		(snap["data"] as Dictionary)["benched"] = benched_cards
+	return snap
 
 
 # V2-STAGE-002: objectives_remaining controls routing from the resolve screen.

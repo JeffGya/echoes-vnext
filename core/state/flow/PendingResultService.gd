@@ -94,6 +94,10 @@ const _NON_OUTCOME_RUN_TYPES: Array = ["contact_result", "situation_result", "re
 ## `run_type` of the withdrawal card (producer C).
 const _RUN_TYPE_SCOUT_RETURN: String = "scout_return"
 
+## `run_type` of the all-benched leave card (V2-BOND-004 C8): the scout-return card of a forced leave. It is a soft
+## defeat (D-27, D-35), so it is stored as a defeat; `source` keeps the run type.
+const _RUN_TYPE_ALL_BENCHED: String = "all_benched"
+
 ## `run_type` of the standoff card (producer H2). It is not a mid-stage card in the sense of
 ## _NON_OUTCOME_RUN_TYPES: it replaces a fight that ended, so it is durable.
 const _RUN_TYPE_STANDOFF: String = "standoff"
@@ -163,6 +167,7 @@ static func _flow_dict(save_data: Dictionary) -> Dictionary:
 ## Read off the snapshot, not off the handler, so all four outcomes have ONE writer:
 ##   run_type "scout_return"                      -> withdrawal   (producer C, both call sites)
 ##   run_type "standoff"                           -> standoff     (producer H2, no-progress stalemate)
+##   run_type "all_benched"                        -> defeat       (forced leave, soft defeat; D-35)
 ##   run_type "contact_result"/"situation_result"  -> ""            (mid-stage card)
 ##   no run_type, no encounter_id                  -> ""            (producer F, see below)
 ##   no run_type, victory false                    -> defeat       (producer A)
@@ -191,6 +196,8 @@ static func classify(snapshot: Dictionary) -> String:
 		return OUTCOME_WITHDRAWAL
 	if run_type == _RUN_TYPE_STANDOFF:
 		return OUTCOME_STANDOFF
+	if run_type == _RUN_TYPE_ALL_BENCHED:
+		return OUTCOME_DEFEAT
 	if run_type in _NON_OUTCOME_RUN_TYPES:
 		return ""
 	if not run_type.is_empty():

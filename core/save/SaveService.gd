@@ -1017,6 +1017,12 @@ static func _apply_additive_defaults_and_repairs(save: Dictionary, logger: Struc
 					repaired_notes.append("sanctum.roster[%d].recovery_modifiers.ticks_remaining set to 0" % i)
 				else:
 					_rm["ticks_remaining"] = int(_rm["ticks_remaining"])
+				# D-68: a malformed `sources` is dropped; the slot then reads as one legacy entry
+				# built from the cached aggregate above.
+				if _rm.has("sources") and not _valid_recovery_sources(_rm["sources"]):
+					_rm.erase("sources")
+					repaired = true
+					repaired_notes.append("sanctum.roster[%d].recovery_modifiers.sources dropped" % i)
 
 			# PROG-008: skill_slots — Array of active skill_id strings. One slot per calling (MVP=1).
 			# Initialise as [""] so the slot exists but is empty. Future rank 6 story appends "".
@@ -1539,6 +1545,20 @@ static func _apply_additive_defaults_and_repairs(save: Dictionary, logger: Struc
 ## V2-DIRECTIVE-002 design 8a: the saved journey entry. Missing or malformed means empty: no glyph,
 ## no chip, no error. `last_effective_steps` and `last_commitment_depth` have no empty value (absent =
 ## the snapshot uses the step budget), so a malformed one is erased, never defaulted. Returns true when it changed the map.
+## True when every entry is a Dictionary with numeric morale_mul, fear_mul and ticks.
+static func _valid_recovery_sources(sources_v: Variant) -> bool:
+	if not (sources_v is Dictionary):
+		return false
+	for e_v: Variant in (sources_v as Dictionary).values():
+		if not (e_v is Dictionary):
+			return false
+		for k: String in ["morale_mul", "fear_mul", "ticks"]:
+			var ty := typeof((e_v as Dictionary).get(k, null))
+			if ty != TYPE_FLOAT and ty != TYPE_INT:
+				return false
+	return true
+
+
 static func _repair_journey_entry(emap: Dictionary) -> bool:
 	var changed := false
 	if not StageStopPolicyScript.valid_stop(emap.get("last_stop")):

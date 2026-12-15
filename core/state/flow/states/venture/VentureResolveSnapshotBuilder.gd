@@ -82,7 +82,8 @@ static func build_standoff_snapshot(facts: Dictionary, t: int) -> Dictionary:
 ## The payout is whatever the caller left in pending_scout_return_ase/_intel_count BEFORE calling this;
 ## this producer only reads and clears neither.
 ## Pure: two calls with the same arguments return byte-identical payloads.
-static func build_scout_return_snapshot(flow_ctx_arg: FlowContext, t: int) -> Dictionary:
+## `run_type` "all_benched" marks the forced leave of an all-benched party (same blocks).
+static func build_scout_return_snapshot(flow_ctx_arg: FlowContext, t: int, run_type: String = "scout_return") -> Dictionary:
 	var _ase   := flow_ctx_arg.pending_scout_return_ase
 	var _ekwan := flow_ctx_arg.pending_scout_return_ekwan
 	var _intel := flow_ctx_arg.pending_scout_return_intel_count
@@ -152,7 +153,7 @@ static func build_scout_return_snapshot(flow_ctx_arg: FlowContext, t: int) -> Di
 			"slot":  "cta.continue",
 		}
 	}
-	var _snap: Dictionary = ResolveSnapshotBuilder.build(t, _actions, "scout_return")
+	var _snap: Dictionary = ResolveSnapshotBuilder.build(t, _actions, run_type)
 	var _data: Dictionary = _snap["data"]
 	ResolveSnapshotBuilder.add_ledger(_data, _ase, breakdown)
 	ResolveSnapshotBuilder.add_ekwan(_data, _ekwan)

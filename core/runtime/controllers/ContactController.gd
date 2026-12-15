@@ -313,6 +313,7 @@ func handle_speak_response(action: Dictionary, t: int) -> FlowActionOutcome:
 	var roster: Array = roster_v if roster_v is Array else []
 
 	var social: Dictionary = BondService.resolve("contact_effects", { "effects": social_effects }, bonds, bond_cfg)
+	var bond_budget: Dictionary = {}
 	for step in range(int((social["info"] as Dictionary)["steps"])):
 		for emotion_v in BondService.entries_at_step(social["emotion_deltas"], step):
 			var emotion: Dictionary = emotion_v
@@ -325,7 +326,7 @@ func handle_speak_response(action: Dictionary, t: int) -> FlowActionOutcome:
 					break
 		var step_changes: Array = BondService.entries_at_step(social["pair_changes"], step)
 		if not step_changes.is_empty():
-			sanctum_save["bonds"] = BondService.apply_pair_changes(bonds, step_changes, bond_cfg, logger, t)
+			sanctum_save["bonds"] = BondService.apply_pair_changes(bonds, step_changes, bond_cfg, logger, t, bond_budget)
 			bonds = sanctum_save["bonds"]
 
 	# Storyweight partial step for speaker (if score >= threshold)

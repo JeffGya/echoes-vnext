@@ -26,11 +26,11 @@ const _TESTS: Array = [
 	"vow_break_hits_every_edge",
 	"vow_break_threshold_path_is_wrong",
 	"companion_join_seeds_rival_edges",
-	"party_met_written_on_toggle",
+	"party_toggle_writes_no_met",
 	"party_rows_show_only_met_pairs",
 	"threshold_readers_agree_on_default",
 	"threshold_readers_diverge_when_config_moves",
-	"recovery_slot_last_writer_wins",
+	"recovery_slot_composes",
 	"judgment_bond_support_and_density",
 	"combat_bond_bias_and_style_pressure",
 	"tier_table_and_bond_type",
@@ -527,8 +527,8 @@ static func _t_rite_non_chosen_deltas_by_outcome() -> Dictionary:
 
 
 ## KNOWN DEFECT (V2-BOND-004 will change this): the bond delta from the rite is flat. It ignores the
-## existing bond, so a friend of +80 and a rival of -80 take the same drop, and the edge can be
-## created from nothing.
+## existing bond, and the edge can be created from nothing. B2: the automatic floor (-60) stops the
+## drop for a pair already below it.
 static func _t_rite_non_chosen_bond_delta_is_flat() -> Dictionary:
 	var errs: Array = []
 	var cs := _cs()
@@ -548,7 +548,7 @@ static func _t_rite_non_chosen_bond_delta_is_flat() -> Dictionary:
 	wc._apply_weave_non_chosen_consequences(non_chosen, "echo_0001", _T)
 	var bonds: Array = (fc.save_data["sanctum"] as Dictionary)["bonds"]
 	_eq(errs, "friend +80 drops 9", _str(bonds, "echo_0001", "echo_0002"), 71)
-	_eq(errs, "rival -80 drops 9", _str(bonds, "echo_0001", "echo_0003"), -89)
+	_eq(errs, "rival -80 is below the B2 floor, stays", _str(bonds, "echo_0001", "echo_0003"), -80)
 	_eq(errs, "non-chosen echo with no edge gets one at -9", _str(bonds, "echo_0001", "echo_0004"), -9)
 	_eq(errs, "morale delta applied", int((echoes[1]["emotion"] as Dictionary)["morale_current"]) - 60, -8)
 	_eq(errs, "log written", lg.get_logs().filter(func(e: Dictionary) -> bool: return str(e["type"]) == "weave.non_chosen.applied").size(), 1)
@@ -706,36 +706,27 @@ static func _meet(bonds: Array, pairs: Array) -> Array:
 	return BondService.record_met(bonds, pairs, "party_toggle", _T)
 
 
-## KNOWN DEFECT (V2-BOND-004 will change this): "met" is written when an Echo is toggled into the
-## pending party, not on deploy, and toggling out leaves the record.
-static func _t_party_met_written_on_toggle() -> Dictionary:
+## D-32 (B3): toggling the pending party writes no meeting. Echoes meet when they are deployed.
+static func _t_party_toggle_writes_no_met() -> Dictionary:
 	var errs: Array = []
 	var fx := _party_fixture(_cs(), 3)
 	_toggle(fx, "echo_0001")
 	_eq(errs, "one Echo alone", _encounters(fx), "[]")
 	_toggle(fx, "echo_0002")
-	_eq(errs, "second toggled in", _encounters(fx), JSON.stringify([["echo_0001", "echo_0002"]]))
+	_eq(errs, "second toggled in", _encounters(fx), "[]")
 	_toggle(fx, "echo_0003")
-	_eq(errs, "third toggled in", _encounters(fx), JSON.stringify([["echo_0001", "echo_0002"], ["echo_0001", "echo_0003"], ["echo_0002", "echo_0003"]]))
+	_eq(errs, "third toggled in", _encounters(fx), "[]")
 	_toggle(fx, "echo_0002")
 	var sanctum: Dictionary = (fx["fc"] as FlowContext).save_data["sanctum"]
-	_eq(errs, "toggle out keeps the record", _met_pairs(sanctum["bonds"]).size(), 3)
 	_eq(errs, "party after toggle out", JSON.stringify(sanctum["active_party_ids"]), JSON.stringify(["echo_0001", "echo_0003"]))
 	_toggle(fx, "echo_0002")
-	_eq(errs, "toggle back in adds nothing", _met_pairs(sanctum["bonds"]).size(), 3)
-	# A5: the meeting is a strength-0 pair record (was: no bond edge).
-	var strengths: Array = []
-	for e: Dictionary in sanctum["bonds"]:
-		strengths.append([e["strength"], e["met"], (e["events"] as Array).size()])
-	_eq(errs, "toggle writes met on strength-0 records", JSON.stringify(strengths),
-		JSON.stringify([[0, { "source": "party_toggle", "t": _T }, 0], [0, { "source": "party_toggle", "t": _T }, 0], [0, { "source": "party_toggle", "t": _T }, 0]]))
+	_eq(errs, "toggles write no pair record", (sanctum["bonds"] as Array).size(), 0)
 	return _res(errs)
 
 
 # ── 9. party screen rows ────────────────────────────────────────────────────
 
-## KNOWN DEFECT (V2-BOND-004 will change this): a bond that changed without a shared party exists in
-## the save and does not show on the party screen.
+## A bond changed only by a raw write (no visible event key) and never met stays hidden (D-22).
 static func _t_party_rows_show_only_met_pairs() -> Dictionary:
 	var errs: Array = []
 	var cs := _cs()
@@ -836,9 +827,9 @@ static func _t_threshold_readers_diverge_when_config_moves() -> Dictionary:
 
 # ── 11. the recovery slot ───────────────────────────────────────────────────
 
-## KNOWN DEFECT (V2-BOND-004 will change this): the recovery modifier is one slot. Each writer
-## overwrites it, so the last writer wins and an earlier grief is erased.
-static func _t_recovery_slot_last_writer_wins() -> Dictionary:
+## D-23 (fixed in B1, D-68): each writer keeps its own source entry. The slot reads the product, so
+## no writer erases another and the write order does not matter.
+static func _t_recovery_slot_composes() -> Dictionary:
 	var errs: Array = []
 	var cs := _cs()
 	var rows: Array = [["echo_0001", "echo_0002", 40]]
@@ -849,30 +840,36 @@ static func _t_recovery_slot_last_writer_wins() -> Dictionary:
 	var after_bond: Array = _mod(a["echo"])
 	(a["emo"] as EmotionConsequenceService).apply_run_emotion_modifiers("victory", _T)
 	_eq(errs, "A: grief set first", after_bond, [0.5, 1.5, 3])
-	_eq(errs, "A: run modifier erases grief", _mod(a["echo"]), [1.5, 1.0, 3])
+	_eq(errs, "A: grief and victory compose", _mod(a["echo"]), [0.75, 1.5, 3])
 
 	var b := _slot_fixture(cs, rows)
 	(b["emo"] as EmotionConsequenceService).apply_run_emotion_modifiers("victory", _T)
 	(b["bond"] as BondConsequenceService).apply_bond_aftermath_modifiers(_T, "win")
-	_eq(errs, "B: grief written last wins", _mod(b["echo"]), [0.5, 1.5, 3])
+	_eq(errs, "B: same result in the other order", _mod(b["echo"]), [0.75, 1.5, 3])
 
-	# The vow break writes the whole roster and overwrites in the same way.
+	# The vow break writes the whole roster; it composes with the grief.
 	var c := _slot_fixture(cs, rows)
 	(c["bond"] as BondConsequenceService).apply_bond_aftermath_modifiers(_T, "win")
 	var vow := VowConsequenceService.new(c["fc"], cs, EconomyService.new((c["fc"] as FlowContext).save_data), _logger())
 	vow.apply_vow_break_aftermath({ "vow_id": "tikoro_nko_agyina", "tier": 1, "morale_delta": 0, "fear_delta": 0, "ase_spent": 0, "bond_score_delta": 0 }, cs.get_balance(), _T)
-	_eq(errs, "vow break erases grief", _mod(c["echo"]), [0.5, 0.5, 3])
+	_eq(errs, "vow break composes with grief", _mod(c["echo"]), [0.25, 0.75, 3])
 
-	# Institution multiplies the existing slot and overwrites its ticks.
+	# Institution: its own entry, own ticks. The grief expires first, the hearth stays.
 	var d := _slot_fixture(cs, rows)
 	(d["bond"] as BondConsequenceService).apply_bond_aftermath_modifiers(_T, "win")
 	var dsave: Dictionary = (d["fc"] as FlowContext).save_data
 	(dsave["sanctum"] as Dictionary)["institutions"] = { "hearth": { "unlocked": true, "condition": "healthy", "occupant_ids": ["echo_0001"] } }
 	var bldg: Dictionary = ConfigService.get_buildings_cfg(cs)
-	InstitutionService.apply_institution_modifiers(dsave, bldg, ConfigService.get_institutions_cfg(cs), _logger(), _T)
+	var rec_cfg: Dictionary = ConfigService.get_emotion_recovery_cfg(cs)
+	InstitutionService.apply_institution_modifiers(dsave, bldg, ConfigService.get_institutions_cfg(cs), _logger(), _T, rec_cfg)
 	var hearth: Dictionary = bldg["hearth"]
-	_eqn(errs, "institution multiplies grief and sets its own ticks", _mod(d["echo"]),
-		[0.5 * float(hearth["morale_mul_healthy"]), 1.5 * float(hearth["fear_mul_healthy"]), int(hearth.get("ticks", 4))])
+	var h_m := float(hearth["morale_mul_healthy"])
+	var h_f := float(hearth["fear_mul_healthy"])
+	var h_t := int(hearth.get("ticks", 4))
+	_eqn(errs, "institution composes with grief", _mod(d["echo"]), [0.5 * h_m, 1.5 * h_f, h_t])
+	for _i in range(3):
+		EmotionRecoveryService.apply_recovery_from_elapsed([d["echo"]], 600, rec_cfg, 80, _logger(), _T)
+	_eqn(errs, "grief expires after 3 ticks, hearth stays", _mod(d["echo"]), [h_m, h_f, h_t - 3])
 
 	var echo: Dictionary = { "id": "x" }
 	EmotionRecoveryService.set_modifier(echo, 2.0, 3.0, -5, _logger(), _T)

@@ -188,7 +188,8 @@ func settle(action: Dictionary, t: int) -> void:
 	var _inst_cfg_b := ConfigService.get_institutions_cfg(config_service)
 	var _bldg_cfg_b := ConfigService.get_buildings_cfg(config_service)
 	var _hours_elapsed := float(delta_seconds) / 3600.0
-	InstitutionService.run_settle_tick(flow_ctx.save_data, _inst_cfg_b, _bldg_cfg_b, now_unix, _hours_elapsed, logger, t)
+	InstitutionService.run_settle_tick(flow_ctx.save_data, _inst_cfg_b, _bldg_cfg_b, now_unix, _hours_elapsed, logger, t,
+		ConfigService.get_emotion_recovery_cfg(config_service))
 
 	# V2-INFRA-003: this handler mutates flow_ctx.save_data (economy, institutions, emotion)
 	# but never requested a save — confirmed defect, approved fix. Ase/settle progress made

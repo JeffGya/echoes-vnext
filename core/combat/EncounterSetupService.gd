@@ -152,6 +152,7 @@ extends RefCounted
 const LeadershipEmotionService = preload("res://core/combat/LeadershipEmotionService.gd")
 const PursueExtractionSetup = preload("res://core/movement/PursueExtractionSetup.gd")
 const StageHazardServiceScript = preload("res://core/realms/StageHazardService.gd")
+const StageBondInterruptScript = preload("res://core/realms/StageBondInterrupt.gd")
 
 var flow_ctx: FlowContext
 var config_service
@@ -215,8 +216,11 @@ func setup(t: int) -> void:
 			var _sd_stage: Dictionary = RealmService.selected_stage(flow_ctx)
 			var _sd_map_v: Variant = _sd_stage.get("explore_map", {})
 			var _sd_used := false
+			# A benched Echo (C8, D-26) takes no seat. Placement draws no RNG on a terrain board, and the seeds are keyed by
+			# encounter id, so the other units spawn as for a party without her.
+			var _benched: Array = StageBondInterruptScript.benched_in_party(flow_ctx.save_data, _sd_stage)
 			for echo in roster:
-				if echo.get("id", "") in party_ids:
+				if echo.get("id", "") in party_ids and not _benched.has(str(echo.get("id", ""))):
 					var _sd_actor: Dictionary = EchoActor.from_echo(echo)
 					if _sd_map_v is Dictionary and StageHazardServiceScript.consume_spawn_damage(_sd_map_v, _sd_actor):
 						_sd_used = true
@@ -227,7 +231,7 @@ func setup(t: int) -> void:
 			# V2-EMOTION-001: capture pre-encounter morale per echo for resolve delta.
 			for echo_v2 in roster:
 				var echo_2: Dictionary = echo_v2 if echo_v2 is Dictionary else {}
-				if str(echo_2.get("id", "")) in party_ids:
+				if str(echo_2.get("id", "")) in party_ids and not _benched.has(str(echo_2.get("id", ""))):
 					var _emo_e: Dictionary = echo_2.get("emotion", {})
 					flow_ctx.encounter_ctx.pre_encounter_morale[str(echo_2.get("id", ""))] = \
 						int(_emo_e.get("morale_current", 50))

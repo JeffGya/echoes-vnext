@@ -1,5 +1,6 @@
 # res://core/sanctum/BondService.gd
-# V2-BOND-004: the bond system. Pure static, no state, no RNG, no save call.
+# V2-BOND-004: the bond system. Pure static, no state, no save call. The one random draw is the rescue
+# split (D-34): a seeded stream from its own CampaignSeed path, rebuilt from the inputs on each call.
 # Ask: read-only questions about the bonds array. Resolve: situation to Outcome. Apply: the only writer.
 # `cfg` is the dictionary from ConfigService.get_bond_cfg(). A cfg that lacks a key
 # falls back to today's literal, so a caller may pass { "thresholds": {...} } alone.
@@ -18,8 +19,56 @@ const DEFAULT_RIVAL_MAX: int = -30
 const DEFAULT_FRIEND_MIN: int = 30
 const DEFAULT_MAX_BONDS: float = 4.0
 const DEFAULT_RING_SIZE: int = 12
+const DEFAULT_DISTRESS_SHARE: float = 0.25
+const DISTRESS_SHARE_FLOOR: float = 0.10
+const DISTRESS_SHARE_CAP: float = 0.95
+const PULL_WEIGHTS: Dictionary = { "bond": 0.45, "lean": 0.20, "emotion": 0.15, "judgment": 0.20 }
+const PULL_WEAK_BELOW: float = 0.40
+const PULL_WEAK_RANGE: Array = [0.25, 0.55]
+const PULL_STRONG_FROM: float = 0.70
+const PULL_STRONG_RANGE: Array = [0.55, 0.90]
+const PULL_BAND_GAP: float = 0.10
+const PULL_OVERRIDE_MAX: int = 1
+const PULL_RELUCTANT_BELOW: int = 15
+const PULL_EDGE_EPSILON: float = 0.000001
 const RING_SIZE_FLOOR: int = 8
 const RING_SIZE_CAP: int = 16
+
+const StagePartyStanceScript := preload("res://core/movement/StagePartyStance.gd")
+
+const MET_SOURCE_DEPLOYED: String = "deployed"
+## A `met` written before records carried a source.
+const MET_SOURCE_LEGACY: String = "legacy"
+## Event keys the player sees happen. A pair with one of these in `events` shows on the party
+## screen before it meets (D-22).
+const VISIBLE_EVENT_KEYS: Array = ["weave.non_chosen", "bond.rescue", "bond.rescue_forced", "bond.abandon", "bond.override"]
+
+## Path rescue and abandon numbers (p1-numbers groups 4 and 5), read from data.sanctum.bond_situations.
+## Each row is [default] or [default, floor, cap]; floor and cap exist only where p1 gives a range.
+const SITUATION_DEFAULTS: Dictionary = {
+	"rescue": {
+		"friend_gain": [8, 2, 15], "neutral_gain": [3, 0, 8], "gain_limit_per_pair_per_path": [16, 8, 30],
+		"rescued_morale": [6], "rescued_fear": [-8], "witness_friend_morale": [3], "witness_friend_fear": [-2],
+	},
+	"forced_rescue": { "bond_drop": [-3, -8, 0], "morale_drop": [-3], "split_drop": [-2, -6, 0] },
+	"abandon": {
+		"friend": [-10], "neutral": [-2], "rival": [0], "abandoned_morale": [-10], "abandoned_fear": [10],
+		"witness_friend_morale": [-5], "witness_friend_fear": [4], "witness_other_morale": [-1], "witness_other_fear": [1],
+	},
+	"override": { "fear_medium": [4, 0, 12], "fear_strong": [8, 0, 16], "obeyer_drop_medium": [-2, -6, 0], "obeyer_drop_strong": [-4, -8, 0] },
+}
+## Split chance (p1 group 5): A = 0.7 A_bond + 0.3 (1 - E), A_bond = (15 - strength) / 75, p = clamp((A - 0.25) / 0.5, 0, 1).
+const SPLIT_BOND_WEIGHT: float = 0.7
+const SPLIT_STRENGTH_ZERO: float = 15.0
+const SPLIT_STRENGTH_SPAN: float = 75.0
+const SPLIT_P_OFFSET: float = 0.25
+const SPLIT_P_SPAN: float = 0.5
+const MARK_LEFT_BEHIND: String = "left_behind"
+## `break_away:<echo_id>` on the pair of the overriding Echo and the rescued Echo. The id names the Echo who acted,
+## because a pair mark has no direction. BOND-003 reads it; nothing here removes an Echo from the party (D-03).
+const MARK_BREAK_AWAY_PREFIX: String = "break_away:"
+## Pull bands that may act against Keep going (D-09), in rank order.
+const OVERRIDE_BAND_RANK: Dictionary = { "medium": 1, "strong": 2 }
 
 
 # ---------------------------------------------------------------------------
@@ -251,6 +300,165 @@ static func support_and_density_of(edges: Array, cfg: Dictionary) -> Dictionary:
 	}
 
 
+## The pull of one party Echo toward a distressed Echo (D-24, D-46). Pure: reads, never writes, draws nothing.
+## `ctx` is { party: roster Echoes, bonds: save bonds, cfg_data: the balance `data` block }; `cfg` is the bond cfg.
+## pull = w.bond x bond + w.lean x lean + w.emotion x emotion + w.judgment x judgment, each term 0..1:
+##   bond      strength / 100 for a friend pair; 0 for a rival or neutral pair.
+##   lean      (rescue_willingness + 1) / 2, the willingness clamped to -1..1; the StagePartyStance lean table, no second reader.
+##   emotion   (band lean + 1) / 2, the band lean StagePartyStance reads.
+##   judgment  Judgment read with no bonds at all, so the bond is counted once (D-24).
+## `reluctant`: pair strength under `reluctant_strength_below` (D-45), or the rescuer's own fear at its refusal level.
+## A rescuer who is not in `ctx.party` reads pull 0.0, band weak, reluctant.
+## Returns { pull, band: "weak"|"medium"|"strong", reluctant, parts: { bond, lean, emotion, judgment }, strength, rescuer_id, rescued_id }.
+static func pull_of(rescuer_id: String, rescued_id: String, ctx: Dictionary, cfg: Dictionary) -> Dictionary:
+	var party_v: Variant = ctx.get("party", [])
+	for echo_v in (party_v if party_v is Array else []):
+		if echo_v is Dictionary and str((echo_v as Dictionary).get("id", "")) == rescuer_id:
+			return _pull_from_echo(echo_v, rescued_id, ctx, cfg)
+	return {
+		"pull": 0.0, "band": "weak", "reluctant": true,
+		"parts": { "bond": 0.0, "lean": 0.0, "emotion": 0.0, "judgment": 0.0 },
+		"strength": 0, "rescuer_id": rescuer_id, "rescued_id": rescued_id,
+	}
+
+
+## The pull of each OTHER Echo in `party` toward `rescued_id`, in party order. Reads only the pairs that hold the rescued Echo.
+static func pulls_for(rescued_id: String, party: Array, ctx: Dictionary, cfg: Dictionary) -> Array:
+	var rows: Array = []
+	for echo_v in party:
+		if echo_v is Dictionary and str((echo_v as Dictionary).get("id", "")) != rescued_id:
+			rows.append(_pull_from_echo(echo_v, rescued_id, ctx, cfg))
+	return rows
+
+
+## The weighted sum of four 0..1 terms { bond, lean, emotion, judgment }. The weights come from `cfg.pull.weights`.
+static func pull_from_parts(parts: Dictionary, cfg: Dictionary) -> float:
+	var weights: Dictionary = _pull_cfg(cfg)["weights"]
+	var pull: float = 0.0
+	for key: String in PULL_WEIGHTS.keys():
+		pull += float(weights[key]) * clampf(float(parts.get(key, 0.0)), 0.0, 1.0)
+	return pull
+
+
+## Band of a pull value. The weak edge is exclusive and the strong edge is inclusive.
+static func pull_band(pull: float, cfg: Dictionary) -> String:
+	var edges: Dictionary = _pull_cfg(cfg)
+	if pull >= float(edges["strong"]) - PULL_EDGE_EPSILON:
+		return "strong"
+	if pull < float(edges["weak"]) - PULL_EDGE_EPSILON:
+		return "weak"
+	return "medium"
+
+
+## The one Echo (id) a bond stop speaks for when several are distressed in one Advance (D-12).
+## Order: the larger damage share, then fear at the refusal level over damage alone, then the lowest id.
+## `ctx.stage_damage` is explore_map.stage_damage. "" when no id in `distressed_ids` is in `party`.
+static func strongest_distress(distressed_ids: Array, party: Array, ctx: Dictionary, _cfg: Dictionary) -> String:
+	var cfg_data_v: Variant = ctx.get("cfg_data", {})
+	var cfg_data: Dictionary = cfg_data_v if cfg_data_v is Dictionary else {}
+	var damage_v: Variant = ctx.get("stage_damage", {})
+	var damage: Dictionary = damage_v if damage_v is Dictionary else {}
+	var best_id: String = ""
+	var best_share: float = 0.0
+	var best_fear: bool = false
+	for echo_v in party:
+		if not (echo_v is Dictionary) or not (str((echo_v as Dictionary).get("id", "")) in distressed_ids):
+			continue
+		var read: Dictionary = distress_of(echo_v, damage, cfg_data)
+		var id: String = str(read["echo_id"])
+		var share: float = float(read["damage_share"])
+		var by_fear: bool = int(read["fear"]) >= int(read["threshold"])
+		var better: bool = best_id.is_empty()
+		if not better:
+			if absf(share - best_share) > PULL_EDGE_EPSILON:
+				better = share > best_share
+			elif by_fear != best_fear:
+				better = by_fear
+			else:
+				better = id < best_id
+		if better:
+			best_id = id
+			best_share = share
+			best_fear = by_fear
+	return best_id
+
+
+static func _pull_from_echo(echo: Dictionary, rescued_id: String, ctx: Dictionary, cfg: Dictionary) -> Dictionary:
+	var cfg_data_v: Variant = ctx.get("cfg_data", {})
+	var cfg_data: Dictionary = cfg_data_v if cfg_data_v is Dictionary else {}
+	var bonds_v: Variant = ctx.get("bonds", [])
+	var bonds: Array = bonds_v if bonds_v is Array else []
+	var rescuer_id: String = str(echo.get("id", ""))
+	var pull_cfg: Dictionary = _pull_cfg(cfg)
+	var pair: Dictionary = view(bonds, cfg, rescuer_id, rescued_id)
+	var strength: int = int(pair["strength"])
+	var stance_v: Variant = (cfg_data.get("stages", {}) as Dictionary).get("party_stance", {}) if cfg_data.get("stages", {}) is Dictionary else {}
+	var stance_cfg: Dictionary = stance_v if stance_v is Dictionary else {}
+	var read: Dictionary = StagePartyStanceScript.read_echo(EchoActor.from_echo(echo), [], {}, cfg_data)
+	var willingness: float = clampf(StagePartyStanceScript.echo_lean(read, "rescue_willingness", stance_cfg), -1.0, 1.0)
+	var parts: Dictionary = {
+		"bond": clampf(float(strength) / 100.0, 0.0, 1.0) if str(pair["type"]) == "friend" else 0.0,
+		"lean": (willingness + 1.0) / 2.0,
+		"emotion": (clampf(float(read.get("lean", 0.0)), -1.0, 1.0) + 1.0) / 2.0,
+		"judgment": clampf(float(read.get("width", 0.0)), 0.0, 1.0),
+	}
+	var pull: float = pull_from_parts(parts, cfg)
+	var fear_read: Dictionary = distress_of(echo, {}, cfg_data)
+	var own_fear: bool = int(fear_read["fear"]) >= int(fear_read["threshold"])
+	return {
+		"pull": pull,
+		"band": pull_band(pull, cfg),
+		"reluctant": strength < int(pull_cfg["reluctant_below"]) or own_fear,
+		"parts": parts,
+		"strength": strength,
+		"rescuer_id": rescuer_id,
+		"rescued_id": rescued_id,
+	}
+
+
+## Distress on the path (D-01): fear at the refusal level, or stage damage at a config share of max health.
+## `echo` is a roster Echo, `stage_damage` is explore_map.stage_damage, `cfg_data` is the balance `data` block (not the bond cfg).
+## Band and threshold come from the same calls as combat (`last_echo_standing` is false on the path). Pure: no pairs, RNG or writes.
+## Returns { in_distress, cause: "fear"|"damage"|"both"|"", echo_id, fear, threshold, damage_share, damage_share_min }.
+static func distress_of(echo: Dictionary, stage_damage: Dictionary, cfg_data: Dictionary) -> Dictionary:
+	var expr_v: Variant = cfg_data.get("maturity_expression", {})
+	var expr_cfg: Dictionary = expr_v if expr_v is Dictionary else {}
+	var band: String = MaturityExpressionService.get_expression_band(int(echo.get("rank", 1)), expr_cfg.get("band_by_standing", {}))
+	var calling: Dictionary = MaturityExpressionService.get_calling_behavior(echo, expr_cfg.get("calling_behavior", {}))
+	var traits_v: Variant = echo.get("resilience_traits", [])
+	var threshold: int = MaturityExpressionService.refusal_threshold(band, calling, traits_v if traits_v is Array else [], false, cfg_data)
+	var emotion_v: Variant = echo.get("emotion", {})
+	var fear: int = int((emotion_v as Dictionary).get("fear_current", 0)) if emotion_v is Dictionary else 0
+	var stats_v: Variant = echo.get("stats", {})
+	var max_hp: int = int((stats_v as Dictionary).get("max_hp", 0)) if stats_v is Dictionary else 0
+	var echo_id: String = str(echo.get("id", ""))
+	var share_min: float = _distress_share_min(cfg_data)
+	var share: float = float(int(stage_damage.get(echo_id, 0))) / float(max_hp) if max_hp > 0 else 0.0
+	var by_fear: bool = fear >= threshold
+	var by_damage: bool = share >= share_min - 0.000001
+	return {
+		"in_distress": by_fear or by_damage,
+		"cause": "both" if by_fear and by_damage else ("fear" if by_fear else ("damage" if by_damage else "")),
+		"echo_id": echo_id,
+		"fear": fear,
+		"threshold": threshold,
+		"damage_share": share,
+		"damage_share_min": share_min,
+	}
+
+
+## Ids of the distressed Echoes in `party` order. One call per Echo, O(party). A party of fewer than two Echoes returns []:
+## nobody is there to answer.
+static func distressed_ids(party: Array, stage_damage: Dictionary, cfg_data: Dictionary) -> Array:
+	var ids: Array = []
+	if party.size() < 2:
+		return ids
+	for echo_v in party:
+		if echo_v is Dictionary and bool(distress_of(echo_v, stage_damage, cfg_data)["in_distress"]):
+			ids.append(str((echo_v as Dictionary).get("id", "")))
+	return ids
+
+
 # ---------------------------------------------------------------------------
 # Resolve face: a situation id plus inputs gives an Outcome. Pure, changes nothing.
 # Callers keep costs, saves, dispatch and barks. Entries that need an ordered write
@@ -277,12 +485,22 @@ static func new_outcome(event_key: String = "") -> Dictionary:
 ##   rite_non_chosen { consequences, chosen_id, roster }
 ##   vow_break       { bond_delta, vow_id }  hits every edge in `bonds`
 ##   companion_join  { echo_id, existing_ids, debuff }
-##   party_met       { echo_id, party_ids }
+##   party_met       { party_ids, echo_id }  echo_id empty: every pair in party_ids
 ##   combat_triggers  { actors, outcome, action_logs }  actors = encounter actors; only faction "echo" counts
 ##   combat_aftermath { actors, outcome, roster_ids }
 ##   rival_seeds      { actors, incidents }
+##   distress_rescue  { record, party, cfg_data, seed_root, stage_id, gains, override? }  record = explore_map.pending_bond_interrupt;
+##                    override = an override_pick result when an Echo acted against Keep going
+##   distress_abandon { record, party }
+##   soft_defeat      { party_ids }  every pair takes triggers.stage_defeat_shared (D-35)
 static func resolve(situation: String, inputs: Dictionary, bonds: Array, cfg: Dictionary) -> Dictionary:
 	match situation:
+		"distress_rescue":
+			return _resolve_distress_rescue(inputs, bonds, cfg)
+		"distress_abandon":
+			return _resolve_distress_abandon(inputs, bonds, cfg)
+		"soft_defeat":
+			return _resolve_soft_defeat(inputs, cfg)
 		"combat_triggers":
 			return _resolve_combat_triggers(inputs, bonds, cfg)
 		"combat_aftermath":
@@ -411,18 +629,23 @@ static func _resolve_companion_join(inputs: Dictionary) -> Dictionary:
 	return out
 
 
-## Record only. `party_ids` already holds echo_id (it is appended before this runs).
+## Record only. info.met_pairs: canonical pairs in party order. With echo_id, only its pairs.
 static func _resolve_party_met(inputs: Dictionary) -> Dictionary:
 	var out: Dictionary = new_outcome("sanctum.party_met")
 	var echo_id := str(inputs.get("echo_id", ""))
 	var ids_v: Variant = inputs.get("party_ids", [])
 	var ids: Array = ids_v if ids_v is Array else []
 	var pairs: Array = []
-	for other_v in ids:
-		var other := str(other_v)
-		if other == echo_id:
+	for i in range(ids.size()):
+		var a := str(ids[i])
+		if not echo_id.is_empty():
+			if a != echo_id:
+				pairs.append(canonical_pair(echo_id, a))
 			continue
-		pairs.append(canonical_pair(echo_id, other))
+		for j in range(i + 1, ids.size()):
+			var b := str(ids[j])
+			if a != b:
+				pairs.append(canonical_pair(a, b))
 	(out["info"] as Dictionary)["met_pairs"] = pairs
 	return out
 
@@ -483,6 +706,7 @@ static func _resolve_combat_triggers(inputs: Dictionary, bonds: Array, cfg: Dict
 	var is_victory: bool = str(inputs.get("outcome", "")) == "win"
 	var near_wipe: bool = is_victory and not ko_ids.is_empty()
 	var work: Array = bonds.duplicate(true)
+	var budget: Dictionary = {}
 	var pre_friends: Dictionary = _friend_pair_keys(work, thresholds, echoes)
 
 	for i in range(echoes.size()):
@@ -497,23 +721,23 @@ static func _resolve_combat_triggers(inputs: Dictionary, bonds: Array, cfg: Dict
 			var a_guards := _guard_count(logs, a_id)
 			var b_guards := _guard_count(logs, b_id)
 
-			_trigger(out, work, cfg, a_id, b_id, int(trig.get("shared_combat_proximity", 1)), "shared_combat_proximity")
+			_trigger(out, work, budget, cfg, a_id, b_id, int(trig.get("shared_combat_proximity", 1)), "shared_combat_proximity")
 			if is_victory:
-				_trigger(out, work, cfg, a_id, b_id, int(trig.get("shared_stage_win", 3)), "shared_stage_win")
+				_trigger(out, work, budget, cfg, a_id, b_id, int(trig.get("shared_stage_win", 3)), "shared_stage_win")
 			else:
-				_trigger(out, work, cfg, a_id, b_id, int(trig.get("stage_defeat_shared", -3)), "stage_defeat_shared")
+				_trigger(out, work, budget, cfg, a_id, b_id, int(trig.get("stage_defeat_shared", -3)), "stage_defeat_shared")
 			if is_incompat:
-				_trigger(out, work, cfg, a_id, b_id, int(trig.get("archetype_incompatible_shared_stage", -5)), "archetype_incompatible_shared_stage")
+				_trigger(out, work, budget, cfg, a_id, b_id, int(trig.get("archetype_incompatible_shared_stage", -5)), "archetype_incompatible_shared_stage")
 			if is_incompat and (a_ko or b_ko) and a_guards == 0 and b_guards == 0:
-				_trigger(out, work, cfg, a_id, b_id, int(trig.get("ko_incompatible_no_protect", -10)), "ko_incompatible_no_protect")
+				_trigger(out, work, budget, cfg, a_id, b_id, int(trig.get("ko_incompatible_no_protect", -10)), "ko_incompatible_no_protect")
 			if (a_guards > 0 or b_guards > 0) and type_of(work, cfg, a_id, b_id) == "friend":
-				_trigger(out, work, cfg, a_id, b_id, int(trig.get("protect_action_for_ally", 8)), "protect_action_for_ally")
+				_trigger(out, work, budget, cfg, a_id, b_id, int(trig.get("protect_action_for_ally", 8)), "protect_action_for_ally")
 			if (a_ko or b_ko) and not (a_ko and b_ko):
 				var edge_sac: Dictionary = get_edge(work, a_id, b_id)
 				if not edge_sac.is_empty() and get_bond_type(int(edge_sac.get("strength", 0)), thresholds) != "neutral":
-					_trigger(out, work, cfg, a_id, b_id, int(trig.get("witnessed_ally_sacrifice", 12)), "witnessed_ally_sacrifice")
+					_trigger(out, work, budget, cfg, a_id, b_id, int(trig.get("witnessed_ally_sacrifice", 12)), "witnessed_ally_sacrifice")
 			if near_wipe and not a_ko and not b_ko:
-				_trigger(out, work, cfg, a_id, b_id, int(trig.get("near_wipe_survival_together", 10)), "near_wipe_survival_together")
+				_trigger(out, work, budget, cfg, a_id, b_id, int(trig.get("near_wipe_survival_together", 10)), "near_wipe_survival_together")
 
 	var new_friend_pairs: Array = []
 	var post_friends: Dictionary = _friend_pair_keys(work, thresholds, echoes)
@@ -533,12 +757,13 @@ static func _resolve_combat_triggers(inputs: Dictionary, bonds: Array, cfg: Dict
 	return out
 
 
-static func _trigger(out: Dictionary, work: Array, cfg: Dictionary, a: String, b: String, delta: int, reason: String) -> void:
+## `work` takes the same limits as the final apply, so the type reads in the pass see the applied strength.
+static func _trigger(out: Dictionary, work: Array, budget: Dictionary, cfg: Dictionary, a: String, b: String, delta: int, reason: String) -> void:
 	if delta == 0:
 		return
 	var change: Dictionary = _pair_change(a, b, delta, reason, "combat.triggers")
 	(out["pair_changes"] as Array).append(change)
-	apply_pair_changes(work, [change], cfg)
+	apply_pair_changes(work, [change], cfg, null, 0, budget)
 
 
 ## Surviving roster Echoes only, in roster_ids order. Grief: a non-neutral partner (rival too) was KO'd.
@@ -625,6 +850,223 @@ static func _resolve_rival_seeds(inputs: Dictionary, bonds: Array, cfg: Dictiona
 	return out
 
 
+## The Keeper chose Go back (D-04, D-21, D-34, D-45). Each candidate of the stop record still in `party` is a rescuer:
+##   willing (record flag not reluctant): friend +friend_gain, else +neutral_gain (a rival 0), cut to what is left of
+##     gain_limit_per_pair_per_path in `gains` ({ "a|b": gain so far on this path }).
+##   forced (reluctant): bond_drop toward the rescued Echo, morale_drop, and with chance p a split_drop toward
+##     each willing rescuer. The draw reads only this rescuer's own seed path.
+##   on an override (inputs.override, D-78) a reluctant candidate is "obeyed": the Keeper forced nobody, so no drop or split.
+## The rescued Echo gets rescued_morale / rescued_fear; each friend of the rescued Echo gets the witness pair.
+## Types and strengths are read before any change. info.gains_after is the new `gains` map.
+static func _resolve_distress_rescue(inputs: Dictionary, bonds: Array, cfg: Dictionary) -> Dictionary:
+	var out: Dictionary = new_outcome("bond.rescue")
+	var rec: Dictionary = inputs.get("record", {}) if inputs.get("record", {}) is Dictionary else {}
+	var rescued_id := str(rec.get("echo_id", ""))
+	var rescue: Dictionary = situation_numbers(cfg, "rescue")
+	var forced: Dictionary = situation_numbers(cfg, "forced_rescue")
+	var party: Array = inputs.get("party", []) if inputs.get("party", []) is Array else []
+	var ctx := { "party": party, "bonds": bonds, "cfg_data": inputs.get("cfg_data", {}) }
+	var gains: Dictionary = (inputs.get("gains", {}) as Dictionary).duplicate() if inputs.get("gains", {}) is Dictionary else {}
+	var thresholds: Dictionary = _thresholds(cfg)
+	var ov: Dictionary = inputs.get("override", {}) if inputs.get("override", {}) is Dictionary else {}
+	var rows: Array = []
+	var wanting: Array = []
+	for c_v in _candidates_in_party(rec, party):
+		var c: Dictionary = c_v
+		var id := str(c["echo_id"])
+		var pull: Dictionary = pull_of(id, rescued_id, ctx, cfg)
+		var strength := int(pull["strength"])
+		var row := { "echo_id": id, "type": get_bond_type(strength, thresholds), "strength": strength,
+			"reluctant": bool(c.get("reluctant", false)), "result": "willing", "gain": 0, "gain_limited": false, "p": 0.0, "split": false }
+		if row["reluctant"] and not ov.is_empty():
+			row["result"] = "obeyed"
+		elif row["reluctant"]:
+			row["result"] = "forced"
+			row["gain"] = int(forced["bond_drop"])
+			row["p"] = split_chance(strength, float((pull["parts"] as Dictionary)["emotion"]))
+			(out["pair_changes"] as Array).append(_pair_change(id, rescued_id, int(forced["bond_drop"]), "rescue_forced", "bond.rescue_forced"))
+			(out["emotion_deltas"] as Array).append({ "echo_id": id, "morale": int(forced["morale_drop"]), "fear": 0, "reason": "bond.rescue_forced", "step": 0 })
+		else:
+			var base: int = int(rescue["friend_gain"]) if row["type"] == "friend" else (int(rescue["neutral_gain"]) if row["type"] == "neutral" else 0)
+			var key := "|".join(canonical_pair(id, rescued_id))
+			var used := int(gains.get(key, 0))
+			var gain := clampi(base, 0, maxi(0, int(rescue["gain_limit_per_pair_per_path"]) - used))
+			row["gain"] = gain
+			row["gain_limited"] = gain < base
+			if gain > 0:
+				gains[key] = used + gain
+				(out["pair_changes"] as Array).append(_pair_change(id, rescued_id, gain, "rescue", "bond.rescue"))
+			wanting.append(id)
+		rows.append(row)
+	# Draws come after the loop: a split reaches every willing rescuer, also one later in party order.
+	var split_pairs: Array = []
+	for row_v in rows:
+		var row: Dictionary = row_v
+		if row["result"] != "forced":
+			continue
+		var path := split_seed_path(str(inputs.get("stage_id", "")), int(rec.get("turn", 0)), str(row["echo_id"]), rescued_id)
+		row["split"] = split_roll(float(row["p"]), int(inputs.get("seed_root", 0)), path)
+		if row["split"]:
+			for w in wanting:
+				(out["pair_changes"] as Array).append(_pair_change(str(row["echo_id"]), str(w), int(forced["split_drop"]), "rescue_split", "bond.rescue_forced"))
+				split_pairs.append([str(row["echo_id"]), str(w)])
+	(out["emotion_deltas"] as Array).append({ "echo_id": rescued_id, "morale": int(rescue["rescued_morale"]),
+		"fear": int(rescue["rescued_fear"]), "reason": "bond.rescue.rescued", "step": 0 })
+	var witnesses: Array = []
+	for row_v in rows:
+		if (row_v as Dictionary)["type"] == "friend":
+			witnesses.append(str((row_v as Dictionary)["echo_id"]))
+			(out["emotion_deltas"] as Array).append({ "echo_id": str((row_v as Dictionary)["echo_id"]), "morale": int(rescue["witness_friend_morale"]),
+				"fear": int(rescue["witness_friend_fear"]), "reason": "bond.rescue.witness", "step": 0 })
+	var info: Dictionary = out["info"]
+	info["situation"] = "distress_rescue"
+	info["rescued_id"] = rescued_id
+	info["rescuers"] = rows
+	info["split_pairs"] = split_pairs
+	info["witness_friend_ids"] = witnesses
+	info["gains_after"] = gains
+	# D-69 is open (what the fear multiplier means), so no relief recovery modifier is written, flag or not.
+	info["relief_enabled"] = bool(_situation_block(cfg, "relief").get("enabled", false))
+	if not ov.is_empty():
+		info["override"] = ov.duplicate()
+		if bool(ov.get("break_away", false)):
+			(out["marks_add"] as Array).append({ "a": str(ov["echo_id"]), "b": rescued_id, "mark": break_away_mark(str(ov["echo_id"])) })
+		_add_override_price(out, rec, party, bonds, cfg, ov)
+	return out
+
+
+## The override price (D-79), after the rescue changes so it shares their budget. B: the overrider's fear rises.
+## A: each obeying Echo drops its bond toward the overrider. Obeying = a record candidate in `party`, not the
+## overrider, with record band weak. A candidate with no pair record toward the overrider has no bond to drop.
+static func _add_override_price(out: Dictionary, rec: Dictionary, party: Array, bonds: Array, cfg: Dictionary, ov: Dictionary) -> void:
+	var price: Dictionary = situation_numbers(cfg, "override")
+	var size := "strong" if str(ov.get("band", "")) == "strong" else "medium"
+	var o_id := str(ov.get("echo_id", ""))
+	var fear := int(price["fear_" + size])
+	var drop := int(price["obeyer_drop_" + size])
+	(out["emotion_deltas"] as Array).append({ "echo_id": o_id, "morale": 0, "fear": fear, "reason": "bond.override", "step": 0 })
+	var obeyers: Array = []
+	for c_v in _candidates_in_party(rec, party):
+		var g_id := str((c_v as Dictionary).get("echo_id", ""))
+		if g_id == o_id or str((c_v as Dictionary).get("band", "")) != "weak" or get_edge(bonds, g_id, o_id).is_empty():
+			continue
+		(out["pair_changes"] as Array).append(_pair_change(g_id, o_id, drop, "override", "bond.override"))
+		obeyers.append({ "echo_id": g_id, "delta": drop })
+	var info_ov: Dictionary = (out["info"] as Dictionary)["override"]
+	info_ov["fear_delta"] = fear
+	info_ov["obeyers"] = obeyers
+
+
+## The Keeper chose Keep going (D-26, D-31). For each candidate still in `party`: the pair with the abandoned Echo moves by
+## the abandon value for its type (read before any change), gets the `left_behind` mark, and the candidate takes the
+## friend or other witness pair. The abandoned Echo takes abandoned_morale / abandoned_fear.
+static func _resolve_distress_abandon(inputs: Dictionary, bonds: Array, cfg: Dictionary) -> Dictionary:
+	var out: Dictionary = new_outcome("bond.abandon")
+	var rec: Dictionary = inputs.get("record", {}) if inputs.get("record", {}) is Dictionary else {}
+	var abandoned_id := str(rec.get("echo_id", ""))
+	var ab: Dictionary = situation_numbers(cfg, "abandon")
+	var party: Array = inputs.get("party", []) if inputs.get("party", []) is Array else []
+	var rows: Array = []
+	var marked: Array = []
+	for c_v in _candidates_in_party(rec, party):
+		var id := str((c_v as Dictionary)["echo_id"])
+		var pair: Dictionary = view(bonds, cfg, id, abandoned_id)
+		var type := str(pair["type"])
+		var delta := int(ab[type])
+		if delta != 0:
+			(out["pair_changes"] as Array).append(_pair_change(id, abandoned_id, delta, "abandon_" + type, "bond.abandon"))
+		(out["marks_add"] as Array).append({ "a": id, "b": abandoned_id, "mark": MARK_LEFT_BEHIND })
+		marked.append(canonical_pair(id, abandoned_id))
+		var side := "friend" if type == "friend" else "other"
+		(out["emotion_deltas"] as Array).append({ "echo_id": id, "morale": int(ab["witness_%s_morale" % side]),
+			"fear": int(ab["witness_%s_fear" % side]), "reason": "bond.abandon.witness", "step": 0 })
+		rows.append({ "echo_id": id, "type": type, "strength": int(pair["strength"]), "delta": delta })
+	(out["emotion_deltas"] as Array).append({ "echo_id": abandoned_id, "morale": int(ab["abandoned_morale"]),
+		"fear": int(ab["abandoned_fear"]), "reason": "bond.abandon.abandoned", "step": 0 })
+	var info: Dictionary = out["info"]
+	info["situation"] = "distress_abandon"
+	info["abandoned_id"] = abandoned_id
+	info["others"] = rows
+	info["marks_added"] = marked
+	return out
+
+
+## Every party Echo was benched and the party left (D-27, D-35): the shared-defeat trigger on every pair of `party_ids`.
+static func _resolve_soft_defeat(inputs: Dictionary, cfg: Dictionary) -> Dictionary:
+	var out: Dictionary = new_outcome("bond.soft_defeat")
+	var trig: Dictionary = cfg.get("triggers", {}) if cfg.get("triggers", {}) is Dictionary else {}
+	var delta := int(trig.get("stage_defeat_shared", -3))
+	var ids: Array = inputs.get("party_ids", []) if inputs.get("party_ids", []) is Array else []
+	for i in range(ids.size()):
+		for j in range(i + 1, ids.size()):
+			if delta != 0:
+				(out["pair_changes"] as Array).append(_pair_change(str(ids[i]), str(ids[j]), delta, "stage_defeat_shared", "bond.soft_defeat"))
+	(out["info"] as Dictionary)["situation"] = "soft_defeat"
+	(out["info"] as Dictionary)["pair_count"] = (out["pair_changes"] as Array).size()
+	return out
+
+
+## The Echo that acts against Keep going (D-09, D-46), or {}. Threshold only, no draw.
+## Qualifies: a stop record candidate in `party`, not reluctant, band medium or strong (stop-time values), with fewer
+## than `pull.override_max` overrides in `used` ({ echo_id: count on this path }).
+## Order: strong before medium, then the higher pair strength now, then the lower id.
+## Returns { echo_id, band, break_away } where break_away is true for the strong band.
+static func override_pick(rec: Dictionary, party: Array, bonds: Array, cfg: Dictionary, used: Dictionary) -> Dictionary:
+	var max_n: int = int(_pull_cfg(cfg)["override_max"])
+	var rescued_id := str(rec.get("echo_id", ""))
+	var best: Dictionary = {}
+	var best_key: Array = []
+	for c_v in _candidates_in_party(rec, party):
+		var c: Dictionary = c_v
+		var id := str(c.get("echo_id", ""))
+		var band := str(c.get("band", ""))
+		if bool(c.get("reluctant", true)) or not OVERRIDE_BAND_RANK.has(band) or int(used.get(id, 0)) >= max_n:
+			continue
+		var key: Array = [int(OVERRIDE_BAND_RANK[band]), int(view(bonds, cfg, id, rescued_id)["strength"])]
+		if best.is_empty() or key[0] > best_key[0] or (key[0] == best_key[0] and (key[1] > best_key[1] or (key[1] == best_key[1] and id < str(best["echo_id"])))):
+			best = { "echo_id": id, "band": band, "break_away": band == "strong" }
+			best_key = key
+	return best
+
+
+static func break_away_mark(echo_id: String) -> String:
+	return MARK_BREAK_AWAY_PREFIX + echo_id
+
+
+## Stop record candidates whose Echo is in `party`, in record order.
+static func _candidates_in_party(rec: Dictionary, party: Array) -> Array:
+	var ids: Dictionary = {}
+	for e_v in party:
+		if e_v is Dictionary:
+			ids[str((e_v as Dictionary).get("id", ""))] = true
+	var out: Array = []
+	for c_v in (rec.get("candidates", []) if rec.get("candidates", []) is Array else []):
+		if c_v is Dictionary and ids.has(str((c_v as Dictionary).get("echo_id", ""))):
+			out.append(c_v)
+	return out
+
+
+## The chance that a forced rescue splits the party (p1 group 5). `emotion_term` is the pull's emotion term, 0..1.
+static func split_chance(strength: int, emotion_term: float) -> float:
+	var a_bond: float = (SPLIT_STRENGTH_ZERO - float(strength)) / SPLIT_STRENGTH_SPAN
+	var a: float = SPLIT_BOND_WEIGHT * a_bond + (1.0 - SPLIT_BOND_WEIGHT) * (1.0 - clampf(emotion_term, 0.0, 1.0))
+	return clampf((a - SPLIT_P_OFFSET) / SPLIT_P_SPAN, 0.0, 1.0)
+
+
+## One stream per forced rescuer per stop. Read by no other system.
+static func split_seed_path(stage_id: String, turn: int, rescuer_id: String, rescued_id: String) -> String:
+	return "bond.rescue_split.%s.%d.%s.%s" % [stage_id, turn, rescuer_id, rescued_id]
+
+
+## p 0 never splits and p 1 always splits, with no draw. Otherwise one randf() on the path's own stream.
+static func split_roll(p: float, seed_root: int, path: String) -> bool:
+	if p <= 0.0:
+		return false
+	if p >= 1.0:
+		return true
+	return CampaignSeed.get_rng_from(seed_root, path).randf() < p
+
+
 # ---------------------------------------------------------------------------
 # Apply face: the only bond writer.
 # ---------------------------------------------------------------------------
@@ -633,10 +1075,30 @@ static func _resolve_rival_seeds(inputs: Dictionary, bonds: Array, cfg: Dictiona
 ## skips a zero delta and a change the clamp absorbs, logs "sanctum.bond_updated". Returns `bonds`.
 ## A change with `once: true` and a non-empty `event_key` writes nothing when the pair already holds
 ## that key. The other keys are situation labels that repeat on purpose (two contact turns).
-static func apply_pair_changes(bonds: Array, pair_changes: Array, cfg: Dictionary, logger: StructuredLogger = null, t: int = 0) -> Array:
+##
+## Limits (D-25, D-44), from cfg.limits. A missing key turns that limit off.
+## A change is AUTOMATIC when its `event_key` is non-empty and not in `exempt_events`.
+## An empty key is a raw write (test setup, tools) and is never limited.
+##   per_dispatch_cap C: `budget` holds the requested sum R per pair. A change may move the pair by
+##     clamp(R + delta, -C, C) - clamp(R, -C, C), so the applied net is the requested net clamped to
+##     [-C, C], in any order. Example: +30 then -10 applies +25 then -5 (net +20).
+##   automatic_floor F: a negative automatic change stops at F. A pair at or below F does not
+##     go lower and is not raised.
+## A limited change appends an event with the applied `delta` and `clamped: {reason, requested,
+## applied}` (reason "floor" when the floor binds, else "cap"), also when it applies 0, and logs
+## "sanctum.bond_limited". One dispatch shares one `budget`; null gives a fresh budget for this call.
+static func apply_pair_changes(bonds: Array, pair_changes: Array, cfg: Dictionary, logger: StructuredLogger = null, t: int = 0, budget: Variant = null) -> Array:
 	var thresholds: Dictionary = _thresholds(cfg)
 	var events_cap: int = _ring_size(cfg, "events_ring_size")
 	var keys_cap: int = _ring_size(cfg, "event_keys_ring_size")
+	var limits_v: Variant = cfg.get("limits", {})
+	var limits: Dictionary = limits_v if limits_v is Dictionary else {}
+	var has_floor: bool = limits.has("automatic_floor")
+	var floor_v: int = int(limits.get("automatic_floor", -100))
+	var cap: int = int(limits.get("per_dispatch_cap", 0))
+	var exempt_v: Variant = limits.get("exempt_events", [])
+	var exempt: Array = exempt_v if exempt_v is Array else []
+	var sums: Dictionary = budget if budget is Dictionary else {}
 	for change_v in pair_changes:
 		if not (change_v is Dictionary):
 			continue
@@ -654,24 +1116,57 @@ static func apply_pair_changes(bonds: Array, pair_changes: Array, cfg: Dictionar
 		if once and event_key in (edge.get("event_keys", []) as Array):
 			continue
 		var strength_before: int = int(edge.get("strength", 0))
+
+		var clamped: Dictionary = {}
+		if not event_key.is_empty() and not (event_key in exempt) and (has_floor or cap > 0):
+			var applied: int = delta
+			var clamp_reason: String = ""
+			if cap > 0:
+				var sum_key: String = canon_a + "|" + canon_b
+				var r_before: int = int(sums.get(sum_key, 0))
+				sums[sum_key] = r_before + delta
+				applied = clampi(r_before + delta, -cap, cap) - clampi(r_before, -cap, cap)
+				if applied != delta:
+					clamp_reason = "cap"
+			if has_floor and applied < 0 and strength_before + applied < floor_v:
+				applied = mini(0, floor_v - strength_before)
+				clamp_reason = "floor"
+			if not clamp_reason.is_empty():
+				clamped = { "reason": clamp_reason, "requested": delta, "applied": applied }
+				delta = applied
+
 		var strength_after: int = clampi(strength_before + delta, -100, 100)
-		if strength_after == strength_before:
+		if strength_after == strength_before and clamped.is_empty():
 			continue
 
 		if edge.is_empty():
 			edge = new_pair_record(canon_a, canon_b)
 			bonds.append(edge)
 		edge["strength"] = strength_after
-		edge["last_changed_t"] = t
+		if strength_after != strength_before:
+			edge["last_changed_t"] = t
 		var events: Array = edge.get("events", [])
-		events.append({ "t": t, "delta": delta, "reason": str(change.get("reason", "")), "event_key": event_key })
+		var event: Dictionary = { "t": t, "delta": delta, "reason": str(change.get("reason", "")), "event_key": event_key }
+		if not clamped.is_empty():
+			event["clamped"] = clamped
+		events.append(event)
 		edge["events"] = _trim_ring(events, events_cap)
 		if once:
 			var keys: Array = edge.get("event_keys", [])
 			keys.append(event_key)
 			edge["event_keys"] = _trim_ring(keys, keys_cap)
 
-		if logger != null:
+		if logger != null and not clamped.is_empty():
+			logger.info(t, "sanctum.bond_limited", "Bond change limited", {
+				"actor_a": canon_a,
+				"actor_b": canon_b,
+				"event_key": event_key,
+				"reason": clamped["reason"],
+				"requested": clamped["requested"],
+				"applied": clamped["applied"],
+				"strength_before": strength_before,
+			})
+		if logger != null and strength_after != strength_before:
 			logger.info(t, "sanctum.bond_updated", "Bond edge updated", {
 				"actor_a": canon_a,
 				"actor_b": canon_b,
@@ -681,6 +1176,25 @@ static func apply_pair_changes(bonds: Array, pair_changes: Array, cfg: Dictionar
 				"bond_type_before": get_bond_type(strength_before, thresholds),
 				"bond_type_after": get_bond_type(strength_after, thresholds),
 			})
+	return bonds
+
+
+## Adds each { a, b, mark } once to its canonical pair; a missing pair gets a strength-0 record. Nothing here
+## removes a mark: a mark stays until a repair clears it (D-31). Returns `bonds`.
+static func apply_marks(bonds: Array, marks_add: Array) -> Array:
+	for m_v in marks_add:
+		if not (m_v is Dictionary):
+			continue
+		var m: Dictionary = m_v
+		var pair := canonical_pair(str(m.get("a", "")), str(m.get("b", "")))
+		var edge: Dictionary = get_edge(bonds, pair[0], pair[1])
+		if edge.is_empty():
+			edge = new_pair_record(pair[0], pair[1])
+			bonds.append(edge)
+		var marks: Array = edge.get("marks", []) if edge.get("marks", []) is Array else []
+		if not (str(m.get("mark", "")) in marks):
+			marks.append(str(m.get("mark", "")))
+		edge["marks"] = marks
 	return bonds
 
 
@@ -695,7 +1209,7 @@ static func record_met(bonds: Array, pairs: Array, source: String, t: int) -> Ar
 		if edge.is_empty():
 			edge = new_pair_record(pair[0], pair[1])
 			bonds.append(edge)
-		if (edge.get("met", {}) as Dictionary).is_empty():
+		if not has_met(edge):
 			edge["met"] = { "source": source, "t": t }
 	return bonds
 
@@ -710,20 +1224,52 @@ static func new_pair_record(canon_a: String, canon_b: String) -> Dictionary:
 
 ## Partners of actor_id whose pair record has a `met`, in bonds order.
 static func met_partners(bonds: Array, actor_id: String) -> Array:
+	return _partners_where(bonds, actor_id, false)
+
+
+## Partners the party screen shows: met, or changed by an event in VISIBLE_EVENT_KEYS. In bonds order.
+static func shown_partners(bonds: Array, actor_id: String) -> Array:
+	return _partners_where(bonds, actor_id, true)
+
+
+static func _partners_where(bonds: Array, actor_id: String, or_visible_event: bool) -> Array:
 	var result: Array = []
 	for edge_v in get_bonds_for_actor(bonds, actor_id):
 		var edge: Dictionary = edge_v
-		if (edge.get("met", {}) as Dictionary).is_empty():
+		if not has_met(edge) and not (or_visible_event and _has_visible_event(edge)):
 			continue
 		result.append(str(edge.get("actor_b", "")) if str(edge.get("actor_a", "")) == actor_id else str(edge.get("actor_a", "")))
 	return result
+
+
+static func _has_visible_event(edge: Dictionary) -> bool:
+	var events_v: Variant = edge.get("events", [])
+	for ev_v in (events_v if events_v is Array else []):
+		if ev_v is Dictionary and str((ev_v as Dictionary).get("event_key", "")) in VISIBLE_EVENT_KEYS:
+			return true
+	return false
+
+
+static func has_met(edge: Dictionary) -> bool:
+	return not met_source(edge).is_empty()
+
+
+## "" when the pair has not met. A `met` with no source reads as MET_SOURCE_LEGACY; saves are not rewritten.
+static func met_source(edge: Dictionary) -> String:
+	var met_v: Variant = edge.get("met", {})
+	if met_v is Dictionary:
+		if (met_v as Dictionary).is_empty():
+			return ""
+		var src := str((met_v as Dictionary).get("source", ""))
+		return src if not src.is_empty() else MET_SOURCE_LEGACY
+	return MET_SOURCE_LEGACY if met_v else ""
 
 
 ## A record that exists only because the pair met: strength 0, no change yet. Writers that hit
 ## "every edge" skip it, so a meeting alone never makes a pair a target.
 static func is_met_only(edge: Dictionary) -> bool:
 	return int(edge.get("strength", 0)) == 0 and (edge.get("events", []) as Array).is_empty() \
-		and not (edge.get("met", {}) as Dictionary).is_empty()
+		and has_met(edge)
 
 
 static func _trim_ring(ring: Array, cap: int) -> Array:
@@ -753,3 +1299,53 @@ static func _ring_size(cfg: Dictionary, key: String) -> int:
 	var v: Variant = cfg.get("limits", {})
 	var limits: Dictionary = v if v is Dictionary else {}
 	return clampi(int(limits.get(key, DEFAULT_RING_SIZE)), RING_SIZE_FLOOR, RING_SIZE_CAP)
+
+
+## One block of data.sanctum.bond_situations ("rescue", "forced_rescue", "abandon", "override") as ints: a missing key reads its
+## default, a key with a p1 range is clamped to it.
+static func situation_numbers(cfg: Dictionary, block: String) -> Dictionary:
+	var raw: Dictionary = _situation_block(cfg, block)
+	var spec: Dictionary = SITUATION_DEFAULTS.get(block, {})
+	var out: Dictionary = {}
+	for key: String in spec:
+		var row: Array = spec[key]
+		var v := int(raw.get(key, row[0]))
+		out[key] = clampi(v, int(row[1]), int(row[2])) if row.size() == 3 else v
+	return out
+
+
+static func _situation_block(cfg: Dictionary, block: String) -> Dictionary:
+	var s_v: Variant = cfg.get("situations", {})
+	var b_v: Variant = (s_v as Dictionary).get(block, {}) if s_v is Dictionary else {}
+	return b_v if b_v is Dictionary else {}
+
+
+## data.stages.bond_interrupt.distress.hp_share_min, clamped to its range. A missing key reads 0.25.
+static func _distress_share_min(cfg_data: Dictionary) -> float:
+	var stages_v: Variant = cfg_data.get("stages", {})
+	var bi_v: Variant = (stages_v as Dictionary).get("bond_interrupt", {}) if stages_v is Dictionary else {}
+	var d_v: Variant = (bi_v as Dictionary).get("distress", {}) if bi_v is Dictionary else {}
+	var raw: Variant = (d_v as Dictionary).get("hp_share_min", DEFAULT_DISTRESS_SHARE) if d_v is Dictionary else DEFAULT_DISTRESS_SHARE
+	return clampf(float(raw), DISTRESS_SHARE_FLOOR, DISTRESS_SHARE_CAP)
+
+
+## data.sanctum.bond_pull with floors and caps. A missing key reads today's default. Weights are used as given
+## (clamped 0..1 each); the shipped file sums them to 1.0 and a test holds that.
+## Returns { weights: {bond, lean, emotion, judgment}, weak, strong, override_max, reluctant_below }.
+static func _pull_cfg(cfg: Dictionary) -> Dictionary:
+	var v: Variant = cfg.get("pull", {})
+	var raw: Dictionary = v if v is Dictionary else {}
+	var w_v: Variant = raw.get("weights", {})
+	var w_raw: Dictionary = w_v if w_v is Dictionary else {}
+	var weights: Dictionary = {}
+	for key: String in PULL_WEIGHTS.keys():
+		weights[key] = clampf(float(w_raw.get(key, PULL_WEIGHTS[key])), 0.0, 1.0)
+	var weak: float = clampf(float(raw.get("band_weak_below", PULL_WEAK_BELOW)), float(PULL_WEAK_RANGE[0]), float(PULL_WEAK_RANGE[1]))
+	var strong: float = clampf(float(raw.get("band_strong_from", PULL_STRONG_FROM)), float(PULL_STRONG_RANGE[0]), float(PULL_STRONG_RANGE[1]))
+	return {
+		"weights": weights,
+		"weak": weak,
+		"strong": maxf(strong, weak + PULL_BAND_GAP),
+		"override_max": clampi(int(raw.get("override_max_per_echo", PULL_OVERRIDE_MAX)), 0, 3),
+		"reluctant_below": clampi(int(raw.get("reluctant_strength_below", PULL_RELUCTANT_BELOW)), -30, 30),
+	}

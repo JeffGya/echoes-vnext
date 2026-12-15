@@ -1,0 +1,352 @@
+extends RefCounted
+## The bond stop on the path (V2-BOND-004 C3; D-12, D-26, D-42, D-43). Pure static, no RNG, no clock.
+## Saved keys exist only while they mean something, so a path with no distress saves the same map as before:
+##   explore_map.bond_rescue_gains        { "a|b": rescue gain so far on this path } (gain limit, C5), written by a rescue
+##   explore_map.pending_bond_interrupt  { echo_id, cause, candidates: [{ echo_id, band, reluctant }], col, row, turn,
+##                                         deferred_situation_id }
+##   explore_map.bond_interrupt_cooldown  walking Advances left before a new bond stop may fire (erased at 0)
+##   explore_map.bond_tending_advances    Advances left that take no step after a rescue (erased at 0)
+##   explore_map.benched_echo_ids         Echoes abandoned on this path (C8; D-26, D-41): no fight seat until the path ends
+## Guard: "party:<echo_id>" in explore_map.stop_events_seen, one stop per Echo until a return home or a Sanctum entry (D-82).
+## Ceiling: "override:<echo_id>" in explore_map.stop_events_seen counts that Echo's overrides, reset at the same two points (C7, D-46, D-82).
+
+const StageHazardServiceScript := preload("res://core/realms/StageHazardService.gd")
+
+const PENDING_KEY := "pending_bond_interrupt"
+const COOLDOWN_KEY := "bond_interrupt_cooldown"
+const TENDING_KEY := "bond_tending_advances"
+const GUARD_PREFIX := "party:"
+const OVERRIDE_PREFIX := "override:"
+const GAINS_KEY := "bond_rescue_gains"
+const BENCH_KEY := "benched_echo_ids"
+const DEFAULT_COOLDOWN := 3
+const COST_BANDS: Array = ["light", "heavy", "severe"]
+## Band by the stop record's cause (p1 group 6, ASSUMED mapping): fear only light, burn only heavy, both severe.
+const CAUSE_BAND: Dictionary = { "fear": 0, "damage": 1, "both": 2 }
+
+
+## Runs once per Advance, after the walk and the arrival check. Returns the new pending record, or {}.
+## Cost order (handoff PERFORMANCE): flag, cooldown, the O(party) distress scan; pair reads only after a distress.
+## A popup that the same Advance queued moves into the record (D-42: one blocker at a time); `finish` gives it back.
+static func after_walk(explore_map: Dictionary, save_data: Dictionary, config_service: ConfigService, walked: bool,
+		logger: StructuredLogger, t: int) -> Dictionary:
+	var bi_cfg := ConfigService.get_stage_bond_interrupt_cfg(config_service)
+	if not bool(bi_cfg.get("enabled", false)):
+		return {}
+	if explore_map.has(COOLDOWN_KEY):
+		if walked:
+			var left := int(explore_map[COOLDOWN_KEY]) - 1
+			if left > 0:
+				explore_map[COOLDOWN_KEY] = left
+			else:
+				explore_map.erase(COOLDOWN_KEY)
+		return {}
+	var party := party_of(save_data)
+	var damage: Dictionary = explore_map.get("stage_damage", {}) if explore_map.get("stage_damage", {}) is Dictionary else {}
+	var cfg_data := ConfigService.get_balance_data(config_service)
+	var distressed := BondService.distressed_ids(party, damage, cfg_data)
+	if distressed.is_empty():
+		return {}
+	var seen: Dictionary = explore_map.get("stop_events_seen", {}) if explore_map.get("stop_events_seen", {}) is Dictionary else {}
+	var sanctum: Dictionary = save_data.get("sanctum", {}) if save_data.get("sanctum", {}) is Dictionary else {}
+	var bonds: Array = sanctum.get("bonds", []) if sanctum.get("bonds", []) is Array else []
+	var bond_cfg := ConfigService.get_bond_cfg(config_service)
+	# Guarded or friendless Echoes are dropped before the fold, so one of them cannot hide a bonded Echo for the whole path.
+	var eligible: Array = []
+	for id_v in distressed:
+		var id := str(id_v)
+		if not seen.has(GUARD_PREFIX + id) and _has_friend(id, party, bonds, bond_cfg):
+			eligible.append(id)
+	var ctx := { "party": party, "bonds": bonds, "cfg_data": cfg_data, "stage_damage": damage }
+	var echo_id := BondService.strongest_distress(eligible, party, ctx, bond_cfg)
+	if echo_id.is_empty():
+		return {}
+	# A benched friend still lets the stop fire (else the last Echo could never be benched), but it is no candidate.
+	var benched := benched_ids(explore_map)
+	var candidates: Array = []
+	for row_v in BondService.pulls_for(echo_id, party, ctx, bond_cfg):
+		var row: Dictionary = row_v
+		if benched.has(str(row["rescuer_id"])):
+			continue
+		candidates.append({ "echo_id": str(row["rescuer_id"]), "band": str(row["band"]), "reluctant": bool(row["reluctant"]) })
+	var cause := ""
+	for e_v in party:
+		if str((e_v as Dictionary).get("id", "")) == echo_id:
+			cause = str(BondService.distress_of(e_v, damage, cfg_data)["cause"])
+	var pos: Dictionary = explore_map.get("party_pos", {}) if explore_map.get("party_pos", {}) is Dictionary else {}
+	var record := {
+		"echo_id": echo_id, "cause": cause, "candidates": candidates,
+		"col": int(pos.get("col", 0)), "row": int(pos.get("row", 0)), "turn": int(explore_map.get("turn_count", 0)),
+		"deferred_situation_id": str(explore_map.get("pending_situation_id", "")),
+	}
+	explore_map["pending_situation_id"] = ""
+	seen[GUARD_PREFIX + echo_id] = true
+	explore_map["stop_events_seen"] = seen
+	explore_map[PENDING_KEY] = record
+	logger.info(t, "stage.bond_interrupt.stop", "A distressed Echo holds the party", {
+		"echo_id": echo_id, "cause": cause, "turn": record["turn"], "deferred_situation_id": record["deferred_situation_id"] })
+	return record
+
+
+## Ends the pending stop: gives back a deferred popup whose situation is still open, then starts the cooldown.
+## C4 resolves through this. The tending Advance takes no step, so it does not count down (D-43).
+static func finish(explore_map: Dictionary, config_service: ConfigService) -> void:
+	var record: Dictionary = explore_map.get(PENDING_KEY, {}) if explore_map.get(PENDING_KEY, {}) is Dictionary else {}
+	explore_map.erase(PENDING_KEY)
+	_give_back_deferred(explore_map, record)
+	var n := clampi(int(ConfigService.get_stage_bond_interrupt_cfg(config_service).get("cooldown_advances", DEFAULT_COOLDOWN)), 1, 12)
+	explore_map[COOLDOWN_KEY] = n
+
+
+## Keep going was chosen: the Echo that acts against it (BondService.override_pick), or {}. A pick spends one of its
+## overrides. The count resets on a return home and a Sanctum entry (D-82), so the ceiling does not outlive them.
+static func claim_override(record: Dictionary, explore_map: Dictionary, save_data: Dictionary, config_service: ConfigService) -> Dictionary:
+	var seen: Dictionary = explore_map.get("stop_events_seen", {}) if explore_map.get("stop_events_seen", {}) is Dictionary else {}
+	var used: Dictionary = {}
+	for key: String in seen.keys():
+		if key.begins_with(OVERRIDE_PREFIX):
+			used[key.trim_prefix(OVERRIDE_PREFIX)] = int(seen[key])
+	var sanctum: Dictionary = save_data.get("sanctum", {}) if save_data.get("sanctum", {}) is Dictionary else {}
+	var bonds: Array = sanctum.get("bonds", []) if sanctum.get("bonds", []) is Array else []
+	var pick := BondService.override_pick(record, party_of(save_data), bonds, ConfigService.get_bond_cfg(config_service), used)
+	if not pick.is_empty():
+		var id := str(pick["echo_id"])
+		seen[OVERRIDE_PREFIX + id] = int(used.get(id, 0)) + 1
+		explore_map["stop_events_seen"] = seen
+	return pick
+
+
+static func _give_back_deferred(explore_map: Dictionary, record: Dictionary) -> void:
+	var deferred := str(record.get("deferred_situation_id", ""))
+	if deferred.is_empty():
+		return
+	for s_v in explore_map.get("situations", []):
+		if s_v is Dictionary and str((s_v as Dictionary).get("id", "")) == deferred and not bool((s_v as Dictionary).get("resolved", false)):
+			explore_map["pending_situation_id"] = deferred
+
+
+## Erases the guard and override keys from `seen` (D-82). Other keys belong to other stories and stay. Returns how many went.
+static func erase_guards(seen: Dictionary) -> int:
+	var n := 0
+	for key: String in seen.keys():
+		if key.begins_with(GUARD_PREFIX) or key.begins_with(OVERRIDE_PREFIX):
+			seen.erase(key)
+			n += 1
+	return n
+
+
+## Re-entry (D-82): a pending stop whose distressed Echo left the party is dropped. No bond change, no cost, no bench,
+## no cooldown. A popup the stop held back is given back. Returns true when a record was dropped.
+static func drop_stale_stop(explore_map: Dictionary, save_data: Dictionary, logger: StructuredLogger, t: int) -> bool:
+	var record_v: Variant = explore_map.get(PENDING_KEY, null)
+	if not (record_v is Dictionary) or _party_ids(save_data).has(str((record_v as Dictionary).get("echo_id", ""))):
+		return false
+	explore_map.erase(PENDING_KEY)
+	_give_back_deferred(explore_map, record_v)
+	if logger != null:
+		logger.info(t, "stage.bond_interrupt.stale_dropped", "The distressed Echo left the party: the stop is dropped",
+			{ "echo_id": str((record_v as Dictionary).get("echo_id", "")) })
+	return true
+
+
+## Roster Echoes in active_party_ids order (the order the candidates keep).
+static func party_of(save_data: Dictionary) -> Array:
+	var sanctum: Dictionary = save_data.get("sanctum", {}) if save_data.get("sanctum", {}) is Dictionary else {}
+	var roster: Array = sanctum.get("roster", []) if sanctum.get("roster", []) is Array else []
+	var out: Array = []
+	for id_v in (sanctum.get("active_party_ids", []) if sanctum.get("active_party_ids", []) is Array else []):
+		for e_v in roster:
+			if e_v is Dictionary and str((e_v as Dictionary).get("id", "")) == str(id_v):
+				out.append(e_v)
+				break
+	return out
+
+
+# ── The bench (C8; D-26, D-36, D-41) ────────────────────────────────────────────
+
+static func benched_ids(explore_map: Dictionary) -> Array:
+	var v: Variant = explore_map.get(BENCH_KEY, [])
+	return v if v is Array else []
+
+
+## Sanctum entry (D-81, D-82): erases the bench, the guard and the override count in every stage of every realm, like
+## `StageHazardService.clear_all_stage_damage` (D-56). Returns how many stages changed. Idempotent.
+static func clear_path_state(save_data: Dictionary) -> int:
+	var cleared := 0
+	var realms_v: Variant = save_data.get("realms", {})
+	for realm_v in (realms_v as Dictionary).values() if realms_v is Dictionary else []:
+		var stages_v: Variant = (realm_v as Dictionary).get("stages", []) if realm_v is Dictionary else []
+		for stage_v in stages_v if stages_v is Array else []:
+			var map_v: Variant = (stage_v as Dictionary).get("explore_map", {}) if stage_v is Dictionary else {}
+			if not (map_v is Dictionary):
+				continue
+			var changed := (map_v as Dictionary).erase(BENCH_KEY)
+			var seen_v: Variant = (map_v as Dictionary).get("stop_events_seen", {})
+			if seen_v is Dictionary and erase_guards(seen_v) > 0:
+				changed = true
+			if changed:
+				cleared += 1
+	return cleared
+
+
+## Benches `echo_id` for the rest of the path. True when every party Echo is now benched.
+static func bench(explore_map: Dictionary, save_data: Dictionary, echo_id: String) -> bool:
+	var ids: Array = benched_ids(explore_map).duplicate()
+	if not ids.has(echo_id):
+		ids.append(echo_id)
+	explore_map[BENCH_KEY] = ids
+	var party_ids := _party_ids(save_data)
+	return not party_ids.is_empty() and party_ids.all(func(id: String) -> bool: return ids.has(id))
+
+
+## The benched Echoes of the stage that are in the party now, in party order. [] for a stage with no bench.
+static func benched_in_party(save_data: Dictionary, stage: Dictionary) -> Array:
+	var map_v: Variant = stage.get("explore_map", {})
+	var ids := benched_ids(map_v if map_v is Dictionary else {})
+	if ids.is_empty():
+		return []
+	return _party_ids(save_data).filter(func(id: String) -> bool: return ids.has(id))
+
+
+## The out cards of the fight bar (D-54): one row per benched party Echo. `seat` is its index in the party order.
+## Health is the value the spawn would give (StageHazardService.consume_spawn_damage), without consuming the damage.
+static func benched_cards(save_data: Dictionary, stage: Dictionary) -> Array:
+	var ids := benched_in_party(save_data, stage)
+	if ids.is_empty():
+		return []
+	var map_v: Variant = stage.get("explore_map", {})
+	var damage_v: Variant = (map_v as Dictionary).get("stage_damage", {}) if map_v is Dictionary else {}
+	var damage: Dictionary = damage_v if damage_v is Dictionary else {}
+	var party_ids := _party_ids(save_data)
+	var out: Array = []
+	for e_v in party_of(save_data):
+		var id := str((e_v as Dictionary).get("id", ""))
+		if not ids.has(id):
+			continue
+		var actor := EchoActor.from_echo(e_v)
+		var max_hp := int((actor.get("stats", {}) as Dictionary).get("max_hp", 1))
+		var hp := maxi(1, max_hp - int(damage[id])) if damage.has(id) else int(actor.get("current_hp", max_hp))
+		out.append({ "id": id, "name": str(actor.get("name", "")), "hp": hp, "max_hp": max_hp,
+			"calling_origin": str(actor.get("calling_origin", "")), "seat": party_ids.find(id) })
+	return out
+
+
+static func _party_ids(save_data: Dictionary) -> Array:
+	var sanctum: Dictionary = save_data.get("sanctum", {}) if save_data.get("sanctum", {}) is Dictionary else {}
+	var ids_v: Variant = sanctum.get("active_party_ids", [])
+	return (ids_v as Array).map(func(id: Variant) -> String: return str(id)) if ids_v is Array else []
+
+
+static func _has_friend(echo_id: String, party: Array, bonds: Array, bond_cfg: Dictionary) -> bool:
+	for e_v in party:
+		var other := str((e_v as Dictionary).get("id", ""))
+		if other != echo_id and BondService.type_of(bonds, bond_cfg, echo_id, other) == "friend":
+			return true
+	return false
+
+
+# ── The rescue cost (C6; D-18, D-20, D-38, D-43, D-47) ─────────────────────────
+
+## `data.stages.bond_interrupt.cost`, clamped to the p1 ranges; p1 defaults when a key is absent.
+static func cost_cfg(cfg_data: Dictionary) -> Dictionary:
+	var stages_v: Variant = cfg_data.get("stages", {})
+	var bi_v: Variant = (stages_v as Dictionary).get("bond_interrupt", {}) if stages_v is Dictionary else {}
+	var c_v: Variant = (bi_v as Dictionary).get("cost", {}) if bi_v is Dictionary else {}
+	var c: Dictionary = c_v if c_v is Dictionary else {}
+	var shares_v: Variant = c.get("pack_share", {})
+	var shares: Dictionary = shares_v if shares_v is Dictionary else {}
+	var d_v: Variant = c.get("discount", {})
+	var d: Dictionary = d_v if d_v is Dictionary else {}
+	var steady_v: Variant = d.get("steady_statuses", ["grounded", "whole", "radiant"])
+	return {
+		"pack_share": {
+			"light": clampf(float(shares.get("light", 0.10)), 0.0, 1.0),
+			"heavy": clampf(float(shares.get("heavy", 0.15)), 0.0, 1.0),
+			"severe": clampf(float(shares.get("severe", 0.25)), 0.0, 1.0),
+		},
+		"damage_share": clampf(float(c.get("damage_share", 0.03)), 0.01, 0.05),
+		"tending_advances": clampi(int(c.get("tending_advances", 1)), 0, 3),
+		"traits_needed": clampi(int(d.get("traits_needed", 2)), 1, 3),
+		"anchor_family": str(d.get("anchor_family", "anchor")),
+		"steady_statuses": steady_v if steady_v is Array else [],
+		"standing_min": int(d.get("standing_min", 6)),
+	}
+
+
+## The three discount traits of the party (p1 group 6). `party` is roster Echoes; `rescued_id` is the distressed Echo.
+## anchor: a party Echo whose Calling (calling, else calling_origin) has family `anchor_family`.
+## steady: every OTHER party Echo has a status (EmotionStatusLean) in `steady_statuses`.
+## standing: the highest party Standing (`rank`) is at least `standing_min`.
+static func cost_traits(rescued_id: String, party: Array, cfg_data: Dictionary, cfg: Dictionary) -> Dictionary:
+	var calling_v: Variant = cfg_data.get("calling", {})
+	var defs_v: Variant = (calling_v as Dictionary).get("definitions", {}) if calling_v is Dictionary else {}
+	var defs: Dictionary = defs_v if defs_v is Dictionary else {}
+	var anchor := false
+	var others := 0
+	var calm := 0
+	var top_rank := 0
+	for e_v in party:
+		var e: Dictionary = e_v if e_v is Dictionary else {}
+		var calling := str(e.get("calling", ""))
+		if calling.is_empty():
+			calling = str(e.get("calling_origin", ""))
+		var def_v: Variant = defs.get(calling, {})
+		anchor = anchor or (def_v is Dictionary and str((def_v as Dictionary).get("family", "")) == str(cfg["anchor_family"]))
+		top_rank = maxi(top_rank, int(e.get("rank", 0)))
+		if str(e.get("id", "")) == rescued_id:
+			continue
+		var emotion_v: Variant = e.get("emotion", {})
+		others += 1
+		if (cfg["steady_statuses"] as Array).has(EmotionStatusLean.status_of_emotion(emotion_v if emotion_v is Dictionary else {})):
+			calm += 1
+	return { "anchor": anchor, "steady": others > 0 and calm == others, "standing": top_rank >= int(cfg["standing_min"]) }
+
+
+## The cost of Go back, read from the stop-time state BEFORE any write. Pure.
+static func rescue_cost_plan(record: Dictionary, save_data: Dictionary, cfg_data: Dictionary) -> Dictionary:
+	var cfg := cost_cfg(cfg_data)
+	var base := int(CAUSE_BAND.get(str(record.get("cause", "")), 0))
+	var traits := cost_traits(str(record.get("echo_id", "")), party_of(save_data), cfg_data, cfg)
+	var held: int = traits.values().count(true)
+	var discounted := held >= int(cfg["traits_needed"]) and base > 0
+	var band := str(COST_BANDS[base - 1 if discounted else base])
+	return {
+		"band": band, "base_band": str(COST_BANDS[base]), "traits": traits, "discounted": discounted,
+		"pack_share": float((cfg["pack_share"] as Dictionary)[band]), "damage_share": float(cfg["damage_share"]),
+		"tending": int(cfg["tending_advances"]),
+	}
+
+
+## Applies a `rescue_cost_plan`: the pack share is lost (EarningsService), the rescued Echo takes the stage damage tick
+## (StageHazardService, at least 1, never past max health minus 1), and the next `tending` Advances take no step.
+## `turn_count` is not written. Returns the numbers for the Resolve card.
+static func apply_rescue_cost(plan: Dictionary, record: Dictionary, stage: Dictionary, explore_map: Dictionary,
+		save_data: Dictionary, reward_cfg: Dictionary, logger: StructuredLogger, t: int) -> Dictionary:
+	var echo_id := str(record.get("echo_id", ""))
+	var share := float(plan["pack_share"])
+	var lost := EarningsService.lose_pack_share(stage, "rescue:%d:%s" % [int(record.get("turn", 0)), echo_id], "rescue",
+		share, share, reward_cfg, logger, t)
+	var rescued: Array = SanctumService.get_party_actors_static(save_data).filter(func(a: Dictionary) -> bool: return str(a.get("id", "")) == echo_id)
+	var rows := StageHazardServiceScript.add_stage_damage(explore_map, rescued, float(plan["damage_share"]))
+	var tending := int(plan["tending"])
+	if tending > 0:
+		explore_map[TENDING_KEY] = tending
+	var out := {
+		"band": plan["band"], "base_band": plan["base_band"], "discounted": plan["discounted"], "traits": (plan["traits"] as Dictionary).duplicate(),
+		"ase_lost": int(lost["ase"]), "ekwan_lost": int(lost["ekwan"]), "ase_held": int(lost["ase_held"]), "ekwan_held": int(lost["ekwan_held"]),
+		"damage": int((rows[0] as Dictionary)["amount"]) if not rows.is_empty() else 0, "damage_echo_id": echo_id, "tending": tending,
+	}
+	logger.info(t, "stage.bond_interrupt.rescue_cost", "The rescue cost was taken", out)
+	return out
+
+
+## Starts an Advance: true when this Advance is a tending one (no step). Counts the tending down.
+static func take_tending(explore_map: Dictionary) -> bool:
+	if not explore_map.has(TENDING_KEY):
+		return false
+	var left := int(explore_map[TENDING_KEY]) - 1
+	if left > 0:
+		explore_map[TENDING_KEY] = left
+	else:
+		explore_map.erase(TENDING_KEY)
+	return true

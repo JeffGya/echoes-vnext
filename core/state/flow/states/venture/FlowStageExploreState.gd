@@ -7,6 +7,7 @@ const SituationModelScript    := preload("res://core/realms/SituationModel.gd") 
 const ObjectiveModelScript    := preload("res://core/realms/ObjectiveModel.gd")      # V2-STAGE-002
 const EmotionServiceScript    := preload("res://core/emotion/EmotionService.gd")
 const StageTerrainScript      := preload("res://core/realms/StageTerrain.gd")        # V2-STAGE-004-P2
+const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
 
 # V2-STAGE-001: Exploration stage map flow state.
 #
@@ -126,6 +127,7 @@ static func _reset_session_state(flow_ctx: FlowContext, t: int) -> void:
 		"stage_damage":        (old_map.get("stage_damage", {}) as Dictionary).duplicate(true),
 	}
 	explore_map.merge(carry_journey(old_map, locked), true)
+	StageBondInterruptScript.drop_stale_stop(explore_map, flow_ctx.save_data, flow_ctx.logger, t)
 
 	stage["explore_map"] = explore_map
 	RealmService.write_stage_back(flow_ctx, stage)
@@ -171,11 +173,20 @@ static func _reset_session_state(flow_ctx: FlowContext, t: int) -> void:
 ## so a re-entry (combat, contact, reload) keeps it. A return home ends the journey: the next entry
 ## starts empty. `locked` is always true here (the lock runs first); it guards a direct caller.
 ## `leg_start_length` is saved for the later C1 detour rule (D-48); nothing writes it yet. -1 = none.
+## The bond stop keys are copied only when present, so a map without them keeps its key set.
+## A return home also erases the bond stop guard keys from `stop_events_seen` (D-82).
 static func carry_journey(old_map: Dictionary, locked: bool) -> Dictionary:
 	var out: Dictionary = { "last_stop": {}, "travel_why": {}, "leg_start_length": -1 }
-	if not locked or str(old_map.get("party_state", "")) == StageExploreModelScript.STATE_ESCAPED:
+	var escaped := str(old_map.get("party_state", "")) == StageExploreModelScript.STATE_ESCAPED
+	if escaped:
+		# D-82: a return home resets the bond stop guard and override count; other keys belong to other stories.
+		var seen_v: Variant = old_map.get("stop_events_seen", {})
+		out["stop_events_seen"] = (seen_v as Dictionary).duplicate(true) if seen_v is Dictionary else {}
+		StageBondInterruptScript.erase_guards(out["stop_events_seen"])
+	if not locked or escaped:
 		return out
-	for key in ["last_stop", "travel_why", "leg_start_length", "last_effective_steps", "last_commitment_depth"]:
+	for key in ["last_stop", "travel_why", "leg_start_length", "last_effective_steps", "last_commitment_depth",
+			"pending_bond_interrupt", "bond_interrupt_cooldown", "bond_rescue_gains", "bond_tending_advances", "benched_echo_ids"]:
 		if old_map.has(key):
 			var v: Variant = old_map[key]
 			out[key] = (v as Dictionary).duplicate(true) if v is Dictionary else v

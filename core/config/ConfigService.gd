@@ -164,6 +164,8 @@ static func get_bond_cfg(config_service: ConfigService) -> Dictionary:
 		"rival_archetypes": get_rival_archetypes_cfg(config_service),
 		"bond_scale": _data_subtree(config_service, ["maturity_expression", "autonomy_outputs", "bond_scale"]),
 		"limits": _data_subtree(config_service, ["sanctum", "bond_limits"]),
+		"pull": _data_subtree(config_service, ["sanctum", "bond_pull"]),
+		"situations": _data_subtree(config_service, ["sanctum", "bond_situations"]),
 	}
 
 
@@ -238,6 +240,11 @@ static func get_stage_hazards_cfg(config_service: ConfigService) -> Dictionary:
 	return _data_subtree(config_service, ["stages", "hazards"])
 
 
+## data.stages.bond_interrupt — the path bond stop (V2-BOND-004); {} when absent.
+static func get_stage_bond_interrupt_cfg(config_service: ConfigService) -> Dictionary:
+	return _data_subtree(config_service, ["stages", "bond_interrupt"])
+
+
 ## The whole `data` subtree of balance.json; {} when absent.
 static func get_balance_data(config_service: ConfigService) -> Dictionary:
 	return _data_subtree(config_service, [])
@@ -291,7 +298,7 @@ static func get_maturity_expression_band_by_standing(config_service: ConfigServi
 
 
 ## data.emotion.recovery — sibling of get_emotion_drift_cfg's data.emotion.drift.
-## Feeds EmotionRecoveryService.apply_recovery_from_elapsed()/set_modifier(), which take
+## Feeds EmotionRecoveryService.apply_recovery_from_elapsed()/compound_modifier(), which take
 ## this dict as an argument (never load ConfigService themselves).
 ## V2-INFRA-003 Phase 4 Slice 4: moved off EmotionConsequenceService (formerly FlowRuntime
 ## private _get_emotion_recovery_cfg) — a plain subtree read, same shape as the four getters
@@ -359,7 +366,7 @@ static func get_rival_archetypes_cfg(config_service: ConfigService) -> Array:
 
 
 ## data.emotion.recovery.bonds — grief/shared-survival recovery modifier values. Feeds
-## EmotionRecoveryService.set_modifier() call sites in BondConsequenceService.
+## EmotionRecoveryService.compose_modifier() call sites in BondConsequenceService.
 ## V2-INFRA-003 Phase 4 Slice 4: moved off BondConsequenceService (formerly FlowRuntime
 ## private _get_bond_recovery_cfg) — a plain subtree read, nested under the same
 ## data.emotion.recovery parent as get_emotion_recovery_cfg above.
