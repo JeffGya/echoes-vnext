@@ -22,8 +22,8 @@ func enter(ctx: RefCounted, t:int) -> void:
 	if StageHazardServiceScript.clear_all_stage_damage(flow_ctx.save_data) > 0:
 		flow_ctx.request_save("stage.damage_cleared")
 
-	# D-81: the bench (V2-BOND-004) ends on every Sanctum entry, like the stage damage above. Idempotent.
-	if StageBondInterruptScript.clear_all_benches(flow_ctx.save_data) > 0:
+	# D-81, D-82: the bench and the bond stop guards end on every Sanctum entry, like the stage damage above. Idempotent.
+	if StageBondInterruptScript.clear_path_state(flow_ctx.save_data) > 0:
 		flow_ctx.request_save("stage.bench_cleared")
 
 	# V2-INFRA-003 Phase 3: repair/ensure the sanctum layout before projecting the snapshot.

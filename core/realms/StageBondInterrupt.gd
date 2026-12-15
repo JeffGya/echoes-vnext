@@ -7,8 +7,8 @@ extends RefCounted
 ##   explore_map.bond_interrupt_cooldown  walking Advances left before a new bond stop may fire (erased at 0)
 ##   explore_map.bond_tending_advances    Advances left that take no step after a rescue (erased at 0)
 ##   explore_map.benched_echo_ids         Echoes abandoned on this path (C8; D-26, D-41): no fight seat until the path ends
-## Guard: "party:<echo_id>" in explore_map.stop_events_seen, one stop per Echo per path.
-## Ceiling: "override:<echo_id>" in explore_map.stop_events_seen counts that Echo's overrides on this path (C7, D-46).
+## Guard: "party:<echo_id>" in explore_map.stop_events_seen, one stop per Echo until a return home or a Sanctum entry (D-82).
+## Ceiling: "override:<echo_id>" in explore_map.stop_events_seen counts that Echo's overrides, reset at the same two points (C7, D-46, D-82).
 
 const StageHazardServiceScript := preload("res://core/realms/StageHazardService.gd")
 
@@ -93,17 +93,13 @@ static func after_walk(explore_map: Dictionary, save_data: Dictionary, config_se
 static func finish(explore_map: Dictionary, config_service: ConfigService) -> void:
 	var record: Dictionary = explore_map.get(PENDING_KEY, {}) if explore_map.get(PENDING_KEY, {}) is Dictionary else {}
 	explore_map.erase(PENDING_KEY)
-	var deferred := str(record.get("deferred_situation_id", ""))
-	if not deferred.is_empty():
-		for s_v in explore_map.get("situations", []):
-			if s_v is Dictionary and str((s_v as Dictionary).get("id", "")) == deferred and not bool((s_v as Dictionary).get("resolved", false)):
-				explore_map["pending_situation_id"] = deferred
+	_give_back_deferred(explore_map, record)
 	var n := clampi(int(ConfigService.get_stage_bond_interrupt_cfg(config_service).get("cooldown_advances", DEFAULT_COOLDOWN)), 1, 12)
 	explore_map[COOLDOWN_KEY] = n
 
 
 ## Keep going was chosen: the Echo that acts against it (BondService.override_pick), or {}. A pick spends one of its
-## overrides on this path. stop_events_seen survives a return home, so the ceiling holds for the whole path.
+## overrides. The count resets on a return home and a Sanctum entry (D-82), so the ceiling does not outlive them.
 static func claim_override(record: Dictionary, explore_map: Dictionary, save_data: Dictionary, config_service: ConfigService) -> Dictionary:
 	var seen: Dictionary = explore_map.get("stop_events_seen", {}) if explore_map.get("stop_events_seen", {}) is Dictionary else {}
 	var used: Dictionary = {}
@@ -118,6 +114,39 @@ static func claim_override(record: Dictionary, explore_map: Dictionary, save_dat
 		seen[OVERRIDE_PREFIX + id] = int(used.get(id, 0)) + 1
 		explore_map["stop_events_seen"] = seen
 	return pick
+
+
+static func _give_back_deferred(explore_map: Dictionary, record: Dictionary) -> void:
+	var deferred := str(record.get("deferred_situation_id", ""))
+	if deferred.is_empty():
+		return
+	for s_v in explore_map.get("situations", []):
+		if s_v is Dictionary and str((s_v as Dictionary).get("id", "")) == deferred and not bool((s_v as Dictionary).get("resolved", false)):
+			explore_map["pending_situation_id"] = deferred
+
+
+## Erases the guard and override keys from `seen` (D-82). Other keys belong to other stories and stay. Returns how many went.
+static func erase_guards(seen: Dictionary) -> int:
+	var n := 0
+	for key: String in seen.keys():
+		if key.begins_with(GUARD_PREFIX) or key.begins_with(OVERRIDE_PREFIX):
+			seen.erase(key)
+			n += 1
+	return n
+
+
+## Re-entry (D-82): a pending stop whose distressed Echo left the party is dropped. No bond change, no cost, no bench,
+## no cooldown. A popup the stop held back is given back. Returns true when a record was dropped.
+static func drop_stale_stop(explore_map: Dictionary, save_data: Dictionary, logger: StructuredLogger, t: int) -> bool:
+	var record_v: Variant = explore_map.get(PENDING_KEY, null)
+	if not (record_v is Dictionary) or _party_ids(save_data).has(str((record_v as Dictionary).get("echo_id", ""))):
+		return false
+	explore_map.erase(PENDING_KEY)
+	_give_back_deferred(explore_map, record_v)
+	if logger != null:
+		logger.info(t, "stage.bond_interrupt.stale_dropped", "The distressed Echo left the party: the stop is dropped",
+			{ "echo_id": str((record_v as Dictionary).get("echo_id", "")) })
+	return true
 
 
 ## Roster Echoes in active_party_ids order (the order the candidates keep).
@@ -140,17 +169,22 @@ static func benched_ids(explore_map: Dictionary) -> Array:
 	return v if v is Array else []
 
 
-## Sanctum return (D-81): erases the bench in every stage of every realm, like `StageHazardService.clear_all_stage_damage` (D-56).
-## Returns how many stages changed. A changed party at the Sanctum can then never be all benched.
-static func clear_all_benches(save_data: Dictionary) -> int:
+## Sanctum entry (D-81, D-82): erases the bench, the guard and the override count in every stage of every realm, like
+## `StageHazardService.clear_all_stage_damage` (D-56). Returns how many stages changed. Idempotent.
+static func clear_path_state(save_data: Dictionary) -> int:
 	var cleared := 0
 	var realms_v: Variant = save_data.get("realms", {})
 	for realm_v in (realms_v as Dictionary).values() if realms_v is Dictionary else []:
 		var stages_v: Variant = (realm_v as Dictionary).get("stages", []) if realm_v is Dictionary else []
 		for stage_v in stages_v if stages_v is Array else []:
 			var map_v: Variant = (stage_v as Dictionary).get("explore_map", {}) if stage_v is Dictionary else {}
-			if map_v is Dictionary and (map_v as Dictionary).has(BENCH_KEY):
-				(map_v as Dictionary).erase(BENCH_KEY)
+			if not (map_v is Dictionary):
+				continue
+			var changed := (map_v as Dictionary).erase(BENCH_KEY)
+			var seen_v: Variant = (map_v as Dictionary).get("stop_events_seen", {})
+			if seen_v is Dictionary and erase_guards(seen_v) > 0:
+				changed = true
+			if changed:
 				cleared += 1
 	return cleared
 

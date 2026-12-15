@@ -122,6 +122,11 @@ const _TESTS: Array = [
 	"c8_all_benched_deterministic_double_run",
 	"c8_flag_off_changes_nothing",
 	"c8_no_rng_in_bench_code",
+	"c9_guards_reset_after_return_home",
+	"c9_guards_reset_on_sanctum_entry",
+	"c9_stale_stop_dropped",
+	"c9_replay_loss_row_base_and_paid",
+	"c9_defeat_marks_rescue_loss_row_lost",
 ]
 
 const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
@@ -841,6 +846,7 @@ static func _t_session_reset_keeps_pending() -> Dictionary:
 	_map(rt)["party_state"] = StageExploreModel.STATE_ESCAPED
 	StageExploreStateScript._reset_session_state(rt.flow_ctx, 5)
 	_eq(errs, "a return home ends the cooldown", _map(rt).has(StageBondInterruptScript.COOLDOWN_KEY), false)
+	_eq(errs, "a return home resets the guard (D-82)", (_map(rt)["stop_events_seen"] as Dictionary).has("party:" + _id(rt, 0)), false)
 	var plain := _rt(2, [], {})
 	StageExploreStateScript._reset_session_state(plain.flow_ctx, 1)
 	_eq(errs, "no keys added to a plain map", _map(plain).has(StageBondInterruptScript.PENDING_KEY) or _map(plain).has(StageBondInterruptScript.COOLDOWN_KEY), false)
@@ -1902,7 +1908,7 @@ static func _until_stop(rt: FlowRuntime, t0: int) -> String:
 
 
 ## One override per Echo per path: Echo 1 overrides at the first stop; at a second stop on the same path it obeys,
-## while Echo 3, who has not overridden, still can. The key survives a return home (path scope, not journey).
+## while Echo 3, who has not overridden, still can. A return home resets the count (D-82).
 static func _t_c7_ceiling_one_per_echo_per_path() -> Dictionary:
 	var errs: Array = []
 	for with_third: bool in [false, true]:
@@ -1927,7 +1933,7 @@ static func _t_c7_ceiling_one_per_echo_per_path() -> Dictionary:
 				["distress_abandon", false, 58, ["left_behind"]])
 			_map(rt)["party_state"] = StageExploreModel.STATE_ESCAPED
 			StageExploreStateScript._reset_session_state(rt.flow_ctx, 40)
-			_eq(errs, "two: ceiling kept after a return home", _override_keys(rt), { "override:" + _id(rt, 1): 1 })
+			_eq(errs, "two: ceiling reset by a return home", _override_keys(rt), {})
 	return _res(errs)
 
 
@@ -2440,9 +2446,9 @@ static func _t_c8_bench_cleared_at_sanctum_entry() -> Dictionary:
 	var rt := _rt_c8(2)
 	_answer(rt, "abandon")
 	_eq(errs, "benched before the Sanctum", _bench(rt), [_id(rt, 0)])
-	_eq(errs, "one stage changed", StageBondInterruptScript.clear_all_benches(rt.flow_ctx.save_data), 1)
+	_eq(errs, "one stage changed", StageBondInterruptScript.clear_path_state(rt.flow_ctx.save_data), 1)
 	_eq(errs, "bench gone", _map(rt).has(StageBondInterruptScript.BENCH_KEY), false)
-	_eq(errs, "idempotent", StageBondInterruptScript.clear_all_benches(rt.flow_ctx.save_data), 0)
+	_eq(errs, "idempotent", StageBondInterruptScript.clear_path_state(rt.flow_ctx.save_data), 0)
 	# The real entry point: benched again, then FlowSanctumState.enter runs the clear and asks for a save.
 	var rt2 := _rt_c8(2)
 	_answer(rt2, "abandon")
@@ -2463,6 +2469,10 @@ static func _t_c8_bench_survives_save() -> Dictionary:
 	var loaded: Dictionary = SaveService.load_from_file(path, null, 0)["data"]
 	TestSaveHarness.remove_save_artifacts(path)
 	_eq(errs, "bench after reload", loaded["realms"]["realm.01"]["stages"][0]["explore_map"].get(StageBondInterruptScript.BENCH_KEY, []), [_id(rt, 0)])
+	# D-81: the next Sanctum entry lifts the reloaded bench.
+	rt.flow_ctx.save_data = loaded
+	FlowSanctumState.new().enter(rt.flow_ctx, 8)
+	_eq(errs, "bench gone after Sanctum enter", loaded["realms"]["realm.01"]["stages"][0]["explore_map"].has(StageBondInterruptScript.BENCH_KEY), false)
 	return _res(errs)
 
 
@@ -2549,6 +2559,10 @@ static func _t_c8_flag_off_changes_nothing() -> Dictionary:
 	for k in 4:
 		_adv(rt, k)
 	_eq(errs, "no bench key", _map(rt).has(StageBondInterruptScript.BENCH_KEY), false)
+	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 4)
+	var before := JSON.stringify(rt.flow_ctx.save_data)
+	_eq(errs, "abandon refused with the flag off", _resolve(rt, "abandon").error_code, "no_bond_stop")
+	_eq(errs, "save byte-equal after the refused answer", JSON.stringify(rt.flow_ctx.save_data) == before, true)
 	var ectx := _setup_fight(rt)
 	_eq(errs, "both spawn", _spawn_rows(ectx, "echo").size(), 2)
 	_eq(errs, "no benched key in the fight snapshot", (EncounterSnapshotBuilder.build_round_snapshot(rt.flow_ctx, 4)["data"] as Dictionary).has("benched"), false)
@@ -2572,4 +2586,110 @@ static func _t_c8_no_rng_in_bench_code() -> Dictionary:
 		_eq(errs, "%s found" % p[1], body.length() > 100, true)
 		for bad: String in ["randf", "randi", "EchoFactory", "CampaignSeed", "get_rng", "RandomNumberGenerator", "turn_count"]:
 			_eq(errs, "%s names %s" % [p[1], bad], body.contains(bad), false)
+	return _res(errs)
+
+
+# ── C9 fix: the Sanctum is a reset point (D-82) ─────────────────────────────
+
+## Rescue ends the stop for Echo 0, then a return home and a re-entry: the guard is gone, a non-bond key stays, a stop fires again.
+static func _t_c9_guards_reset_after_return_home() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(2, [[0, 1, 50]])
+	_answer(rt, "rescue")
+	var seen: Dictionary = _map(rt)["stop_events_seen"]
+	seen["situation:x"] = true
+	seen["override:" + _id(rt, 1)] = 1
+	StageExploreStateScript._reset_session_state(rt.flow_ctx, 6)
+	_eq(errs, "a plain re-entry keeps the guard", (_map(rt)["stop_events_seen"] as Dictionary).has("party:" + _id(rt, 0)), true)
+	_eq(errs, "no second stop without a return home", _walk_and_finish(rt, 6), ["", "", "", "", "", ""])
+	_map(rt)["party_state"] = StageExploreModel.STATE_ESCAPED
+	StageExploreStateScript._reset_session_state(rt.flow_ctx, 7)
+	_eq(errs, "guard and count erased, other key stays", (_map(rt)["stop_events_seen"] as Dictionary).keys(), ["situation:x"])
+	_eq(errs, "Echo 0 stops again", _walk_and_finish(rt, 1), [_id(rt, 0)])
+	_eq(errs, "the guard is written again", (_map(rt)["stop_events_seen"] as Dictionary).has("party:" + _id(rt, 0)), true)
+	return _res(errs)
+
+
+static func _t_c9_guards_reset_on_sanctum_entry() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(2, [[0, 1, 50]])
+	_answer(rt, "rescue")
+	var seen: Dictionary = _map(rt)["stop_events_seen"]
+	seen["situation:x"] = true
+	seen["override:" + _id(rt, 1)] = 1
+	rt.flow_ctx.save_request = false
+	FlowSanctumState.new().enter(rt.flow_ctx, 8)
+	_eq(errs, "guard and count erased, other key stays", (_map(rt)["stop_events_seen"] as Dictionary).keys(), ["situation:x"])
+	_eq(errs, "a save was asked for", rt.flow_ctx.save_request, true)
+	_eq(errs, "idempotent", StageBondInterruptScript.clear_path_state(rt.flow_ctx.save_data), 0)
+	FlowSanctumState.new().enter(rt.flow_ctx, 9)
+	_eq(errs, "a second entry changes nothing", (_map(rt)["stop_events_seen"] as Dictionary).keys(), ["situation:x"])
+	_eq(errs, "the Sanctum entry cleared the stage damage (D-56)", (_map(rt)["stage_damage"] as Dictionary).is_empty(), true)
+	_map(rt)["stage_damage"][_id(rt, 0)] = 30
+	_eq(errs, "Echo 0 stops again (tending Advance, then cooldown 3)", _walk_and_finish(rt, 5), ["", "", "", "", _id(rt, 0)])
+	return _res(errs)
+
+
+## The distressed Echo left the party while the stop waited. The re-entry drops the record and gives back the held popup.
+static func _t_c9_stale_stop_dropped() -> Dictionary:
+	var errs: Array = []
+	var sit: Dictionary = SituationModel.make("sit.npc", SituationModel.TYPE_NPC, 2, 5, 901, false)
+	sit["revealed"] = true
+	var rt := _rt_stopped([sit], TraversalModelTests._corridor_terrain(30, 11, 5))
+	var bond_before := JSON.stringify(rt.flow_ctx.save_data["sanctum"]["bonds"])
+	var earnings_before := JSON.stringify(_stage(rt)["earnings"])
+	var damage_before := JSON.stringify(_map(rt)["stage_damage"])
+	_eq(errs, "popup held in the record", _pending(rt).get("deferred_situation_id", ""), "sit.npc")
+	rt.flow_ctx.save_data["sanctum"]["active_party_ids"] = [_id(rt, 1)]
+	StageExploreStateScript._reset_session_state(rt.flow_ctx, 6)
+	_eq(errs, "record dropped", _map(rt).has(StageBondInterruptScript.PENDING_KEY), false)
+	_eq(errs, "popup given back", _map(rt)["pending_situation_id"], "sit.npc")
+	_eq(errs, "nobody benched", _map(rt).has(StageBondInterruptScript.BENCH_KEY), false)
+	_eq(errs, "no cooldown", _map(rt).has(StageBondInterruptScript.COOLDOWN_KEY), false)
+	_eq(errs, "no bond change", JSON.stringify(rt.flow_ctx.save_data["sanctum"]["bonds"]), bond_before)
+	_eq(errs, "no pack cost", JSON.stringify(_stage(rt)["earnings"]), earnings_before)
+	_eq(errs, "no damage tick", JSON.stringify(_map(rt)["stage_damage"]), damage_before)
+	_eq(errs, "Advance is not refused", _adv(rt, 7) != "bond_pending", true)
+	var kept := _rt_stopped()
+	StageExploreStateScript._reset_session_state(kept.flow_ctx, 6)
+	_eq(errs, "control: a present Echo keeps its record", _pending(kept).is_empty(), false)
+	return _res(errs)
+
+
+## Replay stage (run_count 1, factor 0.35): the loss row holds BASE units; the paid amount is scaled once.
+static func _t_c9_replay_loss_row_base_and_paid() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(100, 0, "damage")
+	rt.flow_ctx.save_data["realms"]["realm.01"]["run_count"] = 1
+	var info: Dictionary = _answer_info(rt, "rescue")["info"]
+	var loss: Dictionary = (_stage(rt)["earnings"] as Array).back()
+	_eq(errs, "card shows base units lost", info["cost"]["ase_lost"], 15)
+	_eq(errs, "loss row holds base units", [loss["source"], loss["ase"]], ["loss", -15])
+	var fx := ActiveStageService.get_payout_factors(rt.flow_ctx, rt.config_service)
+	_eq(errs, "replay factor", fx["replay_factor"], 0.35)
+	var k: float = float(fx["realm_scale"]) * float(fx["replay_factor"])
+	var plan := EarningsService.plan(_stage(rt), ConfigService.get_rewards_cfg(rt.config_service))
+	_eq(errs, "open base sum is 85", plan["scaled_ase"], 85)
+	var paid := RewardCalc.round_payout(float(plan["scaled_ase"]) * k)
+	_eq(errs, "paid amount is the scaled sum", paid, RewardCalc.round_payout(85.0 * k))
+	_eq(errs, "paid differs from the base sum", paid != 85, true)
+	return _res(errs)
+
+
+## A defeat after a rescue marks the loss row lost through the real path, and reports the scaled amount once.
+static func _t_c9_defeat_marks_rescue_loss_row_lost() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(100, 0, "damage")
+	rt.flow_ctx.save_data["realms"]["realm.01"]["run_count"] = 1
+	_answer(rt, "rescue")
+	_setup_fight(rt)
+	var fx := ActiveStageService.get_payout_factors(rt.flow_ctx, rt.config_service)
+	var want := RewardCalc.round_payout(85.0 * float(fx["realm_scale"]) * float(fx["replay_factor"]))
+	var lost := ActiveStageService.lose_unsettled_packs(rt.flow_ctx, 9)
+	_eq(errs, "found row and loss row lost", lost, 2)
+	var flags: Array = (_stage(rt)["earnings"] as Array).map(func(r: Dictionary) -> bool: return bool(r.get("lost", false)))
+	_eq(errs, "every row marked lost", flags, [true, true])
+	_eq(errs, "nothing left to pay", EarningsService.sums(EarningsService.unsettled(_stage(rt)["earnings"]))["scaled_ase"], 0)
+	_eq(errs, "reported loss is the scaled net amount", rt.flow_ctx.encounter_ctx.packs_lost.get("lost_ase", -1), want)
+	_eq(errs, "a repeat marks nothing", ActiveStageService.lose_unsettled_packs(rt.flow_ctx, 10), 0)
 	return _res(errs)
