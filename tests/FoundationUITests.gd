@@ -49,10 +49,35 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("foundation_ui/realm_modal_living_tree_contrast_and_buttons", Callable(FoundationUITests, "_t_realm_modal_living_tree_contrast_and_buttons"))
 	runner.register_test("foundation_ui/blocking_modal_living_tree_cta_styles", Callable(FoundationUITests, "_t_blocking_modal_living_tree_cta_styles"))
 	runner.register_test("foundation_ui/resolve_modal_geometry_compact_and_wide", Callable(FoundationUITests, "_t_resolve_modal_geometry_compact_and_wide"))
+	runner.register_test("foundation_ui/gold_button_variations_have_readable_states", Callable(FoundationUITests, "_t_gold_button_variations_have_readable_states"))
 	runner.register_test("foundation_ui/bank_timer_stays_off_on_boot_failure", _t_bank_timer_stays_off_on_boot_failure)
 	runner.register_test("foundation_ui/bank_timer_starts_and_stops_with_play", _t_bank_timer_starts_and_stops_with_play)
 	runner.register_test("foundation_ui/bank_timer_on_loaded_and_recovered_campaigns", _t_bank_timer_on_loaded_and_recovered_campaigns)
 	runner.register_test("foundation_ui/bank_timer_updates_visible_sanctum_ase", _t_bank_timer_updates_visible_sanctum_ase)
+
+static func _t_gold_button_variations_have_readable_states() -> Dictionary:
+	var theme := load("res://assets/theme/LivingTreeSystem.tres") as Theme
+	if theme == null:
+		return { "ok": false, "error": "Theme did not load" }
+	for variation in ["ButtonPrimary", "ButtonGhost"]:
+		if theme.get_type_variation_base(variation) != &"Button":
+			return { "ok": false, "error": "%s is not a Button variation in the theme" % variation }
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			var fill := theme.get_stylebox(state, variation) as StyleBoxFlat
+			var font_key := "font_color" if state == "normal" else "font_%s_color" % state
+			var ratio := _contrast_ratio(theme.get_color(font_key, variation), fill.bg_color)
+			if ratio < 4.5:
+				return { "ok": false, "error": "%s %s label contrast %.2f is below 4.5:1" % [variation, state, ratio] }
+		var focus := theme.get_stylebox("focus", variation) as StyleBoxFlat
+		var rest := theme.get_stylebox("normal", variation) as StyleBoxFlat
+		var focus_fill := focus.bg_color if focus.draw_center else rest.bg_color
+		var focus_ratio := _contrast_ratio(theme.get_color("font_focus_color", variation), focus_fill)
+		if focus_ratio < 4.5:
+			return { "ok": false, "error": "%s focus label contrast %.2f is below 4.5:1" % [variation, focus_ratio] }
+		var ring_ratio := _contrast_ratio(focus.border_color, focus_fill)
+		if focus.border_width_left < 2 or ring_ratio < 3.0:
+			return { "ok": false, "error": "%s focus ring is missing or weak: width %d contrast %.2f" % [variation, focus.border_width_left, ring_ratio] }
+	return { "ok": true }
 
 static func _t_bank_timer_stays_off_on_boot_failure() -> Dictionary:
 	return _with_bank_timer_app(func(app: Node, timer: Timer) -> String:
