@@ -5,6 +5,8 @@ extends RefCounted
 const StageExploreModelScript := preload("res://core/realms/StageExploreModel.gd")  # V2-STAGE-001
 const SituationModelScript    := preload("res://core/realms/SituationModel.gd")      # V2-INTEL-001
 const EmotionServiceScript    := preload("res://core/emotion/EmotionService.gd")
+const StageBarksScript        := preload("res://core/realms/StageBarks.gd")
+
 const StageTerrainScript      := preload("res://core/realms/StageTerrain.gd")        # V2-STAGE-004-P2
 const StageStopPolicyScript   := preload("res://core/movement/StageStopPolicy.gd")
 
@@ -483,6 +485,10 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 	# One-shot, present only when true: the standoff card's Sanctum button asks the UI to open the return confirmation.
 	if flow_ctx.pending_return_confirm:
 		snap["data"]["return_confirm_requested"] = true
+	# Present only while a card bark waits, so a path with none keeps its key set.
+	var card_barks := StageBarksScript.project(explore_map)
+	if not card_barks.is_empty():
+		snap["data"]["card_barks"] = card_barks
 	# Present only while a bond stop waits, so the snapshot of a path with no stop keeps its key set.
 	if has_bond:
 		snap["data"]["bond_interrupt"] = bond_interrupt

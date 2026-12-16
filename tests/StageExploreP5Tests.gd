@@ -29,6 +29,8 @@ const StageExploreModelScript     := preload("res://core/realms/StageExploreMode
 const FlowStageExploreStateScript := preload("res://core/state/flow/states/venture/FlowStageExploreState.gd")
 const StageTerrainScript          := preload("res://core/realms/StageTerrain.gd")
 const EmotionServiceScript        := preload("res://core/emotion/EmotionService.gd")
+const StageBarksScript            := preload("res://core/realms/StageBarks.gd")
+const StageBondInterruptScript    := preload("res://core/realms/StageBondInterrupt.gd")
 
 static var TEST_SAVE_PATH := TestSaveHarness.dir() + "explore_p5_slot.json"
 
@@ -54,6 +56,14 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("explore_p5/situation_pending_choices_combat_empty",     Callable(StageExploreP5Tests, "_t_situation_pending_choices_combat_empty"))
 	runner.register_test("explore_p5/situation_pending_choices_loot_empty",       Callable(StageExploreP5Tests, "_t_situation_pending_choices_loot_empty"))
 	runner.register_test("explore_p5/travel_beat_bark_on_odd_t",                  Callable(StageExploreP5Tests, "_t_travel_beat_bark_on_odd_t"))
+	runner.register_test("explore_p5/travel_bark_projection_keys",                Callable(StageExploreP5Tests, "_t_travel_bark_projection_keys"))
+	runner.register_test("explore_p5/card_barks_absent_when_empty", Callable(StageExploreP5Tests, "_t_card_barks_absent_when_empty"))
+	runner.register_test("explore_p5/card_barks_set_validates_and_caps", Callable(StageExploreP5Tests, "_t_card_barks_set_validates_and_caps"))
+	runner.register_test("explore_p5/card_barks_accepted_advance_clears", Callable(StageExploreP5Tests, "_t_card_barks_accepted_advance_clears"))
+	runner.register_test("explore_p5/card_barks_refused_advance_keeps", Callable(StageExploreP5Tests, "_t_card_barks_refused_advance_keeps"))
+	runner.register_test("explore_p5/card_barks_carry_journey", Callable(StageExploreP5Tests, "_t_card_barks_carry_journey"))
+	runner.register_test("explore_p5/card_barks_save_round_trip", Callable(StageExploreP5Tests, "_t_card_barks_save_round_trip"))
+	runner.register_test("explore_p5/card_barks_no_rng_source", Callable(StageExploreP5Tests, "_t_card_barks_no_rng_source"))
 	runner.register_test("explore_p5/anansi_snippet_on_first_entry",              Callable(StageExploreP5Tests, "_t_anansi_snippet_on_first_entry"))
 	runner.register_test("explore_p5/travel_beat_determinism_same_seed",          Callable(StageExploreP5Tests, "_t_travel_beat_determinism_same_seed"))
 	runner.register_test("explore_p5/travel_beat_gated_on_non_advance_refresh",   Callable(StageExploreP5Tests, "_t_travel_beat_gated_on_non_advance_refresh"))
@@ -586,6 +596,18 @@ static func _t_travel_beat_bark_on_odd_t() -> Dictionary:
 	return { "ok": true }
 
 
+static func _t_travel_bark_projection_keys() -> Dictionary:
+	# Every journey.travel line is a party bark (D-59): the projection carries no about_echo_id.
+	var projected: Dictionary = FlowStageExploreState._project_travel_bark({ "travel_bark": { "actor_name": "A", "line": "L", "extra": 1 } })
+	var keys := projected.keys()
+	keys.sort()
+	if keys != ["actor_name", "line"]:
+		return { "ok": false, "error": "projected travel_bark keys expected [actor_name, line], got %s" % str(keys) }
+	if not FlowStageExploreState._project_travel_bark({}).is_empty():
+		return { "ok": false, "error": "empty travel_bark must project to {}" }
+	return { "ok": true }
+
+
 # ═══════════════════════════════════════════════════════════════════════════
 # Test 10 — Anansi snippets are EVENT-DRIVEN: a fresh stage entry (event
 # "stage_first_entry") fires a snippet, independent of any advance cadence.
@@ -1038,4 +1060,115 @@ static func _t_profileless_directive_advances_with_readiness() -> Dictionary:
 	var d := _snap(runtime)
 	if str((d["stop"] as Dictionary).get("kind", "")).is_empty() or int(d["effective_steps"]) >= int(d["step_budget"]):
 		return { "ok": false, "error": "expected a stop kind and readiness steps below the budget, got %s / %s of %s" % [d["stop"], d["effective_steps"], d["step_budget"]] }
+	return { "ok": true }
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Card barks (StageBarks): lines spoken by one Echo, saved as explore_map.card_barks.
+# ═══════════════════════════════════════════════════════════════════════════
+static func _card_runtime(tag: String) -> FlowRuntime:
+	var rt := _make_travel_runtime(tag)
+	_inject_travel_stage(rt, 42)
+	return rt
+
+
+static func _card_map(rt: FlowRuntime) -> Dictionary:
+	return (rt.flow_ctx.save_data["realms"]["realm.01"]["stages"][0] as Dictionary)["explore_map"]
+
+
+static func _bark(id: String, line: String) -> Dictionary:
+	return { "echo_id": id, "line": line }
+
+
+static func _t_card_barks_absent_when_empty() -> Dictionary:
+	var rt := _card_runtime("cb_absent")
+	var snap := StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)
+	if (snap["data"] as Dictionary).has("card_barks") or _card_map(rt).has("card_barks"):
+		return { "ok": false, "error": "card_barks must be absent from the snapshot and the map when empty" }
+	var before := var_to_str(snap)
+	StageBarksScript.set_card_barks(_card_map(rt), [], rt.flow_ctx.save_data, rt.config_service)
+	StageBarksScript.clear_card_barks(_card_map(rt))
+	if var_to_str(StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)) != before:
+		return { "ok": false, "error": "an empty set and a clear must leave the snapshot byte-equal" }
+	StageBarksScript.set_card_barks(_card_map(rt), [_bark("echo.travel.1", "Hot!")], rt.flow_ctx.save_data, rt.config_service)
+	var data: Dictionary = StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)["data"]
+	if data.get("card_barks", []) != [_bark("echo.travel.1", "Hot!")]:
+		return { "ok": false, "error": "card_barks missing after set: %s" % str(data.get("card_barks")) }
+	return { "ok": true }
+
+
+static func _t_card_barks_set_validates_and_caps() -> Dictionary:
+	var rt := _card_runtime("cb_set")
+	var save: Dictionary = rt.flow_ctx.save_data
+	(save["sanctum"] as Dictionary)["active_party_ids"] = ["a", "b", "c", "d"]
+	var em := _card_map(rt)
+	var turns_before := int(em.get("turn_count", 0))
+	var kept := StageBarksScript.set_card_barks(em, [_bark("a", "One"), _bark("zz", "Not in party"), _bark("b", "  "),
+		_bark("", "No id"), _bark("c", "Two"), _bark("d", "Three"), _bark("a", "Four")], save, rt.config_service)
+	if kept != 3 or (em["card_barks"] as Array).size() != 3 or (em["card_barks"] as Array)[1] != _bark("c", "Two"):
+		return { "ok": false, "error": "default cap 3 and validation failed: %s" % str(em.get("card_barks")) }
+	var cfg := ConfigService.new()
+	cfg._balance = { "data": { "stages": { "card_barks": { "max": 2 } } } }
+	if StageBarksScript.set_card_barks(em, [_bark("a", "x"), _bark("b", "y"), _bark("c", "z")], save, cfg) != 2:
+		return { "ok": false, "error": "config max 2 not applied" }
+	StageBarksScript.set_card_barks(em, [_bark("zz", "x")], save, rt.config_service)
+	if em.has("card_barks") or int(em.get("turn_count", 0)) != turns_before:
+		return { "ok": false, "error": "all-invalid set must erase the key; turn_count must not move" }
+	return { "ok": true }
+
+
+static func _t_card_barks_accepted_advance_clears() -> Dictionary:
+	var rt := _card_runtime("cb_clear")
+	var rt_ref := _card_runtime("cb_clear_ref")
+	StageBarksScript.set_card_barks(_card_map(rt), [_bark("echo.travel.1", "Hot!")], rt.flow_ctx.save_data, rt.config_service)
+	rt.dispatch({ "type": "stage.advance_turn" })
+	rt_ref.dispatch({ "type": "stage.advance_turn" })
+	if _card_map(rt).has("card_barks") or (rt.flow_ctx.last_snapshot["data"] as Dictionary).has("card_barks"):
+		return { "ok": false, "error": "an accepted Advance must clear card_barks from the map and the snapshot" }
+	if int(_card_map(rt)["turn_count"]) != int(_card_map(rt_ref)["turn_count"]) \
+			or _card_map(rt)["party_pos"] != _card_map(rt_ref)["party_pos"]:
+		return { "ok": false, "error": "card_barks must not change turn_count or the walk" }
+	return { "ok": true }
+
+
+static func _t_card_barks_refused_advance_keeps() -> Dictionary:
+	var rt := _card_runtime("cb_keep")
+	var em := _card_map(rt)
+	StageBarksScript.set_card_barks(em, [_bark("echo.travel.1", "Stay with us.")], rt.flow_ctx.save_data, rt.config_service)
+	em[StageBondInterruptScript.PENDING_KEY] = { "echo_id": "echo.travel.1", "cause": "x", "candidates": [] }
+	var turns := int(em.get("turn_count", 0))
+	rt.dispatch({ "type": "stage.advance_turn" })
+	if _card_map(rt).get("card_barks", []) != [_bark("echo.travel.1", "Stay with us.")] or int(_card_map(rt).get("turn_count", 0)) != turns:
+		return { "ok": false, "error": "a refused Advance (bond_pending) must keep card_barks and turn_count" }
+	return { "ok": true }
+
+
+static func _t_card_barks_carry_journey() -> Dictionary:
+	var old := { "card_barks": [_bark("a", "Hi")], "party_state": StageExploreModelScript.STATE_EXPLORING }
+	var kept: Dictionary = FlowStageExploreStateScript.carry_journey(old, true)
+	if kept.get("card_barks", []) != [_bark("a", "Hi")] or is_same(kept["card_barks"], old["card_barks"]):
+		return { "ok": false, "error": "re-entry must keep a deep copy of card_barks: %s" % str(kept) }
+	old["party_state"] = StageExploreModelScript.STATE_ESCAPED
+	if FlowStageExploreStateScript.carry_journey(old, true).has("card_barks"):
+		return { "ok": false, "error": "a return home must drop card_barks" }
+	if FlowStageExploreStateScript.carry_journey({ "party_state": "exploring" }, true).has("card_barks"):
+		return { "ok": false, "error": "a map without card_barks must not gain the key" }
+	return { "ok": true }
+
+
+static func _t_card_barks_save_round_trip() -> Dictionary:
+	var rt := _card_runtime("cb_save")
+	StageBarksScript.set_card_barks(_card_map(rt), [_bark("echo.travel.1", "Efua! Stay with us.")], rt.flow_ctx.save_data, rt.config_service)
+	var back: Variant = JSON.parse_string(JSON.stringify(rt.flow_ctx.save_data["realms"]))
+	var em: Dictionary = (((back as Dictionary)["realm.01"] as Dictionary)["stages"] as Array)[0]["explore_map"]
+	if StageBarksScript.project(em) != [_bark("echo.travel.1", "Efua! Stay with us.")]:
+		return { "ok": false, "error": "card_barks lost in a JSON round trip: %s" % str(em.get("card_barks")) }
+	return { "ok": true }
+
+
+static func _t_card_barks_no_rng_source() -> Dictionary:
+	var text := FileAccess.get_file_as_string("res://core/realms/StageBarksScript.gd")
+	for token in ["randf", "randi", "randomize", "rand_range", "RandomNumberGenerator", "get_unix_time", "Time.get_", "print("]:
+		if text.contains(token):
+			return { "ok": false, "error": "StageBarksScript.gd contains forbidden token '%s'" % token }
 	return { "ok": true }

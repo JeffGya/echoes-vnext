@@ -173,6 +173,7 @@ static func _reset_session_state(flow_ctx: FlowContext, t: int) -> void:
 ## so a re-entry (combat, contact, reload) keeps it. A return home ends the journey: the next entry
 ## starts empty. `locked` is always true here (the lock runs first); it guards a direct caller.
 ## `leg_start_length` is saved for the later C1 detour rule (D-48); nothing writes it yet. -1 = none.
+## `card_barks` (lines spoken by one Echo, see StageBarks) rides the same rule: kept on re-entry, dropped on return home.
 ## The bond stop keys are copied only when present, so a map without them keeps its key set.
 ## A return home also erases the bond stop guard keys from `stop_events_seen` (D-82).
 static func carry_journey(old_map: Dictionary, locked: bool) -> Dictionary:
@@ -186,10 +187,10 @@ static func carry_journey(old_map: Dictionary, locked: bool) -> Dictionary:
 	if not locked or escaped:
 		return out
 	for key in ["last_stop", "travel_why", "leg_start_length", "last_effective_steps", "last_commitment_depth",
-			"pending_bond_interrupt", "bond_interrupt_cooldown", "bond_rescue_gains", "bond_tending_advances", "benched_echo_ids"]:
+			"pending_bond_interrupt", "bond_interrupt_cooldown", "bond_rescue_gains", "bond_tending_advances", "benched_echo_ids", "card_barks"]:
 		if old_map.has(key):
 			var v: Variant = old_map[key]
-			out[key] = (v as Dictionary).duplicate(true) if v is Dictionary else v
+			out[key] = (v as Dictionary).duplicate(true) if v is Dictionary else ((v as Array).duplicate(true) if v is Array else v)
 	return out
 
 
