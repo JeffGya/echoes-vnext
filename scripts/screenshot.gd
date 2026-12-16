@@ -296,6 +296,11 @@ func _fixtures() -> Dictionary:
 		"invr_discard_stack": [_combat(6, { "type": "recover" }), { "_modal": { "id": &"inventory.discard", "payload": {
 			"row": fx.stack(2, "consumable", 12, 20, "Test potion C"), "box": "pack", "slot": 2, "stack": true, "count_max": 12, "path": true } } }],
 		"invs_both_full": [fx.sanctum_snap(fx.full_both()), "inv:toggle_sanct", "inv:toggle_pack", "inv:select:pack:1"],
+		# D0c-UI: card bark bubbles on the path screen. The lines are test strings, not shipped copy.
+		"card_bark_one": [_card_bark_snap([{ "echo_id": "e1", "line": "Test line, one card." }])],
+		"card_bark_two": [_card_bark_snap([{ "echo_id": "e0", "line": "Test line on the first card." }, { "echo_id": "e2", "line": "Test line on the third card, a bit longer." }])],
+		"card_bark_long": [_card_bark_snap([{ "echo_id": "e2", "line": "Test line that is long enough to wrap onto a second and a third line in the bubble." }])],
+		"card_bark_none": [_card_bark_snap([])],
 		"combat_pace_full":    [_combat(3, _with(recover, "pace_state", "full"))],
 		"combat_pace_partial": [_combat(6, _with(recover, "pace_state", "partial"))],
 		"combat_pace_none":    [_combat(9, _with(recover, "pace_state", "none"))],
@@ -604,6 +609,17 @@ func _actor(id: String, actor_name: String, faction: String, col: int, row: int,
 		"hp": hp, "current_hp": hp, "max_hp": max_hp,
 		"emotional_status": "grounded",
 	}
+
+
+func _card_bark_snap(barks: Array) -> Dictionary:
+	var rows: Array = []
+	for i in range(3):
+		rows.append({ "id": "e%d" % i, "name": ["Ama", "Kofi", "Yaa"][i], "hp": 9 + i, "max_hp": 12, "rank": 1, "calling_origin": "x", "emotional_status": "grounded" })
+	var data := { "map_width": 6, "map_height": 6, "party_pos": { "col": 2, "row": 2 }, "step_budget": 5, "effective_steps": 5, "situations": [], "terrain": {},
+		"party_preview": rows, "stop": { "kind": "", "col": 2, "row": 2, "echo_id": "" } }
+	if not barks.is_empty():
+		data["card_barks"] = barks
+	return { "type": "flow.stage_explore", "meta": { "t": 1 }, "data": data, "actions": { "cta.advance_turn": { "label": "Advance" } } }
 
 
 func _combat(round_num: int, objective_state: Dictionary) -> Dictionary:

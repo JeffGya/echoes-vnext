@@ -284,6 +284,8 @@ var _picker_selected_ids:       Array      = []   # consultation picker selectio
 var _picker_chip_nodes:         Dictionary = {}   # echo_id → chip PanelContainer
 var _is_picker_mode:            bool       = false
 var _layout: Dictionary = {}
+# Room the shell keeps above the card row for card barks. 0 unless a bubble is showing.
+var _card_bark_lane := 0.0
 var _current_mode: StringName = &""
 var _current_map_size: Vector2i = Vector2i.ZERO
 
@@ -2184,7 +2186,7 @@ func _apply_responsive_layout() -> void:
 		_vow_hint_label.custom_minimum_size.x = vow_summary_width
 	_bottom_hud_region.offset_left = left
 	_bottom_hud_region.offset_right = -right
-	_bottom_hud_region.offset_bottom = -chrome_exclusion - _CHROME_SEPARATION
+	_bottom_hud_region.offset_bottom = -chrome_exclusion - _CHROME_SEPARATION - _card_bark_lane
 	_bottom_hud_region.offset_top = _bottom_hud_region.offset_bottom - _BOTTOM_HUD_HEIGHT
 	_apply_action_bar_sizes(logical_size.y)
 	_apply_hud_text_sizes(logical_size.y)
@@ -2227,6 +2229,25 @@ func _explore_requests_modal(data: Dictionary, actions: Dictionary) -> bool:
 		return true
 	return data.has("situation_overlay")
 
+## The shell shows or removes card bubbles above the card row. The bottom HUD and the spatial rect move up by `px` and back at 0.
+func set_card_bark_lane(px: float) -> void:
+	if is_equal_approx(px, _card_bark_lane):
+		return
+	var moved := px - _card_bark_lane
+	_card_bark_lane = px
+	_apply_responsive_layout()
+	if _current_mode == &"explore" and camera != null:
+		camera.position.y += moved / maxf(camera.zoom.y, 0.001)
+		camera.reclamp()
+		_push_camera_follow_target()
+
+
+## The shell hands focus back here after a card bubble is dismissed.
+func focus_advance() -> void:
+	if _advance_btn.is_visible_in_tree() and not _advance_btn.disabled:
+		_advance_btn.grab_focus()
+
+
 func _explore_spatial_rect(layout: Dictionary) -> Rect2:
 	var logical_size: Vector2 = layout.get("logical_size", Vector2.ZERO)
 	if logical_size.x <= 0.0 or logical_size.y <= 0.0:
@@ -2243,6 +2264,7 @@ func _explore_spatial_rect(layout: Dictionary) -> Rect2:
 		- _CHROME_SEPARATION
 		- _BOTTOM_HUD_HEIGHT
 		- 12.0
+		- _card_bark_lane
 	)
 	return Rect2(
 		Vector2(left, top),
@@ -2331,15 +2353,20 @@ func _push_camera_follow_target() -> void:
 	match camera.mode:
 		BoardCameraController.Mode.FOLLOW_ACTOR:
 			if camera.target_id == _PARTY_TARGET:
-				camera.set_follow_target_local(_party_token_world())
+				camera.set_follow_target_local(_framed(_party_token_world()))
 			elif _situation_cells.has(camera.target_id):
-				camera.set_follow_target_local(_board.to_global(_board.map_to_local(_situation_cells[camera.target_id])))
+				camera.set_follow_target_local(_framed(_board.to_global(_board.map_to_local(_situation_cells[camera.target_id]))))
 			else:
 				# The locked situation is gone: follow the party.
 				camera.follow_party()
-				camera.set_follow_target_local(_party_token_world())
+				camera.set_follow_target_local(_framed(_party_token_world()))
 		BoardCameraController.Mode.FOLLOW_PARTY:
-			camera.set_follow_target_local(_party_token_world())
+			camera.set_follow_target_local(_framed(_party_token_world()))
+
+
+## The lane moves the bottom HUD up, so the view moves up by the same amount and the token keeps its distance to the HUD. 0 without a lane.
+func _framed(world_pos: Vector2) -> Vector2:
+	return world_pos + Vector2(0.0, _card_bark_lane / maxf(camera.zoom.y, 0.001))
 
 
 func _on_travel_segment(step_local: Vector2, duration: float) -> void:

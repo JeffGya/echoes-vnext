@@ -41,6 +41,7 @@ var _scene_by_flow_type: Dictionary = {}
 @onready var _why_card: StageWhyCard = %StageWhyCard
 @onready var _inventory_panels: Control = %InventoryPanels
 @onready var _feedback_layer: Control = %FeedbackLayer
+@onready var _card_bark_layer: BarkPopupLayer = %CardBarkLayer
 
 # The last stop mark: the snapshot's travel_why for the why card, and the control that holds the glyph.
 var _stop_why: Dictionary = {}
@@ -55,6 +56,11 @@ var _press_closed_card := false
 var _pres: Dictionary = {}
 # Health the last snapshot's burns took, one entry per Echo id: { before, amount }. Empty when nothing burned.
 var _burn_by_echo: Dictionary = {}
+# Card barks the last snapshot gave for Echoes that have a card: [{ key (echo id), line, anchor, clip }].
+var _card_barks: Array = []
+# "echo id|line" of each bubble the player dismissed. It lasts until a snapshot has no card barks, so a refresh
+# of the same list does not bring a dismissed bubble back.
+var _dismissed_barks: Dictionary = {}
 
 func _ready() -> void:
 	_scene_by_flow_type = {
@@ -72,6 +78,7 @@ func _ready() -> void:
 	_sync_chrome_layer_visibility()
 	_party_card.setup_party(StageWhyText.text("ui", "party_card_label"))
 	_party_card.card_pressed.connect(_on_party_card_pressed)
+	_card_bark_layer.dismissed.connect(_on_card_bark_dismissed)
 	_why_card.closed.connect(_on_why_closed)
 	_inventory_panels.action_requested.connect(_on_overlay_action_requested)
 	_inventory_panels.modal_requested.connect(_on_overlay_modal_requested)
@@ -89,6 +96,7 @@ func set_snapshot(snap: Dictionary) -> void:
 	# The screen first: on a travel snapshot it announces the walk, and the mark waits for its beat.
 	_show_overlay_for_type(str(snap.get("type", "")), snap)
 	_update_stop_mark(snap)
+	_update_card_barks(snap)
 	_inventory_panels.set_snapshot(snap)
 	_on_inventory_state_changed()
 
@@ -98,6 +106,7 @@ func set_layout(layout: Dictionary) -> void:
 	_apply_glyph_sizes()
 	if _active_overlay != null and _active_overlay.has_method("set_layout"):
 		_active_overlay.call("set_layout", _layout)
+	_sync_card_barks()
 	if _resolve_overlay != null and _resolve_overlay.has_method("set_layout"):
 		_resolve_overlay.call("set_layout", _layout)
 	if _active_modal_id != &"" and _can_refresh_active_modal_on_layout():
@@ -394,6 +403,58 @@ func _place_why_card() -> void:
 		maxf(_safe_rect.position.y, bar_top - _WHY_CARD_GAP - card_size.y))
 
 
+## The Echoes' own lines, drawn above their cards (D-59). Read from the snapshot like the stop mark. A line for an Echo
+## with no card in the bar is ignored. Only the stage explore snapshot carries them.
+func _update_card_barks(snap: Dictionary) -> void:
+	var data_v: Variant = snap.get("data", {})
+	var data: Dictionary = data_v if data_v is Dictionary else {}
+	var raw_v: Variant = data.get("card_barks", []) if str(snap.get("type", "")) == "flow.stage_explore" else []
+	var raw: Array = raw_v if raw_v is Array else []
+	if raw.is_empty():
+		_dismissed_barks.clear()
+	_card_barks = []
+	for row_v in raw:
+		var row: Dictionary = row_v if row_v is Dictionary else {}
+		var echo_id := str(row.get("echo_id", ""))
+		var line := str(row.get("line", ""))
+		var card := _card_for_id(echo_id)
+		if echo_id.is_empty() or line.is_empty() or card == null:
+			continue
+		_card_barks.append({ "key": echo_id, "line": line, "anchor": card, "clip": _echo_bar_scroll })
+	_sync_card_barks()
+
+
+func _card_for_id(echo_id: String) -> EchoCardItem:
+	for child in _echo_bar.get_children():
+		if child is EchoCardItem and not child.is_queued_for_deletion() and not echo_id.is_empty() and (child as EchoCardItem).actor_id() == echo_id:
+			return child as EchoCardItem
+	return null
+
+
+## Draws the bubbles that are not dismissed, and tells the screen how much lane to keep above the card row.
+func _sync_card_barks() -> void:
+	var size_v: Variant = _layout.get("logical_size", Vector2.ZERO)
+	var logical: Vector2 = size_v if size_v is Vector2 and (size_v as Vector2).x > 0.0 and (size_v as Vector2).y > 0.0 else get_viewport_rect().size
+	var live: Array = _card_barks.filter(func(e: Dictionary) -> bool: return not _dismissed_barks.has("%s|%s" % [e["key"], e["line"]]))
+	var fade := StopMarkMotion.pres(_pres, "reduced_motion_fade_seconds", 0.15) if StopMarkMotion.reduced else 0.15
+	_card_bark_layer.sync_card_barks(live, BarkPopupLayer.card_sizes(_pres, logical), _safe_rect, StopMarkMotion.reduced, fade)
+	if _active_overlay != null and _active_overlay.has_method("set_card_bark_lane"):
+		_active_overlay.call("set_card_bark_lane", maxf(BarkPopupLayer.card_lane_px(_pres, logical), _card_bark_layer.card_lane_needed()) if not live.is_empty() else 0.0)
+
+
+func _on_card_bark_dismissed(key: String) -> void:
+	for e: Dictionary in _card_barks:
+		if str(e["key"]) == key:
+			_dismissed_barks["%s|%s" % [key, e["line"]]] = true
+	_sync_card_barks()
+	_focus_advance()
+
+
+func _focus_advance() -> void:
+	if _active_overlay != null and _active_overlay.has_method("focus_advance"):
+		_active_overlay.call("focus_advance")
+
+
 func _on_why_closed() -> void:
 	if _why_opener != null and is_instance_valid(_why_opener) and _why_opener.is_visible_in_tree():
 		_why_opener.grab_focus()
@@ -402,6 +463,9 @@ func _on_why_closed() -> void:
 
 ## The next Advance has started: the old mark goes dim and the card closes. A new snapshot redraws both.
 func _on_advance_started() -> void:
+	for e: Dictionary in _card_barks:
+		_dismissed_barks["%s|%s" % [e["key"], e["line"]]] = true
+	_sync_card_barks()
 	_why_card.close()
 	_stop_motion_off()
 	if _stop_holder != null and not _mark_hidden:

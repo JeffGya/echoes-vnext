@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" path="res://ui/components/StageWhyCard.tscn" id="3_why"]
 [ext_resource type="PackedScene" path="res://ui/components/InventoryPanels.tscn" id="4_invpanels"]
 [ext_resource type="PackedScene" path="res://ui/components/FloatingNumber.tscn" id="5_number"]
+[ext_resource type="PackedScene" uid="uid://voice001_bark_popup_layer" path="res://ui/screens/combat/BarkPopupLayer.tscn" id="6_barklayer"]
 
 [node name="RealmShell" type="Control" unique_id=257620160]
 layout_mode = 3
@@ -99,6 +100,10 @@ layout_mode = 0
 
 [node name="FloatingNumber6" parent="ChromeLayer/ChromeRoot/FeedbackLayer" instance=ExtResource("5_number")]
 layout_mode = 0
+
+[node name="CardBarkLayer" parent="ChromeLayer/ChromeRoot" instance=ExtResource("6_barklayer")]
+unique_name_in_owner = true
+layout_mode = 1
 
 [node name="StageWhyCard" parent="ChromeLayer/ChromeRoot" instance=ExtResource("3_why")]
 unique_name_in_owner = true
