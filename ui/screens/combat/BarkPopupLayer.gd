@@ -134,7 +134,7 @@ func clear_all() -> void:
 
 # ── card barks ───────────────────────────────────────────────────────────────
 # A card bubble sits above one Control (an Echo card), has no speaker name and stays until it is
-# dismissed. Placement follows the card every frame, so a scrolled or resized bar keeps the bubble on it.
+# dismissed. It is an overlay (D-89): it never changes any layout. Placement follows the card every frame.
 
 const _CARD_MIN_WIDTH: float = 96.0
 const _CARD_TAIL_INSET: float = 12.0
@@ -148,7 +148,7 @@ var _card_bounds: Rect2 = Rect2()
 
 
 ## Sizes of the card bubble, all from the logical screen size. Heights are shares of the height, the
-## width is a share of the width; each has a floor and a cap. `lane` is the room the bubble needs above the card row.
+## width is a share of the width; each has a floor and a cap.
 static func card_sizes(pres: Dictionary, logical: Vector2) -> Dictionary:
 	var bubble := maxf(CARD_MIN_TARGET, ShareSize.px(pres, "card_bark_bubble", logical.y, 0.0667, 48.0, 64.0))
 	var tail := ShareSize.px(pres, "card_bark_tail", logical.y, 0.0125, 9.0, 14.0)
@@ -156,12 +156,7 @@ static func card_sizes(pres: Dictionary, logical: Vector2) -> Dictionary:
 	return {
 		"bubble_h": bubble, "tail_h": tail, "tail_w": roundf(tail * 16.0 / 9.0), "gap": gap,
 		"max_w": ShareSize.px(pres, "card_bark_width", logical.x, 0.21, 220.0, 340.0),
-		"lane": bubble + tail + gap,
 	}
-
-
-static func card_lane_px(pres: Dictionary, logical: Vector2) -> float:
-	return float(card_sizes(pres, logical)["lane"])
 
 
 ## Makes the card bubbles equal `entries`: [{ key, line, anchor: Control, clip: Control or null }].
@@ -185,15 +180,6 @@ func sync_card_barks(entries: Array, sizes: Dictionary, bounds: Rect2, reduced: 
 		_size_card(key)
 	_place_cards()
 	set_process(not _card_popups.is_empty())
-
-
-## The room the shown bubbles need above the card row: the tallest bubble with its tail, and the gap. 0 with none.
-## A long line wraps to a taller bubble than the base lane, so the shell uses the larger of the two.
-func card_lane_needed() -> float:
-	var tallest := 0.0
-	for entry: Dictionary in _card_popups.values():
-		tallest = maxf(tallest, (entry["node"] as Control).get_combined_minimum_size().y)
-	return tallest + float(_card_sizes.get("gap", 4.0)) if tallest > 0.0 else 0.0
 
 
 func clear_card_barks() -> void:
@@ -305,7 +291,8 @@ func _place_cards() -> void:
 		var popup: Control = item["popup"]
 		var card: Rect2 = item["card"]
 		var x := maxf(float(item["x"]), left)
-		popup.position = Vector2(x, card.position.y - gap - popup.size.y)
+		# Fully above the card. Only a card too near the top of the bounds moves the bubble down (it stays on screen).
+		popup.position = Vector2(x, maxf(card.position.y - gap - popup.size.y, _card_bounds.position.y))
 		popup.pivot_offset = Vector2(popup.size.x * 0.5, popup.size.y)
 		var tail := popup.get_node("BarkTailRow/BarkTail") as Control
 		tail.position.x = clampf(card.get_center().x - x - tail.size.x * 0.5, _CARD_TAIL_INSET, maxf(_CARD_TAIL_INSET, popup.size.x - tail.size.x - _CARD_TAIL_INSET))

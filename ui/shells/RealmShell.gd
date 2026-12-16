@@ -431,15 +431,13 @@ func _card_for_id(echo_id: String) -> EchoCardItem:
 	return null
 
 
-## Draws the bubbles that are not dismissed, and tells the screen how much lane to keep above the card row.
+## Draws the bubbles that are not dismissed. They are an overlay: the screen is told nothing.
 func _sync_card_barks() -> void:
 	var size_v: Variant = _layout.get("logical_size", Vector2.ZERO)
 	var logical: Vector2 = size_v if size_v is Vector2 and (size_v as Vector2).x > 0.0 and (size_v as Vector2).y > 0.0 else get_viewport_rect().size
 	var live: Array = _card_barks.filter(func(e: Dictionary) -> bool: return not _dismissed_barks.has("%s|%s" % [e["key"], e["line"]]))
 	var fade := StopMarkMotion.pres(_pres, "reduced_motion_fade_seconds", 0.15) if StopMarkMotion.reduced else 0.15
 	_card_bark_layer.sync_card_barks(live, BarkPopupLayer.card_sizes(_pres, logical), _safe_rect, StopMarkMotion.reduced, fade)
-	if _active_overlay != null and _active_overlay.has_method("set_card_bark_lane"):
-		_active_overlay.call("set_card_bark_lane", maxf(BarkPopupLayer.card_lane_px(_pres, logical), _card_bark_layer.card_lane_needed()) if not live.is_empty() else 0.0)
 
 
 func _on_card_bark_dismissed(key: String) -> void:
