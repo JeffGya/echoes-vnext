@@ -64,6 +64,12 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("explore_p5/card_barks_carry_journey", Callable(StageExploreP5Tests, "_t_card_barks_carry_journey"))
 	runner.register_test("explore_p5/card_barks_save_round_trip", Callable(StageExploreP5Tests, "_t_card_barks_save_round_trip"))
 	runner.register_test("explore_p5/card_barks_no_rng_source", Callable(StageExploreP5Tests, "_t_card_barks_no_rng_source"))
+	runner.register_test("explore_p5/bond_fields_absent_without_bonds", Callable(StageExploreP5Tests, "_t_bond_fields_absent_without_bonds"))
+	runner.register_test("explore_p5/bond_tags_count_shown_partners", Callable(StageExploreP5Tests, "_t_bond_tags_count_shown_partners"))
+	runner.register_test("explore_p5/bond_rows_equal_party_screen_rows", Callable(StageExploreP5Tests, "_t_bond_rows_equal_party_screen_rows"))
+	runner.register_test("explore_p5/bond_rows_left_behind_flag", Callable(StageExploreP5Tests, "_t_bond_rows_left_behind_flag"))
+	runner.register_test("explore_p5/bond_fields_deterministic_and_pure", Callable(StageExploreP5Tests, "_t_bond_fields_deterministic_and_pure"))
+	runner.register_test("explore_p5/bond_fields_no_rng_source", Callable(StageExploreP5Tests, "_t_bond_fields_no_rng_source"))
 	runner.register_test("explore_p5/anansi_snippet_on_first_entry",              Callable(StageExploreP5Tests, "_t_anansi_snippet_on_first_entry"))
 	runner.register_test("explore_p5/travel_beat_determinism_same_seed",          Callable(StageExploreP5Tests, "_t_travel_beat_determinism_same_seed"))
 	runner.register_test("explore_p5/travel_beat_gated_on_non_advance_refresh",   Callable(StageExploreP5Tests, "_t_travel_beat_gated_on_non_advance_refresh"))
@@ -1167,8 +1173,144 @@ static func _t_card_barks_save_round_trip() -> Dictionary:
 
 
 static func _t_card_barks_no_rng_source() -> Dictionary:
-	var text := FileAccess.get_file_as_string("res://core/realms/StageBarksScript.gd")
+	var text := FileAccess.get_file_as_string("res://core/realms/StageBarks.gd")
 	for token in ["randf", "randi", "randomize", "rand_range", "RandomNumberGenerator", "get_unix_time", "Time.get_", "print("]:
 		if text.contains(token):
 			return { "ok": false, "error": "StageBarksScript.gd contains forbidden token '%s'" % token }
+	return { "ok": true }
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# party_preview bond_tags and bonds (D-58): present only when non-empty.
+# ═══════════════════════════════════════════════════════════════════════════
+static func _bond_runtime(tag: String) -> FlowRuntime:
+	var rt := _card_runtime(tag)
+	var sanctum: Dictionary = rt.flow_ctx.save_data["sanctum"]
+	var roster: Array = []
+	for i in range(5):
+		roster.append({ "id": "p%d" % i, "name": "Echo %d" % i, "rank": 1, "archetype_birth": "canny",
+			"calling_origin": "", "emotion": { "fear_current": 0, "morale_current": 50 } })
+	sanctum["roster"] = roster
+	sanctum["active_party_ids"] = ["p0", "p1", "p2", "p3"]
+	return rt
+
+
+## p0-p1 Friendly (40, met), p0-p2 Wary (-20, met), p0-p3 Friendly but unmet, p0-p4 Wary (-20) shown by a rescue event.
+static func _set_real_bonds(rt: FlowRuntime) -> void:
+	var cfg: Dictionary = ConfigService.get_bond_cfg(rt.config_service)
+	var bonds: Array = []
+	for row_v: Variant in [["p0", "p1", 40], ["p0", "p2", -20], ["p0", "p3", 40], ["p0", "p4", -20]]:
+		var row: Array = row_v
+		bonds = BondService.apply_pair_changes(bonds, [{ "a": str(row[0]), "b": str(row[1]), "delta": int(row[2]),
+			"reason": "t", "event_key": "bond.rescue" if str(row[1]) == "p4" else "" }], cfg, null, 0)
+	bonds = BondService.record_met(bonds, [["p0", "p1"], ["p0", "p2"]], "test", 0)
+	(rt.flow_ctx.save_data["sanctum"] as Dictionary)["bonds"] = bonds
+
+
+static func _preview(rt: FlowRuntime) -> Array:
+	return StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)["data"]["party_preview"]
+
+
+static func _t_bond_fields_absent_without_bonds() -> Dictionary:
+	var rt := _bond_runtime("bf_absent")
+	var before := var_to_str(StageExploreSnapshotBuilder.build(rt.flow_ctx, 0))
+	(rt.flow_ctx.save_data["sanctum"] as Dictionary)["bonds"] = []
+	for row_v in _preview(rt):
+		if (row_v as Dictionary).has("bond_tags") or (row_v as Dictionary).has("bonds"):
+			return { "ok": false, "error": "empty bonds must add no key" }
+	if var_to_str(StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)) != before:
+		return { "ok": false, "error": "no bonds must leave the snapshot byte-equal" }
+	# Met-only strength-0 pair: shown, tier 0, no tag, one row.
+	var bonds: Array = BondService.record_met([], [["p0", "p1"]], "test", 0)
+	(rt.flow_ctx.save_data["sanctum"] as Dictionary)["bonds"] = bonds
+	var row0: Dictionary = _preview(rt)[0]
+	if row0.has("bond_tags") or (row0.get("bonds", []) as Array).size() != 1:
+		return { "ok": false, "error": "a met neutral pair gives a row and no tag: %s" % str(row0) }
+	return { "ok": true }
+
+
+static func _t_bond_tags_count_shown_partners() -> Dictionary:
+	var rt := _bond_runtime("bf_tags")
+	_set_real_bonds(rt)
+	var pv := _preview(rt)
+	var tags0: Dictionary = pv[0].get("bond_tags", {})
+	# p3 is unmet and not counted; p4 is shown by an event and strained.
+	if tags0 != { "close": 1, "strained": 2 }:
+		return { "ok": false, "error": "p0 tags wrong: %s" % str(tags0) }
+	if pv[1].get("bond_tags", {}) != { "close": 1 } or pv[2].get("bond_tags", {}) != { "strained": 1 }:
+		return { "ok": false, "error": "p1/p2 tags wrong: %s %s" % [str(pv[1].get("bond_tags")), str(pv[2].get("bond_tags"))] }
+	if pv[3].has("bond_tags") or pv[3].has("bonds"):
+		return { "ok": false, "error": "unmet pair must add no key to p3" }
+	for key in (pv[0]["bond_tags"] as Dictionary):
+		if int(pv[0]["bond_tags"][key]) <= 0:
+			return { "ok": false, "error": "a zero count must have no key" }
+	return { "ok": true }
+
+
+static func _t_bond_rows_equal_party_screen_rows() -> Dictionary:
+	var rt := _bond_runtime("bf_rows")
+	_set_real_bonds(rt)
+	var screen: Array = FlowEchoPartyState.build_snapshot(rt.flow_ctx, 0)["data"]["echoes"]
+	var pv := _preview(rt)
+	var checked := 0
+	for p_v in pv:
+		var p: Dictionary = p_v
+		var want: Array = []
+		for e_v in screen:
+			if str((e_v as Dictionary)["id"]) == str(p["id"]):
+				want = (e_v as Dictionary)["bond_entries"]
+		var got: Array = p.get("bonds", [])
+		if got.size() != want.size():
+			return { "ok": false, "error": "%s row count %d vs party screen %d" % [str(p["id"]), got.size(), want.size()] }
+		for i in range(got.size()):
+			var g: Dictionary = (got[i] as Dictionary).duplicate()
+			g.erase("left_behind")
+			if g != want[i]:
+				return { "ok": false, "error": "%s row %d differs: %s vs %s" % [str(p["id"]), i, str(g), str(want[i])] }
+			checked += 1
+	if checked != 5:
+		return { "ok": false, "error": "fixture too thin, only %d rows compared" % checked }
+	return { "ok": true }
+
+
+static func _t_bond_rows_left_behind_flag() -> Dictionary:
+	var rt := _bond_runtime("bf_left")
+	_set_real_bonds(rt)
+	var sanctum: Dictionary = rt.flow_ctx.save_data["sanctum"]
+	sanctum["bonds"] = BondService.apply_marks(sanctum["bonds"], [{ "a": "p0", "b": "p2", "mark": BondService.MARK_LEFT_BEHIND }])
+	for row_v in _preview(rt)[0]["bonds"]:
+		var row: Dictionary = row_v
+		var want := str(row["echo_id"]) == "p2"
+		if bool(row.get("left_behind", false)) != want or (row.has("left_behind") and not want):
+			return { "ok": false, "error": "left_behind wrong on %s: %s" % [str(row["echo_id"]), str(row)] }
+	var p2_rows: Array = _preview(rt)[2]["bonds"]
+	if not bool((p2_rows[0] as Dictionary).get("left_behind", false)):
+		return { "ok": false, "error": "the mark must show from either side of the pair" }
+	return { "ok": true }
+
+
+static func _t_bond_fields_deterministic_and_pure() -> Dictionary:
+	var rt := _bond_runtime("bf_pure")
+	_set_real_bonds(rt)
+	var bonds_before := var_to_str((rt.flow_ctx.save_data["sanctum"] as Dictionary)["bonds"])
+	var a := var_to_str(StageExploreSnapshotBuilder.build(rt.flow_ctx, 0))
+	var b := var_to_str(StageExploreSnapshotBuilder.build(rt.flow_ctx, 0))
+	if a != b:
+		return { "ok": false, "error": "two builds differ" }
+	if var_to_str((rt.flow_ctx.save_data["sanctum"] as Dictionary)["bonds"]) != bonds_before:
+		return { "ok": false, "error": "the build wrote to the bonds" }
+	var row: Dictionary = _preview(rt)[0]["bonds"][0]
+	row["tier"] = 99
+	if int(_preview(rt)[0]["bonds"][0]["tier"]) == 99:
+		return { "ok": false, "error": "snapshot rows alias the save" }
+	return { "ok": true }
+
+
+static func _t_bond_fields_no_rng_source() -> Dictionary:
+	var text := FileAccess.get_file_as_string("res://core/state/flow/states/venture/StageExploreSnapshotBuilder.gd")
+	if text.is_empty():
+		return { "ok": false, "error": "builder file not read" }
+	for token in ["randf", "randi", "randomize", "rand_range", "RandomNumberGenerator", "get_unix_time", "Time.get_", "print("]:
+		if text.contains(token):
+			return { "ok": false, "error": "StageExploreSnapshotBuilder.gd contains forbidden token '%s'" % token }
 	return { "ok": true }

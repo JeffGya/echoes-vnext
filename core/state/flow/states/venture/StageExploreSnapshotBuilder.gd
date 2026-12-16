@@ -8,6 +8,9 @@ const EmotionServiceScript    := preload("res://core/emotion/EmotionService.gd")
 const StageBarksScript        := preload("res://core/realms/StageBarks.gd")
 
 const StageTerrainScript      := preload("res://core/realms/StageTerrain.gd")        # V2-STAGE-004-P2
+## Tier 2 is Friendly, tier -1 is Wary (BondService.TIER_NAMES).
+const BOND_TAG_CLOSE_TIER: int = 2
+const BOND_TAG_STRAINED_TIER: int = -1
 const StageStopPolicyScript   := preload("res://core/movement/StageStopPolicy.gd")
 
 ## V2-INFRA-003 Phase 5 Slice B.
@@ -230,6 +233,11 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 	var party_preview: Array = []
 	var pp_damage := _dict(explore_map.get("stage_damage", {}))
 	var party_max := ConfigService.get_party_max_size(flow_ctx.config_service)
+	var pp_bonds_v: Variant = sanctum.get("bonds", [])
+	var pp_bonds: Array = pp_bonds_v if pp_bonds_v is Array else []
+	var pp_bond_cfg: Dictionary = {}
+	if not pp_bonds.is_empty():
+		pp_bond_cfg = ConfigService.get_bond_cfg(flow_ctx.config_service)
 	for echo_id_v in active_ids:
 		if party_preview.size() >= party_max:
 			break
@@ -252,6 +260,8 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 					"calling_origin":   str(echo.get("calling_origin", "")),
 					"emotional_status": pp_emotional_status,
 				})
+				if not pp_bonds.is_empty():
+					_add_bond_fields(party_preview.back(), pp_bonds, roster, pp_bond_cfg)
 				break
 
 	var is_exploring := party_state == StageExploreModelScript.STATE_EXPLORING
@@ -496,6 +506,38 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 
 
 ## The waiting bond stop: { echo_id, name, cause, candidates: [{ echo_id, name, band, reluctant }] } in party order; {} when none.
+## Adds `bond_tags` and `bonds` to one party_preview row, each only when non-empty.
+## Rows come from BondService.entries_for over shown_partners: the call the party screen makes.
+## close = tier >= BOND_TAG_CLOSE_TIER (Friendly), strained = tier <= BOND_TAG_STRAINED_TIER (Wary).
+static func _add_bond_fields(row: Dictionary, bonds: Array, roster: Array, bond_cfg: Dictionary) -> void:
+	var id := str(row.get("id", ""))
+	var partners: Array = BondService.shown_partners(bonds, id)
+	if partners.is_empty():
+		return
+	var rows: Array = BondService.entries_for(id, partners, roster, bonds, bond_cfg)
+	var close := 0
+	var strained := 0
+	for r_v in rows:
+		var r: Dictionary = r_v
+		var tier := int(r.get("tier", 0))
+		if tier >= BOND_TAG_CLOSE_TIER:
+			close += 1
+		elif tier <= BOND_TAG_STRAINED_TIER:
+			strained += 1
+		var marks_v: Variant = BondService.get_edge(bonds, id, str(r.get("echo_id", ""))).get("marks", [])
+		if marks_v is Array and BondService.MARK_LEFT_BEHIND in (marks_v as Array):
+			r["left_behind"] = true
+	var tags: Dictionary = {}
+	if close > 0:
+		tags["close"] = close
+	if strained > 0:
+		tags["strained"] = strained
+	if not tags.is_empty():
+		row["bond_tags"] = tags
+	if not rows.is_empty():
+		row["bonds"] = rows
+
+
 static func _project_bond_interrupt(explore_map: Dictionary, roster: Array) -> Dictionary:
 	var raw := _dict(explore_map.get("pending_bond_interrupt", {}))
 	if raw.is_empty():
