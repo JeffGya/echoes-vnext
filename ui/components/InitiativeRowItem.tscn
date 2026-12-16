@@ -9,6 +9,7 @@ script = ExtResource("1_initiative_row")
 [node name="NameLabel" type="Label" parent="."]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"TurnOrderText"
 custom_minimum_size = Vector2(155, 0)
 theme_override_font_sizes/font_size = 13
 clip_text = true
@@ -16,6 +17,7 @@ clip_text = true
 [node name="ActionLabel" type="Label" parent="."]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"TurnOrderText"
 custom_minimum_size = Vector2(70, 0)
 theme_override_font_sizes/font_size = 12
 clip_text = true
@@ -23,6 +25,7 @@ clip_text = true
 [node name="EmotionLabel" type="Label" parent="."]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"TurnOrderText"
 custom_minimum_size = Vector2(70, 0)
 theme_override_font_sizes/font_size = 11
 clip_text = true

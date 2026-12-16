@@ -1,5 +1,6 @@
 [gd_scene format=3 uid="uid://ddswlhwr2yiyy"]
 
+[ext_resource type="PackedScene" path="res://ui/components/TopLeftVignette.tscn" id="vig_topleft"]
 [ext_resource type="Script" uid="uid://t160frrrl5lf" path="res://ui/screens/venture/StageExploreScreen.gd" id="1_script"]
 [ext_resource type="TileSet" path="res://ui/shared/BoardTileSet.tres" id="2_tileset"]
 [ext_resource type="Script" uid="uid://dc3crtsdxar0j" path="res://ui/screens/venture/PartyTokenLayer.gd" id="3_ptl"]
@@ -389,6 +390,10 @@ zoom_to_pointer = true
 space_drag_pan = false
 zoom_levels = PackedFloat32Array(0.5, 1, 1.5, 2, 2.5)
 
+[node name="HudVignette" parent="." instance=ExtResource("vig_topleft")]
+unique_name_in_owner = true
+visible = false
+
 [node name="PackHudButton" parent="." instance=ExtResource("99_packhud")]
 unique_name_in_owner = true
 visible = false
@@ -408,7 +413,7 @@ offset_top = 16.0
 offset_right = 536.0
 offset_bottom = 72.0
 mouse_filter = 2
-theme_type_variation = &"RealmExploreHudCard"
+theme_type_variation = &"RealmExploreHudBare"
 
 [node name="HudContent" type="HBoxContainer" parent="HudStrip" unique_id=15854928]
 layout_mode = 2
@@ -419,7 +424,7 @@ theme_override_constants/separation = 24
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
-theme_type_variation = &"RealmExploreHudPrimary"
+theme_type_variation = &"RealmHudOutlinePrimary"
 text = "Turn 0"
 vertical_alignment = 1
 
@@ -428,7 +433,7 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
-theme_type_variation = &"RealmExploreHudMeta"
+theme_type_variation = &"RealmHudOutlineMeta"
 text = "Objectives: 0 / 0"
 vertical_alignment = 1
 
@@ -436,7 +441,7 @@ vertical_alignment = 1
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
-theme_type_variation = &"RealmExploreHudState"
+theme_type_variation = &"RealmHudOutlineState"
 text = "Exploring"
 horizontal_alignment = 2
 vertical_alignment = 1

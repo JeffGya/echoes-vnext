@@ -217,6 +217,7 @@ var _cam_focus := Vector2.ZERO
 # Hidden, pooled Slot nodes authored in the scene. The script sets texture region, position, modulate and visible only.
 @onready var _hazard_fx:          Node2D         = %HazardFx
 @onready var _hud_strip:          PanelContainer = $HudStrip
+@onready var _hud_vignette:       TopLeftVignette = %HudVignette
 @onready var _pack_hud:           Control        = %PackHudButton
 @onready var _turn_label:         Label          = %TurnLabel
 @onready var _objectives_label:   Label          = %ObjectivesLabel
@@ -471,6 +472,7 @@ func _enter_preview_mode(data: Dictionary, actions: Dictionary) -> void:
 	_cached_back_action  = back_v if back_v is Dictionary else {}
 
 	_hud_strip.hide()
+	_hud_vignette.hide()
 	_pack_hud.hide()
 	_hud_strip.modulate = Color.WHITE
 	_hud_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -732,6 +734,7 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 	_hud_strip.modulate = Color.WHITE
 	_hud_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_strip.show()
+	_hud_vignette.show()
 	var inventory_v: Variant = data.get("inventory", {})
 	_pack_hud.visible = inventory_v is Dictionary and not (inventory_v as Dictionary).is_empty()
 	if _pack_hud.visible:
@@ -2184,10 +2187,19 @@ func _apply_responsive_layout() -> void:
 	_bottom_hud_region.offset_bottom = -chrome_exclusion - _CHROME_SEPARATION
 	_bottom_hud_region.offset_top = _bottom_hud_region.offset_bottom - _BOTTOM_HUD_HEIGHT
 	_apply_action_bar_sizes(logical_size.y)
+	_apply_hud_text_sizes(logical_size.y)
 	_directive_badge.offset_right = -right
 	_directive_badge.offset_left = _directive_badge.offset_right - _DIRECTIVE_BADGE_WIDTH
 	_directive_badge.offset_top = top + (_TOP_HUD_HEIGHT - _DIRECTIVE_BADGE_HEIGHT) * 0.5
 	_directive_badge.offset_bottom = _directive_badge.offset_top + _DIRECTIVE_BADGE_HEIGHT
+
+## Top-left card without a panel: the outline width and the vignette are shares of the logical height, with a floor and a cap.
+func _apply_hud_text_sizes(logical_height: float) -> void:
+	var outline := int(ShareSize.px(_presentation, "hud_outline", logical_height, 0.0028, 2.0, 4.0))
+	for label: Label in [_turn_label, _objectives_label, _party_state_label]:
+		label.add_theme_constant_override("outline_size", outline)
+	_hud_vignette.fit(_presentation, "hud_vignette", logical_height, Vector3(0.778, 480.0, 840.0), Vector3(0.264, 150.0, 285.0))
+
 
 ## Path button widths and the quiet button height: a share of the logical height, with a floor and a cap. The primary height stays 56
 ## (the project CTA height): the bottom region is 32 step row + 12 gap + 56, and the camera frame reads that budget.

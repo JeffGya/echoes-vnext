@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/components/TopLeftVignette.gd" id="1_vignette"]
+
+[sub_resource type="Gradient" id="Gradient_vignette"]
+offsets = PackedFloat32Array(0, 0.55, 1)
+colors = PackedColorArray(0.078431375, 0.047058824, 0.03137255, 0.4, 0.078431375, 0.047058824, 0.03137255, 0.16, 0.078431375, 0.047058824, 0.03137255, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_vignette"]
+gradient = SubResource("Gradient_vignette")
+width = 128
+height = 128
+fill = 1
+fill_from = Vector2(0, 0)
+fill_to = Vector2(1, 0)
+
+[node name="TopLeftVignette" type="TextureRect"]
+anchors_preset = 0
+offset_right = 560.0
+offset_bottom = 190.0
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_vignette")
+expand_mode = 1
+stretch_mode = 0
+script = ExtResource("1_vignette")

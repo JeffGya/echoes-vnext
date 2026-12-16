@@ -1,5 +1,6 @@
 [gd_scene format=3 uid="uid://b3k2n8qvx4r1m"]
 
+[ext_resource type="PackedScene" path="res://ui/components/TopLeftVignette.tscn" id="vig_topleft"]
 [ext_resource type="Script" uid="uid://dtgdie4phqgyg" path="res://ui/screens/combat/CombatBoardScreen.gd" id="1_script"]
 [ext_resource type="TileSet" path="res://ui/shared/BoardTileSet.tres" id="2_tileset"]
 [ext_resource type="Script" uid="uid://4pvmnr0qinn4" path="res://ui/screens/combat/CombatTokenLayer.gd" id="3_token_layer"]
@@ -41,12 +42,11 @@ fill_to = Vector2(1, 0.5)
 [sub_resource type="Resource" id="Resource_combat_visual_config"]
 script = ExtResource("6_visual_config")
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_initiative"]
+[sub_resource type="StyleBoxEmpty" id="StyleBoxFlat_initiative"]
 content_margin_left = 8.0
 content_margin_top = 8.0
 content_margin_right = 8.0
 content_margin_bottom = 8.0
-bg_color = Color(0, 0, 0, 0.6)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_stall_line"]
 content_margin_left = 12.0
@@ -520,6 +520,10 @@ tooltip_text = "Recenter on party"
 
 [node name="AutoTimer" type="Timer" parent="." unique_id=100000011]
 wait_time = 1.2
+
+[node name="InitiativeVignette" parent="." instance=ExtResource("vig_topleft")]
+unique_name_in_owner = true
+visible = false
 
 [node name="InitiativePanel" type="PanelContainer" parent="." unique_id=100000007]
 visible = false

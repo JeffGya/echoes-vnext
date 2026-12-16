@@ -784,6 +784,12 @@ shadow_color = Color(0.039215688, 0.05490196, 0.047058824, 0.24)
 shadow_size = 8
 shadow_offset = Vector2(0, 3)
 
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_realm_hud_bare"]
+content_margin_left = 16.0
+content_margin_top = 10.0
+content_margin_right = 16.0
+content_margin_bottom = 10.0
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_sanctum_warm_secondary_normal"]
 content_margin_left = 14.0
 content_margin_top = 10.0
@@ -1906,6 +1912,30 @@ RealmContactOptionUnavailable/base_type = &"PanelContainer"
 RealmContactOptionUnavailable/styles/panel = SubResource("StyleBoxFlat_realm_contact_option_unavailable")
 RealmExploreHudCard/base_type = &"PanelContainer"
 RealmExploreHudCard/styles/panel = SubResource("StyleBoxFlat_realm_explore_hud")
+RealmExploreHudBare/base_type = &"PanelContainer"
+RealmExploreHudBare/styles/panel = SubResource("StyleBoxEmpty_realm_hud_bare")
+RealmHudOutlineMeta/base_type = &"Label"
+RealmHudOutlineMeta/colors/font_color = Color(1, 0.972549, 0.8627451, 1)
+RealmHudOutlineMeta/colors/font_outline_color = Color(0.16470589, 0.101960786, 0.078431375, 1)
+RealmHudOutlineMeta/constants/outline_size = 2
+RealmHudOutlineMeta/font_sizes/font_size = 15
+RealmHudOutlineMeta/fonts/font = ExtResource("11_r5n68")
+RealmHudOutlinePrimary/base_type = &"Label"
+RealmHudOutlinePrimary/colors/font_color = Color(1, 0.972549, 0.8627451, 1)
+RealmHudOutlinePrimary/colors/font_outline_color = Color(0.16470589, 0.101960786, 0.078431375, 1)
+RealmHudOutlinePrimary/constants/outline_size = 2
+RealmHudOutlinePrimary/font_sizes/font_size = 16
+RealmHudOutlinePrimary/fonts/font = ExtResource("1_0ml50")
+RealmHudOutlineState/base_type = &"Label"
+RealmHudOutlineState/colors/font_color = Color(1, 0.972549, 0.8627451, 1)
+RealmHudOutlineState/colors/font_outline_color = Color(0.16470589, 0.101960786, 0.078431375, 1)
+RealmHudOutlineState/constants/outline_size = 2
+RealmHudOutlineState/font_sizes/font_size = 15
+RealmHudOutlineState/fonts/font = ExtResource("1_k333i")
+TurnOrderText/base_type = &"Label"
+TurnOrderText/colors/font_color = Color(1, 0.972549, 0.8627451, 1)
+TurnOrderText/colors/font_outline_color = Color(0.16470589, 0.101960786, 0.078431375, 1)
+TurnOrderText/constants/outline_size = 2
 RealmExploreHudMeta/base_type = &"Label"
 RealmExploreHudMeta/colors/font_color = Color(0.23921569, 0.15686275, 0.09019608, 1)
 RealmExploreHudMeta/font_sizes/font_size = 15

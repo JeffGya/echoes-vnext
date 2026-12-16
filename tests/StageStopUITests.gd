@@ -41,6 +41,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/glyph_sits_on_portrait_corner_party_glyph_beside_label", Callable(StageStopUITests, "_t_glyph_corner"))
 	runner.register_test("stage_stop_ui/path_bar_sanctum_left_advance_right_sizes_by_share", Callable(StageStopUITests, "_t_path_bar"))
 	runner.register_test("stage_stop_ui/party_card_fitted_share_height_glyph_slot_holds_width", Callable(StageStopUITests, "_t_party_card_fitted"))
+	runner.register_test("stage_stop_ui/top_left_card_has_no_panel_outlined_text_vignette_by_share", Callable(StageStopUITests, "_t_hud_bare"))
 	runner.register_test("stage_stop_ui/why_card_above_icon_inside_safe_area_above_advance_bar", Callable(StageStopUITests, "_t_why_place"))
 	runner.register_test("stage_stop_ui/overlay_opens_after_the_mark_lands", Callable(StageStopUITests, "_t_overlay_after_mark"))
 	runner.register_test("stage_stop_ui/token_tap_closes_open_why_card", Callable(StageStopUITests, "_t_token_tap_closes"))
@@ -1792,6 +1793,41 @@ static func _t_party_card_fitted() -> Dictionary:
 			error = "%s: the party label must not be clipped away" % str(_LOGICAL[i])
 		elif card.get_global_rect().size.y < 48.0:
 			error = "%s: party card below the 48 touch target" % str(_LOGICAL[i])
+		m[0].free()
+		if error != "":
+			return { "ok": false, "error": error }
+	return { "ok": true }
+
+
+## Expected [vignette width, vignette height, outline px] at each size above (share 0.778 and 0.264 of height, floors 480 and 150, caps 840 and 285; outline 0.0028 of height, floor 2, cap 4).
+const _HUD_SIZES: Array = [[480.0, 150.0, 2], [560.0, 190.0, 2], [672.0, 228.0, 2]]
+
+
+## The top-left card has an empty panel, cream outlined text and a soft vignette sized by share; the vignette ignores the pointer.
+static func _t_hud_bare() -> Dictionary:
+	var theme := load("res://assets/theme/LivingTreeSystem.tres") as Theme
+	for i in range(_LOGICAL.size()):
+		var m := _mount(StageScene, _LOGICAL[i])
+		var screen := m[1] as Control
+		screen.call("set_layout", { "profile": &"standard", "logical_size": Vector2(_LOGICAL[i]), "safe_insets": Vector4.ZERO })
+		screen.call("set_snapshot", _snap("", ""))
+		SanctumLayoutTests._force_control_layout(screen)
+		var strip := screen.get_node("HudStrip") as PanelContainer
+		var vig := screen.get_node("%HudVignette") as Control
+		var turn := screen.get_node("%TurnLabel") as Label
+		var want: Array = _HUD_SIZES[i]
+		var where := str(_LOGICAL[i])
+		var error := ""
+		if not (theme.get_stylebox("panel", strip.theme_type_variation) is StyleBoxEmpty):
+			error = "%s: the top-left card must have no panel background" % where
+		elif theme.get_color("font_color", turn.theme_type_variation).get_luminance() < 0.85 or theme.get_color("font_outline_color", turn.theme_type_variation).get_luminance() > 0.2:
+			error = "%s: the text must be cream with a dark outline" % where
+		elif turn.get_theme_constant("outline_size") != int(want[2]):
+			error = "%s: outline %d px, want %d" % [where, turn.get_theme_constant("outline_size"), int(want[2])]
+		elif not vig.visible or vig.mouse_filter != Control.MOUSE_FILTER_IGNORE or vig.get_index() > strip.get_index():
+			error = "%s: the vignette must show, ignore the pointer and sit behind the card" % where
+		elif vig.get_global_rect().position != Vector2.ZERO or vig.size != Vector2(want[0], want[1]):
+			error = "%s: vignette %s at %s, want %s at the corner" % [where, str(vig.size), str(vig.get_global_rect().position), str(Vector2(want[0], want[1]))]
 		m[0].free()
 		if error != "":
 			return { "ok": false, "error": error }

@@ -2588,11 +2588,11 @@ static func _t_stage_explore_in_tree_vertical_regions() -> Dictionary:
 				or stage_info.visible or stage_info.mouse_filter != Control.MOUSE_FILTER_IGNORE:
 			viewport.free()
 			return { "ok": false, "error": "Explore entry left a stale preview panel or failed to show its authored HUD cluster" }
-		if hud_card.theme_type_variation != &"RealmExploreHudCard" \
+		if hud_card.theme_type_variation != &"RealmExploreHudBare" \
 				or not is_equal_approx(hud_rect.size.x, float(case["hud_width"])) \
 				or not is_equal_approx(hud_rect.size.y, 56.0):
 			viewport.free()
-			return { "ok": false, "error": "StageExplore HUD is not the capped Living Tree card at %s: %s" % [str(case["name"]), str(hud_rect)] }
+			return { "ok": false, "error": "StageExplore HUD is not the capped panel-less card at %s: %s" % [str(case["name"]), str(hud_rect)] }
 		if hud_rect.position.x < safe_left - 0.5 \
 				or hud_rect.position.y < safe_top - 0.5 \
 				or badge_rect.end.x > float(viewport_size.x) - safe_right + 0.5:
@@ -2619,20 +2619,22 @@ static func _t_stage_explore_in_tree_vertical_regions() -> Dictionary:
 				or party_state_label.text != "Exploring":
 			viewport.free()
 			return { "ok": false, "error": "StageExplore HUD lost one of its three canonical information fields" }
-		var hud_style := hud_card.get_theme_stylebox("panel") as StyleBoxFlat
-		if hud_style == null:
+		# The card has no panel: text reads through its outline. The test viewport has no theme, so read the theme resource.
+		var living_tree := load("res://assets/theme/LivingTreeSystem.tres") as Theme
+		if not (living_tree.get_stylebox("panel", hud_card.theme_type_variation) is StyleBoxEmpty):
 			viewport.free()
-			return { "ok": false, "error": "StageExplore HUD Living Tree style did not resolve" }
+			return { "ok": false, "error": "StageExplore HUD must have no panel background" }
 		for label in [turn_label, objectives_label, party_state_label]:
-			var contrast := _realm_contrast_ratio(label.get_theme_color("font_color"), hud_style.bg_color)
-			if label.get_theme_font_size("font_size") < 15 or contrast < 4.5:
+			var contrast := _realm_contrast_ratio(living_tree.get_color("font_color", label.theme_type_variation), living_tree.get_color("font_outline_color", label.theme_type_variation))
+			if living_tree.get_font_size("font_size", label.theme_type_variation) < 15 or contrast < 7.0 or label.get_theme_constant("outline_size") < 2:
 				viewport.free()
 				return {
 					"ok": false,
-					"error": "StageExplore HUD label %s is unreadable; size=%d contrast=%.2f" % [
+					"error": "StageExplore HUD label %s is unreadable; size=%d outline contrast=%.2f outline=%d" % [
 						label.name,
-						label.get_theme_font_size("font_size"),
+						living_tree.get_font_size("font_size", label.theme_type_variation),
 						contrast,
+						label.get_theme_constant("outline_size"),
 					],
 				}
 		if bottom_rect.end.y > echo_top - 12.0 + 0.5:
@@ -3264,6 +3266,13 @@ static func _t_realm_target_minima_and_spatial_caps() -> Dictionary:
 	if stage_explore == null:
 		return { "ok": false, "error": "Failed to instantiate StageExploreScreen" }
 	stage_explore.set("_hud_strip", stage_explore.get_node("HudStrip"))
+	stage_explore.set("_hud_vignette", stage_explore.get_node("%HudVignette"))
+	stage_explore.set("_turn_label", stage_explore.get_node("%TurnLabel"))
+	stage_explore.set("_objectives_label", stage_explore.get_node("%ObjectivesLabel"))
+	stage_explore.set("_party_state_label", stage_explore.get_node("%PartyStateLabel"))
+	stage_explore.set("_advance_btn", stage_explore.get_node("%AdvanceButton"))
+	stage_explore.set("_stage_complete_btn", stage_explore.get_node("%StageCompleteButton"))
+	stage_explore.set("_return_btn", stage_explore.get_node("%ReturnButton"))
 	stage_explore.set("_pack_hud", stage_explore.get_node("%PackHudButton"))
 	stage_explore.set("_stage_info", stage_explore.get_node("StageInfoPanel"))
 	stage_explore.set("_back_btn", stage_explore.get_node("%BackButton"))

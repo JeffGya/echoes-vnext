@@ -71,6 +71,7 @@ const PursueExitCue := preload("res://ui/screens/combat/CombatPursueExitCue.gd")
 @onready var _step_timer: Timer                     = $AutoTimer
 # COMBAT-002: Initiative panel overlay.
 @onready var _initiative_panel: PanelContainer      = $InitiativePanel
+@onready var _initiative_vignette: TopLeftVignette   = %InitiativeVignette
 @onready var _initiative_list: VBoxContainer        = $InitiativePanel/InitiativeList
 # COMBAT-005: Combat result overlay — shown when round_phase == "combat_end".
 @onready var _result_overlay: PanelContainer        = $CombatResultOverlay
@@ -152,6 +153,7 @@ var _presentation_board_size: Vector2i = Vector2i.ZERO
 # Cached actor projection from the latest snapshot — board-tap hit test and camera follow read it.
 var _last_actors: Array = []
 var _layout: Dictionary = {}
+var _presentation: Dictionary = {}
 # Stop-short step state: actor, report, held bark, and rows that switch word at settle.
 var _step_actor_id: String = ""
 var _step_stop_short: Dictionary = {}
@@ -251,6 +253,7 @@ func _ready() -> void:
 	_step_timer.timeout.connect(_on_step_timer_timeout)
 
 	_initiative_panel.visible = false
+	_initiative_panel.visibility_changed.connect(_sync_initiative_vignette)
 	_result_overlay.visible   = false
 	_end_combat_button.pressed.connect(_on_end_combat_pressed)
 
@@ -302,6 +305,8 @@ func set_snapshot(snap: Dictionary) -> void:
 	assert(snap.has("type"), "CombatBoardScreen: snapshot missing 'type'")
 	assert(snap.has("data"), "CombatBoardScreen: snapshot missing 'data'")
 	var data: Dictionary = snap["data"]
+	var pres_v: Variant = data.get("presentation", {})
+	_presentation = pres_v if pres_v is Dictionary else {}
 	# A repeat of the idle snapshot while the event closes, or after it closed, draws nothing: it would clear the board and bring the finds and the chooser back.
 	if str(snap["type"]) == PICKUP_TYPE and (_pickup_stage.is_closing() or _pickup_stage.is_closed()) and str(data.get("phase", "")) == "idle" \
 			and PickupSwapPlan.identity_of(data) == _pickup_stage.identity():
@@ -1761,13 +1766,13 @@ func _draw_initiative_panel(data: Dictionary) -> void:
 			_action_color_for_text(shown_text)
 		)
 		row.call("set_actor_id", actor_id)
+		row.call("set_outline_size", _turn_order_outline())
 		row.connect("row_pressed", select_board_target)
 		# V2-EMOTION-002: set unified emotional status per actor row.
 		var actor_d: Dictionary = actor_by_id.get(actor_id, {})
 		var emotion_str: String = str(actor_d.get("emotional_status", ""))
 		var emotion_label := row.get_node("%EmotionLabel") as Label
 		emotion_label.text = EmotionPresentation.display_name(emotion_str)
-		emotion_label.theme_type_variation = EmotionPresentation.text_theme(emotion_str)
 		emotion_label.visible = not emotion_str.is_empty() and not stop_row_ids.has(actor_id)
 
 	_initiative_panel.visible = true
@@ -2438,8 +2443,26 @@ func _on_recenter_pressed() -> void:
 	camera.follow_party()
 	_push_camera_follow_target()
 
+func _logical_height() -> float:
+	var size_v: Variant = _layout.get("logical_size", Vector2.ZERO)
+	if size_v is Vector2 and (size_v as Vector2).y > 0.0:
+		return (size_v as Vector2).y
+	return get_viewport_rect().size.y if is_inside_tree() else 720.0
+
+
+## Turn order text outline: a share of the logical height, with a floor and a cap.
+func _turn_order_outline() -> int:
+	return int(ShareSize.px(_presentation, "hud_outline", _logical_height(), 0.0028, 2.0, 4.0))
+
+
+func _sync_initiative_vignette() -> void:
+	_initiative_vignette.visible = _initiative_panel.visible
+
+
 func _apply_responsive_layout() -> void:
 	var insets: Vector4 = _layout.get("safe_insets", Vector4.ZERO)
+	if is_instance_valid(_initiative_vignette):
+		_initiative_vignette.fit(_presentation, "turn_vignette", _logical_height(), Vector3(0.556, 300.0, 600.0), Vector3(0.583, 300.0, 630.0))
 	if is_instance_valid(_pursue_exit_cue):
 		_pursue_exit_cue.set_safe_insets(insets)
 	var top := float(ceilf(insets.y))

@@ -21,6 +21,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("combat_ui/telegraph_delay_gates_waypoint_walk", Callable(CombatTokenPresentationTests, "_t_telegraph_delay_gates_waypoint_walk"))
 	runner.register_test("combat_ui/stop_short_screen_unselected_holds_then_shows", Callable(CombatTokenPresentationTests, "_t_screen_unselected"))
 	runner.register_test("combat_ui/stop_short_screen_selected_gets_bubble_no_hop", Callable(CombatTokenPresentationTests, "_t_screen_selected"))
+	runner.register_test("combat_ui/turn_order_no_panel_outlined_text_vignette_by_share", Callable(CombatTokenPresentationTests, "_t_turn_order_bare"))
 	for name in ["settle_clock_fires_once_after_walk", "settle_skips_unperformed_and_fast_is_instant", "settle_jumps_on_new_snapshot_without_event", "settle_does_not_rearm_on_repeat_snapshot", "selection_gate_and_hop_lift", "badge_only_for_decisive_source", "reason_and_row_text_come_from_bank", "nearest_enemy_angle_and_full_ring_fallback", "settle_diamond_gate_and_switch", "stance_arc_flag_gated_and_cleared", "ordinary_guard_clears_stop_flag", "row_text_fallback_unchanged", "motion_times_and_lift", "hop_curve_shape", "after_landing_windows", "guard_arc_is_continuous", "marker_shapes_and_scale", "pose_rises_holds_and_returns", "pose_fast_snaps_and_angle_freezes"]:
 		runner.register_test("combat_ui/stop_short_" + name, Callable(CombatTokenPresentationTests, "_t_" + name))
 
@@ -764,3 +765,35 @@ static func _t_pose_fast_snaps_and_angle_freezes() -> Dictionary:
 	if ordinary.stop_pose("echo_01") != "" or ordinary.pose_shape("echo_01") != "":
 		return { "ok": false, "error": "An Observe step gives no rest pose" }
 	return { "ok": true }
+
+
+## Turn order without a panel: empty panel style, cream outlined row text, a vignette sized by share that follows the panel's visibility.
+static func _t_turn_order_bare() -> Dictionary:
+	var sizes: Array = [[Vector2(540, 540), Vector2(300, 315), 2], [Vector2(720, 720), Vector2(400, 420), 2], [Vector2(864, 864), Vector2(480, 504), 2]]
+	var theme := load("res://assets/theme/LivingTreeSystem.tres") as Theme
+	var m := PaceUITests._mount(PaceUITests.CombatScene)
+	var screen: Node = m[1]
+	var err := ""
+	for want in sizes:
+		screen.call("set_layout", { "profile": &"standard", "logical_size": Vector2((want[0] as Vector2).y * 16.0 / 9.0, (want[0] as Vector2).y), "safe_insets": Vector4.ZERO })
+		screen.set_snapshot(_stop_snap(0, false))
+		var vig := screen.get_node("%InitiativeVignette") as Control
+		var panel := screen.get_node("InitiativePanel") as PanelContainer
+		var row := _first_row(screen)
+		var name_label := row.get_node("%NameLabel") as Label
+		if not (panel.get_theme_stylebox("panel") is StyleBoxEmpty):
+			err = "The turn order must have no panel background"
+		elif not vig.visible or vig.size != want[1]:
+			err = "Vignette %s, want %s at height %s" % [str(vig.size), str(want[1]), str((want[0] as Vector2).y)]
+		elif name_label.get_theme_constant("outline_size") != int(want[2]) or theme.get_color("font_outline_color", "TurnOrderText").get_luminance() > 0.2:
+			err = "Row text must carry the dark outline at %d px" % int(want[2])
+		elif name_label.theme_type_variation != &"TurnOrderText" or (row.get_node("%EmotionLabel") as Label).theme_type_variation != &"TurnOrderText":
+			err = "Row texts must use the TurnOrderText variation (emotion words are cream, not parchment colours)"
+		if not err.is_empty():
+			break
+	if err.is_empty():
+		screen.set_snapshot({ "type": "flow.encounter", "meta": { "t": 2 }, "data": { "encounter_id": "stop_ui", "board_cols": 4, "board_rows": 4, "round": 1, "round_phase": "actor_turn", "combat_over": false, "actors": [], "initiative_order": [], "active_initiative_index": 0, "objective_state": {}, "action_results": [] }, "actions": {} })
+		if (screen.get_node("%InitiativeVignette") as Control).visible:
+			err = "The vignette must hide with the empty turn order"
+	m[0].free()
+	return { "ok": err.is_empty(), "error": err }
