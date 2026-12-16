@@ -40,6 +40,7 @@ const _ALLY_PANEL_STYLE: StyleBox = preload("res://ui/components/EchoCardAllyAcc
 @onready var ally_badge: Label       = %AllyBadge
 @onready var companion_tag: Label    = %CompanionTag
 @onready var _stop_glyph: TextureRect = %StopGlyph
+@onready var _party_glyph_slot: Control = %PartyGlyphSlot
 @onready var party_label: Label = %PartyLabel
 @onready var _token_disc: Panel = %TokenDisc
 @onready var _portrait: ColorRect = %PortraitPanel
@@ -94,12 +95,27 @@ func _ready() -> void:
 	gui_input.connect(_on_gui_input)
 	mouse_exited.connect(_release_glyph)
 	_motion = StopMarkMotion.new(_stop_glyph, self)
+	_party_glyph_slot.item_rect_changed.connect(_place_party_glyph)
+	item_rect_changed.connect(_place_party_glyph)
 
 ## Side of the stop glyph in px. The glyph keeps its 1 px inset from the card corner.
 func set_stop_glyph_px(px: float) -> void:
 	_stop_glyph.custom_minimum_size = Vector2(px, px)
 	_stop_glyph.offset_right = _stop_glyph.offset_left + px
 	_stop_glyph.offset_bottom = _stop_glyph.offset_top + px
+	_party_glyph_slot.custom_minimum_size = Vector2(px, px)
+	_place_party_glyph()
+
+
+## The party card keeps a slot for the glyph beside the label, so the card does not change width when the mark appears.
+func _place_party_glyph() -> void:
+	if not _is_party:
+		return
+	var at := _party_glyph_slot.global_position - global_position
+	_stop_glyph.offset_right = at.x + _stop_glyph.custom_minimum_size.x
+	_stop_glyph.offset_bottom = at.y + _stop_glyph.custom_minimum_size.y
+	_stop_glyph.offset_left = at.x
+	_stop_glyph.offset_top = at.y
 
 
 ## Shows the stop glyph for `kind`, or hides it for "" or an unknown kind. Only a card that holds a
@@ -141,6 +157,8 @@ func setup_party(label: String) -> void:
 	_is_party = true
 	_actor_id = ""
 	portrait_label.visible = false
+	_portrait.color = Color.TRANSPARENT
+	_party_glyph_slot.visible = true
 	_token_disc.visible = true
 	hp_bar.visible = false
 	name_label.visible = false
@@ -149,6 +167,7 @@ func setup_party(label: String) -> void:
 	party_label.text = label
 	focus_mode = Control.FOCUS_ALL
 	accessibility_name = label
+	_place_party_glyph()
 
 
 func stop_glyph_rect() -> Rect2:

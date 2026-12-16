@@ -119,6 +119,7 @@ color = Color(0.07058824, 0.05490196, 0.047058824, 0)
 [node name="InfoCol" type="VBoxContainer" parent="VBoxContainer/BodyMargin/BodyRow" unique_id=1491086745]
 layout_mode = 2
 size_flags_horizontal = 3
+alignment = 1
 theme_override_constants/separation = 2
 
 [node name="HpBar" type="ProgressBar" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol" unique_id=334035574]
@@ -151,8 +152,7 @@ visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_fonts/font = ExtResource("3_5bj6p")
-theme_override_font_sizes/font_size = 14
-clip_text = true
+theme_override_font_sizes/font_size = 16
 
 [node name="SpiritBadge" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol" unique_id=300100001]
 unique_name_in_owner = true
@@ -211,6 +211,14 @@ theme_override_fonts/font = ExtResource("2_gnycu")
 theme_override_font_sizes/font_size = 12
 text = "Protect"
 
+
+[node name="PartyGlyphSlot" type="Control" parent="VBoxContainer/BodyMargin/BodyRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
 
 [node name="GlyphOverlay" type="Control" parent="."]
 layout_mode = 2

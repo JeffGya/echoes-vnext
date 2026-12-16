@@ -224,7 +224,7 @@ func _fit_echo_scroll() -> void:
 		return
 	var left_of_cards := 0.0
 	if _party_card.visible:
-		left_of_cards = _party_card.custom_minimum_size.x + _echo_bar_frame.get_theme_constant("separation")
+		left_of_cards = _party_card.get_combined_minimum_size().x + _echo_bar_frame.get_theme_constant("separation")
 	_echo_bar_scroll.custom_minimum_size.x = minf(_echo_bar.get_combined_minimum_size().x, maxf(0.0, _frame_width - left_of_cards))
 
 
@@ -334,7 +334,7 @@ func _update_stop_mark(snap: Dictionary) -> void:
 		_place_why_card()
 
 
-## Stop glyph sides: a share of the logical height, with a floor and a cap (config `glyph_card_*`, `glyph_why_*`).
+## Stop glyph sides and the party card height: a share of the logical height, with a floor and a cap (config `glyph_card_*`, `glyph_why_*`, `path_party_card_height_*`).
 func _apply_glyph_sizes() -> void:
 	if _party_card == null or _why_card == null:
 		return
@@ -342,6 +342,7 @@ func _apply_glyph_sizes() -> void:
 	var height := (size_v as Vector2).y if size_v is Vector2 else 720.0
 	var card_px := StopGlyphs.size_px(_pres, "glyph_card", height)
 	_party_card.set_stop_glyph_px(card_px)
+	_party_card.custom_minimum_size.y = ShareSize.px(_pres, "path_party_card_height", height, 0.072, 48.0, 64.0)
 	for child in _echo_bar.get_children():
 		if child is EchoCardItem:
 			(child as EchoCardItem).set_stop_glyph_px(card_px)

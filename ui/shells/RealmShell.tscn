@@ -52,8 +52,9 @@ alignment = 1
 [node name="PartyCard" parent="ChromeLayer/ChromeRoot/EchoBarFrame" instance=ExtResource("2_card")]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(168, 58)
+custom_minimum_size = Vector2(48, 52)
 layout_mode = 2
+size_flags_vertical = 4
 
 [node name="EchoBarScroll" type="ScrollContainer" parent="ChromeLayer/ChromeRoot/EchoBarFrame"]
 unique_name_in_owner = true

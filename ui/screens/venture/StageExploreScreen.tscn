@@ -494,29 +494,34 @@ grow_vertical = 0
 mouse_filter = 0
 theme_override_constants/separation = 12
 
+[node name="ReturnButton" type="Button" parent="BottomHudRegion/ActionBar" unique_id=123045742]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 48)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"ButtonQuietOutline"
+text = "To the Sanctum"
+
+[node name="BarSlot" type="Control" parent="BottomHudRegion/ActionBar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
 [node name="StageCompleteButton" type="Button" parent="BottomHudRegion/ActionBar" unique_id=1357924680]
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(180, 56)
 layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"ButtonPrimary"
+theme_type_variation = &"RealmModalPrimaryButton"
 text = "Stage Complete"
 
 [node name="AdvanceButton" type="Button" parent="BottomHudRegion/ActionBar" unique_id=176855801]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(160, 56)
+custom_minimum_size = Vector2(170, 56)
 layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"ButtonPrimary"
+theme_type_variation = &"RealmModalPrimaryButton"
 text = "Advance →"
-
-[node name="ReturnButton" type="Button" parent="BottomHudRegion/ActionBar" unique_id=123045742]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(140, 56)
-layout_mode = 2
-theme_type_variation = &"ButtonGhost"
-text = "To the Sanctum"
 
 [node name="BeginButton" type="Button" parent="BottomHudRegion/ActionBar" unique_id=174936907]
 unique_name_in_owner = true

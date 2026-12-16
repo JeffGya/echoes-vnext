@@ -224,6 +224,7 @@ var _cam_focus := Vector2.ZERO
 @onready var _stage_complete_btn: Button         = %StageCompleteButton
 @onready var _advance_btn:        Button         = %AdvanceButton
 @onready var _return_btn:         Button         = %ReturnButton
+@onready var _bar_slot:           Control        = %BarSlot
 @onready var _begin_btn:          Button         = %BeginButton
 @onready var _bottom_hud_region:  Control        = %BottomHudRegion
 @onready var _action_bar:         HBoxContainer  = %ActionBar
@@ -476,6 +477,7 @@ func _enter_preview_mode(data: Dictionary, actions: Dictionary) -> void:
 	_stage_complete_btn.hide()
 	_advance_btn.hide()
 	_return_btn.hide()
+	_bar_slot.hide()
 	_begin_btn.show()
 	_begin_btn.disabled = _cached_start_action.is_empty()
 	_stage_info.show()
@@ -737,6 +739,7 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 	_stage_complete_btn.show() if not _cached_stage_complete_action.is_empty() else _stage_complete_btn.hide()
 	_advance_btn.show()
 	_return_btn.show()
+	_bar_slot.show()
 	_begin_btn.hide()
 	_stage_info.hide()
 	_back_btn.hide()
@@ -2180,10 +2183,20 @@ func _apply_responsive_layout() -> void:
 	_bottom_hud_region.offset_right = -right
 	_bottom_hud_region.offset_bottom = -chrome_exclusion - _CHROME_SEPARATION
 	_bottom_hud_region.offset_top = _bottom_hud_region.offset_bottom - _BOTTOM_HUD_HEIGHT
+	_apply_action_bar_sizes(logical_size.y)
 	_directive_badge.offset_right = -right
 	_directive_badge.offset_left = _directive_badge.offset_right - _DIRECTIVE_BADGE_WIDTH
 	_directive_badge.offset_top = top + (_TOP_HUD_HEIGHT - _DIRECTIVE_BADGE_HEIGHT) * 0.5
 	_directive_badge.offset_bottom = _directive_badge.offset_top + _DIRECTIVE_BADGE_HEIGHT
+
+## Path button widths and the quiet button height: a share of the logical height, with a floor and a cap. The primary height stays 56
+## (the project CTA height): the bottom region is 32 step row + 12 gap + 56, and the camera frame reads that budget.
+func _apply_action_bar_sizes(logical_height: float) -> void:
+	var quiet_h := ShareSize.px(_presentation, "path_quiet_height", logical_height, 0.0667, 48.0, 56.0)
+	_advance_btn.custom_minimum_size.x = ShareSize.px(_presentation, "path_advance_width", logical_height, 0.236, 160.0, 260.0)
+	_stage_complete_btn.custom_minimum_size.x = ShareSize.px(_presentation, "path_complete_width", logical_height, 0.25, 180.0, 300.0)
+	_return_btn.custom_minimum_size = Vector2(ShareSize.px(_presentation, "path_quiet_width", logical_height, 0.208, 140.0, 220.0), quiet_h)
+
 
 func _explore_requests_modal(data: Dictionary, actions: Dictionary) -> bool:
 	if bool(data.get("return_confirm_requested", false)):

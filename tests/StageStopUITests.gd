@@ -38,7 +38,9 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/advance_ready_when_walk_ends_beats_never_block", Callable(StageStopUITests, "_t_lock_walk_end"))
 	runner.register_test("stage_stop_ui/press_in_stop_beats_cuts_them_one_advance", Callable(StageStopUITests, "_t_press_in_beats"))
 	runner.register_test("stage_stop_ui/step_row_crossed_is_budget_minus_commitment_depth", Callable(StageStopUITests, "_t_step_row_depth"))
-	runner.register_test("stage_stop_ui/glyph_sits_on_portrait_top_left_corner", Callable(StageStopUITests, "_t_glyph_corner"))
+	runner.register_test("stage_stop_ui/glyph_sits_on_portrait_corner_party_glyph_beside_label", Callable(StageStopUITests, "_t_glyph_corner"))
+	runner.register_test("stage_stop_ui/path_bar_sanctum_left_advance_right_sizes_by_share", Callable(StageStopUITests, "_t_path_bar"))
+	runner.register_test("stage_stop_ui/party_card_fitted_share_height_glyph_slot_holds_width", Callable(StageStopUITests, "_t_party_card_fitted"))
 	runner.register_test("stage_stop_ui/why_card_above_icon_inside_safe_area_above_advance_bar", Callable(StageStopUITests, "_t_why_place"))
 	runner.register_test("stage_stop_ui/overlay_opens_after_the_mark_lands", Callable(StageStopUITests, "_t_overlay_after_mark"))
 	runner.register_test("stage_stop_ui/token_tap_closes_open_why_card", Callable(StageStopUITests, "_t_token_tap_closes"))
@@ -219,12 +221,12 @@ static func _t_party_pinned() -> Dictionary:
 					return _fail(m, "%s: the party card must be the first child of the bar frame" % where)
 				if not card.visible or not view.encloses(rect):
 					return _fail(m, "%s: party card %s outside view %s" % [where, str(rect), str(view)])
-				if rect.size.x < 160.0 or rect.size.x > 176.0 or absf(rect.size.y - 58.0) > 1.0:
-					return _fail(m, "%s: party card must be about 168 x 58, got %s" % [where, str(rect.size)])
+				if rect.size.x < 150.0 or rect.size.x > 176.0 or absf(rect.size.y - 52.0) > 1.0:
+					return _fail(m, "%s: party card must be about 161 x 52, got %s" % [where, str(rect.size)])
 				if absf((first.position.x - rect.end.x) - 32.0) > 1.0:
 					return _fail(m, "%s: gap to the first Echo card must be 32, got %f" % [where, first.position.x - rect.end.x])
-				if not is_equal_approx(rect.position.y, first.position.y):
-					return _fail(m, "%s: party card must sit on the card row" % where)
+				if absf(rect.get_center().y - frame.get_global_rect().get_center().y) > 1.0:
+					return _fail(m, "%s: party card must be centred in the bar" % where)
 				var scrolls := scroll.get_h_scroll_bar().max_value > scroll.get_h_scroll_bar().page + 0.5
 				if (count == 5) != scrolls:
 					return _fail(m, "%s: the Echo cards must scroll only with 5 Echoes" % where)
@@ -379,6 +381,10 @@ static func _t_glyph_corner() -> Dictionary:
 		var name_left := portrait.end.x
 		if glyph.size.x != 24.0 or glyph.size.y != 24.0:
 			error = "glyph must be 24 px at 1280x720 (3 percent is 21.6, floor 24), got %s" % str(glyph.size)
+		elif holder == shell.get_node("%PartyCard"):
+			var label := (holder.get_node("%PartyLabel") as Control).get_global_rect()
+			if glyph.position.x < label.position.x or glyph.get_center().y < label.position.y or glyph.get_center().y > label.end.y:
+				error = "party glyph %s must sit beside the party label %s" % [str(glyph), str(label)]
 		elif glyph.get_center().distance_to(portrait.position) > 14.0 or glyph.get_center().x > portrait.get_center().x:
 			error = "glyph centre %s must sit near the top-left portrait corner %s" % [str(glyph.get_center()), str(portrait.position)]
 		elif not holder.get_global_rect().encloses(glyph):
@@ -1723,3 +1729,70 @@ static func _t_has_entry() -> Dictionary:
 	var ok := not StageWhyText.has_entry({ "cause": "", "known_slowing": false, "hazard_log": "", "beat_missed": true, "noticing_name": "Ama", "hazard_log_echo_id": "e_k" }) \
 		and StageWhyText.has_entry({ "known_slowing": true }) and StageWhyText.has_entry({ "hazard_log": "missed_binding" })
 	return { "ok": ok, "error": "has_entry must ignore false flags and the derived beat keys" }
+
+
+## Logical sizes the three supported windows give: 960x540 compact, 1280x720 standard, 1920x1080 wide (scaled to 1536x864).
+const _LOGICAL: Array[Vector2i] = [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(1536, 864)]
+## Expected [primary height, quiet height, Advance width, Return width, party card height] for each size above. The card content (40 + 12) is the floor at 540.
+const _PATH_SIZES: Array = [[56.0, 48.0, 160.0, 140.0, 52.0], [56.0, 48.0, 170.0, 150.0, 52.0], [56.0, 56.0, 204.0, 180.0, 62.0]]
+
+
+## Return (quiet, left) then the slot, then Advance (right). Sizes follow the share, floor and cap at each size; every target is 48 or more.
+static func _t_path_bar() -> Dictionary:
+	for i in range(_LOGICAL.size()):
+		var m := _mount(StageScene, _LOGICAL[i])
+		var screen := m[1] as Control
+		screen.call("set_layout", { "profile": &"standard", "logical_size": Vector2(_LOGICAL[i]), "safe_insets": Vector4.ZERO })
+		SanctumLayoutTests._force_control_layout(screen)
+		var bar := screen.get_node("%ActionBar") as Control
+		var ret := screen.get_node("%ReturnButton") as Button
+		var adv := screen.get_node("%AdvanceButton") as Button
+		var slot := screen.get_node("%BarSlot") as Control
+		var want: Array = _PATH_SIZES[i]
+		var where := str(_LOGICAL[i])
+		var error := ""
+		if not (ret.get_index() < slot.get_index() and slot.get_index() < adv.get_index()):
+			error = "%s: bar order must be Return, slot, Advance" % where
+		elif ret.theme_type_variation != &"ButtonQuietOutline":
+			error = "%s: Return must be the quiet outline button" % where
+		elif adv.custom_minimum_size != Vector2(want[2], want[0]) or ret.custom_minimum_size != Vector2(want[3], want[1]):
+			error = "%s: Advance %s Return %s, want %s and %s" % [where, str(adv.custom_minimum_size), str(ret.custom_minimum_size), str(Vector2(want[2], want[0])), str(Vector2(want[3], want[1]))]
+		elif ret.custom_minimum_size.y < 48.0 or adv.custom_minimum_size.y < 56.0:
+			error = "%s: touch targets below 48 and 56" % where
+		elif ret.get_global_rect().position.x > adv.get_global_rect().position.x - 8.0 - ret.get_global_rect().size.x:
+			error = "%s: Return must sit left of Advance with 8 or more between" % where
+		elif absf(adv.get_global_rect().end.x - bar.get_global_rect().end.x) > 0.5 or absf(ret.get_global_rect().position.x - bar.get_global_rect().position.x) > 0.5:
+			error = "%s: Return must touch the left edge and Advance the right edge of the bar" % where
+		m[0].free()
+		if error != "":
+			return { "ok": false, "error": error }
+	return { "ok": true }
+
+
+## The party card is as high as its share says and as wide as its content. The glyph slot keeps the width when the mark shows.
+static func _t_party_card_fitted() -> Dictionary:
+	for i in range(_LOGICAL.size()):
+		var m := _mount(RealmShellScene, _LOGICAL[i])
+		var shell := m[1] as RealmShell
+		shell.set_layout({ "profile": &"standard", "logical_size": Vector2(_LOGICAL[i]), "safe_insets": Vector4.ZERO })
+		var card := shell.get_node("%PartyCard") as EchoCardItem
+		var widths: Array[float] = []
+		for kind in ["", "capacity_spent"]:
+			_feed(shell, _party_snap(kind, "", 3))
+			_settle_layout(shell)
+			widths.append(card.get_global_rect().size.x)
+		var want_h: float = (_PATH_SIZES[i] as Array)[4]
+		var label := card.get_node("%PartyLabel") as Label
+		var error := ""
+		if absf(card.get_global_rect().size.y - want_h) > 0.5:
+			error = "%s: party card height %f, want %f" % [str(_LOGICAL[i]), card.get_global_rect().size.y, want_h]
+		elif widths[0] != widths[1] or widths[0] > 200.0 or widths[0] < 48.0:
+			error = "%s: party card width %s must be fitted (under 200) and the same with and without the mark" % [str(_LOGICAL[i]), str(widths)]
+		elif not label.visible or label.get_global_rect().size.x < 20.0:
+			error = "%s: the party label must not be clipped away" % str(_LOGICAL[i])
+		elif card.get_global_rect().size.y < 48.0:
+			error = "%s: party card below the 48 touch target" % str(_LOGICAL[i])
+		m[0].free()
+		if error != "":
+			return { "ok": false, "error": error }
+	return { "ok": true }

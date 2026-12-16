@@ -581,6 +581,86 @@ corner_radius_top_right = 10
 corner_radius_bottom_right = 10
 corner_radius_bottom_left = 10
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_quiet_normal"]
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+bg_color = Color(0.102, 0.153, 0.118, 0.55)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.784, 0.663, 0.431, 1.0)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_quiet_hover"]
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+bg_color = Color(0.102, 0.153, 0.118, 0.8)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.961, 0.945, 0.906, 1.0)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_quiet_pressed"]
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+bg_color = Color(0.102, 0.153, 0.118, 0.9)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.784, 0.663, 0.431, 1.0)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_quiet_disabled"]
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+bg_color = Color(0.102, 0.153, 0.118, 0.35)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.784, 0.663, 0.431, 0.5)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_quiet_focus"]
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+bg_color = Color(0.102, 0.153, 0.118, 0.55)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.831, 0.686, 0.216, 1.0)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_realm_contact_option"]
 content_margin_left = 12.0
 content_margin_top = 12.0
@@ -1861,6 +1941,20 @@ RealmModalSecondaryButton/styles/hover = SubResource("StyleBoxFlat_realm_seconda
 RealmModalSecondaryButton/styles/hover_pressed = SubResource("StyleBoxFlat_realm_secondary_pressed")
 RealmModalSecondaryButton/styles/normal = SubResource("StyleBoxFlat_realm_secondary_normal")
 RealmModalSecondaryButton/styles/pressed = SubResource("StyleBoxFlat_realm_secondary_pressed")
+ButtonQuietOutline/base_type = &"Button"
+ButtonQuietOutline/colors/font_color = Color(0.961, 0.945, 0.906, 1)
+ButtonQuietOutline/colors/font_disabled_color = Color(0.961, 0.945, 0.906, 0.55)
+ButtonQuietOutline/colors/font_focus_color = Color(0.961, 0.945, 0.906, 1)
+ButtonQuietOutline/colors/font_hover_color = Color(0.961, 0.945, 0.906, 1)
+ButtonQuietOutline/colors/font_hover_pressed_color = Color(0.961, 0.945, 0.906, 1)
+ButtonQuietOutline/colors/font_pressed_color = Color(0.961, 0.945, 0.906, 1)
+ButtonQuietOutline/font_sizes/font_size = 16
+ButtonQuietOutline/styles/disabled = SubResource("StyleBoxFlat_quiet_disabled")
+ButtonQuietOutline/styles/focus = SubResource("StyleBoxFlat_quiet_focus")
+ButtonQuietOutline/styles/hover = SubResource("StyleBoxFlat_quiet_hover")
+ButtonQuietOutline/styles/hover_pressed = SubResource("StyleBoxFlat_quiet_pressed")
+ButtonQuietOutline/styles/normal = SubResource("StyleBoxFlat_quiet_normal")
+ButtonQuietOutline/styles/pressed = SubResource("StyleBoxFlat_quiet_pressed")
 RealmModalTitle/base_type = &"Label"
 RealmModalTitle/colors/font_color = Color(0.9607843, 0.94509804, 0.90588236, 1)
 RealmModalTitle/fonts/font = ExtResource("1_8hwob")
