@@ -129,3 +129,9 @@ Detail from Jeff (2026-12-12): the slowdown showed on LARGER MAPS and when ADVAN
 - C1 to C3 rule: per Advance, run only the cheap distress check first (one threshold compare per party Echo, O(party)). Run the pull scale and any bond query that walks pairs (O(pairs)) ONLY when a distress is found. Never walk the whole bond web on every Advance.
 - Do no bond work for an Advance that is blocked or ignored (a bond stop is pending, or the guard is running).
 - The probe before Phase D: spam Advance on the largest map with a full party and a large bond web; time the dispatch with and without the bond hook; report the difference. Run by the main chat.
+
+## Performance probe result (main chat, 2026-12-16, before Phase D)
+- Largest map 82x77 (realm.02 stage index 6), party of 4, 50 Advances in a row through the real dispatch. Flag OFF median 121.0 ms; flag ON no distress 122.5 ms (+1 to 1.5 ms, inside noise); the Advance that fires a stop +4 to 5 ms once per stop; a refused `bond_pending` Advance 0.5 ms; `not_exploring` 35 us. No growth with map size or with 2 vs 6 pairs. Bond work per Advance is about 0.87 ms, 93% of it the `duplicate(true)` in `ConfigService.get_balance_data` called in `StageBondInterrupt.after_walk`.
+- DECISION: no fix before Phase D. Optional clean-up later (read the loaded config without a copy; every callee must be read-only first).
+- ADJACENT FINDING (outside this story, Jeff's original slowdown): the BASE Advance costs about 120 ms on the largest map even with the flag off: `advance_turn` service about 60 ms, one save flush about 50 ms per Advance, snapshot build about 7 ms. Candidate for a separate story: profile `advance_turn` and the per-Advance save flush. Needs Jeff's scope decision.
+- Probe: `/private/tmp/claude-501/s/986808890972/scratchpad/perf/probe_perf.gd` (scratchpad, not in the repo).
