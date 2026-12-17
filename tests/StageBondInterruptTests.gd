@@ -122,6 +122,11 @@ const _TESTS: Array = [
 	"c8_all_benched_deterministic_double_run",
 	"c8_flag_off_changes_nothing",
 	"c8_no_rng_in_bench_code",
+	"d0e_no_bench_no_key_and_byte_equal",
+	"d0e_key_on_exactly_the_benched_echo_after_abandon",
+	"d0e_key_absent_after_the_bench_clears",
+	"d0e_second_echo_benched_and_deterministic",
+	"d0e_no_rng_in_the_party_preview_bench_code",
 	"c9_guards_reset_after_return_home",
 	"c9_guards_reset_on_sanctum_entry",
 	"c9_stale_stop_dropped",
@@ -2586,6 +2591,81 @@ static func _t_c8_no_rng_in_bench_code() -> Dictionary:
 		_eq(errs, "%s found" % p[1], body.length() > 100, true)
 		for bad: String in ["randf", "randi", "EchoFactory", "CampaignSeed", "get_rng", "RandomNumberGenerator", "turn_count"]:
 			_eq(errs, "%s names %s" % [p[1], bad], body.contains(bad), false)
+	return _res(errs)
+
+
+# ── D0e-data: `benched: true` on the party_preview row (D-36) ───────────────
+
+static func _pp(rt: FlowRuntime) -> Array:
+	return StageExploreSnapshotBuilder.build(rt.flow_ctx, 9)["data"]["party_preview"]
+
+
+static func _t_d0e_no_bench_no_key_and_byte_equal() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c8(3)
+	var before := JSON.stringify(StageExploreSnapshotBuilder.build(rt.flow_ctx, 9))
+	for row: Dictionary in _pp(rt):
+		_eq(errs, "no key on %s" % row["id"], row.has("benched"), false)
+	_map(rt)[StageBondInterruptScript.BENCH_KEY] = []
+	_eq(errs, "an empty bench list changes no byte", JSON.stringify(StageExploreSnapshotBuilder.build(rt.flow_ctx, 9)), before)
+	return _res(errs)
+
+
+static func _t_d0e_key_on_exactly_the_benched_echo_after_abandon() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c8(3)
+	var plain := _pp(rt)
+	_answer(rt, "abandon")
+	var rows := _pp(rt)
+	_eq(errs, "three rows", rows.size(), 3)
+	for i in rows.size():
+		var row: Dictionary = rows[i]
+		_eq(errs, "row %d benched key" % i, row.has("benched"), i == 0)
+		if i == 0:
+			_eq(errs, "value is true", row["benched"], true)
+		else:
+			var kept: Dictionary = row.duplicate()
+			kept.erase("bond_tags")  # the abandon itself adds the left_behind bond mark
+			kept.erase("bonds")
+			_eq(errs, "row %d is the old row apart from bond fields" % i, JSON.stringify(kept), JSON.stringify(plain[i]))
+	return _res(errs)
+
+
+static func _t_d0e_key_absent_after_the_bench_clears() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c8(3)
+	_answer(rt, "abandon")
+	FlowSanctumState.new().enter(rt.flow_ctx, 8)
+	for row: Dictionary in _pp(rt):
+		_eq(errs, "no key after the Sanctum", row.has("benched"), false)
+	var rt2 := _rt_c8(3)
+	_answer(rt2, "abandon")
+	_map(rt2)["party_state"] = StageExploreModel.STATE_ESCAPED
+	StageExploreStateScript._reset_session_state(rt2.flow_ctx, 7)
+	for row: Dictionary in _pp(rt2):
+		_eq(errs, "no key after a return home", row.has("benched"), false)
+	return _res(errs)
+
+
+static func _t_d0e_second_echo_benched_and_deterministic() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_second_stop(3, 1)
+	_answer(rt, "abandon", 11)
+	var flags: Array = _pp(rt).map(func(r: Dictionary) -> bool: return r.has("benched"))
+	_eq(errs, "two of three benched", flags, [true, true, false])
+	_eq(errs, "bench order is the save order", _bench(rt), [_id(rt, 0), _id(rt, 1)])
+	_eq(errs, "same input, same bytes", JSON.stringify(StageExploreSnapshotBuilder.build(rt.flow_ctx, 9)), JSON.stringify(StageExploreSnapshotBuilder.build(rt.flow_ctx, 9)))
+	return _res(errs)
+
+
+static func _t_d0e_no_rng_in_the_party_preview_bench_code() -> Dictionary:
+	var errs: Array = []
+	var src := FileAccess.get_file_as_string("res://core/state/flow/states/venture/StageExploreSnapshotBuilder.gd")
+	var i := src.find("var pp_benched")
+	var body := src.substr(i, src.find("var is_exploring", i) - i)
+	_eq(errs, "block found", body.length() > 100, true)
+	for bad: String in ["randf", "randi", "EchoFactory", "CampaignSeed", "get_rng", "RandomNumberGenerator", "turn_count"]:
+		_eq(errs, "block names %s" % bad, body.contains(bad), false)
 	return _res(errs)
 
 

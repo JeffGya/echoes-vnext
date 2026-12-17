@@ -11,6 +11,7 @@ const StageTerrainScript      := preload("res://core/realms/StageTerrain.gd")   
 ## Tier 2 is Friendly, tier -1 is Wary (BondService.TIER_NAMES).
 const BOND_TAG_CLOSE_TIER: int = 2
 const BOND_TAG_STRAINED_TIER: int = -1
+const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
 const StageStopPolicyScript   := preload("res://core/movement/StageStopPolicy.gd")
 
 ## V2-INFRA-003 Phase 5 Slice B.
@@ -238,6 +239,7 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 	var pp_bond_cfg: Dictionary = {}
 	if not pp_bonds.is_empty():
 		pp_bond_cfg = ConfigService.get_bond_cfg(flow_ctx.config_service)
+	var pp_benched: Array = StageBondInterruptScript.benched_ids(explore_map)
 	for echo_id_v in active_ids:
 		if party_preview.size() >= party_max:
 			break
@@ -260,6 +262,8 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 					"calling_origin":   str(echo.get("calling_origin", "")),
 					"emotional_status": pp_emotional_status,
 				})
+				if pp_benched.has(echo_id):
+					(party_preview.back() as Dictionary)["benched"] = true
 				if not pp_bonds.is_empty():
 					_add_bond_fields(party_preview.back(), pp_bonds, roster, pp_bond_cfg)
 				break
