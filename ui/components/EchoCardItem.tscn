@@ -193,13 +193,55 @@ theme_override_fonts/font = ExtResource("2_gnycu")
 theme_override_font_sizes/font_size = 11
 text = "⊕ Companion"
 
-[node name="StatusLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol" unique_id=2021664904]
+[node name="StatusRow" type="HBoxContainer" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="StatusLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow" unique_id=2021664904]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_fonts/font = ExtResource("4_qal5b")
 theme_override_font_sizes/font_size = 14
 text = "Shaken"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="BondTags" type="HBoxContainer" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="CloseTag" type="PanelContainer" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow/BondTags"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"EchoTagChip"
+
+[node name="CloseTagLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow/BondTags/CloseTag"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"EchoTagChipLabel"
+text = "2 close"
+
+[node name="StrainedTag" type="PanelContainer" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow/BondTags"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"EchoTagChip"
+
+[node name="StrainedTagLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow/BondTags/StrainedTag"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"EchoTagChipLabel"
+text = "1 strained"
 
 [node name="ProgressLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol" unique_id=300100002]
 unique_name_in_owner = true

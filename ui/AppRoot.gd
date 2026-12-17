@@ -24,6 +24,7 @@ const PaceUITestsScript := preload("res://tests/PaceUITests.gd")
 const ResolvePayoutUITestsScript := preload("res://tests/ResolvePayoutUITests.gd")
 const StageStopUITestsScript := preload("res://tests/StageStopUITests.gd")
 const CardBarkUITestsScript := preload("res://tests/CardBarkUITests.gd")
+const EchoPopoverUITestsScript := preload("res://tests/EchoPopoverUITests.gd")
 
 @onready var snapshot_view: RichTextLabel = %SnapshotView
 @onready var renderer: UISnapshotRenderer = %UISnapshotRenderer
@@ -616,6 +617,7 @@ func _run_tests(parts: Array) -> void:
 	InventoryUITests.register(runner)  # V2-ITEM-001a step 8: inventory UI
 	StageStopUITestsScript.register(runner)
 	CardBarkUITestsScript.register(runner)
+	EchoPopoverUITestsScript.register(runner)
 	RetreatTests.register(runner)        # UI-004
 	ArchetypeTests.register(runner)      # 9-archetype personality system
 	MaturityExpressionTests.register(runner)  # V2-PROG-006

@@ -301,6 +301,10 @@ func _fixtures() -> Dictionary:
 		"card_bark_two": [_card_bark_snap([{ "echo_id": "e0", "line": "Test line on the first card." }, { "echo_id": "e2", "line": "Test line on the third card, a bit longer." }])],
 		"card_bark_long": [_card_bark_snap([{ "echo_id": "e2", "line": "Test line that is long enough to wrap onto a second and a third line in the bubble." }])],
 		"card_bark_none": [_card_bark_snap([])],
+		# D0d-UI: bond tags on the cards, and the Echo popover (opened by the step popover:<echo id>). Names and bonds are test data.
+		"bond_tags": [_bond_snap()],
+		"popover_two_bonds": [_bond_snap(), "popover:e0"],
+		"popover_no_bonds": [_bond_snap(), "popover:e2"],
 		"combat_pace_full":    [_combat(3, _with(recover, "pace_state", "full"))],
 		"combat_pace_partial": [_combat(6, _with(recover, "pace_state", "partial"))],
 		"combat_pace_none":    [_combat(9, _with(recover, "pace_state", "none"))],
@@ -622,6 +626,18 @@ func _card_bark_snap(barks: Array) -> Dictionary:
 	return { "type": "flow.stage_explore", "meta": { "t": 1 }, "data": data, "actions": { "cta.advance_turn": { "label": "Advance" } } }
 
 
+func _bond_snap() -> Dictionary:
+	var snap := _card_bark_snap([])
+	var rows: Array = snap["data"]["party_preview"]
+	rows[0]["bond_tags"] = { "close": 1, "strained": 1 }
+	rows[0]["bonds"] = [
+		{ "echo_id": "e1", "name": "Kofi", "tier": -2, "tier_name": "Tense", "strength": -40, "bond_type": "rival" },
+		{ "echo_id": "e2", "name": "Yaa", "tier": 3, "tier_name": "Trusted", "strength": 55, "bond_type": "friend", "left_behind": true },
+	]
+	rows[1]["bond_tags"] = { "close": 2 }
+	return snap
+
+
 func _combat(round_num: int, objective_state: Dictionary) -> Dictionary:
 	return {
 		"type": "flow.encounter",
@@ -865,6 +881,9 @@ func _find_nearest_row(board: Node, layer: PickupFindsLayer) -> int:
 ## A fixture step that is a String acts on the live scene. "focus_cause:N" focuses the Nth (i) button.
 func _run_step(harness: Node, step: String) -> void:
 	var parts := step.split(":")
+	if parts[0] == "popover":
+		var realm := harness.get_node("ContentLayer/RealmShell")
+		realm.call("_toggle_popover", realm.call("_card_for_id", parts[1]))
 	if parts[0] == "inv":
 		var panels := harness.find_child("InventoryPanels", true, false)
 		if panels == null:

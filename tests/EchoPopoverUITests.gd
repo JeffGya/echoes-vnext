@@ -1,0 +1,334 @@
+class_name EchoPopoverUITests
+
+## V2-BOND-004 D0d-UI: the bond tags on the Echo card (B1) and the general Echo popover (A1). The popover is an overlay: it moves nothing.
+## Names and lines below are test strings only.
+
+const RealmShellScene := preload("res://ui/shells/RealmShell.tscn")
+const SIZES: Array[Vector2] = [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]
+
+
+static func register(runner: CoreTestRunner) -> void:
+	runner.register_test("echo_popover_ui/tags_follow_bond_tags_and_keep_the_card_size_three_sizes", Callable(EchoPopoverUITests, "_t_tags"))
+	runner.register_test("echo_popover_ui/tags_hidden_by_the_pill_rule", Callable(EchoPopoverUITests, "_t_pill"))
+	runner.register_test("echo_popover_ui/tag_words_come_from_the_label_map", Callable(EchoPopoverUITests, "_t_words"))
+	runner.register_test("echo_popover_ui/opens_on_tap_and_on_enter_with_the_snapshot_rows", Callable(EchoPopoverUITests, "_t_open"))
+	runner.register_test("echo_popover_ui/sections_api_is_generic", Callable(EchoPopoverUITests, "_t_sections"))
+	runner.register_test("echo_popover_ui/closes_on_outside_tap_escape_card_tap_and_close_button_focus_returns", Callable(EchoPopoverUITests, "_t_close"))
+	runner.register_test("echo_popover_ui/one_at_a_time", Callable(EchoPopoverUITests, "_t_one"))
+	runner.register_test("echo_popover_ui/nothing_moves_and_it_sits_above_its_card_three_sizes", Callable(EchoPopoverUITests, "_t_nothing_moves"))
+	runner.register_test("echo_popover_ui/sizes_are_shares_with_floor_and_cap", Callable(EchoPopoverUITests, "_t_sizes"))
+	runner.register_test("echo_popover_ui/echo_without_bonds_shows_the_empty_line", Callable(EchoPopoverUITests, "_t_no_bonds"))
+	runner.register_test("echo_popover_ui/layers_chrome_below_modal_host", Callable(EchoPopoverUITests, "_t_layers"))
+	runner.register_test("echo_popover_ui/card_with_the_stop_mark_keeps_the_why_card", Callable(EchoPopoverUITests, "_t_why_kept"))
+	runner.register_test("echo_popover_ui/party_screen_renders_rows_through_the_shared_component", Callable(EchoPopoverUITests, "_t_party"))
+
+
+static func _bonds() -> Array:
+	return [
+		{ "echo_id": "p1", "name": "Kofi", "tier": -2, "tier_name": "Tense", "strength": -40, "bond_type": "rival" },
+		{ "echo_id": "p2", "name": "Ama", "tier": 3, "tier_name": "Trusted", "strength": 55, "bond_type": "friend", "left_behind": true },
+	]
+
+
+static func _snap(tags_by_index: Dictionary = { 0: { "close": 2, "strained": 1 } }) -> Dictionary:
+	var snap := StageStopUITests._explore_snap(1, "", "", 0)
+	var rows: Array = []
+	for i in range(3):
+		var row := { "id": "e%d" % i, "name": "Echo %d" % i, "hp": 10, "max_hp": 12, "rank": 1, "calling_origin": "x", "emotional_status": "grounded" }
+		if tags_by_index.has(i):
+			row["bond_tags"] = tags_by_index[i]
+			row["bonds"] = _bonds()
+		rows.append(row)
+	snap["data"]["party_preview"] = rows
+	return snap
+
+
+static func _shell(size: Vector2, snap: Dictionary) -> Array:
+	var m := StageStopUITests._mount(RealmShellScene, Vector2i(size))
+	var shell := m[1] as RealmShell
+	shell.set_layout({ "profile": &"standard", "logical_size": size, "safe_insets": Vector4.ZERO })
+	shell.set_snapshot(snap)
+	StageStopUITests._settle_layout(shell)
+	return m
+
+
+static func _card(shell: Node, id: String) -> EchoCardItem:
+	return shell.call("_card_for_id", id) as EchoCardItem
+
+
+static func _pop(shell: Node) -> EchoPopover:
+	return shell.get_node("%EchoPopover") as EchoPopover
+
+
+static func _key(code: Key, pressed: bool) -> InputEventKey:
+	var ev := InputEventKey.new()
+	ev.keycode = code
+	ev.physical_keycode = code
+	ev.pressed = pressed
+	return ev
+
+
+static func _press_at(vp: Viewport, point: Vector2) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.position = point
+	ev.global_position = point
+	ev.pressed = true
+	vp.push_input(ev)
+
+
+static func _t_tags() -> Dictionary:
+	for size in SIZES:
+		var m := _shell(size, _snap({ 0: { "close": 2, "strained": 1 }, 1: { "close": 1 } }))
+		var shell := m[1] as RealmShell
+		var a := _card(shell, "e0")
+		var b := _card(shell, "e1")
+		var c := _card(shell, "e2")
+		var near_none := _snap({})
+		var base := _shell(size, near_none)
+		var base_card := _card(base[1], "e0")
+		var close_a := a.get_node("%CloseTag") as Control
+		var strained_a := a.get_node("%StrainedTag") as Control
+		if not (close_a.visible and strained_a.visible and (a.get_node("%CloseTagLabel") as Label).text == "2 close" and (a.get_node("%StrainedTagLabel") as Label).text == "1 strained"):
+			return StageStopUITests._fail(m, "at %s: card 0 must show two tags" % str(size))
+		if (b.get_node("%StrainedTag") as Control).visible or not (b.get_node("%CloseTag") as Control).visible:
+			return StageStopUITests._fail(m, "at %s: a key only for a count above 0" % str(size))
+		if (c.get_node("%BondTags") as Control).visible:
+			return StageStopUITests._fail(m, "at %s: a card with no bond_tags shows none" % str(size))
+		if absf(a.size.x - base_card.size.x) > 0.5 or absf(a.size.y - base_card.size.y) > 0.5:
+			return StageStopUITests._fail(m, "at %s: tags changed the card size %s -> %s" % [str(size), str(base_card.size), str(a.size)])
+		var rect := a.get_global_rect()
+		var tags := (a.get_node("%BondTags") as Control).get_global_rect()
+		var hp := (a.hp_bar as Control).get_global_rect()
+		if not rect.encloses(tags) or tags.intersects(hp):
+			return StageStopUITests._fail(m, "at %s: tags must stay inside the card and off the health bar: %s %s %s" % [str(size), str(rect), str(tags), str(hp)])
+		if not hp.size.x > 0.0 or not a.hp_bar.visible:
+			return StageStopUITests._fail(m, "at %s: health bar hidden" % str(size))
+		if (a.get_node("%CloseTagLabel") as Label).get_theme_font_size("font_size") != 14:
+			return StageStopUITests._fail(m, "at %s: tag text must be 14" % str(size))
+		m[0].free()
+		base[0].free()
+	return { "ok": true }
+
+
+static func _t_pill() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _snap())
+	var card := _card(m[1], "e0")
+	var tags := card.get_node("%BondTags") as Control
+	if not tags.visible:
+		return StageStopUITests._fail(m, "tags must show with no pill")
+	for kind in ["out", "needs_help"]:
+		card.set_pill(kind)
+		if tags.visible or not EchoCardItem.tags_hidden_by_pill(kind):
+			return StageStopUITests._fail(m, "pill %s must hide the tags" % kind)
+	card.set_pill("")
+	if not tags.visible or EchoCardItem.tags_hidden_by_pill(""):
+		return StageStopUITests._fail(m, "no pill must show the tags again")
+	m[0].free()
+	return { "ok": true }
+
+
+static func _t_words() -> Dictionary:
+	var src := FileAccess.get_file_as_string("res://ui/components/EchoCardItem.gd")
+	if src.contains("\" close\"") or src.contains("strained\"") and not src.contains("\"strained\""):
+		return { "ok": false, "error": "tag words must not sit in EchoCardItem.gd" }
+	StageWhyText.text("ui", "bond_tag_close")
+	var data: Dictionary = StageWhyText._data
+	var ui: Dictionary = data["ui"]
+	var old := str(ui["bond_tag_close"])
+	ui["bond_tag_close"] = "{n} near"
+	var m := _shell(Vector2(1280, 720), _snap())
+	var text := (_card(m[1], "e0").get_node("%CloseTagLabel") as Label).text
+	ui["bond_tag_close"] = old
+	m[0].free()
+	if text != "2 near":
+		return { "ok": false, "error": "the tag word must come from ui.bond_tag_close, got %s" % text }
+	return { "ok": true }
+
+
+static func _t_open() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _snap())
+	var shell := m[1] as RealmShell
+	var pop := _pop(shell)
+	var card := _card(shell, "e0")
+	card.card_pressed.emit("e0")
+	if not pop.is_open() or pop.header_name() != "Echo 0" or pop.hp_text() != "HP 10/12":
+		return StageStopUITests._fail(m, "tap must open the popover with name and health")
+	if pop.section_titles() != ["Bonds"]:
+		return StageStopUITests._fail(m, "Bonds must be the first section: %s" % str(pop.section_titles()))
+	var section := pop.section_content(0) as BondsSection
+	var rows := section.rows()
+	var want := _bonds()
+	if rows.size() != want.size():
+		return StageStopUITests._fail(m, "row count %d" % rows.size())
+	for i in rows.size():
+		if rows[i].name_text() != str(want[i]["name"]) or rows[i].tier_name() != str(want[i]["tier_name"]) \
+				or rows[i].left_behind_shown() != bool(want[i].get("left_behind", false)):
+			return StageStopUITests._fail(m, "row %d differs from the snapshot: %s %s %s" % [i, rows[i].name_text(), rows[i].tier_name(), str(rows[i].left_behind_shown())])
+	if m[0].gui_get_focus_owner() != pop.close_button():
+		return StageStopUITests._fail(m, "focus must move into the popover")
+	pop.hide_now()
+	card.grab_focus()
+	m[0].push_input(_key(KEY_ENTER, true))
+	m[0].push_input(_key(KEY_ENTER, false))
+	if not pop.is_open():
+		return StageStopUITests._fail(m, "Enter on the focused card must open it")
+	m[0].free()
+	return { "ok": true }
+
+
+static func _t_sections() -> Dictionary:
+	var src := FileAccess.get_file_as_string("res://ui/components/EchoPopover.gd").to_lower()
+	if src.contains("bond"):
+		return { "ok": false, "error": "EchoPopover.gd must hold no bond logic" }
+	var m := _shell(Vector2(1280, 720), _snap())
+	var pop := _pop(m[1])
+	_card(m[1], "e0").card_pressed.emit("e0")
+	var dummy := Label.new()
+	dummy.text = "Dummy content"
+	pop.add_section("Dummy", dummy)
+	if pop.section_titles() != ["Bonds", "Dummy"] or pop.section_content(1) != dummy:
+		dummy.free()
+		return StageStopUITests._fail(m, "a second section must be added after the first: %s" % str(pop.section_titles()))
+	m[0].free()
+	return { "ok": true }
+
+
+static func _t_close() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _snap())
+	var shell := m[1] as RealmShell
+	var vp := m[0] as Viewport
+	var pop := _pop(shell)
+	var card := _card(shell, "e0")
+	var other := _card(shell, "e2")
+	card.card_pressed.emit("e0")
+	_press_at(vp, Vector2(20, 120))
+	if pop.is_open():
+		return StageStopUITests._fail(m, "a press outside must close it")
+	if vp.gui_get_focus_owner() != card:
+		return StageStopUITests._fail(m, "focus must return to the card")
+	card.card_pressed.emit("e0")
+	vp.push_input(_key(KEY_ESCAPE, true))
+	vp.push_input(_key(KEY_ESCAPE, false))
+	if pop.is_open() or vp.gui_get_focus_owner() != card:
+		return StageStopUITests._fail(m, "Escape must close it and return focus")
+	card.card_pressed.emit("e0")
+	card.card_pressed.emit("e0")
+	if pop.is_open():
+		return StageStopUITests._fail(m, "a second tap on the card must close it")
+	card.card_pressed.emit("e0")
+	_press_at(vp, card.get_global_rect().get_center())
+	if not pop.is_open():
+		return StageStopUITests._fail(m, "a press on its own card is left to the card tap")
+	pop.close_button().pressed.emit()
+	if pop.is_open() or vp.gui_get_focus_owner() != card:
+		return StageStopUITests._fail(m, "the close button must close it and return focus")
+	if other == null:
+		return StageStopUITests._fail(m, "card missing")
+	m[0].free()
+	return { "ok": true }
+
+
+static func _t_one() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _snap({ 0: { "close": 1 }, 1: { "strained": 1 } }))
+	var shell := m[1] as RealmShell
+	var pop := _pop(shell)
+	_card(shell, "e0").card_pressed.emit("e0")
+	_card(shell, "e1").card_pressed.emit("e1")
+	var count := 0
+	for n in shell.find_children("*", "EchoPopover", true, false):
+		count += 1
+	if count != 1 or not pop.is_open() or pop.header_name() != "Echo 1":
+		return StageStopUITests._fail(m, "one popover, now for Echo 1: count %d name %s" % [count, pop.header_name()])
+	m[0].free()
+	return { "ok": true }
+
+
+static func _t_nothing_moves() -> Dictionary:
+	for size in SIZES:
+		var m := _shell(size, _snap())
+		var shell := m[1] as RealmShell
+		var none := CardBarkUITests._layout_state(shell, size)
+		var card := _card(shell, "e0")
+		shell.call("_toggle_popover", card)
+		StageStopUITests._settle_layout(shell)
+		var pop := _pop(shell)
+		var during := CardBarkUITests._layout_state(shell, size)
+		for k in none:
+			if during[k] != none[k]:
+				return StageStopUITests._fail(m, "at %s: %s moved with the popover" % [str(size), k])
+		var rect := pop.shown_rect()
+		var safe: Rect2 = shell.get("_safe_rect")
+		if not safe.grow(0.5).encloses(rect):
+			return StageStopUITests._fail(m, "at %s: popover %s leaves the safe area %s" % [str(size), str(rect), str(safe)])
+		if rect.end.y > card.get_global_rect().position.y + 0.5 or rect.intersects(card.get_global_rect()):
+			return StageStopUITests._fail(m, "at %s: popover must sit above its own card" % str(size))
+		pop.close_button().pressed.emit()
+		pop.hide_now()
+		var after := CardBarkUITests._layout_state(shell, size)
+		for k in none:
+			if after[k] != none[k]:
+				return StageStopUITests._fail(m, "at %s: %s did not return" % [str(size), k])
+		m[0].free()
+	return { "ok": true }
+
+
+static func _t_sizes() -> Dictionary:
+	var widths := { 540.0: 360.0, 720.0: 360.0, 1080.0: 440.0 }
+	for size in SIZES:
+		var m := _shell(size, _snap())
+		var pop := _pop(m[1])
+		_card(m[1], "e0").card_pressed.emit("e0")
+		if absf(pop.frame_rect().size.x - float(widths[size.y])) > 0.5:
+			return StageStopUITests._fail(m, "at %s: width %f, want %f" % [str(size), pop.frame_rect().size.x, widths[size.y]])
+		var close := pop.close_button().get_global_rect().size
+		if close.x < 48.0 or close.y < 48.0:
+			return StageStopUITests._fail(m, "close target below 48")
+		m[0].free()
+	return { "ok": true }
+
+
+static func _t_no_bonds() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _snap())
+	var pop := _pop(m[1])
+	_card(m[1], "e2").card_pressed.emit("e2")
+	var section := pop.section_content(0) as BondsSection
+	if pop.header_name() != "Echo 2" or pop.hp_text() != "HP 10/12" or not section.empty_shown() or not section.rows().is_empty():
+		return StageStopUITests._fail(m, "an Echo with no bonds shows header, health and the empty line")
+	m[0].free()
+	return { "ok": true }
+
+
+static func _t_layers() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _snap())
+	var chrome := (m[1] as Node).get_node("ChromeLayer") as CanvasLayer
+	var modal_scene := load("res://ui/AppRoot.tscn") as PackedScene
+	var text := FileAccess.get_file_as_string("res://ui/AppRoot.tscn")
+	var ok := chrome.layer == 20 and chrome.is_ancestor_of(_pop(m[1])) and text.contains("layer = 40") and modal_scene != null
+	m[0].free()
+	return { "ok": ok, "error": "popover must live on ChromeLayer (20), below the modal host (40)" }
+
+
+static func _t_why_kept() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _snap())
+	var shell := m[1] as RealmShell
+	var card := _card(shell, "e0")
+	card.set_stop_glyph("capacity_spent", "x")
+	card.card_pressed.emit("e0")
+	var ok := not _pop(shell).is_open()
+	m[0].free()
+	return { "ok": ok, "error": "a card that holds the stop mark keeps its why card and opens no popover" }
+
+
+static func _t_party() -> Dictionary:
+	var scene := load("res://ui/screens/sanctum/EchoPartyScreen.tscn") as PackedScene
+	var screen := scene.instantiate() as Control
+	(Engine.get_main_loop() as SceneTree).current_scene.add_child(screen)
+	var section := screen.get_node("%BondsSection") as BondsSection
+	section.set_entries(_bonds())
+	var rows := section.rows()
+	var ok := rows.size() == 2 and rows[0].name_text() == "Kofi" and rows[1].tier_name() == "Trusted" and not section.empty_shown() and not rows[0].vertical
+	section.set_entries([])
+	ok = ok and section.empty_shown()
+	screen.queue_free()
+	return { "ok": ok, "error": "the party screen must show its bond rows through BondsSection" }

@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://ui/components/InventoryPanels.tscn" id="4_invpanels"]
 [ext_resource type="PackedScene" path="res://ui/components/FloatingNumber.tscn" id="5_number"]
 [ext_resource type="PackedScene" uid="uid://voice001_bark_popup_layer" path="res://ui/screens/combat/BarkPopupLayer.tscn" id="6_barklayer"]
+[ext_resource type="PackedScene" path="res://ui/components/EchoPopover.tscn" id="7_popover"]
 
 [node name="RealmShell" type="Control" unique_id=257620160]
 layout_mode = 3
@@ -113,6 +114,10 @@ offset_left = 16.0
 offset_top = 96.0
 offset_right = 376.0
 offset_bottom = 96.0
+
+[node name="EchoPopover" parent="ChromeLayer/ChromeRoot" instance=ExtResource("7_popover")]
+unique_name_in_owner = true
+layout_mode = 1
 
 [node name="InventoryPanels" parent="ChromeLayer/ChromeRoot" instance=ExtResource("4_invpanels")]
 unique_name_in_owner = true

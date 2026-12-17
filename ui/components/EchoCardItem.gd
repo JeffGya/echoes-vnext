@@ -46,6 +46,11 @@ const _ALLY_PANEL_STYLE: StyleBox = preload("res://ui/components/EchoCardAllyAcc
 @onready var _portrait: ColorRect = %PortraitPanel
 @onready var _dim: ColorRect = %PortraitDim
 @onready var _chip: EmotionChip = %FeedbackChip
+@onready var _bond_tags: HBoxContainer = %BondTags
+@onready var _close_tag: PanelContainer = %CloseTag
+@onready var _close_tag_label: Label = %CloseTagLabel
+@onready var _strained_tag: PanelContainer = %StrainedTag
+@onready var _strained_tag_label: Label = %StrainedTagLabel
 
 var _actor_id: String = ""
 var _is_party := false
@@ -62,6 +67,15 @@ var _pulse: Tween
 var _glyph_pressed := false
 ## The snapshot's presentation timings, set by RealmShell. Read for the press feedback.
 var presentation: Dictionary = {}
+## Which pill the card shows: "" for none, "out" or "needs_help". Today no card shows one; the Out card sets it.
+var pill_kind := ""
+var _bond_tag_counts: Dictionary = {}
+## A card of the path screen takes focus, so Enter opens its details.
+var opens_details := false:
+	set(value):
+		opens_details = value
+		if value and focus_mode == Control.FOCUS_NONE:
+			focus_mode = Control.FOCUS_ALL
 # The status word the last snapshot gave (after any effect), and the word before it. The before word is only
 # valid in the frame that changed it: the shell holds it in that same call, or never.
 var _status := ""
@@ -128,7 +142,7 @@ func set_stop_glyph(kind: String, accessible_name: String = "") -> void:
 	_stop_glyph.texture = tex
 	_stop_glyph.visible = tex != null
 	_stop_glyph.modulate = Color.WHITE
-	focus_mode = Control.FOCUS_ALL if tex != null or _is_party else Control.FOCUS_NONE
+	focus_mode = Control.FOCUS_ALL if tex != null or _is_party or opens_details else Control.FOCUS_NONE
 	accessibility_name = party_label.text if _is_party else (accessible_name if tex != null else "")
 
 
@@ -168,6 +182,38 @@ func setup_party(label: String) -> void:
 	focus_mode = Control.FOCUS_ALL
 	accessibility_name = label
 	_place_party_glyph()
+
+
+## A card that shows a pill hides the bond tags.
+static func tags_hidden_by_pill(kind: String) -> bool:
+	return kind == "out" or kind == "needs_help"
+
+
+## `tags` is the row's bond_tags: { close, strained }, a key only for a count above 0. The words come from
+## data/ui/stage_why_text.json (ui.bond_tag_close, ui.bond_tag_strained).
+func set_bond_tags(tags: Dictionary) -> void:
+	_bond_tag_counts = tags
+	var close := int(tags.get("close", 0))
+	var strained := int(tags.get("strained", 0))
+	_close_tag.visible = close > 0
+	_strained_tag.visible = strained > 0
+	if close > 0:
+		_close_tag_label.text = StageWhyText.text("ui", "bond_tag_close").replace("{n}", str(close))
+	if strained > 0:
+		_strained_tag_label.text = StageWhyText.text("ui", "bond_tag_strained").replace("{n}", str(strained))
+	_bond_tags.visible = (close > 0 or strained > 0) and not tags_hidden_by_pill(pill_kind)
+
+
+## Sets the pill the card shows and applies the hide rule again.
+func set_pill(kind: String) -> void:
+	pill_kind = kind
+	set_bond_tags(_bond_tag_counts)
+
+
+## Tag text size in px (a share of the logical height, set by RealmShell).
+func set_bond_tag_text_px(px: int) -> void:
+	_close_tag_label.add_theme_font_size_override("font_size", px)
+	_strained_tag_label.add_theme_font_size_override("font_size", px)
 
 
 func stop_glyph_rect() -> Rect2:
@@ -516,6 +562,8 @@ func setup(actor: Dictionary) -> void:
 	# per-encounter ALLY badge below, which is applied via setup_ally() and never both at once.
 	ally_badge.visible = false
 	companion_tag.visible = str(actor.get("origin", "")) == "recruited_ally"
+	var tags_v: Variant = actor.get("bond_tags", {})
+	set_bond_tags(tags_v if tags_v is Dictionary else {})
 
 ## Applies the base card bind, then promotes the card to the distinct GUIDE_SPIRIT ally
 ## slot: reveals the gold badge + objective-progress line and paints the gold accent border.

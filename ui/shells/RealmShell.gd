@@ -29,6 +29,7 @@ const _CHROME_EDGE_INSET := 16.0
 const _ECHO_BAR_MAX_WIDTH := 1440.0
 const _PATH_BUTTONS_CLEARANCE := 112  # the path view's bottom HUD (100) and its gap (12): panels stop above its buttons
 const _WHY_CARD_GAP := 8.0  # between the why card and the Advance bar
+const BondsSectionScene := preload("res://ui/components/BondsSection.tscn")
 
 var _scene_by_flow_type: Dictionary = {}
 
@@ -42,6 +43,7 @@ var _scene_by_flow_type: Dictionary = {}
 @onready var _inventory_panels: Control = %InventoryPanels
 @onready var _feedback_layer: Control = %FeedbackLayer
 @onready var _card_bark_layer: BarkPopupLayer = %CardBarkLayer
+@onready var _popover: EchoPopover = %EchoPopover
 
 # The last stop mark: the snapshot's travel_why for the why card, and the control that holds the glyph.
 var _stop_why: Dictionary = {}
@@ -61,6 +63,9 @@ var _card_barks: Array = []
 # "echo id|line" of each bubble the player dismissed. It lasts until a snapshot has no card barks, so a refresh
 # of the same list does not bring a dismissed bubble back.
 var _dismissed_barks: Dictionary = {}
+# The last snapshot's party rows by card slot key, and the card whose popover is open.
+var _party_rows: Dictionary = {}
+var _popover_card: EchoCardItem = null
 
 func _ready() -> void:
 	_scene_by_flow_type = {
@@ -80,6 +85,7 @@ func _ready() -> void:
 	_party_card.card_pressed.connect(_on_party_card_pressed)
 	_card_bark_layer.dismissed.connect(_on_card_bark_dismissed)
 	_why_card.closed.connect(_on_why_closed)
+	_popover.closed.connect(_on_popover_closed)
 	_inventory_panels.action_requested.connect(_on_overlay_action_requested)
 	_inventory_panels.modal_requested.connect(_on_overlay_modal_requested)
 	_inventory_panels.open_state_changed.connect(_on_inventory_state_changed)
@@ -90,6 +96,7 @@ func _sync_chrome_layer_visibility() -> void:
 		_chrome_layer.visible = is_visible_in_tree()
 	if not is_visible_in_tree():
 		_why_card.close()
+		_popover.hide_now()
 
 func set_snapshot(snap: Dictionary) -> void:
 	_update_echo_bar(snap)
@@ -186,6 +193,7 @@ func _update_echo_bar(snap: Dictionary) -> void:
 	_burn_by_echo = _sum_burns(data.get("hazard_damage", []) if _bar_is_stage else [])
 	var wanted: Array[Dictionary] = []
 	var empty_ids: Dictionary = {}
+	_party_rows = {}
 	for actor in party:
 		if actor is Dictionary:
 			var kind := "ally" if bool(actor.get("is_ally", false)) else "plain"
@@ -220,10 +228,13 @@ func _update_echo_bar(snap: Dictionary) -> void:
 				card.setup(entry["actor"])
 		_echo_bar.move_child(card, i)
 		card.presentation = pres
+		card.opens_details = _bar_is_stage
+		_party_rows[str(entry["key"])] = entry["actor"]
 	for gone in existing.values():
 		_echo_bar.remove_child(gone)
 		(gone as Node).queue_free()
 	_fit_echo_scroll()
+	_refresh_popover()
 
 
 ## The party card, the gap and the cards form one centred group. The cards' scroll area takes the width
@@ -352,15 +363,18 @@ func _apply_glyph_sizes() -> void:
 	var card_px := StopGlyphs.size_px(_pres, "glyph_card", height)
 	_party_card.set_stop_glyph_px(card_px)
 	_party_card.custom_minimum_size.y = ShareSize.px(_pres, "path_party_card_height", height, 0.072, 48.0, 64.0)
+	var tag_px := int(ShareSize.px(_pres, "bond_tag_text", height, 0.0194, 14.0, 14.0))
 	for child in _echo_bar.get_children():
 		if child is EchoCardItem:
 			(child as EchoCardItem).set_stop_glyph_px(card_px)
+			(child as EchoCardItem).set_bond_tag_text_px(tag_px)
 	_why_card.set_glyph_px(StopGlyphs.size_px(_pres, "glyph_why", height))
 
 
 func _toggle_why(opener: Control) -> void:
 	if _mark_hidden:
 		return
+	_popover.hide_now()
 	if _why_card.is_open():
 		_why_card.close()
 	elif _stop_holder != null or _has_journey_entry():
@@ -381,9 +395,81 @@ func _on_why_requested() -> void:
 		_press_closed_card = false
 		return
 	if not _mark_hidden and not _why_card.is_open() and (_stop_holder != null or _has_journey_entry()):
+		_popover.hide_now()
 		_why_opener = _stop_holder if _stop_holder != null else _party_card
 		_why_card.open(_stop_why)
 		_place_why_card()
+
+
+## One popover at a time. A tap on the open card closes it. Focus goes into it and returns to the card on close.
+func _toggle_popover(card: EchoCardItem) -> void:
+	if _popover.is_open() and _popover_card == card:
+		_popover.close()
+		return
+	_why_card.close()
+	if _popover.is_open():
+		_popover.hide_now()
+	_popover_card = card
+	var fade_key := "reduced_motion_fade_seconds" if StopMarkMotion.reduced else "why_open_seconds"
+	_popover.open_seconds = StopMarkMotion.pres(_pres, fade_key, 0.15)
+	_popover.close_seconds = StopMarkMotion.pres(_pres, "reduced_motion_fade_seconds" if StopMarkMotion.reduced else "why_close_seconds", 0.1)
+	_fill_popover()
+	_popover.open()
+
+
+## Builds the header and the sections from the card's snapshot row, then places the popover above the card.
+func _fill_popover() -> void:
+	var row_v: Variant = _party_rows.get(_popover_card.slot_key, {})
+	var row: Dictionary = row_v if row_v is Dictionary else {}
+	var header := { "name": str(row.get("name", "")), "status": EmotionPresentation.display_name(EmotionPresentation.normalize(str(row.get("emotional_status", "")))) }
+	if row.has("hp") and row.has("max_hp"):
+		header["hp"] = row["hp"]
+		header["max_hp"] = row["max_hp"]
+	_popover.begin(header, StageWhyText.text("ui", "popover_close"))
+	var bonds_v: Variant = row.get("bonds", [])
+	var section := BondsSectionScene.instantiate() as BondsSection
+	_popover.add_section(StageWhyText.text("ui", "popover_bonds_title"), section)
+	section.set_entries(bonds_v if bonds_v is Array else [], true)
+	var size_v: Variant = _layout.get("logical_size", Vector2(1280, 720))
+	var height := (size_v as Vector2).y if size_v is Vector2 else 720.0
+	var tail_h := ShareSize.px(_pres, "echo_popover_tail", height, 0.0125, 9.0, 14.0)
+	var gap := ShareSize.px(_pres, "echo_popover_gap", height, 0.0111, 6.0, 12.0)
+	var width := ShareSize.px(_pres, "echo_popover_width", height, 0.5, 360.0, 440.0)
+	_popover.place_above(_popover_card.get_global_rect(), _safe_rect, width, gap, tail_h)
+
+
+## A snapshot arrived: an open popover follows its card, or closes when the card or the path screen is gone.
+func _refresh_popover() -> void:
+	if not _popover.is_open():
+		return
+	if not _bar_is_stage or _popover_card == null or not is_instance_valid(_popover_card) or _popover_card.get_parent() != _echo_bar:
+		_popover.hide_now()
+		_popover_card = null
+		return
+	_fill_popover()
+
+
+func _on_popover_closed() -> void:
+	var card := _popover_card
+	_popover_card = null
+	if card != null and is_instance_valid(card) and card.is_visible_in_tree() and card.focus_mode != Control.FOCUS_NONE:
+		card.grab_focus()
+
+
+## Escape and a press outside close the popover. The press is not consumed, so the control under it still gets it. A press on the
+## popover's own card is left to that card's tap, which closes it. Returns true when the event is handled.
+func _popover_input(event: InputEvent) -> bool:
+	var focused := get_viewport().gui_get_focus_owner()
+	if event.is_action_pressed("ui_cancel") and (focused == null or _popover.is_ancestor_of(focused)):
+		_popover.close()
+		get_viewport().set_input_as_handled()
+		return true
+	if (event is InputEventMouseButton or event is InputEventScreenTouch) and event.is_pressed():
+		var point: Vector2 = (event as InputEventMouse).position if event is InputEventMouse else (event as InputEventScreenTouch).position
+		var on_card := _popover_card != null and is_instance_valid(_popover_card) and _popover_card.get_global_rect().has_point(point)
+		if not _popover.shown_rect().has_point(point) and not on_card:
+			_popover.close()
+	return false
 
 
 ## The card opens centred above the tapped card, inside the safe area, with its bottom edge just above
@@ -547,6 +633,8 @@ func _exit_tree() -> void:
 func _input(event: InputEvent) -> void:
 	if (event is InputEventMouseButton or event is InputEventScreenTouch) and not event.is_pressed():
 		set_deferred("_press_closed_card", false)  # after this release's tap has been handled
+	if is_visible_in_tree() and _popover.is_open() and _popover_input(event):
+		return
 	if not is_visible_in_tree() or not _why_card.is_open():
 		return
 	if event.is_action_pressed("ui_cancel"):
@@ -566,6 +654,8 @@ func _input(event: InputEvent) -> void:
 func _on_echo_card_pressed(actor_id: String, card: EchoCardItem) -> void:
 	if card.has_stop_glyph():
 		_toggle_why(card)
+	elif _bar_is_stage:
+		_toggle_popover(card)
 	if _active_overlay != null and _active_overlay.has_method("select_board_target"):
 		_active_overlay.call("select_board_target", "" if _bar_is_stage else actor_id)
 
@@ -626,6 +716,8 @@ func _apply_shell_layout() -> void:
 		_inventory_panels.set_bottom_content_exclusion(int(_ECHO_BAR_HEIGHT + safe_bottom) + _PATH_BUTTONS_CLEARANCE)
 	if _why_card != null and _why_card.is_open():
 		_place_why_card()
+	if _popover != null and _popover.is_open():
+		_fill_popover()
 
 
 # ─────────────────────────────────────────────────────────────
@@ -759,6 +851,8 @@ func _emit_realm_modal(modal_id: StringName, payload: Dictionary) -> void:
 	modal_requested.emit(modal_id, next_payload)
 
 func on_modal_accepted(modal_id: StringName, payload: Dictionary) -> void:
+	if _popover != null:
+		_popover.hide_now()
 	_active_modal_id = modal_id
 	_active_modal_payload = payload.duplicate(true)
 
