@@ -800,6 +800,34 @@ corner_radius_top_right = 9
 corner_radius_bottom_right = 9
 corner_radius_bottom_left = 9
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_echo_card_out"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.93333334, 0.8862745, 0.80784315, 0.9019608)
+border_width_left = 5
+border_width_top = 5
+border_width_right = 5
+border_width_bottom = 5
+border_color = Color(0.23921569, 0.15686275, 0.09019608, 1)
+corner_radius_top_left = 24
+corner_radius_top_right = 24
+corner_radius_bottom_right = 24
+corner_radius_bottom_left = 23
+corner_detail = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_echo_pill_out"]
+content_margin_left = 4.0
+content_margin_top = 0.0
+content_margin_right = 7.0
+content_margin_bottom = 0.0
+bg_color = Color(0.23921569, 0.15686275, 0.09019608, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_echo_popover"]
 content_margin_left = 12.0
 content_margin_top = 10.0
@@ -1955,6 +1983,14 @@ EchoTagChipLabel/base_type = &"Label"
 EchoTagChipLabel/colors/font_color = Color(0.23921569, 0.15686275, 0.09019608, 1)
 EchoTagChipLabel/font_sizes/font_size = 14
 EchoTagChipLabel/fonts/font = ExtResource("1_0ml50")
+EchoCardOut/base_type = &"PanelContainer"
+EchoCardOut/styles/panel = SubResource("StyleBoxFlat_echo_card_out")
+EchoPillOut/base_type = &"PanelContainer"
+EchoPillOut/styles/panel = SubResource("StyleBoxFlat_echo_pill_out")
+EchoPillOutLabel/base_type = &"Label"
+EchoPillOutLabel/colors/font_color = Color(0.9607843, 0.94509804, 0.9058824, 1)
+EchoPillOutLabel/font_sizes/font_size = 14
+EchoPillOutLabel/fonts/font = ExtResource("1_0ml50")
 EchoPopover/base_type = &"PanelContainer"
 EchoPopover/styles/panel = SubResource("StyleBoxFlat_echo_popover")
 EchoPopoverTitle/base_type = &"Label"

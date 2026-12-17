@@ -180,6 +180,7 @@ func _update_echo_bar(snap: Dictionary) -> void:
 					party.append(a)
 				elif str(a.get("faction", "")) == "echo":
 					party.append(a)
+			party = _with_benched(party, data.get("benched", []))
 		"flow.stage", "flow.stage_map", "flow.stage_explore":
 			var preview: Variant = data.get("party_preview", [])
 			if preview is Array:
@@ -235,6 +236,23 @@ func _update_echo_bar(snap: Dictionary) -> void:
 		(gone as Node).queue_free()
 	_fit_echo_scroll()
 	_refresh_popover()
+
+
+## The fight bar draws a benched Echo as the Out card in her own seat (D-54). `benched` rows come in seat order and are not
+## actors: no token, no turn order row. Seats count the whole party, so each row goes in at its seat once the earlier
+## ones are in. Allies join after the party, so a seat never lands behind an ally. No `benched` key: the party comes back unchanged.
+static func _with_benched(party: Array, benched: Variant) -> Array:
+	if not (benched is Array) or (benched as Array).is_empty():
+		return party
+	var rows: Array = (benched as Array).filter(func(r: Variant) -> bool: return r is Dictionary)
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("seat", 0)) < int(b.get("seat", 0)))
+	var out := party.duplicate()
+	for row: Dictionary in rows:
+		var echoes := out.filter(func(a: Variant) -> bool: return not (a is Dictionary and bool((a as Dictionary).get("is_ally", false)))).size()
+		var card := row.duplicate()
+		card["benched"] = true
+		out.insert(clampi(int(row.get("seat", 0)), 0, echoes), card)
+	return out
 
 
 ## The party card, the gap and the cards form one centred group. The cards' scroll area takes the width
@@ -364,10 +382,13 @@ func _apply_glyph_sizes() -> void:
 	_party_card.set_stop_glyph_px(card_px)
 	_party_card.custom_minimum_size.y = ShareSize.px(_pres, "path_party_card_height", height, 0.072, 48.0, 64.0)
 	var tag_px := int(ShareSize.px(_pres, "bond_tag_text", height, 0.0194, 14.0, 14.0))
+	var pill_icon := ShareSize.px(_pres, "out_pill_icon", height, 0.0194, 14.0, 14.0)
+	var out_drop := ShareSize.px(_pres, "out_card_drop", height, 0.0069, 4.0, 8.0)
 	for child in _echo_bar.get_children():
 		if child is EchoCardItem:
 			(child as EchoCardItem).set_stop_glyph_px(card_px)
 			(child as EchoCardItem).set_bond_tag_text_px(tag_px)
+			(child as EchoCardItem).set_out_px(tag_px, pill_icon, out_drop)
 	_why_card.set_glyph_px(StopGlyphs.size_px(_pres, "glyph_why", height))
 
 
@@ -421,7 +442,11 @@ func _toggle_popover(card: EchoCardItem) -> void:
 func _fill_popover() -> void:
 	var row_v: Variant = _party_rows.get(_popover_card.slot_key, {})
 	var row: Dictionary = row_v if row_v is Dictionary else {}
-	var header := { "name": str(row.get("name", "")), "status": EmotionPresentation.display_name(EmotionPresentation.normalize(str(row.get("emotional_status", "")))) }
+	var status_word := EmotionPresentation.display_name(EmotionPresentation.normalize(str(row.get("emotional_status", "")))) \
+		if not (bool(row.get("benched", false)) and str(row.get("emotional_status", "")).strip_edges().is_empty()) else ""
+	if _popover_card.pill_kind == "out":
+		status_word = StageWhyText.text("ui", "pill_out") if status_word.is_empty() else "%s, %s" % [status_word, StageWhyText.text("ui", "pill_out")]
+	var header := { "name": str(row.get("name", "")), "status": status_word }
 	if row.has("hp") and row.has("max_hp"):
 		header["hp"] = row["hp"]
 		header["max_hp"] = row["max_hp"]

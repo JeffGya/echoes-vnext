@@ -1,0 +1,323 @@
+extends RefCounted
+class_name EchoOutCardUITests
+
+## V2-BOND-004 D0e-UI: the Out card (D-36, D-41, D-54, D-63, D-65, D-80) on the path bar and the fight bar. One shared
+## component, EchoCardItem. Names are test strings only. The pill word comes from data/ui/stage_why_text.json.
+
+const RealmShellScene := preload("res://ui/shells/RealmShell.tscn")
+const SIZES: Array[Vector2] = [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]
+const DROPS := [4.0, 5.0, 7.0]
+
+
+static func register(runner: CoreTestRunner) -> void:
+	runner.register_test("out_card_ui/path_out_card_look_and_size_three_sizes", Callable(EchoOutCardUITests, "_t_path_look"))
+	runner.register_test("out_card_ui/path_out_card_tags_hidden_pill_word_no_hue_only_cue", Callable(EchoOutCardUITests, "_t_tags_and_cue"))
+	runner.register_test("out_card_ui/path_out_card_tap_and_enter_open_the_popover", Callable(EchoOutCardUITests, "_t_popover"))
+	runner.register_test("out_card_ui/pill_word_comes_from_the_label_map", Callable(EchoOutCardUITests, "_t_word"))
+	runner.register_test("out_card_ui/card_back_to_normal_when_no_longer_benched", Callable(EchoOutCardUITests, "_t_back"))
+	runner.register_test("out_card_ui/fight_bar_out_card_sits_in_its_own_seat", Callable(EchoOutCardUITests, "_t_fight_seats"))
+	runner.register_test("out_card_ui/fight_bar_unchanged_without_a_benched_list", Callable(EchoOutCardUITests, "_t_fight_unchanged"))
+	runner.register_test("out_card_ui/fight_out_card_has_no_token_no_turn_row", Callable(EchoOutCardUITests, "_t_no_token"))
+	runner.register_test("out_card_ui/fight_out_card_focus_and_tap_like_other_cards", Callable(EchoOutCardUITests, "_t_fight_focus"))
+	runner.register_test("out_card_ui/after_a_real_abandon_the_dispatched_snapshot_draws_the_out_card", Callable(EchoOutCardUITests, "_t_abandon_refresh"))
+	runner.register_test("out_card_ui/sizes_are_shares_with_floor_and_cap", Callable(EchoOutCardUITests, "_t_shares"))
+
+
+static func _path_snap(benched_index: int) -> Dictionary:
+	var snap := StageStopUITests._explore_snap(1, "", "", 0)
+	var rows: Array = []
+	for i in range(3):
+		var row := { "id": "e%d" % i, "name": "Echo %d" % i, "hp": 10, "max_hp": 12, "rank": 1, "calling_origin": "x", "emotional_status": "grounded",
+			"bond_tags": { "close": 2, "strained": 1 }, "bonds": [{ "echo_id": "p1", "name": "Kofi", "tier": 3, "tier_name": "Trusted", "strength": 55, "bond_type": "friend" }] }
+		if i == benched_index:
+			row["benched"] = true
+		rows.append(row)
+	snap["data"]["party_preview"] = rows
+	return snap
+
+
+static func _fight_snap(benched: Array) -> Dictionary:
+	var actors: Array = []
+	for i in range(3):
+		actors.append({ "id": "a%d" % i, "name": "Ally %d" % i, "faction": "echo", "hp": 10, "max_hp": 10, "emotional_status": "grounded" })
+	actors.append({ "id": "foe", "name": "Foe", "faction": "enemy", "hp": 5, "max_hp": 5 })
+	var data := { "actors": actors }
+	if not benched.is_empty():
+		data["benched"] = benched
+	return { "type": "flow.encounter", "data": data }
+
+
+static func _out_row(seat: int) -> Dictionary:
+	return { "id": "out1", "name": "Efua", "hp": 20, "max_hp": 30, "calling_origin": "x", "seat": seat }
+
+
+static func _shell(size: Vector2, snap: Dictionary, fight := false) -> Array:
+	var m := StageStopUITests._mount(RealmShellScene, Vector2i(size))
+	var shell := m[1] as RealmShell
+	shell.set_layout({ "profile": &"standard", "logical_size": size, "safe_insets": Vector4.ZERO })
+	if fight:
+		shell.call("_update_echo_bar", snap)
+		shell.call("_apply_glyph_sizes")
+	else:
+		shell.set_snapshot(snap)
+	StageStopUITests._settle_layout(shell)
+	return m
+
+
+static func _cards(shell: Node) -> Array:
+	return shell.get_node("%EchoBar").get_children().filter(func(c: Node) -> bool: return c is EchoCardItem and not c.is_queued_for_deletion())
+
+
+static func _card(shell: Node, id: String) -> EchoCardItem:
+	return shell.call("_card_for_id", id) as EchoCardItem
+
+
+static func _t_path_look() -> Dictionary:
+	for i in SIZES.size():
+		var size := SIZES[i]
+		var m := _shell(size, _path_snap(1))
+		var base := _shell(size, _path_snap(-1))
+		var out := _card(m[1], "e1")
+		var plain := _card(m[1], "e0")
+		var base_card := _card(base[1], "e1")
+		if out.pill_kind != "out" or not (out.get_node("%OutPill") as Control).visible:
+			return StageStopUITests._fail(m, "at %s: a benched row must draw the Out pill" % str(size))
+		if absf(out.size.x - base_card.size.x) > 0.5 or absf(out.size.y - base_card.size.y) > 0.5:
+			return StageStopUITests._fail(m, "at %s: the Out card must keep the card size %s, got %s" % [str(size), str(base_card.size), str(out.size)])
+		if out.theme_type_variation != &"EchoCardOut" or plain.theme_type_variation == &"EchoCardOut":
+			return StageStopUITests._fail(m, "at %s: only the Out card takes the ink edge" % str(size))
+		var edge := (out.get_theme_stylebox("panel") as StyleBoxFlat).border_color
+		var gold := (plain.get_theme_stylebox("panel") as StyleBoxFlat).border_color
+		if edge.is_equal_approx(gold) or edge.get_luminance() > 0.3:
+			return StageStopUITests._fail(m, "at %s: the Out edge must be ink, not the card gold: %s %s" % [str(size), str(edge), str(gold)])
+		if not is_equal_approx(out.hp_bar.modulate.a, 0.7) or not is_equal_approx(plain.hp_bar.modulate.a, 1.0):
+			return StageStopUITests._fail(m, "at %s: Out health must be dim (0.7), others full" % str(size))
+		var portrait := out.get_node("%PortraitPanel") as ColorRect
+		var plain_portrait := plain.get_node("%PortraitPanel") as ColorRect
+		if portrait.color.s > 0.12 or portrait.color.s > plain_portrait.color.s * 0.6 or portrait.color.is_equal_approx(plain_portrait.color):
+			return StageStopUITests._fail(m, "at %s: the Out portrait must be grey: %s" % [str(size), str(portrait.color)])
+		if absf(out.position.y - DROPS[i]) > 0.01 or absf(plain.position.y) > 0.01:
+			return StageStopUITests._fail(m, "at %s: the Out card sits %s px lower, got y %s (others %s)" % [str(size), str(DROPS[i]), str(out.position.y), str(plain.position.y)])
+		var bar := m[1].get_node("%EchoBarScroll") as Control
+		if out.position.y + out.size.y > bar.size.y + 0.5:
+			return StageStopUITests._fail(m, "at %s: the lowered card is cut by the bar (%s + %s > %s)" % [str(size), str(out.position.y), str(out.size.y), str(bar.size.y)])
+		if (out.get_node("%NameLabel") as Label).text != "Echo 1" or (out.get_node("%StatusLabel") as Label).text != "Grounded":
+			return StageStopUITests._fail(m, "at %s: the Out card keeps the name and the status" % str(size))
+		m[0].free()
+		base[0].free()
+	return { "ok": true }
+
+
+static func _t_tags_and_cue() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _path_snap(1))
+	var out := _card(m[1], "e1")
+	var plain := _card(m[1], "e0")
+	if (out.get_node("%BondTags") as Control).visible or not (plain.get_node("%BondTags") as Control).visible:
+		return StageStopUITests._fail(m, "the Out card hides the bond tags, the others keep them")
+	var label := out.get_node("%OutPillLabel") as Label
+	var icon := out.get_node("%OutPillIcon") as TextureRect
+	var pill := out.get_node("%OutPill") as PanelContainer
+	var fill := (pill.get_theme_stylebox("panel") as StyleBoxFlat).bg_color
+	if label.text.strip_edges().is_empty() or icon.texture == null or not label.is_visible_in_tree():
+		return StageStopUITests._fail(m, "the pill carries a word and a shape, not a colour alone")
+	if label.get_theme_color("font_color").get_luminance() - fill.get_luminance() < 0.6:
+		return StageStopUITests._fail(m, "pill text must contrast with its fill")
+	var rect := out.get_global_rect()
+	if not rect.encloses(pill.get_global_rect()) or pill.get_global_rect().intersects(out.hp_bar.get_global_rect()):
+		return StageStopUITests._fail(m, "the pill must sit inside the card and off the health bar: %s %s" % [str(rect), str(pill.get_global_rect())])
+	if label.get_theme_font_size("font_size") < 14:
+		return StageStopUITests._fail(m, "pill text must be at least 14")
+	m[0].free()
+	return { "ok": true }
+
+
+static func _key(code: Key, pressed: bool) -> InputEventKey:
+	var ev := InputEventKey.new()
+	ev.keycode = code
+	ev.physical_keycode = code
+	ev.pressed = pressed
+	return ev
+
+
+static func _t_popover() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _path_snap(1))
+	var shell := m[1] as RealmShell
+	var pop := shell.get_node("%EchoPopover") as EchoPopover
+	var out := _card(shell, "e1")
+	if out.focus_mode != Control.FOCUS_ALL or out.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+		return StageStopUITests._fail(m, "the Out card must take focus and taps like the others")
+	out.card_pressed.emit("e1")
+	if not pop.is_open() or pop.header_name() != "Echo 1" or pop.section_titles() != ["Bonds"]:
+		return StageStopUITests._fail(m, "a tap on the Out card must open the popover with its bonds")
+	var word := StageWhyText.text("ui", "pill_out")
+	if not pop.get_node("%StatusLabel").text.contains(word):
+		return StageStopUITests._fail(m, "the popover header must say the pill word")
+	pop.hide_now()
+	out.grab_focus()
+	m[0].push_input(_key(KEY_ENTER, true))
+	m[0].push_input(_key(KEY_ENTER, false))
+	if not pop.is_open():
+		return StageStopUITests._fail(m, "Enter on the focused Out card must open the popover")
+	m[0].free()
+	return { "ok": true }
+
+
+static func _t_word() -> Dictionary:
+	StageWhyText.text("ui", "pill_out")
+	var ui: Dictionary = StageWhyText._data["ui"]
+	var old := str(ui["pill_out"])
+	if old.is_empty():
+		return { "ok": false, "error": "ui.pill_out must exist in the label map" }
+	ui["pill_out"] = "Sat down"
+	var m := _shell(Vector2(1280, 720), _path_snap(1))
+	var text := (_card(m[1], "e1").get_node("%OutPillLabel") as Label).text
+	ui["pill_out"] = old
+	m[0].free()
+	var src := FileAccess.get_file_as_string("res://ui/components/EchoCardItem.gd")
+	if text != "Sat down" or src.contains("\"Out\""):
+		return { "ok": false, "error": "the pill word must come from ui.pill_out only, got %s" % text }
+	return { "ok": true }
+
+
+static func _t_back() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _path_snap(1))
+	var shell := m[1] as RealmShell
+	shell.set_snapshot(_path_snap(-1))
+	StageStopUITests._settle_layout(shell)
+	var card := _card(shell, "e1")
+	var ok: bool = card.pill_kind == "" and not (card.get_node("%OutPill") as Control).visible and card.theme_type_variation == &"" \
+		and absf(card.position.y) < 0.01 and is_equal_approx(card.hp_bar.modulate.a, 1.0) \
+		and (card.get_node("%PortraitPanel") as ColorRect).color.is_equal_approx(_card(shell, "e0").get_node("%PortraitPanel").color) \
+		and (card.get_node("%BondTags") as Control).visible
+	m[0].free()
+	return { "ok": ok, "error": "a card that is no longer benched must return to the normal look, drop and tags" }
+
+
+static func _t_fight_seats() -> Dictionary:
+	for seat in [0, 1, 2]:
+		for size in SIZES:
+			var m := _shell(size, _fight_snap([_out_row(seat)]), true)
+			var cards := _cards(m[1])
+			var ids: Array = []
+			for c in cards:
+				ids.append((c as EchoCardItem).actor_id())
+			var want: Array = ["a0", "a1", "a2"]
+			want.insert(seat, "out1")
+			if ids != want:
+				return StageStopUITests._fail(m, "at %s seat %d: card order %s, wanted %s" % [str(size), seat, str(ids), str(want)])
+			var out := cards[seat] as EchoCardItem
+			if out.pill_kind != "out" or out.display_name() != "Efua" or out.hp_label.text != "HP 20/30":
+				return StageStopUITests._fail(m, "at %s seat %d: the Out card keeps name and health" % [str(size), seat])
+			var plain := cards[(seat + 1) % 3] as EchoCardItem
+			if absf(out.size.x - plain.size.x) > 0.5 or absf(out.size.y - plain.size.y) > 0.5:
+				return StageStopUITests._fail(m, "at %s seat %d: card size %s vs %s" % [str(size), seat, str(out.size), str(plain.size)])
+			if (out.get_node("%StatusLabel") as Control).visible:
+				return StageStopUITests._fail(m, "the fight row has no status word; the card must show none")
+			m[0].free()
+	var m2 := _shell(Vector2(1280, 720), _fight_snap([_out_row(9)]), true)
+	var last_id := (_cards(m2[1]).back() as EchoCardItem).actor_id()
+	m2[0].free()
+	return { "ok": last_id == "out1", "error": "a seat past the party goes last" }
+
+
+static func _layout_of(shell: Node) -> Array:
+	var out: Array = []
+	for c in _cards(shell):
+		out.append([(c as EchoCardItem).actor_id(), (c as Control).get_global_rect(), (c as EchoCardItem).theme_type_variation, (c as EchoCardItem).pill_kind])
+	return out
+
+
+static func _t_fight_unchanged() -> Dictionary:
+	for size in SIZES:
+		var absent := _shell(size, _fight_snap([]), true)
+		var empty_snap := _fight_snap([])
+		empty_snap["data"]["benched"] = []
+		var empty := _shell(size, empty_snap, true)
+		var a := _layout_of(absent[1])
+		var b := _layout_of(empty[1])
+		var ok: bool = a == b and a.size() == 3
+		var pills := _cards(absent[1]).filter(func(c: Node) -> bool: return (c as EchoCardItem).pill_kind != "" or (c as Control).position.y != 0.0)
+		absent[0].free()
+		empty[0].free()
+		if not ok or not pills.is_empty():
+			return { "ok": false, "error": "at %s: no benched list must leave the bar as it was: %s vs %s" % [str(size), str(a), str(b)] }
+	var party := [{ "id": "a0" }]
+	if RealmShell._with_benched(party, null) != party or RealmShell._with_benched(party, []) != party or RealmShell._with_benched(party, "x") != party:
+		return { "ok": false, "error": "_with_benched must return the party untouched without a list" }
+	return { "ok": true }
+
+
+static func _t_no_token() -> Dictionary:
+	var fx := CombatCameraSelectTests._make_fixture(EncounterResolutionModes.GUIDE_SPIRIT, "")
+	if fx.is_empty():
+		return { "ok": false, "error": "Fixture failed" }
+	var realm := fx["realm"] as RealmShell
+	var combat := fx["combat"] as CombatBoardScreen
+	var before_rows := _live_children(combat.get("_initiative_list") as Control)
+	var snap: Dictionary = (fx["snap"] as Dictionary).duplicate(true)
+	snap["data"]["benched"] = [_out_row(1)]
+	realm.set_snapshot(snap)
+	SanctumLayoutTests._force_control_layout(realm)
+	var tokens: Array = (combat.get("_token_layer") as Node).get("_tokens")
+	var token_ids: Array = tokens.map(func(t: Dictionary) -> String: return str(t.get("actor_id", "")))
+	var actor_ids: Array = (combat.get("_last_actors") as Array).map(func(a: Dictionary) -> String: return str(a.get("id", "")))
+	var rows_after := _live_children(combat.get("_initiative_list") as Control)
+	var card := _card(realm, "out1")
+	var echoes: int = actor_ids.size()
+	var ok: bool = not token_ids.has("out1") and not actor_ids.has("out1") and rows_after == before_rows and card != null and card.pill_kind == "out" \
+		and _cards(realm).find(card) == 1
+	var error := "the benched Echo must be a card only: tokens %s actors %s rows %d -> %d" % [str(token_ids), str(actor_ids), before_rows, rows_after]
+	(fx["viewport"] as Node).free()
+	return { "ok": ok and echoes > 0, "error": error }
+
+
+static func _live_children(node: Node) -> int:
+	return node.get_children().filter(func(c: Node) -> bool: return not c.is_queued_for_deletion()).size()
+
+
+static func _t_fight_focus() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _fight_snap([_out_row(1)]), true)
+	var cards := _cards(m[1])
+	var out := cards[1] as EchoCardItem
+	var other := cards[0] as EchoCardItem
+	var ok: bool = out.focus_mode == other.focus_mode and out.mouse_filter == other.mouse_filter and out.opens_details == other.opens_details
+	var emitted: Array = []
+	out.card_pressed.connect(func(id: String) -> void: emitted.append(id))
+	out.card_pressed.emit(out.actor_id())
+	m[0].free()
+	return { "ok": ok and emitted == ["out1"], "error": "the fight Out card must take focus and taps like an actor card" }
+
+
+static func _t_shares() -> Dictionary:
+	for i in SIZES.size():
+		var size := SIZES[i]
+		var m := _shell(size, _path_snap(1))
+		var out := _card(m[1], "e1")
+		var h := size.y
+		var drop := clampf(roundf(0.0069 * h), 4.0, 8.0)
+		var icon := (out.get_node("%OutPillIcon") as Control).custom_minimum_size.x
+		var text := (out.get_node("%OutPillLabel") as Label).get_theme_font_size("font_size")
+		if absf(out.out_drop_px - drop) > 0.01 or icon != 14.0 or text != 14:
+			return StageStopUITests._fail(m, "at %s: drop %s (want %s), icon %s, text %s" % [str(size), str(out.out_drop_px), str(drop), str(icon), str(text)])
+		m[0].free()
+	var src := FileAccess.get_file_as_string("res://ui/shells/RealmShell.gd")
+	if not src.contains("\"out_card_drop\"") or not src.contains("\"out_pill_icon\""):
+		return { "ok": false, "error": "sizes must go through ShareSize with presentation keys" }
+	return { "ok": true }
+
+
+## A real dispatch of the abandon: FlowRuntime stores the replacement snapshot the handler built after the bench was written,
+## and the shell draws it. The snapshot is the one the runtime holds, not a hand-made row.
+static func _t_abandon_refresh() -> Dictionary:
+	var rt := StageBondInterruptTests._rt_c8(3)
+	var benched_id := StageBondInterruptTests._id(rt, 0)
+	rt.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": "abandon" })
+	var snap: Dictionary = rt.flow_ctx.last_snapshot
+	var rows: Array = snap.get("data", {}).get("party_preview", [])
+	if str(snap.get("type", "")) != FlowStateIds.STAGE_EXPLORE or rows.size() != 3 or not bool(rows[0].get("benched", false)) or str(rows[0].get("id", "")) != benched_id:
+		return { "ok": false, "error": "the runtime's last_snapshot must hold the bench key right after the abandon: %s" % str(rows.map(func(r: Dictionary) -> bool: return r.has("benched"))) }
+	var m := _shell(Vector2(1280, 720), snap)
+	var out := _card(m[1], benched_id)
+	var ok: bool = out != null and out.pill_kind == "out" and (out.get_node("%OutPill") as Control).visible
+	m[0].free()
+	return { "ok": ok, "error": "the shell must draw the Out card from the dispatched snapshot" }

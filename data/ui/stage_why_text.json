@@ -67,6 +67,7 @@
 		"bond_tag_close": "{n} close",
 		"bond_tag_strained": "{n} strained",
 		"popover_bonds_title": "Bonds",
-		"popover_close": "Close"
+		"popover_close": "Close",
+		"pill_out": "Out"
 	}
 }

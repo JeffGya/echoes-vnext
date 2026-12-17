@@ -51,6 +51,10 @@ const _ALLY_PANEL_STYLE: StyleBox = preload("res://ui/components/EchoCardAllyAcc
 @onready var _close_tag_label: Label = %CloseTagLabel
 @onready var _strained_tag: PanelContainer = %StrainedTag
 @onready var _strained_tag_label: Label = %StrainedTagLabel
+@onready var _out_pill: PanelContainer = %OutPill
+@onready var _out_pill_label: Label = %OutPillLabel
+@onready var _out_pill_icon: TextureRect = %OutPillIcon
+@onready var _portrait_rest: Color = _portrait.color
 
 var _actor_id: String = ""
 var _is_party := false
@@ -67,9 +71,14 @@ var _pulse: Tween
 var _glyph_pressed := false
 ## The snapshot's presentation timings, set by RealmShell. Read for the press feedback.
 var presentation: Dictionary = {}
-## Which pill the card shows: "" for none, "out" or "needs_help". Today no card shows one; the Out card sets it.
+## Which pill the card shows: "" for none, "out" or "needs_help". Only "out" has a look today.
 var pill_kind := ""
+## How far the Out card sits below the others, in px. Set by RealmShell from a share of the logical height.
+var out_drop_px := 0.0
+const _OUT_PORTRAIT_MIX := 0.25
+const _OUT_HP_ALPHA := 0.7
 var _bond_tag_counts: Dictionary = {}
+var _drop_held := false
 ## A card of the path screen takes focus, so Enter opens its details.
 var opens_details := false:
 	set(value):
@@ -111,6 +120,7 @@ func _ready() -> void:
 	_motion = StopMarkMotion.new(_stop_glyph, self)
 	_party_glyph_slot.item_rect_changed.connect(_place_party_glyph)
 	item_rect_changed.connect(_place_party_glyph)
+	item_rect_changed.connect(_hold_out_drop)
 
 ## Side of the stop glyph in px. The glyph keeps its 1 px inset from the card corner.
 func set_stop_glyph_px(px: float) -> void:
@@ -143,7 +153,7 @@ func set_stop_glyph(kind: String, accessible_name: String = "") -> void:
 	_stop_glyph.visible = tex != null
 	_stop_glyph.modulate = Color.WHITE
 	focus_mode = Control.FOCUS_ALL if tex != null or _is_party or opens_details else Control.FOCUS_NONE
-	accessibility_name = party_label.text if _is_party else (accessible_name if tex != null else "")
+	accessibility_name = party_label.text if _is_party else (accessible_name if tex != null else _out_accessible_name())
 
 
 ## Same holder, new mark: the old shape fades out, the new one is swapped in unseen and settles at its beat.
@@ -204,10 +214,50 @@ func set_bond_tags(tags: Dictionary) -> void:
 	_bond_tags.visible = (close > 0 or strained > 0) and not tags_hidden_by_pill(pill_kind)
 
 
-## Sets the pill the card shows and applies the hide rule again.
+## Sets the pill the card shows and applies the hide rule again. "out" also gives the card the Out look:
+## ink edge, grey portrait, dim health, the pill and its drop. Colour alone is never the cue: the pill word is.
 func set_pill(kind: String) -> void:
 	pill_kind = kind
+	var out := kind == "out"
+	_out_pill.visible = out
+	theme_type_variation = &"EchoCardOut" if out else &""
+	_portrait.color = _out_portrait_color() if out else _portrait_rest
+	hp_bar.modulate.a = _OUT_HP_ALPHA if out else 1.0
+	if out:
+		_out_pill_label.text = StageWhyText.text("ui", "pill_out")
+	accessibility_name = _out_accessible_name()
 	set_bond_tags(_bond_tag_counts)
+	_hold_out_drop()
+
+
+## The portrait with its hue taken out, mixed a quarter toward the card fill (the mockup's 75 percent grey).
+func _out_portrait_color() -> Color:
+	var grey := Color.from_hsv(0.0, 0.0, _portrait_rest.get_luminance())
+	var fill := (get_theme_stylebox("panel") as StyleBoxFlat).bg_color
+	return grey.lerp(Color(fill, 1.0), _OUT_PORTRAIT_MIX)
+
+
+func _out_accessible_name() -> String:
+	return "%s, %s" % [name_label.text, _out_pill_label.text] if pill_kind == "out" and not _is_party else ""
+
+
+## Pill text and seat icon sides in px (a share of the logical height, set by RealmShell), and the drop of the Out card.
+func set_out_px(text_px: int, icon_px: float, drop_px: float) -> void:
+	_out_pill_label.add_theme_font_size_override("font_size", text_px)
+	_out_pill_icon.custom_minimum_size = Vector2(icon_px, icon_px)
+	out_drop_px = drop_px
+	_hold_out_drop()
+
+
+## The parent container puts every card at the top of its row. The Out card sits lower, same size, so the
+## drop is written after each sort. Writing the same value again does nothing, so this cannot loop.
+func _hold_out_drop() -> void:
+	var want := out_drop_px if pill_kind == "out" else 0.0
+	if want == 0.0 and not _drop_held:
+		return
+	_drop_held = want != 0.0
+	if get_parent() is Container and position.y != want:
+		position.y = want
 
 
 ## Tag text size in px (a share of the logical height, set by RealmShell).
@@ -564,6 +614,15 @@ func setup(actor: Dictionary) -> void:
 	companion_tag.visible = str(actor.get("origin", "")) == "recruited_ally"
 	var tags_v: Variant = actor.get("bond_tags", {})
 	set_bond_tags(tags_v if tags_v is Dictionary else {})
+	# A benched Echo is drawn as the Out card. A row with no status field (the fight bar's benched row) shows no word: normalize() would invent one.
+	var benched := bool(actor.get("benched", false))
+	if benched:
+		status_label.visible = str(actor.get("emotional_status", "")).strip_edges() != ""
+		set_pill("out")
+	else:
+		status_label.visible = true
+		if pill_kind == "out":
+			set_pill("")
 
 ## Applies the base card bind, then promotes the card to the distinct GUIDE_SPIRIT ally
 ## slot: reveals the gold badge + objective-progress line and paints the gold accent border.

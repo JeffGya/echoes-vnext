@@ -305,6 +305,10 @@ func _fixtures() -> Dictionary:
 		"bond_tags": [_bond_snap()],
 		"popover_two_bonds": [_bond_snap(), "popover:e0"],
 		"popover_no_bonds": [_bond_snap(), "popover:e2"],
+		# D0e-UI: the Out card on the path bar (second row benched) and in the fight bar (seat 1). Names are test data.
+		"out_card_path": [_out_path_snap()],
+		"out_card_path_popover": [_out_path_snap(), "popover:e1"],
+		"out_card_fight": [_out_fight_snap()],
 		"combat_pace_full":    [_combat(3, _with(recover, "pace_state", "full"))],
 		"combat_pace_partial": [_combat(6, _with(recover, "pace_state", "partial"))],
 		"combat_pace_none":    [_combat(9, _with(recover, "pace_state", "none"))],
@@ -635,6 +639,18 @@ func _bond_snap() -> Dictionary:
 		{ "echo_id": "e2", "name": "Yaa", "tier": 3, "tier_name": "Trusted", "strength": 55, "bond_type": "friend", "left_behind": true },
 	]
 	rows[1]["bond_tags"] = { "close": 2 }
+	return snap
+
+
+func _out_path_snap() -> Dictionary:
+	var snap := _bond_snap()
+	(snap["data"]["party_preview"] as Array)[1]["benched"] = true
+	return snap
+
+
+func _out_fight_snap() -> Dictionary:
+	var snap := _combat(1, {})
+	snap["data"]["benched"] = [{ "id": "e9", "name": "Efua", "hp": 20, "max_hp": 30, "calling_origin": "x", "seat": 1 }]
 	return snap
 
 
