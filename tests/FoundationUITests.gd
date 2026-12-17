@@ -914,8 +914,8 @@ static func _t_realm_modal_living_tree_contrast_and_buttons() -> Dictionary:
 				["SafeFrame/Center/Card/Content/TitleLabel", "SafeFrame/Center/Card"],
 				["SafeFrame/Center/Card/Content/BodyLabel", "SafeFrame/Center/Card"],
 			],
-			"primary": ["SafeFrame/Center/Card/Content/ButtonRow/EnterButton"],
-			"secondary": ["SafeFrame/Center/Card/Content/ButtonRow/PassButton"],
+			"primary": ["SafeFrame/Center/Card/Content/ButtonRow/PrimaryButton"],
+			"secondary": ["SafeFrame/Center/Card/Content/ButtonRow/SecondaryButton"],
 		},
 		{
 			"name": "ContactModal",

@@ -296,6 +296,9 @@ func _fixtures() -> Dictionary:
 		"invr_discard_stack": [_combat(6, { "type": "recover" }), { "_modal": { "id": &"inventory.discard", "payload": {
 			"row": fx.stack(2, "consumable", 12, 20, "Test potion C"), "box": "pack", "slot": 2, "stack": true, "count_max": 12, "path": true } } }],
 		"invs_both_full": [fx.sanctum_snap(fx.full_both()), "inv:toggle_sanct", "inv:toggle_pack", "inv:select:pack:1"],
+		# D1: the engagement modal, its Pass and Enter row built from the shared TwoChoiceButtons.
+		"engagement_modal": [_combat(6, { "type": "recover" }), { "_modal": { "id": &"realm.engagement", "payload": {
+			"pending": { "revealed": true, "type": "combat" }, "engage_action": { "type": "stage.engage_situation" }, "ignore_action": { "type": "stage.ignore_situation" } } } }],
 		# D0c-UI: card bark bubbles on the path screen. The lines are test strings, not shipped copy.
 		"card_bark_one": [_card_bark_snap([{ "echo_id": "e1", "line": "Test line, one card." }])],
 		"card_bark_two": [_card_bark_snap([{ "echo_id": "e0", "line": "Test line on the first card." }, { "echo_id": "e2", "line": "Test line on the third card, a bit longer." }])],

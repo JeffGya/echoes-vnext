@@ -8,8 +8,7 @@ signal dismiss_requested
 @onready var _subtitle: Label = %SubtitleLabel
 @onready var _body: Label = %BodyLabel
 @onready var _detail: Label = %DetailLabel
-@onready var _enter_button: Button = %EnterButton
-@onready var _pass_button: Button = %PassButton
+@onready var _buttons: TwoChoiceButtons = %ButtonRow
 @onready var _choice_column: VBoxContainer = %ChoiceColumn
 @onready var _choice_0: Button = %ChoiceButton0
 @onready var _choice_1: Button = %ChoiceButton1
@@ -20,8 +19,8 @@ var _pass_action: Dictionary = {}
 var _choice_actions: Array = []
 
 func _ready() -> void:
-	_enter_button.pressed.connect(_on_enter_pressed)
-	_pass_button.pressed.connect(_on_pass_pressed)
+	_buttons.setup("Enter", "Pass", ["enter", "pass"])
+	_buttons.chosen.connect(_on_button_chosen)
 	_choice_0.pressed.connect(_on_choice_pressed.bind(0))
 	_choice_1.pressed.connect(_on_choice_pressed.bind(1))
 
@@ -45,8 +44,8 @@ func present(payload: Dictionary) -> void:
 	_detail.text = _detail_text(pending)
 	_detail.visible = not _detail.text.is_empty()
 	_populate_choices(pending)
-	_enter_button.visible = _choice_actions.is_empty()
-	_pass_button.visible = not _pass_action.is_empty()
+	_buttons.set_primary_visible(_choice_actions.is_empty())
+	_buttons.set_secondary_visible(not _pass_action.is_empty())
 
 func _populate_choices(pending: Dictionary) -> void:
 	var choices_v: Variant = pending.get("choices", [])
@@ -82,11 +81,8 @@ func _detail_text(pending: Dictionary) -> String:
 		lines.append(enemy_est)
 	return "\n".join(lines)
 
-func _on_enter_pressed() -> void:
-	_emit_exiting_action(_enter_action)
-
-func _on_pass_pressed() -> void:
-	_emit_exiting_action(_pass_action)
+func _on_button_chosen(id: String) -> void:
+	_emit_exiting_action(_enter_action if id == "enter" else _pass_action)
 
 func _on_choice_pressed(index: int) -> void:
 	if index < 0 or index >= _choice_actions.size():
@@ -102,5 +98,6 @@ func _emit_exiting_action(action: Dictionary) -> void:
 func _apply_layout(payload: Dictionary) -> void:
 	var layout_v: Variant = payload.get("layout", {})
 	var layout: Dictionary = layout_v if layout_v is Dictionary else {}
+	_buttons.apply_layout(layout)
 	if _safe_frame != null and _safe_frame.has_method("set_layout"):
 		_safe_frame.call("set_layout", layout)
