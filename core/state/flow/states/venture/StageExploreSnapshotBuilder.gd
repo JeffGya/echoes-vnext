@@ -269,7 +269,7 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 				break
 
 	var is_exploring := party_state == StageExploreModelScript.STATE_EXPLORING
-	var bond_interrupt := _project_bond_interrupt(explore_map, roster)
+	var bond_interrupt := _project_bond_interrupt(explore_map, roster, flow_ctx, stage)
 	var has_bond := not bond_interrupt.is_empty()
 
 	# V2-STAGE-002: project stage objectives with label, reveal_hint, completed, required.
@@ -542,7 +542,7 @@ static func _add_bond_fields(row: Dictionary, bonds: Array, roster: Array, bond_
 		row["bonds"] = rows
 
 
-static func _project_bond_interrupt(explore_map: Dictionary, roster: Array) -> Dictionary:
+static func _project_bond_interrupt(explore_map: Dictionary, roster: Array, flow_ctx: FlowContext, stage: Dictionary) -> Dictionary:
 	var raw := _dict(explore_map.get("pending_bond_interrupt", {}))
 	if raw.is_empty():
 		return {}
@@ -557,7 +557,10 @@ static func _project_bond_interrupt(explore_map: Dictionary, roster: Array) -> D
 		candidates.append({ "echo_id": cid, "name": str(names.get(cid, "")), "band": str(c.get("band", "")),
 			"reluctant": bool(c.get("reluctant", false)) })
 	var id := str(raw.get("echo_id", ""))
-	return { "echo_id": id, "name": str(names.get(id, "")), "cause": str(raw.get("cause", "")), "candidates": candidates }
+	var fx := ActiveStageService.get_payout_factors(flow_ctx, flow_ctx.config_service)
+	var costs := StageBondInterruptScript.cost_preview(raw, flow_ctx.save_data, stage, flow_ctx.config_service,
+		float(fx["realm_scale"]), float(fx["replay_factor"]))
+	return { "echo_id": id, "name": str(names.get(id, "")), "cause": str(raw.get("cause", "")), "candidates": candidates, "costs": costs }
 
 
 ## The carry-home preview. `items_at_risk` is present only when an item is at risk: [{ type_id, kind, grade,

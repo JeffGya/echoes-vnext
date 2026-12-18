@@ -340,6 +340,38 @@ static func apply_rescue_cost(plan: Dictionary, record: Dictionary, stage: Dicti
 	return out
 
 
+## What the two answers would cost NOW, as ids and numbers, for the stop snapshot. Pure: it reads the stop-time state
+## and writes nothing. `ase` and `ekwan` are what the rescue takes from the settle preview at the realm scale and
+## replay factor (`settle_plan`'s formula), so each is the net drop of that preview, rounded once per side.
+## `abandon.bond` is "thinner" when any pair would lose score, else "none".
+static func cost_preview(record: Dictionary, save_data: Dictionary, stage: Dictionary, config_service: ConfigService,
+		realm_scale: float, replay_factor: float) -> Dictionary:
+	var plan := rescue_cost_plan(record, save_data, ConfigService.get_balance_data(config_service))
+	var packs := EarningsService.plan(stage, ConfigService.get_rewards_cfg(config_service))
+	var k := realm_scale * replay_factor
+	var held_ase := maxi(0, int(packs["scaled_ase"]))
+	var held_ekwan := maxi(0, int(packs["scaled_ekwan"]))
+	var share := float(plan["pack_share"])
+	var ase := RewardCalc.round_payout(float(held_ase) * k) - RewardCalc.round_payout(float(held_ase - EarningsService.lost_share(held_ase, share, true)) * k)
+	var ekwan := RewardCalc.round_payout(float(held_ekwan) * k) - RewardCalc.round_payout(float(held_ekwan - EarningsService.lost_share(held_ekwan, share, false)) * k)
+	var echo_id := str(record.get("echo_id", ""))
+	var map_v: Variant = stage.get("explore_map", {})
+	var damage_v: Variant = (map_v as Dictionary).get("stage_damage", {}) if map_v is Dictionary else {}
+	var scratch := { "stage_damage": (damage_v as Dictionary).duplicate() if damage_v is Dictionary else {} }
+	var rescued: Array = SanctumService.get_party_actors_static(save_data).filter(func(a: Dictionary) -> bool: return str(a.get("id", "")) == echo_id)
+	var rows := StageHazardServiceScript.add_stage_damage(scratch, rescued, float(plan["damage_share"]))
+	var sanctum: Dictionary = save_data.get("sanctum", {}) if save_data.get("sanctum", {}) is Dictionary else {}
+	var bonds: Array = sanctum.get("bonds", []) if sanctum.get("bonds", []) is Array else []
+	var fall: Dictionary = BondService.resolve("distress_abandon", { "record": record, "party": party_of(save_data) },
+		bonds, ConfigService.get_bond_cfg(config_service))
+	var thinner := (fall["pair_changes"] as Array).any(func(c: Dictionary) -> bool: return int(c["delta"]) < 0)
+	return {
+		"rescue": { "ase": maxi(ase, 0), "ekwan": maxi(ekwan, 0), "damage": int((rows[0] as Dictionary)["amount"]) if not rows.is_empty() else 0,
+			"tending": int(plan["tending"]), "band": str(plan["band"]) },
+		"abandon": { "benched": true, "bond": "thinner" if thinner else "none" },
+	}
+
+
 ## Starts an Advance: true when this Advance is a tending one (no step). Counts the tending down.
 static func take_tending(explore_map: Dictionary) -> bool:
 	if not explore_map.has(TENDING_KEY):

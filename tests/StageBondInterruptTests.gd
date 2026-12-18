@@ -132,6 +132,13 @@ const _TESTS: Array = [
 	"c9_stale_stop_dropped",
 	"c9_replay_loss_row_base_and_paid",
 	"c9_defeat_marks_rescue_loss_row_lost",
+	"d2_costs_absent_without_a_stop_and_built_only_while_pending",
+	"d2_rescue_costs_equal_the_real_rescue",
+	"d2_replay_costs_are_scaled_and_equal_the_real_loss",
+	"d2_discount_shows_the_lower_band",
+	"d2_empty_pack_shows_zero",
+	"d2_abandon_costs_benched_and_thinner",
+	"d2_costs_deterministic_pure_and_no_rng",
 ]
 
 const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
@@ -2772,4 +2779,110 @@ static func _t_c9_defeat_marks_rescue_loss_row_lost() -> Dictionary:
 	_eq(errs, "nothing left to pay", EarningsService.sums(EarningsService.unsettled(_stage(rt)["earnings"]))["scaled_ase"], 0)
 	_eq(errs, "reported loss is the scaled net amount", rt.flow_ctx.encounter_ctx.packs_lost.get("lost_ase", -1), want)
 	_eq(errs, "a repeat marks nothing", ActiveStageService.lose_unsettled_packs(rt.flow_ctx, 10), 0)
+	return _res(errs)
+
+
+# ── D2: the cost of each answer on the stop snapshot (D-51, D-93e, D-94) ─────
+
+static func _costs(rt: FlowRuntime) -> Dictionary:
+	var snap := StageExploreSnapshotBuilder.build(rt.flow_ctx, 9)
+	return (snap["data"] as Dictionary).get("bond_interrupt", {}).get("costs", {})
+
+
+## What a real rescue takes, read from the settle preview and the stage counters: [ase, ekwan, damage, tending, band].
+static func _real_rescue(rt: FlowRuntime) -> Array:
+	var before := StageSettlementService.settle_plan(rt.flow_ctx, rt.config_service)
+	var dmg0 := int(_map(rt)["stage_damage"].get(_id(rt, 0), 0))
+	var info: Dictionary = _answer_info(rt, "rescue")["info"]
+	var after := StageSettlementService.settle_plan(rt.flow_ctx, rt.config_service)
+	return [int(before["ase"]) - int(after["ase"]), int(before["ekwan"]) - int(after["ekwan"]),
+		int(_map(rt)["stage_damage"].get(_id(rt, 0), 0)) - dmg0, int(_map(rt).get(StageBondInterruptScript.TENDING_KEY, 0)), str(info["cost"]["band"])]
+
+
+static func _t_d2_costs_absent_without_a_stop_and_built_only_while_pending() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt(3, [[0, 1, 50]], { 0: 30 })
+	var idle := StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+	_eq(errs, "idle: no costs text anywhere", JSON.stringify(idle).contains("costs"), false)
+	var rt2 := _rt_c6(100, 10, "damage")
+	_eq(errs, "stop: costs key", _costs(rt2).keys(), ["rescue", "abandon"])
+	_eq(errs, "rescue keys", (_costs(rt2)["rescue"] as Dictionary).keys(), ["ase", "ekwan", "damage", "tending", "band"])
+	_eq(errs, "abandon keys", (_costs(rt2)["abandon"] as Dictionary).keys(), ["benched", "bond"])
+	_answer(rt2, "rescue")
+	_eq(errs, "answered: no bond_interrupt, no costs text", JSON.stringify(StageExploreSnapshotBuilder.build(rt2.flow_ctx, 10)).contains("costs"), false)
+	var src := FileAccess.get_file_as_string("res://core/state/flow/states/venture/StageExploreSnapshotBuilder.gd")
+	var fn := src.substr(src.find("static func _project_bond_interrupt("))
+	_eq(errs, "the plan runs after the empty return", fn.find("cost_preview") > fn.find("if raw.is_empty()"), true)
+	_eq(errs, "nothing else calls the plan", src.count("cost_preview"), 1)
+	return _res(errs)
+
+
+static func _t_d2_rescue_costs_equal_the_real_rescue() -> Dictionary:
+	var errs: Array = []
+	var cases: Array = [[22, 2, "fear"], [156, 18, "damage"], [408, 48, "both"], [156, 18, "both"]]
+	for c: Array in cases:
+		var rt := _rt_c6(int(c[0]), int(c[1]), str(c[2]))
+		var r: Dictionary = _costs(rt)["rescue"]
+		var shown := [r["ase"], r["ekwan"], r["damage"], r["tending"], r["band"]]
+		_eq(errs, "%s: shown equals real" % str(c), _real_rescue(rt), shown)
+		_eq(errs, "%s: damage is more than 0" % str(c), int(r["damage"]) > 0, true)
+	return _res(errs)
+
+
+static func _t_d2_replay_costs_are_scaled_and_equal_the_real_loss() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(100, 40, "damage")
+	rt.flow_ctx.save_data["realms"]["realm.01"]["run_count"] = 1
+	var r: Dictionary = _costs(rt)["rescue"]
+	_eq(errs, "base loss is 15 and 6; the shown loss is scaled", [r["ase"], r["ekwan"]], [5, 2])
+	_eq(errs, "shown equals the real drop of the settle preview", _real_rescue(rt).slice(0, 2), [r["ase"], r["ekwan"]])
+	return _res(errs)
+
+
+static func _t_d2_discount_shows_the_lower_band() -> Dictionary:
+	var errs: Array = []
+	var plain := _rt_c6(156, 18, "damage")
+	var disc := _rt_c6(156, 18, "damage", { "anchor": true, "standing": true })
+	_eq(errs, "no discount: heavy", [_costs(plain)["rescue"]["band"], _costs(plain)["rescue"]["ase"]], ["heavy", 24])
+	_eq(errs, "two traits: light", [_costs(disc)["rescue"]["band"], _costs(disc)["rescue"]["ase"], _costs(disc)["rescue"]["ekwan"]], ["light", 16, 1])
+	_eq(errs, "the discounted number equals the real loss", _real_rescue(disc).slice(0, 2), [16, 1])
+	return _res(errs)
+
+
+static func _t_d2_empty_pack_shows_zero() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(0, 0, "both")
+	var r: Dictionary = _costs(rt)["rescue"]
+	_eq(errs, "pack loss", [r["ase"], r["ekwan"]], [0, 0])
+	_eq(errs, "the rest still shows", [int(r["damage"]) > 0, r["tending"], r["band"]], [true, 1, "severe"])
+	return _res(errs)
+
+
+static func _t_d2_abandon_costs_benched_and_thinner() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(100, 10, "damage")
+	_eq(errs, "friend pair drops", _costs(rt)["abandon"], { "benched": true, "bond": "thinner" })
+	var rt2 := _rt_c6(100, 10, "damage")
+	var ab: Dictionary = rt2.config_service._balance["data"]["sanctum"]["bond_situations"]["abandon"]
+	for k: String in ["friend", "neutral", "rival"]:
+		ab[k] = 0
+	_eq(errs, "no pair drops", _costs(rt2)["abandon"], { "benched": true, "bond": "none" })
+	return _res(errs)
+
+
+static func _t_d2_costs_deterministic_pure_and_no_rng() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(156, 18, "both")
+	var stage_before := JSON.stringify(rt.flow_ctx.save_data)
+	var a := JSON.stringify(_costs(rt))
+	var b := JSON.stringify(_costs(rt))
+	_eq(errs, "same snapshot twice", a, b)
+	_eq(errs, "the save is untouched by the snapshot", JSON.stringify(rt.flow_ctx.save_data), stage_before)
+	var rt2 := _rt_c6(156, 18, "both")
+	_eq(errs, "second run equal", JSON.stringify(_costs(rt2)), a)
+	var src := FileAccess.get_file_as_string("res://core/realms/StageBondInterrupt.gd")
+	var body := _fn_body(src, "static func cost_preview(")
+	_eq(errs, "body found", body.length() > 200, true)
+	for bad: String in ["randf", "randi", "EchoFactory", "CampaignSeed", "get_rng", "RandomNumberGenerator", "turn_count", "request_save", "apply_rescue_cost", "lose_pack_share"]:
+		_eq(errs, "plan names %s" % bad, body.contains(bad), false)
 	return _res(errs)
