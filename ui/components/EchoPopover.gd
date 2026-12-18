@@ -24,6 +24,8 @@ var open_seconds := 0.15
 var close_seconds := 0.1
 var _tween: Tween
 var _closing := false
+var _last_place: Array = []
+var _settling := false
 
 
 func _ready() -> void:
@@ -104,6 +106,22 @@ func shown_rect() -> Rect2:
 
 ## Sets the width and puts the popover above `anchor`, inside `bounds`. The sections scroll when the room above the anchor is too small.
 func place_above(anchor: Rect2, bounds: Rect2, width: float, gap: float, tail_h: float) -> void:
+	_last_place = [anchor, bounds, width, gap, tail_h]
+	_place(anchor, bounds, width, gap, tail_h)
+	if not _settling and is_inside_tree():
+		_settle_once()
+
+
+## Container minimums update one frame late, so the first measure can be stale. Place again after one frame.
+func _settle_once() -> void:
+	_settling = true
+	await get_tree().process_frame
+	_settling = false
+	if not _last_place.is_empty() and is_inside_tree():
+		_place(_last_place[0], _last_place[1], _last_place[2], _last_place[3], _last_place[4])
+
+
+func _place(anchor: Rect2, bounds: Rect2, width: float, gap: float, tail_h: float) -> void:
 	_frame.custom_minimum_size.x = width
 	_scroll.custom_minimum_size.y = 0.0
 	_frame.size = Vector2(width, 0.0)

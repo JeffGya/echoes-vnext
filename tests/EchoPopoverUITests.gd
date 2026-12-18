@@ -22,6 +22,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("echo_popover_ui/card_with_the_stop_mark_opens_why_then_bonds", Callable(EchoPopoverUITests, "_t_why_kept"))
 	runner.register_test("echo_popover_ui/party_screen_renders_rows_through_the_shared_component", Callable(EchoPopoverUITests, "_t_party"))
 	runner.register_test("echo_popover_ui/stacked_name_tag_holds_a_long_name", Callable(EchoPopoverUITests, "_t_long_tag"))
+	runner.register_test("echo_popover_ui/compact_rows_put_the_tier_word_beside_the_name_with_dividers_and_show_negative_bonds", Callable(EchoPopoverUITests, "_t_compact_rows"))
 
 
 static func _bonds() -> Array:
@@ -364,3 +365,54 @@ static func _t_long_tag() -> Dictionary:
 	var error := "tag %s must hold the name %s inside the popover" % [str(tag.size), str(label.get_minimum_size())]
 	m[0].free()
 	return { "ok": ok, "error": error }
+
+
+## D-98 / D-99: the popover bond row is compact (word beside the name, a divider per row, a small bar) and shows negative bonds:
+## the tier word says it, the marker sits left of centre. The party screen row stays as it was.
+static func _t_compact_rows() -> Dictionary:
+	var snap := _snap()
+	snap["data"]["party_preview"][0]["bonds"] = [
+		{ "echo_id": "p1", "name": "Kofi", "tier": -4, "tier_name": "Rival", "strength": -70, "bond_type": "rival" },
+		{ "echo_id": "p2", "name": "Yaa", "tier": -1, "tier_name": "Wary", "strength": -15, "bond_type": "rival" },
+		{ "echo_id": "p3", "name": "Ama", "tier": 3, "tier_name": "Trusted", "strength": 55, "bond_type": "friend" },
+	]
+	var m := _shell(Vector2(1280, 720), snap)
+	var shell := m[1] as RealmShell
+	_card(shell, "e0").card_pressed.emit("e0")
+	StageStopUITests._settle_layout(_pop(shell))
+	var rows := (_pop(shell).section_content(0) as BondsSection).rows()
+	var words := ["Rival", "Wary", "Trusted"]
+	var error := ""
+	for i in range(rows.size()):
+		var row := rows[i]
+		var head := row.get_node("Head") as Control
+		var word := row.get_node("%CompactTierLabel") as Label
+		var bar := row.get_node("%BondTierBar") as Control
+		if not row.vertical or not (row.get_node("%Divider") as Control).visible:
+			error = "row %d: compact rows stack and show a divider" % i
+		elif word.text != words[i] or not word.visible or row.tier_name() != words[i]:
+			error = "row %d: tier word %s, want %s" % [i, word.text, words[i]]
+		elif word.get_global_rect().position.y < head.get_global_rect().position.y - 0.5 or word.get_global_rect().end.y > head.get_global_rect().end.y + 0.5:
+			error = "row %d: the tier word must sit on the name's line" % i
+		elif bar.size.y > 24.0 or (bar.get("tier_name_label") as Label).visible:
+			error = "row %d: compact bar is 20 high with no second word, got %s" % [i, str(bar.size)]
+		elif row.get_global_rect().position.y > 0.0 and i > 0 and row.get_global_rect().position.y < rows[i - 1].get_global_rect().end.y:
+			error = "row %d overlaps the row above" % i
+		if error != "":
+			break
+	# The marker is the one full-alpha cell: left of centre for the negative bonds, right for the friend.
+	if error == "":
+		for i in range(3):
+			var bar2 := rows[i].get_node("%BondTierBar")
+			var lit := -1
+			for n in range(11):
+				var cell := bar2.find_child(["Cell_N5", "Cell_N4", "Cell_N3", "Cell_N2", "Cell_N1", "Cell_0", "Cell_P1", "Cell_P2", "Cell_P3", "Cell_P4", "Cell_P5"][n], true, false) as Control
+				if cell.modulate.a > 0.9:
+					lit = n
+			if (i < 2 and lit >= 5) or (i == 2 and lit <= 5):
+				error = "row %d: the marker is on the wrong side (cell %d)" % [i, lit]
+	var pr := _pop(shell).frame_rect()
+	if error == "" and (pr.size.y > 720.0 * 0.5 or _pop(shell).get_node("%Scroll").get_v_scroll_bar().visible):
+		error = "three compact rows must fit half the screen without a scroll bar: %s" % str(pr.size)
+	m[0].free()
+	return { "ok": error == "", "error": error }

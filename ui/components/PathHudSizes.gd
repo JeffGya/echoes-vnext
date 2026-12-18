@@ -26,9 +26,9 @@ static func card_gap(pres: Dictionary, logical_height: float) -> float:
 	return ShareSize.px(pres, "path_card_gap", logical_height, 0.0167, 8.0, 14.0)
 
 
-## Echo card width on the path: 280 (mockup) when the party fits, narrower so the whole party fits without a scroll bar.
+## Echo card width on the path: 280 (mockup) when the party fits, narrower so the whole party fits without a scroll bar, down to 176 (the whole posture word shows); a larger party scrolls.
 static func card_width(pres: Dictionary, logical_height: float, room: float, count: int, gap: float) -> float:
 	var full := ShareSize.px(pres, "path_card_width", logical_height, 0.3889, 280.0, 336.0)
 	if count <= 0:
 		return full
-	return clampf(floorf((room - gap * float(count - 1)) / float(count)), 160.0, full)
+	return clampf(floorf((room - gap * float(count - 1)) / float(count)), 176.0, full)

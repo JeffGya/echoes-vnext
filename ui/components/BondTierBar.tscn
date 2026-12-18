@@ -1,10 +1,17 @@
 [gd_scene format=3 uid="uid://bond_tier_bar"]
 
 [ext_resource type="Script" path="res://ui/components/BondTierBar.gd" id="1_btbar"]
+[ext_resource type="FontFile" uid="uid://jol2x0bs6u3h" path="res://assets/fonts/Spectral-Regular.ttf" id="2_font"]
+
+[sub_resource type="FontVariation" id="FontVariation_compact"]
+base_font = ExtResource("2_font")
+spacing_top = -6
+spacing_bottom = -6
 
 [node name="BondTierBar" type="VBoxContainer"]
 custom_minimum_size = Vector2(0, 48)
 script = ExtResource("1_btbar")
+compact_font = SubResource("FontVariation_compact")
 
 [node name="MeterRow" type="HBoxContainer" parent="."]
 layout_mode = 2

@@ -236,8 +236,8 @@ static func _t_party_pinned() -> Dictionary:
 					return _fail(m, "%s: the whole party fits the band without a scroll bar" % where)
 				for c in _cards(shell):
 					var want := 280.0 if count <= 3 else PathHudSizes.card_width({}, 720.0, float(shell.get("_frame_width")) - rect.size.x - 12.0, count, 12.0)
-					if absf((c as Control).size.x - want) > 0.5 or want < 160.0:
-						return _fail(m, "%s: card %s wide, want %s (280 when the party fits, else narrower, floor 160)" % [where, str((c as Control).size.x), str(want)])
+					if absf((c as Control).size.x - want) > 0.5 or want < 176.0:
+						return _fail(m, "%s: card %s wide, want %s (280 when the party fits, else narrower, floor 176)" % [where, str((c as Control).size.x), str(want)])
 				if (_bar_gap(shell) != 12.0):
 					return _fail(m, "%s: Echo cards must sit 12 apart" % where)
 	m[0].free()

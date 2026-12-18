@@ -9,6 +9,9 @@
 
 extends Control
 
+## The cell font with its line trimmed: a 20 px diamond makes a 32 px line, the compact cell is 20 (mockup .bt.sm).
+@export var compact_font: Font
+
 @onready var tier_name_label: Label = %TierNameLabel
 var _pending_tier: int = 0
 
@@ -28,6 +31,9 @@ const _DIM_ALPHA: float = 0.28
 const _ACTIVE_ALPHA: float = 1.0
 const _ACTIVE_SCALE: Vector2 = Vector2(1.1, 1.1)
 const _DEFAULT_SCALE: Vector2 = Vector2.ONE
+const _FULL_CELL := 26
+const _COMPACT_CELL := 20
+const _FULL_MIN_HEIGHT := 48.0
 
 
 func _ready() -> void:
@@ -49,3 +55,19 @@ func set_tier(tier: int) -> void:
 		cell.scale = _ACTIVE_SCALE if i == active_idx else _DEFAULT_SCALE
 	if tier_name_label != null:
 		tier_name_label.text = _TIER_NAMES[active_idx]
+
+
+## Compact: smaller cells and no tier word (the caller shows the word beside the name). The party screen keeps the full bar.
+func set_compact(compact: bool) -> void:
+	var cell_px := _COMPACT_CELL if compact else _FULL_CELL
+	for n in _CELL_NAMES:
+		var cell := find_child(n, true, false) as Label
+		if cell != null:
+			cell.custom_minimum_size = Vector2(cell_px, cell_px)
+			cell.add_theme_font_size_override("font_size", cell_px)
+			if compact:
+				cell.add_theme_font_override("font", compact_font)
+			else:
+				cell.remove_theme_font_override("font")
+	custom_minimum_size.y = 0.0 if compact else _FULL_MIN_HEIGHT
+	tier_name_label.visible = not compact

@@ -1,15 +1,25 @@
 # res://ui/components/BondRow.gd
 # One bond row: the partner's name tag, a "Left behind" chip when the row says so, and the tier bar.
-# Used by the party screen (side by side) and the Echo popover (stacked). Values only; structure is in BondRow.tscn.
+# Used by the party screen (side by side) and the Echo popover (compact). Values only; structure is in BondRow.tscn.
 class_name BondRow
 extends BoxContainer
 
 const _STACKED_TAG_SIZE := Vector2(112, 28)
+const _COMPACT_TAG_SIZE := Vector2(76, 28)
+const _COMPACT_SEPARATION := 4
+# Tier word colours from mockup v4: strained, neutral, warm. The word also carries the meaning, so hue is only a cue.
+const _WORD_STRAINED := Color(0.604, 0.298, 0.212, 1.0)
+const _WORD_NEUTRAL := Color(0.431, 0.345, 0.227, 1.0)
+const _WORD_WARM := Color(0.294, 0.427, 0.212, 1.0)
+
+var _compact := false
 
 @onready var _tag: Panel = %BondNameTag
 @onready var _name_label: Label = %BondEchoNameLabel
 @onready var _left_behind: PanelContainer = %LeftBehindChip
 @onready var _bar: Control = %BondTierBar
+@onready var _divider: ColorRect = %Divider
+@onready var _compact_word: Label = %CompactTierLabel
 
 
 ## `entry` is one bond row of the snapshot: { name, tier, left_behind? }.
@@ -29,6 +39,9 @@ func set_entry(entry: Dictionary) -> void:
 			style.bg_color = Color(0.38, 0.38, 0.38, 1.0)
 		_tag.add_theme_stylebox_override("panel", style)
 	_bar.call("set_tier", tier)
+	_compact_word.text = tier_name()
+	var word_colour := _WORD_STRAINED if tier <= -1 else (_WORD_WARM if tier >= 1 else _WORD_NEUTRAL)
+	_compact_word.add_theme_color_override("font_color", word_colour)
 
 
 ## Stacked: name above the bar, for a narrow host. Side by side: the party screen's layout.
@@ -39,10 +52,26 @@ func set_stacked(stacked: bool) -> void:
 	_fit_stacked_tag()
 
 
+## Compact (the Echo popover, mockup v4): a divider on top, the name tag and the tier word on one line, a smaller bar under them.
+## Call it before set_entry. The party screen never calls it.
+func set_compact(compact: bool) -> void:
+	_compact = compact
+	set_stacked(compact)
+	_divider.visible = compact
+	_compact_word.visible = compact
+	_bar.call("set_compact", compact)
+	if compact:
+		add_theme_constant_override("separation", _COMPACT_SEPARATION)
+	else:
+		remove_theme_constant_override("separation")
+	_fit_stacked_tag()
+
+
 ## The stacked tag is a plain Panel, so it does not grow with its label: a long name widens it here (8 each side).
 func _fit_stacked_tag() -> void:
 	if vertical:
-		_tag.custom_minimum_size.x = maxf(_STACKED_TAG_SIZE.x, _name_label.get_minimum_size().x + 16.0)
+		var floor_px := _COMPACT_TAG_SIZE.x if _compact else _STACKED_TAG_SIZE.x
+		_tag.custom_minimum_size.x = maxf(floor_px, _name_label.get_minimum_size().x + 16.0)
 
 
 func name_text() -> String:

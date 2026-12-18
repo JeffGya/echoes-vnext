@@ -9,8 +9,8 @@ const BondRowScene := preload("res://ui/components/BondRow.tscn")
 @onready var _list: VBoxContainer = %BondsList
 
 
-## `entries` are the snapshot's bond rows, in the order to show. `stacked` puts each name above its bar.
-func set_entries(entries: Array, stacked: bool = false) -> void:
+## `entries` are the snapshot's bond rows, in the order to show. `compact` is the popover's layout: dividers, the tier word beside the name.
+func set_entries(entries: Array, compact: bool = false) -> void:
 	for c in _list.get_children():
 		_list.remove_child(c)
 		c.queue_free()
@@ -20,7 +20,7 @@ func set_entries(entries: Array, stacked: bool = false) -> void:
 			continue
 		var row := BondRowScene.instantiate() as BondRow
 		_list.add_child(row)
-		row.set_stacked(stacked)
+		row.set_compact(compact)
 		row.set_entry(entry_v)
 		shown += 1
 	_empty_label.visible = shown == 0
