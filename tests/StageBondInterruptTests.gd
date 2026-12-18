@@ -139,6 +139,8 @@ const _TESTS: Array = [
 	"d2_empty_pack_shows_zero",
 	"d2_abandon_costs_benched_and_thinner",
 	"d2_costs_deterministic_pure_and_no_rng",
+	"d2_tending_flag_follows_the_rescue",
+	"d2_tending_flag_pure_and_no_rng",
 ]
 
 const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
@@ -2886,3 +2888,61 @@ static func _t_d2_costs_deterministic_pure_and_no_rng() -> Dictionary:
 	for bad: String in ["randf", "randi", "EchoFactory", "CampaignSeed", "get_rng", "RandomNumberGenerator", "turn_count", "request_save", "apply_rescue_cost", "lose_pack_share"]:
 		_eq(errs, "plan names %s" % bad, body.contains(bad), false)
 	return _res(errs)
+
+
+# ── D2 tending: data.tending is present only while the next Advance is the tending one (D-43) ──
+
+static func _tending(rt: FlowRuntime) -> String:
+	return _tending_of(StageExploreSnapshotBuilder.build(rt.flow_ctx, 9))
+
+
+## "absent" when the key is missing, "true" or "false" by value (a String, so _eq never compares across types).
+static func _tending_of(snap: Dictionary) -> String:
+	var d: Dictionary = snap.get("data", {})
+	return str(d["tending"]).to_lower() if d.has("tending") else "absent"
+
+
+static func _t_d2_tending_flag_follows_the_rescue() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c8(2)
+	_eq(errs, "no rescue: absent", _tending(rt), "absent")
+	var out := _answer(rt, "rescue")
+	_eq(errs, "rescue set the counter", int(_map(rt).get(StageBondInterruptScript.TENDING_KEY, 0)) > 0, true)
+	_eq(errs, "after the rescue: true", _tending(rt), "true")
+	var snap: Dictionary = out.replacement_snapshot if out.has_replacement_snapshot else rt.flow_ctx.last_snapshot
+	_eq(errs, "handler snapshot: true", _tending_of(snap), "true")
+	_adv(rt, 6)
+	_eq(errs, "tending Advance taken: absent", _tending(rt), "absent")
+	var rt2 := _rt_c8(3)
+	_answer(rt2, "abandon")
+	_eq(errs, "abandon: absent", _tending(rt2), "absent")
+	var rt3 := _rt_c8(2)
+	_answer(rt3, "rescue")
+	_map(rt3)["party_state"] = StageExploreModel.STATE_ESCAPED
+	var carried: Dictionary = StageExploreStateScript.carry_journey(_map(rt3), true)
+	_eq(errs, "return home: counter dropped", carried.has(StageBondInterruptScript.TENDING_KEY), false)
+	var rt4 := _rt_c8(2)
+	_answer(rt4, "rescue")
+	_map(rt4)["party_state"] = StageExploreModel.STATE_ESCAPED
+	StageExploreStateScript._reset_session_state(rt4.flow_ctx, 7)
+	FlowSanctumState.new().enter(rt4.flow_ctx, 8)
+	_eq(errs, "after Sanctum entry: absent", _tending(rt4), "absent")
+	return _res(errs)
+
+
+static func _t_d2_tending_flag_pure_and_no_rng() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c8(2)
+	_answer(rt, "rescue")
+	var save_before := JSON.stringify(rt.flow_ctx.save_data)
+	var a := JSON.stringify(StageExploreSnapshotBuilder.build(rt.flow_ctx, 9))
+	_eq(errs, "same snapshot twice", JSON.stringify(StageExploreSnapshotBuilder.build(rt.flow_ctx, 9)), a)
+	_eq(errs, "save untouched", JSON.stringify(rt.flow_ctx.save_data), save_before)
+	var src := FileAccess.get_file_as_string("res://core/state/flow/states/venture/StageExploreSnapshotBuilder.gd")
+	var i := src.find("data\"][\"tending\"]")
+	_eq(errs, "line found", i > 0, true)
+	var near := src.substr(maxi(i - 200, 0), 260)
+	for bad: String in ["randf", "randi", "CampaignSeed", "get_rng", "RandomNumberGenerator", "turn_count"]:
+		_eq(errs, "tending lines name %s" % bad, near.contains(bad), false)
+	return _res(errs)
+

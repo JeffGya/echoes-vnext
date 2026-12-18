@@ -506,6 +506,9 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 	# Present only while a bond stop waits, so the snapshot of a path with no stop keeps its key set.
 	if has_bond:
 		snap["data"]["bond_interrupt"] = bond_interrupt
+	# Present only while the next Advance is the tending one (D-43), so a path with none keeps its key set.
+	if int(explore_map.get(StageBondInterruptScript.TENDING_KEY, 0)) > 0:
+		snap["data"]["tending"] = true
 	return snap
 
 
