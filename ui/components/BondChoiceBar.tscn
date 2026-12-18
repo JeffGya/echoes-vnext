@@ -68,7 +68,7 @@ layout_mode = 2
 theme_type_variation = &"BondBarCause"
 text_overrun_behavior = 3
 
-[node name="CloseLabel" type="RichTextLabel" parent="Row/Who/TextColumn"]
+[node name="BondsLabel" type="RichTextLabel" parent="Row/Who/TextColumn"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(160, 0)
 layout_mode = 2

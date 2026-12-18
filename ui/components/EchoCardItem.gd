@@ -51,10 +51,13 @@ const _WAIT_INK := Color(0.239, 0.157, 0.09, 1.0)
 @onready var _dim: ColorRect = %PortraitDim
 @onready var _chip: EmotionChip = %FeedbackChip
 @onready var _bond_tags: HBoxContainer = %BondTags
-@onready var _close_tag: PanelContainer = %CloseTag
-@onready var _close_tag_label: Label = %CloseTagLabel
-@onready var _strained_tag: PanelContainer = %StrainedTag
-@onready var _strained_tag_label: Label = %StrainedTagLabel
+@onready var _friend_tag: PanelContainer = %FriendTag
+@onready var _friend_tag_label: Label = %FriendTagLabel
+@onready var _rival_tag: PanelContainer = %RivalTag
+@onready var _rival_tag_label: Label = %RivalTagLabel
+@onready var _status_row: HBoxContainer = %StatusRow
+@onready var _body_margin: MarginContainer = %BodyMargin
+@onready var _body_row: HBoxContainer = %BodyRow
 @onready var _out_pill: PanelContainer = %OutPill
 @onready var _out_pill_label: Label = %OutPillLabel
 @onready var _out_pill_icon: TextureRect = %OutPillIcon
@@ -84,6 +87,8 @@ var out_drop_px := 0.0
 const _OUT_PORTRAIT_MIX := 0.25
 const _OUT_HP_ALPHA := 0.7
 var _bond_tag_counts: Dictionary = {}
+var _full_name := ""
+var _fitting := false
 var bond_words: Dictionary = {}
 var _drop_held := false
 ## A card of the path screen takes focus, so Enter opens its details.
@@ -120,6 +125,9 @@ var _hp_power := 3.0
 func _ready() -> void:
 	focus_exited.connect(queue_redraw)
 	focus_entered.connect(queue_redraw)
+	_status_row.resized.connect(_fit_row)
+	status_label.minimum_size_changed.connect(_fit_row)
+	name_label.resized.connect(_fit_name)
 	_pointer.space_held_fn = Callable(self, "_never")
 	_pointer.tap.connect(_on_pointer_tap)
 	gui_input.connect(_on_gui_input)
@@ -207,9 +215,9 @@ func setup_party(label: String) -> void:
 	_place_party_glyph()
 
 
-## "3 friends", "1 rival": the count and the side word from `bond_words`. "" when the words are not set.
-func bond_tag_text(side: String, n: int) -> String:
-	var w_v: Variant = bond_words.get(side, {})
+## "3 friends", "1 rival": the count and the side word from `words` (data.bond_words). "" when the words are not set.
+static func side_tag_text(words: Dictionary, side: String, n: int) -> String:
+	var w_v: Variant = words.get(side, {})
 	var w: Dictionary = w_v if w_v is Dictionary else {}
 	return "%d %s" % [n, str(w.get("one" if n == 1 else "other", ""))]
 
@@ -227,17 +235,84 @@ static func tags_hidden_by_pill(kind: String) -> bool:
 
 ## `tags` is the row's bond_tags: { friend, rival }, a key only for a count above 0. The side words are the
 ## snapshot's data.bond_words (from BondService), kept in `bond_words`; the card never types them.
+## Both sides show, friends first. A side that does not fit beside the status word drops (see _fit_row).
 func set_bond_tags(tags: Dictionary) -> void:
 	_bond_tag_counts = tags
-	var close := int(tags.get("friend", 0))
-	var strained := int(tags.get("rival", 0))
-	_close_tag.visible = close > 0
-	_strained_tag.visible = strained > 0
-	if close > 0:
-		_close_tag_label.text = bond_tag_text("friend", close)
-	if strained > 0:
-		_strained_tag_label.text = bond_tag_text("rival", strained)
-	_bond_tags.visible = (close > 0 or strained > 0) and not tags_hidden_by_pill(pill_kind)
+	var friends := int(tags.get("friend", 0))
+	var rivals := int(tags.get("rival", 0))
+	if friends > 0:
+		_friend_tag_label.text = side_tag_text(bond_words, "friend", friends)
+	if rivals > 0:
+		_rival_tag_label.text = side_tag_text(bond_words, "rival", rivals)
+	_fit_row()
+
+
+## The width the status row may use. It comes from the assigned card width, not from the row's own size: the row
+## grows with its content, so a measure of it would accept what it already holds.
+func _row_room() -> float:
+	if custom_minimum_size.x <= 0.0:
+		return _status_row.size.x
+	var chrome := get_theme_stylebox("panel").get_minimum_size().x + float(_body_margin.get_theme_constant("margin_left")) \
+		+ float(_body_margin.get_theme_constant("margin_right")) + _portrait.custom_minimum_size.x + float(_body_row.get_theme_constant("separation"))
+	return custom_minimum_size.x - chrome
+
+
+## The status word is never cut: what sits beside it yields when the row is too narrow. The Out pill loses its icon
+## first (the word stays), the Needs help pill drops whole, and the tags drop rival first, then friend.
+func _fit_row() -> void:
+	if _fitting or _status_row == null:
+		return
+	_fitting = true
+	var friends := int(_bond_tag_counts.get("friend", 0)) > 0
+	var rivals := int(_bond_tag_counts.get("rival", 0)) > 0
+	var sep := float(_status_row.get_theme_constant("separation"))
+	var room := _row_room()
+	var measured := room >= 1.0 and _status_row.size.x >= 1.0
+	var left := room - (status_label.get_minimum_size().x if status_label.visible else 0.0)
+	_out_pill.visible = pill_kind == "out"
+	_out_pill_icon.visible = true
+	if _out_pill.visible and measured and left < sep + _out_pill.get_combined_minimum_size().x:
+		_out_pill_icon.visible = false
+	_help_pill.visible = pill_kind == "needs_help" and measured and sep + _help_pill.get_combined_minimum_size().x <= left
+	var show_friend := false
+	var show_rival := false
+	if measured and not tags_hidden_by_pill(pill_kind):
+		var used := 0.0
+		var fw := _friend_tag.get_combined_minimum_size().x
+		var rw := _rival_tag.get_combined_minimum_size().x
+		var gap := float(_bond_tags.get_theme_constant("separation"))
+		if friends and sep + fw <= left:
+			show_friend = true
+			used = fw
+		if rivals and (show_friend or not friends):
+			var more := rw + (gap + used if show_friend else 0.0)
+			if sep + more <= left:
+				show_rival = true
+	_friend_tag.visible = show_friend
+	_rival_tag.visible = show_rival
+	_bond_tags.visible = show_friend or show_rival
+	_fitting = false
+
+
+## The name is never cut inside a word: trailing words shrink to an initial ("Emmanuel A.") until the line fits.
+## The full name stays in the tooltip and in display_name(). A single word wider than the room is the only case the label clips.
+func _fit_name() -> void:
+	var room := name_label.size.x
+	if room < 1.0 or _full_name.is_empty():
+		return
+	var font := name_label.get_theme_font("font")
+	var font_size := name_label.get_theme_font_size("font_size")
+	var words := _full_name.split(" ", false)
+	var shown := _full_name
+	var k := words.size()
+	while k > 1 and font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > room:
+		k -= 1
+		var parts := PackedStringArray()
+		for i in words.size():
+			parts.append(words[i] if i < k else words[i].substr(0, 1) + ".")
+		shown = " ".join(parts)
+	name_label.text = shown
+	name_label.tooltip_text = _full_name if shown != _full_name else ""
 
 
 ## Sets the pill the card shows and applies the hide rule again. "out" also gives the card the Out look:
@@ -255,7 +330,7 @@ func set_pill(kind: String) -> void:
 	if out:
 		_out_pill_label.text = StageWhyText.text("ui", "pill_out")
 	accessibility_name = _out_accessible_name()
-	set_bond_tags(_bond_tag_counts)
+	_fit_row()
 	_hold_out_drop()
 
 
@@ -269,7 +344,7 @@ func _out_portrait_color() -> Color:
 func _out_accessible_name() -> String:
 	if _is_party or pill_kind == "":
 		return ""
-	return "%s, %s" % [name_label.text, _out_pill_label.text if pill_kind == "out" else _help_pill_label.text]
+	return "%s, %s" % [_full_name, _out_pill_label.text if pill_kind == "out" else _help_pill_label.text]
 
 
 ## Pill text and seat icon sides in px (a share of the logical height, set by RealmShell), and the drop of the Out card.
@@ -294,8 +369,9 @@ func _hold_out_drop() -> void:
 
 ## Tag text size in px (a share of the logical height, set by RealmShell).
 func set_bond_tag_text_px(px: int) -> void:
-	_close_tag_label.add_theme_font_size_override("font_size", px)
-	_strained_tag_label.add_theme_font_size_override("font_size", px)
+	_friend_tag_label.add_theme_font_size_override("font_size", px)
+	_rival_tag_label.add_theme_font_size_override("font_size", px)
+	_fit_row()
 
 
 func stop_glyph_rect() -> Rect2:
@@ -571,7 +647,7 @@ func actor_id() -> String:
 
 
 func display_name() -> String:
-	return name_label.text
+	return _full_name
 
 
 func _draw() -> void:
@@ -625,7 +701,9 @@ func setup(actor: Dictionary) -> void:
 
 	_actor_id = str(actor.get("id", ""))
 	var name_str := str(actor.get("name", "?"))
+	_full_name = name_str
 	name_label.text     = name_str
+	_fit_name()
 	portrait_label.text = name_str.substr(0, 2).to_upper()
 
 	if actor.has("hp") and actor.has("max_hp"):

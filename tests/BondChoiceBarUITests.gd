@@ -2,7 +2,7 @@ extends RefCounted
 class_name BondChoiceBarUITests
 
 ## V2-BOND-004 D2: the choice bar for a bond stop (D-07, D-11, D-13, D-42, D-51, D-58 C, D-59, D-89, D-91). Names are test strings only.
-## The words "Close to" and the tier words come from data/ui/stage_why_text.json and the snapshot; the button words come from the cta slots.
+## The lead-in and the tier words come from data/ui/stage_why_text.json and the snapshot; the button words come from the cta slots.
 
 const RealmShellScene := preload("res://ui/shells/RealmShell.tscn")
 const StageScene := preload("res://ui/screens/venture/StageExploreScreen.tscn")
@@ -23,7 +23,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("bond_choice_ui/nothing_moves_when_the_bar_shows", Callable(t, "_t_nothing_moves"))
 	runner.register_test("bond_choice_ui/guard_blocks_the_first_300_ms_then_accepts", Callable(t, "_t_guard"))
 	runner.register_test("bond_choice_ui/one_action_per_answer_with_the_choice_ids", Callable(t, "_t_one_action"))
-	runner.register_test("bond_choice_ui/close_line_friends_in_party_only_hidden_when_none", Callable(t, "_t_close_line"))
+	runner.register_test("bond_choice_ui/bonds_line_holds_both_signs_in_the_given_order_hidden_when_none", Callable(t, "_t_close_line"))
 	runner.register_test("bond_choice_ui/words_follow_the_label_map_and_the_cta_slots", Callable(t, "_t_words"))
 	runner.register_test("bond_choice_ui/focus_keyboard_sanctum_and_advance_disabled", Callable(t, "_t_focus"))
 	runner.register_test("bond_choice_ui/waiting_ring_on_the_holder_static_when_reduced", Callable(t, "_t_waiting"))
@@ -32,22 +32,27 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("bond_choice_ui/real_dispatch_rescue_and_abandon_through_the_shell", Callable(t, "_t_dispatch"))
 	runner.register_test("bond_choice_ui/cause_and_costs_on_the_buttons_from_the_snapshot", Callable(t, "_t_costs"))
 	runner.register_test("bond_choice_ui/advance_waits_and_the_band_holds_the_cards", Callable(t, "_t_band"))
-	runner.register_test("bond_choice_ui/close_line_drops_whole_entries_to_fit_two_lines", Callable(t, "_t_close_trim"))
+	runner.register_test("bond_choice_ui/bonds_line_drops_whole_entries_to_fit_two_lines", Callable(t, "_t_close_trim"))
 	runner.register_test("bond_choice_ui/advance_reads_rest_here_only_while_tending", Callable(t, "_t_rest_here"))
 
 
-static func _party() -> Array:
-	var bonds := [
-		{ "echo_id": "e2", "name": "Kweku", "tier": 2, "tier_name": "Friendly" },
-		{ "echo_id": "e1", "name": "Sena", "tier": 3, "tier_name": "Trusted" },
-		{ "echo_id": "e3", "name": "Yaw", "tier": -2, "tier_name": "Tense" },
-		{ "echo_id": "gone", "name": "Abena", "tier": 3, "tier_name": "Trusted" },
+## The stopped Echo's bond rows as core builds them: strongest first by absolute strength, both signs, no neutral tie.
+static func _stop_bonds() -> Array:
+	return [
+		{ "echo_id": "e1", "name": "Sena", "tier": 3, "tier_name": "Trusted", "strength": 55, "bond_type": "friend" },
+		{ "echo_id": "e3", "name": "Yaw", "tier": -2, "tier_name": "Tense", "strength": -40, "bond_type": "rival" },
+		{ "echo_id": "e2", "name": "Kweku", "tier": 2, "tier_name": "Friendly", "strength": 30, "bond_type": "friend" },
 	]
+
+
+static func _party() -> Array:
+	var bonds := _stop_bonds()
 	var rows: Array = []
 	for i in range(4):
 		var row := { "id": "e%d" % i, "name": ["Efua", "Sena", "Kweku", "Yaw"][i], "hp": 10, "max_hp": 12, "rank": 1, "calling_origin": "x", "emotional_status": "grounded" }
 		if i == 0:
 			row["bonds"] = bonds
+			row["bond_tags"] = { "friend": 2, "rival": 1 }
 		rows.append(row)
 	return rows
 
@@ -61,15 +66,20 @@ static func _snap(bond: bool, labels: Array = ["Go back", "Keep going"]) -> Dict
 	d["stop"] = { "kind": "held_up", "col": 1, "row": 1, "echo_id": "e0" }
 	snap["actions"] = { "cta.advance_turn": { "disabled": bond }, "cta.return_home": { "disabled": bond } }
 	if bond:
-		d["bond_interrupt"] = { "echo_id": "e0", "name": "Efua", "cause": "damage", "candidates": [] }
+		d["bond_interrupt"] = { "echo_id": "e0", "name": "Efua", "cause": "damage", "candidates": [], "bonds": _stop_bonds() }
 		for i in range(2):
 			var choice: String = ["rescue", "abandon"][i]
 			(snap["actions"] as Dictionary)["cta.bond_" + choice] = { "type": "stage.bond_interrupt.resolve", "choice": choice, "label": labels[i], "slot": "cta.bond_" + choice }
 	return snap
 
 
-static func _friend_count(n: int) -> String:
-	return "%d %s" % [n, str(BondService.side_words()["friend"]["one" if n == 1 else "other"])]
+## The fallback line for side counts, both sides, friends first, from the snapshot words.
+static func _count_line(tags: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	for side: String in ["friend", "rival"]:
+		if int(tags.get(side, 0)) > 0:
+			parts.append(EchoCardItem.side_tag_text(BondService.side_words(), side, int(tags[side])))
+	return ", ".join(parts)
 
 
 static func _shell(size: Vector2, snap: Dictionary) -> Array:
@@ -104,9 +114,11 @@ static func _long_names(snap: Dictionary) -> Dictionary:
 	var rows: Array = snap["data"]["party_preview"]
 	rows[0]["name"] = "Ekow Boateng"
 	rows[0]["bonds"] = [
-		{ "echo_id": "e1", "name": "Adwoaa Kwarteng", "tier": 3, "tier_name": "Trusted" },
-		{ "echo_id": "e2", "name": "Emmanuel Agyapong", "tier": 3, "tier_name": "Trusted" },
-		{ "echo_id": "e3", "name": "Ewurabena Boadu", "tier": 3, "tier_name": "Trusted" }]
+		{ "echo_id": "e1", "name": "Adwoaa Kwarteng", "tier": 3, "tier_name": "Trusted", "strength": 60, "bond_type": "friend" },
+		{ "echo_id": "e2", "name": "Emmanuel Agyapong", "tier": -3, "tier_name": "Resentful", "strength": -55, "bond_type": "rival" },
+		{ "echo_id": "e3", "name": "Ewurabena Boadu", "tier": 3, "tier_name": "Trusted", "strength": 50, "bond_type": "friend" }]
+	rows[0]["bond_tags"] = { "friend": 2, "rival": 1 }
+	snap["data"]["bond_interrupt"]["bonds"] = rows[0]["bonds"]
 	snap["data"]["bond_interrupt"]["name"] = "Ekow Boateng"
 	return snap
 
@@ -141,7 +153,7 @@ static func _t_structure() -> Dictionary:
 			if bar.mouse_filter != Control.MOUSE_FILTER_STOP:
 				return StageStopUITests._fail(m, tag + "the bar panel must stop presses")
 			# The bar is BAR_H; it grows (both ways, centred on the row) only when the close line needs its second line.
-			var one_line := (bar.get_node("%CloseLabel") as RichTextLabel).get_line_count() <= 1
+			var one_line := (bar.get_node("%BondsLabel") as RichTextLabel).get_line_count() <= 1
 			if rect.size.y < BAR_H[i] - 0.5 or (one_line and absf(rect.size.y - BAR_H[i]) > 0.5) or rect.size.y > BAR_H[i] + 8.0:
 				return StageStopUITests._fail(m, tag + "bar height %s, want %s (11.1 percent, floor 80, cap 80)" % [str(rect.size.y), str(BAR_H[i])])
 			var frame := _vp(shell.get_node("%PathBand") as Control)
@@ -167,11 +179,11 @@ static func _t_structure() -> Dictionary:
 				return StageStopUITests._fail(m, tag + "the buttons need 8 units between them and must sit inside the bar")
 			if rescue.position.x >= abandon.position.x:
 				return StageStopUITests._fail(m, tag + "order is Go back (rescue) on the left, Keep going (abandon) on the right")
-			var line := bar.get_node("%CloseLabel") as RichTextLabel
+			var line := bar.get_node("%BondsLabel") as RichTextLabel
 			# Mockup v4: 13 px, at most two lines, names bold; a longer line drops whole entries ("and N more"); the tooltip holds all of it.
 			var used := _long_names(_snap(true)) if long_line else _snap(true)
-			var full := BondChoiceBar.close_line("e0", str(used["data"]["bond_interrupt"]["name"]), used["data"]["party_preview"])
-			var count_tag := _friend_count(3 if long_line else 2)
+			var full := BondChoiceBar.bonds_line(str(used["data"]["bond_interrupt"]["name"]), used["data"]["bond_interrupt"]["bonds"])
+			var count_tag := _count_line({ "friend": 2, "rival": 1 })
 			if line.get_theme_font_size("normal_font_size") < 13 or line.get_theme_font_size("bold_font_size") < 13 or not line.visible \
 					or line.get_line_count() > 2 or line.tooltip_text != full or not (line.text.contains("[b]") or line.text == count_tag):
 				return StageStopUITests._fail(m, tag + "the line must show at 13 or more on at most 2 lines with bold names, with the full line as tooltip: '%s' / '%s'" % [line.text, line.tooltip_text])
@@ -287,52 +299,54 @@ static func _t_one_action() -> Dictionary:
 
 
 static func _t_close_line() -> Dictionary:
-	var rows := _party()
-	var line := BondChoiceBar.close_line("e0", "Efua", rows)
-	if line != "Close to Efua: Sena Trusted, Kweku Friendly":
-		return { "ok": false, "error": "friends in the party only, best first; got '%s'" % line }
-	if BondChoiceBar.close_line("e1", "Sena", rows) != "" or BondChoiceBar.close_line("nobody", "X", rows) != "":
-		return { "ok": false, "error": "no close partners gives an empty line" }
-	var tie := _party()
-	tie[0]["bonds"] = [{ "echo_id": "e2", "name": "Kweku", "tier": 2, "tier_name": "Friendly" }, { "echo_id": "e1", "name": "Sena", "tier": 2, "tier_name": "Friendly" }]
-	if BondChoiceBar.close_line("e0", "Efua", tie) != "Close to Efua: Kweku Friendly, Sena Friendly":
-		return { "ok": false, "error": "ties sort by name so the line is stable" }
-	var strained := _party()
-	strained[0]["bonds"] = [{ "echo_id": "e3", "name": "Yaw", "tier": 1, "tier_name": "Warm" }, { "echo_id": "e1", "name": "Sena", "tier": -1, "tier_name": "Wary" }]
-	if BondChoiceBar.close_line("e0", "Efua", strained) != "":
-		return { "ok": false, "error": "only Friendly or higher counts as close" }
-	var m := _shell(Vector2(1280, 720), _snap(true))
-	var label := _bar(m[2]).get_node("%CloseLabel") as RichTextLabel
-	if label.get_parsed_text() != "Close to Efua: Sena Trusted, Kweku Friendly" or not label.visible \
-			or label.text != "Close to Efua: [b]Sena[/b] Trusted, [b]Kweku[/b] Friendly":
+	var snap := _snap(true)
+	var line := BondChoiceBar.bonds_line("Efua", snap["data"]["bond_interrupt"]["bonds"])
+	if line != "Efua's bonds: Sena Trusted, Yaw Tense, Kweku Friendly":
+		return { "ok": false, "error": "both signs together, in the order the snapshot gives; got '%s'" % line }
+	if BondChoiceBar.bonds_line("Efua", []) != "":
+		return { "ok": false, "error": "no bonds gives an empty line" }
+	var mid: Array = [{ "echo_id": "e3", "name": "Yaa", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "" }, { "echo_id": "e1", "name": "Sena", "tier": -1, "tier_name": "Wary", "strength": -9, "bond_type": "" }]
+	if BondChoiceBar.bonds_line("Efua", mid) != "Efua's bonds: Yaa Familiar, Sena Wary":
+		return { "ok": false, "error": "mid tiers are bonds too: the line lists them with their words" }
+	var swapped: Array = [_stop_bonds()[2], _stop_bonds()[1], _stop_bonds()[0]]
+	if BondChoiceBar.bonds_line("Efua", swapped) != "Efua's bonds: Kweku Friendly, Yaw Tense, Sena Trusted":
+		return { "ok": false, "error": "the bar sorts nothing: the order is the snapshot's" }
+	var m := _shell(Vector2(1280, 720), snap)
+	var label := _bar(m[2]).get_node("%BondsLabel") as RichTextLabel
+	if label.get_parsed_text() != "Efua's bonds: Sena Trusted, Yaw Tense, Kweku Friendly" or not label.visible \
+			or label.text != "Efua's bonds: [b]Sena[/b] Trusted, [b]Yaw[/b] Tense, [b]Kweku[/b] Friendly":
 		return StageStopUITests._fail(m, "the bar must show the line with the names bold, got '%s'" % label.text)
 	var lone := _snap(true)
-	for r: Dictionary in lone["data"]["party_preview"]:
-		r.erase("bonds")
+	lone["data"]["bond_interrupt"]["bonds"] = []
 	(m[1] as RealmShell).set_snapshot(lone)
 	if label.visible or label.get_parsed_text() != "":
-		return StageStopUITests._fail(m, "the line is hidden when there are no close partners")
+		return StageStopUITests._fail(m, "the line is hidden when the stop has no bonds")
+	var words := _snap(true)
+	words["data"]["bond_interrupt"]["bonds"] = [{ "echo_id": "e1", "name": "Sena", "tier": 4, "tier_name": "Kin", "strength": 80, "bond_type": "friend" }]
+	(m[1] as RealmShell).set_snapshot(words)
+	if label.get_parsed_text() != "Efua's bonds: Sena Kin":
+		return StageStopUITests._fail(m, "the tier word is the row's tier_name as given, got '%s'" % label.get_parsed_text())
 	m[0].free()
 	return { "ok": true }
 
 
 static func _t_words() -> Dictionary:
-	StageWhyText.text("ui", "bond_choice_close_to")
+	StageWhyText.text("ui", "bond_choice_bonds_of")
 	var ui: Dictionary = StageWhyText._data["ui"]
-	var old := str(ui.get("bond_choice_close_to", ""))
+	var old := str(ui.get("bond_choice_bonds_of", ""))
 	if old.is_empty():
-		return { "ok": false, "error": "ui.bond_choice_close_to must exist in the label map" }
-	ui["bond_choice_close_to"] = "Near {name}:"
+		return { "ok": false, "error": "ui.bond_choice_bonds_of must exist in the label map" }
+	ui["bond_choice_bonds_of"] = "Near {name}:"
 	var m := _shell(Vector2(1280, 720), _snap(true, ["Turn back", "Press on"]))
 	var bar := _bar(m[2])
-	var label_text := (bar.get_node("%CloseLabel") as RichTextLabel).get_parsed_text()
+	var label_text := (bar.get_node("%BondsLabel") as RichTextLabel).get_parsed_text()
 	var rescue := (bar.get_node("%BackTitle") as Label).text
 	var abandon := (bar.get_node("%KeepTitle") as Label).text
-	ui["bond_choice_close_to"] = old
+	ui["bond_choice_bonds_of"] = old
 	m[0].free()
 	var src := FileAccess.get_file_as_string("res://ui/components/BondChoiceBar.gd")
-	if label_text != "Near Efua: Sena Trusted, Kweku Friendly" or src.contains("Close to") or src.contains("Go back"):
-		return { "ok": false, "error": "the line must come from ui.bond_choice_close_to, got '%s'" % label_text }
+	if label_text != "Near Efua: Sena Trusted, Yaw Tense, Kweku Friendly" or src.contains("Close to") or src.contains("Go back"):
+		return { "ok": false, "error": "the line must come from ui.bond_choice_bonds_of, got '%s'" % label_text }
 	if rescue != "Turn back" or abandon != "Press on":
 		return { "ok": false, "error": "the button words follow the cta slots, got '%s' and '%s'" % [rescue, abandon] }
 	return { "ok": true }
@@ -504,10 +518,10 @@ static func _t_dispatch() -> Dictionary:
 		var c := bar.choices()
 		c.guard_seconds = 0.0
 		var bond: Dictionary = before["data"]["bond_interrupt"]
-		var line := (bar.get_node("%CloseLabel") as RichTextLabel).tooltip_text
+		var line := (bar.get_node("%BondsLabel") as RichTextLabel).tooltip_text
 		var name_text := str(bond["name"])
-		var expect := BondChoiceBar.close_line(str(bond["echo_id"]), name_text, before["data"]["party_preview"])
-		if name_text.is_empty() or expect.is_empty() or line != expect or not line.begins_with("Close to %s:" % name_text):
+		var expect := BondChoiceBar.bonds_line(name_text, bond["bonds"])
+		if name_text.is_empty() or expect.is_empty() or line != expect or not line.begins_with(StageWhyText.text("ui", "bond_choice_bonds_of").replace("{name}", name_text)):
 			return StageStopUITests._fail(m, "%s: the bar names the Echo and her close partners from the snapshot: '%s' / '%s'" % [choice, line, expect])
 		var button := c.primary_button() if choice == "abandon" else c.secondary_button()
 		button.pressed.emit()
@@ -618,21 +632,23 @@ static func _t_close_trim() -> Dictionary:
 	rows.resize(1)
 	for i in names.size():
 		rows.append({ "id": "p%d" % i, "name": names[i], "hp": 10, "max_hp": 12, "rank": 1, "calling_origin": "x", "emotional_status": "grounded" })
-		bonds.append({ "echo_id": "p%d" % i, "name": names[i], "tier": 3, "tier_name": "Trusted" })
+		bonds.append({ "echo_id": "p%d" % i, "name": names[i], "tier": 3 if i < 5 else -2, "tier_name": "Trusted" if i < 5 else "Tense", "strength": 70 - i, "bond_type": "friend" if i < 5 else "rival" })
 	rows[0]["bonds"] = bonds
+	rows[0]["bond_tags"] = { "friend": 5, "rival": 2 }
+	snap["data"]["bond_interrupt"]["bonds"] = bonds
 	for size: Vector2 in [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]:
 		var m := _shell(size, snap)
 		var bar := _bar(m[2])
 		StageStopUITests._settle_layout(m[1])
-		var line := bar.get_node("%CloseLabel") as RichTextLabel
-		var full := BondChoiceBar.close_line("e0", "Efua", rows)
+		var line := bar.get_node("%BondsLabel") as RichTextLabel
+		var full := BondChoiceBar.bonds_line("Efua", bonds)
 		var shown := line.get_parsed_text()
 		var more := StageWhyText.text("ui", "bond_choice_close_more")
 		var tag := "%s: " % str(size)
 		if size.y == 540.0:
-			# Not one whole entry fits two lines in the 960 bar: the line falls back to the card's tag word with the count.
-			if shown != _friend_count(names.size()) or line.tooltip_text != full or line.get_line_count() > 1:
-				return StageStopUITests._fail(m, tag + "the narrow bar shows the count tag, got '%s'" % shown)
+			# Not one whole entry fits two lines in the 960 bar: the line falls back to both side counts, friends first.
+			if shown != _count_line({ "friend": 5, "rival": 2 }) or line.tooltip_text != full or line.get_line_count() > 1:
+				return StageStopUITests._fail(m, tag + "the narrow bar shows both side counts, got '%s'" % shown)
 			m[0].free()
 			continue
 		if line.get_line_count() > 2 or not shown.contains(more.split("{n}")[0].strip_edges()) or line.tooltip_text != full or not bar.accessibility_name.contains(full):

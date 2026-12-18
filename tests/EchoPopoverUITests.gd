@@ -10,6 +10,9 @@ const SIZES: Array[Vector2] = [Vector2(960, 540), Vector2(1280, 720), Vector2(19
 static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("echo_popover_ui/tags_follow_bond_tags_and_keep_the_card_size_three_sizes", Callable(EchoPopoverUITests, "_t_tags"))
 	runner.register_test("echo_popover_ui/tags_hidden_by_the_pill_rule", Callable(EchoPopoverUITests, "_t_pill"))
+	runner.register_test("echo_popover_ui/status_word_is_never_cut_and_tags_and_pills_yield_three_sizes", Callable(EchoPopoverUITests, "_t_yield"))
+	runner.register_test("echo_popover_ui/long_names_shorten_by_whole_word_and_keep_the_full_name", Callable(EchoPopoverUITests, "_t_long_name"))
+	runner.register_test("echo_popover_ui/mid_only_bonds_show_no_tag_and_a_rival_alone_shows_its_word", Callable(EchoPopoverUITests, "_t_mid_only"))
 	runner.register_test("echo_popover_ui/tag_words_come_from_the_snapshot", Callable(EchoPopoverUITests, "_t_words"))
 	runner.register_test("echo_popover_ui/opens_on_tap_and_on_enter_with_the_snapshot_rows", Callable(EchoPopoverUITests, "_t_open"))
 	runner.register_test("echo_popover_ui/sections_api_is_generic", Callable(EchoPopoverUITests, "_t_sections"))
@@ -80,37 +83,146 @@ static func _press_at(vp: Viewport, point: Vector2) -> void:
 	vp.push_input(ev)
 
 
+static func _word_fits(card: EchoCardItem) -> bool:
+	var font := card.status_label.get_theme_font("font")
+	var px := card.status_label.get_theme_font_size("font_size")
+	return font.get_string_size(card.status_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x <= card.status_label.size.x + 0.5
+
+
+## A card of 240 or more holds a short word and both tags; narrower cards drop the rival tag first (see _t_yield for 176).
 static func _t_tags() -> Dictionary:
 	for size in SIZES:
-		var m := _shell(size, _snap({ 0: { "friend": 2, "rival": 1 }, 1: { "friend": 1 } }))
+		var snap := _snap({ 0: { "friend": 2, "rival": 1 }, 1: { "friend": 1 } })
+		(snap["data"]["party_preview"] as Array)[0]["emotional_status"] = "whole"
+		var m := _shell(size, snap)
 		var shell := m[1] as RealmShell
 		var a := _card(shell, "e0")
 		var b := _card(shell, "e1")
 		var c := _card(shell, "e2")
 		var near_none := _snap({})
+		(near_none["data"]["party_preview"] as Array)[0]["emotional_status"] = "whole"
 		var base := _shell(size, near_none)
 		var base_card := _card(base[1], "e0")
-		var close_a := a.get_node("%CloseTag") as Control
-		var strained_a := a.get_node("%StrainedTag") as Control
-		if not (close_a.visible and strained_a.visible and (a.get_node("%CloseTagLabel") as Label).text == "2 friends" and (a.get_node("%StrainedTagLabel") as Label).text == "1 rival"):
-			return StageStopUITests._fail(m, "at %s: card 0 must show two tags" % str(size))
-		if (b.get_node("%StrainedTag") as Control).visible or not (b.get_node("%CloseTag") as Control).visible:
+		var wide := a.size.x >= 240.0
+		var friend_a := a.get_node("%FriendTag") as Control
+		var rival_a := a.get_node("%RivalTag") as Control
+		if not friend_a.visible or (a.get_node("%FriendTagLabel") as Label).text != "2 friends" or rival_a.visible == (not wide) \
+				or (wide and (a.get_node("%RivalTagLabel") as Label).text != "1 rival"):
+			return StageStopUITests._fail(m, "at %s (card %s): a friend tag always; the rival tag beside it only on a wide card" % [str(size), str(a.size.x)])
+		if (b.get_node("%RivalTag") as Control).visible or not (b.get_node("%FriendTag") as Control).visible:
 			return StageStopUITests._fail(m, "at %s: a key only for a count above 0" % str(size))
 		if (c.get_node("%BondTags") as Control).visible:
 			return StageStopUITests._fail(m, "at %s: a card with no bond_tags shows none" % str(size))
-		if absf(a.size.x - base_card.size.x) > 0.5 or absf(a.size.y - base_card.size.y) > 0.5:
-			return StageStopUITests._fail(m, "at %s: tags changed the card size %s -> %s" % [str(size), str(base_card.size), str(a.size)])
+		if absf(a.size.x - base_card.size.x) > 0.5 or absf(a.size.y - base_card.size.y) > 0.5 or absf(a.size.y - 76.0) > 0.5:
+			return StageStopUITests._fail(m, "at %s: tags changed the card size %s -> %s (the card is 76 high)" % [str(size), str(base_card.size), str(a.size)])
 		var rect := a.get_global_rect()
 		var tags := (a.get_node("%BondTags") as Control).get_global_rect()
 		var hp := (a.hp_bar as Control).get_global_rect()
-		if not rect.encloses(tags) or tags.intersects(hp):
-			return StageStopUITests._fail(m, "at %s: tags must stay inside the card and off the health bar: %s %s %s" % [str(size), str(rect), str(tags), str(hp)])
+		if not rect.encloses(tags) or tags.intersects(hp) or tags.intersects(a.status_label.get_global_rect()):
+			return StageStopUITests._fail(m, "at %s: tags must stay inside the card, off the health bar and off the word: %s %s %s" % [str(size), str(rect), str(tags), str(hp)])
 		if not hp.size.x > 0.0 or not a.hp_bar.visible:
 			return StageStopUITests._fail(m, "at %s: health bar hidden" % str(size))
-		if (a.get_node("%CloseTagLabel") as Label).get_theme_font_size("font_size") != 14:
+		if (a.get_node("%FriendTagLabel") as Label).get_theme_font_size("font_size") != 14:
 			return StageStopUITests._fail(m, "at %s: tag text must be 14" % str(size))
 		m[0].free()
 		base[0].free()
+	return { "ok": true }
+
+
+## Every status word, at every size, with both tags, the Needs help pill and the Out pill: the word is whole and the card is 76 high.
+static func _t_yield() -> Dictionary:
+	for size in SIZES:
+		for status: String in EmotionPresentation.STATUSES:
+			var snap := _snap({ 0: { "friend": 3, "rival": 2 } })
+			var rows: Array = snap["data"]["party_preview"]
+			rows[0]["emotional_status"] = status
+			rows[0]["name"] = "Emmanuel Agyapong"
+			var m := _shell(size, snap)
+			var card := _card(m[1], "e0")
+			for combo: Array in _yield_combos():
+				card.custom_minimum_size.x = combo[0]
+				card.set_pill(combo[1])
+				StageStopUITests._settle_layout(m[1])
+				var fail := _yield_problem(card, str(combo[1]), "at %s, %s, width %s, pill '%s' (card %s): " % [str(size), status, str(combo[0]), combo[1], str(card.size)])
+				if not fail.is_empty():
+					return StageStopUITests._fail(m, fail)
+			m[0].free()
+	return { "ok": true }
+
+
+static func _yield_combos() -> Array:
+	var out: Array = []
+	for w: float in [176.0, 240.0, 280.0]:
+		for kind: String in ["", "needs_help", "out"]:
+			out.append([w, kind])
+	return out
+
+
+static func _yield_problem(card: EchoCardItem, kind: String, tag: String) -> String:
+	if not _word_fits(card) or not card.status_label.visible:
+		return tag + "the status word must show whole beside the pills and tags, width %s" % str(card.status_label.size.x)
+	if absf(card.size.y - 76.0) > 0.5 or absf(card.size.x - card.custom_minimum_size.x) > 0.5:
+		return tag + "the card keeps its width and its 76 height"
+	var friend := card.get_node("%FriendTag") as Control
+	var rival := card.get_node("%RivalTag") as Control
+	if rival.visible and not friend.visible:
+		return tag + "the rival tag drops before the friend tag"
+	if EchoCardItem.tags_hidden_by_pill(kind) and (friend.visible or rival.visible):
+		return tag + "a pill hides the tags"
+	var row := card.get_node("%StatusRow") as Control
+	for node: Control in [friend, rival, card.get_node("%HelpPill"), card.get_node("%OutPill")]:
+		if node.visible and (not row.get_global_rect().grow(0.5).encloses(node.get_global_rect()) or node.get_global_rect().intersects(card.status_label.get_global_rect().grow(-0.5))):
+			return tag + "%s must sit whole inside the row, off the word: %s in %s" % [node.name, str(node.get_global_rect()), str(row.get_global_rect())]
+	if kind == "out" and (not (card.get_node("%OutPill") as Control).visible or not (card.get_node("%OutPillLabel") as Label).is_visible_in_tree()):
+		return tag + "the Out pill keeps its place with its word"
+	if kind == "needs_help" and card.size.x >= 280.0 and not (card.get_node("%HelpPill") as Control).visible:
+		return tag + "a wide card shows the Needs help pill"
+	return ""
+
+
+static func _t_long_name() -> Dictionary:
+	for size in SIZES:
+		var snap := _snap({})
+		var names := ["Emmanuel Agyapong", "Ewurabena Boadu Nyarko", "Kofi"]
+		var rows: Array = snap["data"]["party_preview"]
+		for i in names.size():
+			rows[i]["name"] = names[i]
+		var m := _shell(size, snap)
+		for i in names.size():
+			var card := _card(m[1], "e%d" % i)
+			var shown := card.name_label.text
+			var full: PackedStringArray = names[i].split(" ")
+			var got := shown.split(" ")
+			if card.display_name() != names[i] or got.size() != full.size() or got[0] != full[0]:
+				return StageStopUITests._fail(m, "at %s: the name keeps its words and its first word whole: '%s' / '%s'" % [str(size), shown, card.display_name()])
+			for k in got.size():
+				if got[k] != full[k] and not (got[k] == full[k].substr(0, 1) + "." and k > 0):
+					return StageStopUITests._fail(m, "at %s: a word is whole or an initial, never cut: '%s'" % [str(size), shown])
+			var px := card.name_label.get_theme_font_size("font_size")
+			var width := card.name_label.get_theme_font("font").get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+			if width > card.name_label.size.x + 0.5 and got.size() > 1 and got[1] != full[1].substr(0, 1) + ".":
+				return StageStopUITests._fail(m, "at %s: a name that does not fit must shorten to initials first: '%s'" % [str(size), shown])
+			if (shown != names[i]) != (card.name_label.tooltip_text == names[i]):
+				return StageStopUITests._fail(m, "at %s: a shortened name carries the full name as its tooltip" % str(size))
+		m[0].free()
+	return { "ok": true }
+
+
+static func _t_mid_only() -> Dictionary:
+	var snap := _snap({ 0: { "friend": 1 }, 1: { "rival": 2 } })
+	var rows: Array = snap["data"]["party_preview"]
+	rows[2]["bonds"] = [
+		{ "echo_id": "e0", "name": "Yaa", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "" },
+		{ "echo_id": "e1", "name": "Kofi", "tier": -1, "tier_name": "Wary", "strength": -9, "bond_type": "" }]
+	var m := _shell(Vector2(1280, 720), snap)
+	var mid := _card(m[1], "e2")
+	if (mid.get_node("%BondTags") as Control).visible or (mid.get_node("%FriendTag") as Control).visible or (mid.get_node("%RivalTag") as Control).visible:
+		return StageStopUITests._fail(m, "Familiar and Wary are neither side: no tag")
+	var rival := _card(m[1], "e1")
+	if (rival.get_node("%FriendTag") as Control).visible or not (rival.get_node("%RivalTag") as Control).visible \
+			or (rival.get_node("%RivalTagLabel") as Label).text != "2 rivals":
+		return StageStopUITests._fail(m, "a rival alone shows its own word and count, with no friend tag")
+	m[0].free()
 	return { "ok": true }
 
 
@@ -136,13 +248,15 @@ static func _t_words() -> Dictionary:
 	for word in ["friend", "rival"]:
 		if src.contains("\"%s\"" % (word + "s")):
 			return { "ok": false, "error": "tag words must not sit in EchoCardItem.gd" }
-	var snap := _snap()
+	var snap := _snap({ 0: { "friend": 2, "rival": 1 }, 1: { "friend": 1, "rival": 2 } })
 	snap["data"]["bond_words"] = { "friend": { "one": "pal", "other": "pals" }, "rival": { "one": "foe", "other": "foes" } }
 	var m := _shell(Vector2(1280, 720), snap)
 	var card := _card(m[1], "e0")
-	var text := (card.get_node("%CloseTagLabel") as Label).text + "|" + (card.get_node("%StrainedTagLabel") as Label).text
+	var other := _card(m[1], "e1")
+	var text := (card.get_node("%FriendTagLabel") as Label).text + "|" + (card.get_node("%RivalTagLabel") as Label).text \
+		+ "|" + (other.get_node("%FriendTagLabel") as Label).text + "|" + (other.get_node("%RivalTagLabel") as Label).text
 	m[0].free()
-	if text != "2 pals|1 foe":
+	if text != "2 pals|1 foe|1 pal|2 foes":
 		return { "ok": false, "error": "the tag words must come from data.bond_words, got %s" % text }
 	return { "ok": true }
 

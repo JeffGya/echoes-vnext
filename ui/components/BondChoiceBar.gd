@@ -10,8 +10,6 @@ const RESCUE := "rescue"
 const ABANDON := "abandon"
 ## D-51: presses are ignored this long after the bar first appears.
 const GUARD_SECONDS := 0.30
-## The party card counts a partner as close from this tier (D-90). The snapshot carries the count, not the cut.
-const CLOSE_TIER := 2
 const SLIDE_SECONDS := 0.22
 const SLIDE_SHARE := 0.4
 
@@ -26,16 +24,18 @@ var _base_position := Vector2.ZERO
 var _enter: Tween
 var _last_place: Array = []
 var _placing := false
-# The close partners as [name, tier word], best first, and the hurt Echo's name: the close line is fitted from them.
-var _close_entries: Array = []
-## data.bond_words of the snapshot (words from BondService); the fallback count line reads the friend side.
+# The stopped Echo's bonds as [name, tier word] in the order the snapshot gives, and her name: the line is fitted from them.
+var _entries: Array = []
+## data.bond_words of the snapshot (words from BondService); the fallback count line reads both sides.
 var bond_words: Dictionary = {}
-var _close_who := ""
+# The stopped Echo's own bond_tags ({ friend, rival }): the fallback when not even one entry fits.
+var _own_tags: Dictionary = {}
+var _who := ""
 
 @onready var _name_label: Label = %NameLabel
 @onready var _initial_label: Label = %InitialLabel
 @onready var _cause_label: Label = %CauseLabel
-@onready var _close_label: RichTextLabel = %CloseLabel
+@onready var _bonds_label: RichTextLabel = %BondsLabel
 @onready var _choices: TwoChoiceButtons = %Choices
 @onready var _back_title: Label = %BackTitle
 @onready var _keep_title: Label = %KeepTitle
@@ -66,12 +66,13 @@ func present(interrupt: Dictionary, preview: Array, rescue_label: String, abando
 	var cause := cause_line(str(interrupt.get("cause", "")), who)
 	_cause_label.text = cause
 	_cause_label.visible = not cause.is_empty()
-	_close_entries = close_entries(str(interrupt.get("echo_id", "")), preview)
-	_close_who = who
-	var line := _close_plain(_close_entries.size())
-	_close_label.tooltip_text = line
-	_close_label.visible = not line.is_empty()
-	_fit_close_line()
+	_entries = bond_entries(interrupt.get("bonds", []) if interrupt.get("bonds", []) is Array else [])
+	_who = who
+	_own_tags = _own_bond_tags(str(interrupt.get("echo_id", "")), preview)
+	var line := _line(who, _entries, _entries.size(), false)
+	_bonds_label.tooltip_text = line
+	_bonds_label.visible = not line.is_empty()
+	_fit_line()
 	_choices.setup("", "", [ABANDON, RESCUE])
 	_back_title.text = rescue_label
 	_keep_title.text = abandon_label
@@ -158,27 +159,29 @@ static func _cost(group: Control, on: bool, text: String) -> String:
 	return text if on else ""
 
 
-## The line "<close-to words> Sena Trusted, Kweku Friendly". Only partners who stand in the party and are close; "" when none.
-## The words come from the label map. The tier word is the row's tier_name. This full line is the tooltip and the accessible name.
-static func close_line(echo_id: String, who: String, preview: Array) -> String:
-	var entries := close_entries(echo_id, preview)
+## The full line "Efua's bonds: Sena Trusted, Kofi Tense", the tooltip and the accessible name. "" when the stop has no bonds.
+## The lead-in is from the label map; the tier word is the row's tier_name, in the order the snapshot gives.
+static func bonds_line(who: String, bonds: Array) -> String:
+	var entries := bond_entries(bonds)
 	return _line(who, entries, entries.size(), false)
 
 
-## The close partners as [name, tier word], best tier first, ties by name.
-static func close_entries(echo_id: String, preview: Array) -> Array:
-	var in_party: Dictionary = {}
-	var own_bonds: Array = []
+## data.bond_interrupt.bonds as [name, tier word]. Core sorts and filters them; this only reads.
+static func bond_entries(bonds: Array) -> Array:
+	var out: Array = []
+	for b_v in bonds:
+		if b_v is Dictionary:
+			out.append([str((b_v as Dictionary).get("name", "")), str((b_v as Dictionary).get("tier_name", ""))])
+	return out
+
+
+## The `bond_tags` of the party row that is the stopped Echo.
+static func _own_bond_tags(echo_id: String, preview: Array) -> Dictionary:
 	for row_v in preview:
-		var row: Dictionary = row_v if row_v is Dictionary else {}
-		in_party[str(row.get("id", ""))] = true
-		if str(row.get("id", "")) == echo_id and row.get("bonds", []) is Array:
-			own_bonds = row.get("bonds", [])
-	var close: Array = own_bonds.filter(func(b: Variant) -> bool:
-		return b is Dictionary and in_party.has(str((b as Dictionary).get("echo_id", ""))) and int((b as Dictionary).get("tier", 0)) >= CLOSE_TIER)
-	close.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return int(a.get("tier", 0)) > int(b.get("tier", 0)) if int(a.get("tier", 0)) != int(b.get("tier", 0)) else str(a.get("name", "")) < str(b.get("name", "")))
-	return close.map(func(b: Dictionary) -> Array: return [str(b.get("name", "")), str(b.get("tier_name", ""))])
+		if row_v is Dictionary and str((row_v as Dictionary).get("id", "")) == echo_id:
+			var t: Variant = (row_v as Dictionary).get("bond_tags", {})
+			return t if t is Dictionary else {}
+	return {}
 
 
 ## The first `shown` entries, then "and N more" for the rest. `bold` marks the names for the RichTextLabel (mockup v4).
@@ -189,53 +192,53 @@ static func _line(who: String, entries: Array, shown: int, bold: bool) -> String
 	for i in mini(shown, entries.size()):
 		var name: String = entries[i][0]
 		parts.append(("[b]%s[/b] %s" if bold else "%s %s") % [name.replace("[", "[lb]") if bold else name, entries[i][1]])
-	var head := StageWhyText.text("ui", "bond_choice_close_to").replace("{name}", who)
+	var head := StageWhyText.text("ui", "bond_choice_bonds_of").replace("{name}", who)
 	var tail := ", ".join(parts)
 	if shown < entries.size():
 		tail += " " + StageWhyText.text("ui", "bond_choice_close_more").replace("{n}", str(entries.size() - shown))
 	return "%s %s" % [head.replace("[", "[lb]") if bold else head, tail]
 
 
-func _close_plain(shown: int) -> String:
-	return _line(_close_who, _close_entries, shown, false)
-
-
 ## Shows as many whole entries as fit two lines at the label's width; the rest become "and N more". Never cuts a word.
-## When not even one entry fits (the narrow 960 x 540 bar), the line is the card's own "N close" tag word.
-func _fit_close_line() -> void:
-	var width := _close_label.custom_minimum_size.x
-	var shown := _close_entries.size()
-	while shown > 0 and _close_lines(_line(_close_who, _close_entries, shown, true), width) > 2:
+## When not even one entry fits (the narrow 960 x 540 bar), the line is the stopped Echo's side counts: "3 friends, 1 rival".
+func _fit_line() -> void:
+	var width := _bonds_label.custom_minimum_size.x
+	var shown := _entries.size()
+	while shown > 0 and _line_count(_line(_who, _entries, shown, true), width) > 2:
 		shown -= 1
-	var want := _line(_close_who, _close_entries, shown, true) if shown > 0 \
-		else _fallback_count()
-	if _close_entries.is_empty():
-		want = ""
+	var want := ""
+	if not _entries.is_empty():
+		want = _line(_who, _entries, shown, true) if shown > 0 else _fallback_counts()
+		if want.is_empty():
+			want = _line(_who, _entries, 1, true)
 	# The height is set from the same measure, not from the label's own fit: its first layout pass would see the wrong width.
-	var lines := maxi(1, _close_lines(want, width))
-	var font := _close_label.get_theme_font("normal_font")
-	var font_size := _close_label.get_theme_font_size("normal_font_size")
-	_close_label.custom_minimum_size.y = lines * font.get_height(font_size) + (lines - 1) * _close_label.get_theme_constant("line_separation")
-	if _close_label.text != want:
-		_close_label.text = want
+	var lines := maxi(1, _line_count(want, width))
+	var font := _bonds_label.get_theme_font("normal_font")
+	var font_size := _bonds_label.get_theme_font_size("normal_font_size")
+	_bonds_label.custom_minimum_size.y = lines * font.get_height(font_size) + (lines - 1) * _bonds_label.get_theme_constant("line_separation")
+	if _bonds_label.text != want:
+		_bonds_label.text = want
 
 
-## Lines the close line takes at `width`: the names in the bold face, the rest in the regular face, wrapped at word bounds as the label does.
-func _fallback_count() -> String:
-	var w_v: Variant = bond_words.get("friend", {})
-	var w: Dictionary = w_v if w_v is Dictionary else {}
-	var n := _close_entries.size()
-	return "%d %s" % [n, str(w.get("one" if n == 1 else "other", ""))]
+## "3 friends, 1 rival": both sides, friends first, the words from data.bond_words. "" when the Echo has no tags.
+func _fallback_counts() -> String:
+	var parts: PackedStringArray = []
+	for side: String in ["friend", "rival"]:
+		var n := int(_own_tags.get(side, 0))
+		if n > 0:
+			parts.append(EchoCardItem.side_tag_text(bond_words, side, n))
+	return ", ".join(parts)
 
 
-func _close_lines(bbcode: String, width: float) -> int:
+## Lines the bonds line takes at `width`: the names in the bold face, the rest in the regular face, wrapped at word bounds as the label does.
+func _line_count(bbcode: String, width: float) -> int:
 	var para := TextParagraph.new()
 	para.width = width
 	para.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
-	var regular := _close_label.get_theme_font("normal_font")
-	var bold := _close_label.get_theme_font("bold_font")
-	var regular_size := _close_label.get_theme_font_size("normal_font_size")
-	var bold_size := _close_label.get_theme_font_size("bold_font_size")
+	var regular := _bonds_label.get_theme_font("normal_font")
+	var bold := _bonds_label.get_theme_font("bold_font")
+	var regular_size := _bonds_label.get_theme_font_size("normal_font_size")
+	var bold_size := _bonds_label.get_theme_font_size("bold_font_size")
 	var chunks := bbcode.split("[b]")
 	for i in chunks.size():
 		var pair := chunks[i].split("[/b]") if i > 0 else PackedStringArray(["", chunks[i]])
@@ -259,8 +262,8 @@ func place(slot: Rect2, center_y: float, logical_height: float) -> void:
 		"secondary_width_share": 0.0, "secondary_width_floor_px": button_w, "secondary_width_cap_px": button_w }
 	_choices.apply_layout({ "logical_size": Vector2(0.0, logical_height) })
 	var text_w := maxf(96.0, slot.size.x - get_theme_stylebox("panel").get_minimum_size().x - 12.0 - (2.0 * button_w + 12.0) - 36.0 - 8.0)
-	_close_label.custom_minimum_size.x = text_w
-	_fit_close_line()
+	_bonds_label.custom_minimum_size.x = text_w
+	_fit_line()
 	_last_place = [slot, center_y, logical_height]
 	custom_minimum_size = Vector2(slot.size.x, bar_h)
 	size = Vector2(slot.size.x, maxf(bar_h, get_combined_minimum_size().y))

@@ -150,7 +150,7 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 		var steps_node := harness.find_child("StepBudgetRow", true, false) as Control
 		var row_node := harness.find_child("ActionBar", true, false) as Control
 		if bar_node != null and bar_node.visible:
-			for dbg in ["Who", "Choices", "SecondaryButton", "CloseLabel", "InitialBox", "Row"]:
+			for dbg in ["Who", "Choices", "SecondaryButton", "BondsLabel", "InitialBox", "Row"]:
 				var dn := bar_node.find_child(dbg, true, false) as Control
 				print("MIN %s %s size %s" % [dbg, str(dn.get_combined_minimum_size()), str(dn.size)])
 			print("RECTS bar=%s steps=%s row=%s cards_top=%s" % [str(bar_node.get_global_rect()), str(steps_node.get_global_rect()), str(row_node.get_global_rect()), str(frame_node.get_global_rect().position.y)])
@@ -327,6 +327,9 @@ func _fixtures() -> Dictionary:
 		"card_bark_none": [_card_bark_snap([])],
 		# D0d-UI: bond tags on the cards, and the Echo popover (opened by the step popover:<echo id>). Names and bonds are test data.
 		"bond_tags": [_bond_snap()],
+		# D2-bond-ui: both signs on the cards (friend and rival), a mid-only Echo with no tag, and a stop whose line holds both signs.
+		"bond_tags_mixed": [_mixed_snap(false)],
+		"bond_choice_mixed": [_mixed_snap(true)],
 		"popover_two_bonds": [_bond_snap(), "popover:e0"],
 		"popover_no_bonds": [_bond_snap(), "popover:e2"],
 		# D0e-UI: the Out card on the path bar (second row benched) and in the fight bar (seat 1). Names are test data.
@@ -672,6 +675,25 @@ func _bond_snap() -> Dictionary:
 	]
 	rows[1]["bond_tags"] = { "friend": 2 }
 	snap["data"]["bond_words"] = BondService.side_words()
+	return snap
+
+
+## Five Echoes (so the cards sit at their floor at 960): Efua has a friend and a rival, Yaa only Familiar and Wary ties.
+func _mixed_snap(stop: bool) -> Dictionary:
+	var snap := BondChoiceBarUITests._snap(stop)
+	var rows: Array = snap["data"]["party_preview"]
+	rows.append({ "id": "e4", "name": "Yaa", "hp": 10, "max_hp": 12, "rank": 1, "calling_origin": "x", "emotional_status": "grounded" })
+	rows[0]["emotional_status"] = "whole"
+	rows[1]["emotional_status"] = "radiant"
+	rows[3]["name"] = "Emmanuel Agyapong"
+	rows[3]["emotional_status"] = "grounded"
+	rows[3]["bond_tags"] = { "friend": 1 }
+	rows[4]["bonds"] = [
+		{ "echo_id": "e0", "name": "Efua", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "" },
+		{ "echo_id": "e1", "name": "Sena", "tier": -1, "tier_name": "Wary", "strength": -9, "bond_type": "" }]
+	if stop:
+		var interrupt: Dictionary = snap["data"]["bond_interrupt"]
+		(interrupt["bonds"] as Array).append({ "echo_id": "e4", "name": "Yaa", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "" })
 	return snap
 
 
