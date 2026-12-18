@@ -27,7 +27,8 @@ const EchoCardScene := preload("res://ui/components/EchoCardItem.tscn")
 const _ECHO_BAR_HEIGHT := 88.0
 const _CHROME_EDGE_INSET := 16.0
 const _ECHO_BAR_MAX_WIDTH := 1440.0
-const _PATH_BUTTONS_CLEARANCE := 112  # the path view's bottom HUD (100) and its gap (12): panels stop above its buttons
+const _PATH_BOTTOM_HUD := 100.0  # the path screen's step row, gap and buttons: panels stop above them
+const _CARD_WIDTH := 280.0  # EchoCardItem.tscn; the fight bar keeps it
 const _WHY_CARD_GAP := 8.0  # between the why card and the Advance bar
 const BondsSectionScene := preload("res://ui/components/BondsSection.tscn")
 
@@ -36,6 +37,7 @@ var _scene_by_flow_type: Dictionary = {}
 @onready var _overlay_root: Control      = $OverlayRoot
 @onready var _chrome_layer: CanvasLayer = $ChromeLayer
 @onready var _echo_bar_frame: HBoxContainer = %EchoBarFrame
+@onready var _path_band: Panel = %PathBand
 @onready var _party_card: EchoCardItem = %PartyCard
 @onready var _echo_bar_scroll: ScrollContainer = %EchoBarScroll
 @onready var _echo_bar:     HBoxContainer = %EchoBar
@@ -66,6 +68,8 @@ var _dismissed_barks: Dictionary = {}
 # The last snapshot's party rows by card slot key, and the card whose popover is open.
 var _party_rows: Dictionary = {}
 var _popover_card: EchoCardItem = null
+var _placing_frame := false
+var _frame_dirty := false
 
 func _ready() -> void:
 	_scene_by_flow_type = {
@@ -86,6 +90,8 @@ func _ready() -> void:
 	_card_bark_layer.dismissed.connect(_on_card_bark_dismissed)
 	_why_card.closed.connect(_on_why_closed)
 	_popover.closed.connect(_on_popover_closed)
+	# The scroll bar shows or hides one sort after the cards change width; place the frame again once it has.
+	_echo_bar_frame.minimum_size_changed.connect(_place_echo_bar)
 	_inventory_panels.action_requested.connect(_on_overlay_action_requested)
 	_inventory_panels.modal_requested.connect(_on_overlay_modal_requested)
 	_inventory_panels.open_state_changed.connect(_on_inventory_state_changed)
@@ -234,7 +240,7 @@ func _update_echo_bar(snap: Dictionary) -> void:
 	for gone in existing.values():
 		_echo_bar.remove_child(gone)
 		(gone as Node).queue_free()
-	_fit_echo_scroll()
+	_place_echo_bar()
 	_refresh_popover()
 
 
@@ -256,7 +262,7 @@ static func _with_benched(party: Array, benched: Variant) -> Array:
 
 
 ## The party card, the gap and the cards form one centred group. The cards' scroll area takes the width
-## the cards need, or what is left of the frame, so a long party scrolls and the party card stays pinned.
+## the cards need, or what is left of the frame. On the path the cards narrow first, so the scroll bar is a last resort.
 func _fit_echo_scroll() -> void:
 	if _echo_bar_scroll == null or _echo_bar_frame == null or _party_card == null:
 		return
@@ -264,6 +270,69 @@ func _fit_echo_scroll() -> void:
 	if _party_card.visible:
 		left_of_cards = _party_card.get_combined_minimum_size().x + _echo_bar_frame.get_theme_constant("separation")
 	_echo_bar_scroll.custom_minimum_size.x = minf(_echo_bar.get_combined_minimum_size().x, maxf(0.0, _frame_width - left_of_cards))
+
+
+## The path draws mockup v4's bottom band (D-94): full width to the screen edge, the party card and the Echo cards centred in it
+## with one gap, every card narrowed so the party fits. The fight bar keeps the inset 88-unit frame.
+func _place_echo_bar() -> void:
+	if _echo_bar_frame == null or _path_band == null:
+		return
+	if _placing_frame:
+		_frame_dirty = true
+		return
+	_placing_frame = true
+	for _pass in range(3):
+		_frame_dirty = false
+		_place_echo_bar_once()
+		if not _frame_dirty:
+			break
+	_placing_frame = false
+
+
+func _place_echo_bar_once() -> void:
+	var height := _logical_height()
+	var insets: Vector4 = _layout.get("safe_insets", Vector4.ZERO)
+	_path_band.visible = _bar_is_stage
+	var gap := PathHudSizes.card_gap(_pres, height) if _bar_is_stage else 0.0
+	_echo_bar_frame.add_theme_constant_override("separation", int(gap) if _bar_is_stage else 32)
+	_echo_bar.add_theme_constant_override("separation", int(gap) if _bar_is_stage else 16)
+	var cards: Array = _echo_bar.get_children().filter(func(c: Node) -> bool: return c is EchoCardItem and not c.is_queued_for_deletion())
+	var width := _CARD_WIDTH
+	var fits := false
+	if _bar_is_stage:
+		var room := _frame_width - (_party_card.get_combined_minimum_size().x + gap if _party_card.visible else 0.0)
+		width = PathHudSizes.card_width(_pres, height, room, cards.size(), gap)
+		fits = width * cards.size() + gap * maxf(0.0, cards.size() - 1.0) <= room
+	for card: EchoCardItem in cards:
+		card.custom_minimum_size.x = width
+	# The path narrows the cards so the party fits (mockup: no scroll bar). The fight bar, and a party too wide even at the card
+	# floor, keep the scroll bar so the overflow stays reachable.
+	_echo_bar_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER if fits else ScrollContainer.SCROLL_MODE_AUTO
+	if _bar_is_stage:
+		var band_h := PathHudSizes.band_height(_pres, height)
+		var bottom := ceilf(insets.w)
+		_path_band.offset_top = -(band_h + bottom)
+		# Room for the Out card's drop below the others (D-92), inside the band.
+		var card_h := maxf(_echo_bar.get_combined_minimum_size().y, _party_card.get_combined_minimum_size().y) \
+			+ ShareSize.px(_pres, "out_card_drop", height, 0.0069, 4.0, 8.0)
+		var top := -(bottom + band_h) + maxf(0.0, (band_h - card_h) * 0.5)
+		_set_frame_offsets(top, top + minf(card_h, band_h))
+	else:
+		var safe_bottom := maxf(_CHROME_EDGE_INSET, ceilf(insets.w))
+		_set_frame_offsets(-(_ECHO_BAR_HEIGHT + safe_bottom), -safe_bottom)
+	_fit_echo_scroll()
+
+
+## A Control below its minimum size grows and keeps that size after the minimum drops; only a changed offset makes it measure again.
+func _set_frame_offsets(top: float, bottom: float) -> void:
+	_echo_bar_frame.offset_bottom = bottom
+	_echo_bar_frame.offset_top = top - 1.0
+	_echo_bar_frame.offset_top = top
+
+
+func _logical_height() -> float:
+	var size_v: Variant = _layout.get("logical_size", Vector2(1280, 720))
+	return (size_v as Vector2).y if size_v is Vector2 and (size_v as Vector2).y > 0.0 else 720.0
 
 
 ## One entry per Echo that lost health: the health before its first burn and the sum of its burns.
@@ -328,6 +397,19 @@ func _update_stop_mark(snap: Dictionary) -> void:
 		kind = ""
 	var named := str(_stop_why.get("named_echo_name", ""))
 	var echo_id := str(stop.get("echo_id", ""))
+	# Mockup v4 (D-94): a bond stop puts the glyph on the party card; the distressed Echo's card shows the Needs help pill.
+	var bond_v: Variant = data.get("bond_interrupt", {}) if str(snap.get("type", "")) == "flow.stage_explore" else {}
+	var bond: Dictionary = bond_v if bond_v is Dictionary else {}
+	if not bond.is_empty():
+		echo_id = ""
+	var help_id := str(bond.get("echo_id", ""))
+	for child in _echo_bar.get_children():
+		if child is EchoCardItem:
+			var c := child as EchoCardItem
+			if not help_id.is_empty() and c.actor_id() == help_id and c.pill_kind != "out":
+				c.set_pill("needs_help")
+			elif c.pill_kind == "needs_help":
+				c.set_pill("")
 	var holder: EchoCardItem = null
 	for child in _echo_bar.get_children():
 		if not (child is EchoCardItem) or kind == "" or holder != null or echo_id.is_empty():
@@ -363,8 +445,7 @@ func _update_stop_mark(snap: Dictionary) -> void:
 		_party_card.set_stop_glyph("", party_name)
 	_stop_holder = holder if holder != null else (_party_card if kind != "" else null)
 	# D-11: while a bond stop waits for the answer, the holder's mark shows the waiting ring.
-	var bond_v: Variant = data.get("bond_interrupt", {})
-	var waiting := bond_v is Dictionary and not (bond_v as Dictionary).is_empty() and kind != ""
+	var waiting := not bond.is_empty() and kind != ""
 	for child in _echo_bar.get_children():
 		if child is EchoCardItem:
 			(child as EchoCardItem).set_stop_waiting(waiting and child == _stop_holder)
@@ -377,6 +458,7 @@ func _update_stop_mark(snap: Dictionary) -> void:
 	elif _why_card.is_open():
 		_why_card.open(_stop_why)
 		_place_why_card()
+	_place_echo_bar()  # the glyph widens the party card
 
 
 ## Stop glyph sides and the party card height: a share of the logical height, with a floor and a cap (config `glyph_card_*`, `glyph_why_*`, `path_party_card_height_*`).
@@ -397,6 +479,7 @@ func _apply_glyph_sizes() -> void:
 			(child as EchoCardItem).set_bond_tag_text_px(tag_px)
 			(child as EchoCardItem).set_out_px(tag_px, pill_icon, out_drop)
 	_why_card.set_glyph_px(StopGlyphs.size_px(_pres, "glyph_why", height))
+	_place_echo_bar()
 
 
 func _toggle_why(opener: Control) -> void:
@@ -732,20 +815,16 @@ func _apply_shell_layout() -> void:
 		_echo_bar_frame = get_node_or_null("%EchoBarFrame") as HBoxContainer
 	if _echo_bar_scroll == null:
 		_echo_bar_scroll = get_node_or_null("%EchoBarScroll") as ScrollContainer
-	_fit_echo_scroll()
 	if _echo_bar_frame != null:
 		_echo_bar_frame.offset_left = frame_left
 		_echo_bar_frame.offset_right = frame_left + frame_width
-		_echo_bar_frame.offset_top = -(_ECHO_BAR_HEIGHT + safe_bottom)
-		_echo_bar_frame.offset_bottom = -safe_bottom
+	_place_echo_bar()
 	if _echo_bar_scroll != null:
-		# Overflow remains discoverable on desktop and touch: the authored
-		# horizontal scrollbar appears only when the party exceeds the frame.
-		_echo_bar_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 		_echo_bar_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	if _inventory_panels != null:
 		_inventory_panels.set_layout(_layout)
-		_inventory_panels.set_bottom_content_exclusion(int(_ECHO_BAR_HEIGHT + safe_bottom) + _PATH_BUTTONS_CLEARANCE)
+		var h := logical_size.y
+		_inventory_panels.set_bottom_content_exclusion(int(ceilf(PathHudSizes.band_height(_pres, h) + ceilf(insets.w) + PathHudSizes.band_gap(_pres, h) + _PATH_BOTTOM_HUD)))
 	if _why_card != null and _why_card.is_open():
 		_place_why_card()
 	if _popover != null and _popover.is_open():

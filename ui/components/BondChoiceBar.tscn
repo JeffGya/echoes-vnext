@@ -2,6 +2,13 @@
 
 [ext_resource type="Script" path="res://ui/components/BondChoiceBar.gd" id="1_bar"]
 [ext_resource type="PackedScene" path="res://ui/components/TwoChoiceButtons.tscn" id="2_buttons"]
+[ext_resource type="Texture2D" path="res://assets/ui/path_icons/icon_arrow_left.svg" id="3_left"]
+[ext_resource type="Texture2D" path="res://assets/ui/path_icons/icon_arrow.svg" id="4_right"]
+[ext_resource type="Texture2D" path="res://assets/ui/path_icons/icon_coin.svg" id="5_coin"]
+[ext_resource type="Texture2D" path="res://assets/ui/path_icons/icon_pause.svg" id="6_pause"]
+[ext_resource type="Texture2D" path="res://assets/ui/path_icons/icon_spark_ring.svg" id="7_spark"]
+[ext_resource type="Texture2D" path="res://assets/ui/path_icons/icon_seat.svg" id="8_seat"]
+[ext_resource type="Texture2D" path="res://assets/ui/path_icons/icon_thinner.svg" id="9_thin"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_initial"]
 bg_color = Color(0.17254902, 0.18039216, 0.21176471, 1)
@@ -17,6 +24,7 @@ theme_override_constants/separation = 12
 
 [node name="Who" type="HBoxContainer" parent="Row"]
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 4
 theme_override_constants/separation = 8
 
@@ -36,38 +44,235 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme_type_variation = &"BondBarName"
 theme_override_colors/font_color = Color(0.81, 0.79, 0.74, 1)
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 14
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="TextColumn" type="VBoxContainer" parent="Row/Who"]
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 4
-theme_override_constants/separation = 2
+theme_override_constants/separation = -3
 
 [node name="NameLabel" type="Label" parent="Row/Who/TextColumn"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"RealmExploreHudPrimary"
+theme_type_variation = &"BondBarName"
+text_overrun_behavior = 3
+
+[node name="CauseLabel" type="Label" parent="Row/Who/TextColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BondBarCause"
 text_overrun_behavior = 3
 
 [node name="CloseLabel" type="Label" parent="Row/Who/TextColumn"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(160, 0)
 layout_mode = 2
-theme_type_variation = &"RealmExploreHudMeta"
-theme_override_font_sizes/font_size = 14
+mouse_filter = 1
+theme_type_variation = &"BondBarClose"
+theme_override_constants/line_spacing = -3
 autowrap_mode = 3
-max_lines_visible = 3
-text_overrun_behavior = 3
-
-[node name="Spacer" type="Control" parent="Row"]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
+max_lines_visible = 2
 
 [node name="Choices" parent="Row" instance=ExtResource("2_buttons")]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
+
+[node name="BackContent" type="MarginContainer" parent="Row/Choices/SecondaryButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 4
+
+[node name="BackColumn" type="VBoxContainer" parent="Row/Choices/SecondaryButton/BackContent"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+alignment = 1
+
+[node name="BackTitleRow" type="HBoxContainer" parent="Row/Choices/SecondaryButton/BackContent/BackColumn"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="BackArrow" type="TextureRect" parent="Row/Choices/SecondaryButton/BackContent/BackColumn/BackTitleRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("3_left")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="BackTitle" type="Label" parent="Row/Choices/SecondaryButton/BackContent/BackColumn/BackTitleRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BondChoiceTitle"
+
+[node name="BackCostRow" type="HBoxContainer" parent="Row/Choices/SecondaryButton/BackContent/BackColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 7
+
+[node name="CostCoin" type="HBoxContainer" parent="Row/Choices/SecondaryButton/BackContent/BackColumn/BackCostRow"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="CostCoinIcon" type="TextureRect" parent="Row/Choices/SecondaryButton/BackContent/BackColumn/BackCostRow/CostCoin"]
+custom_minimum_size = Vector2(15, 15)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("5_coin")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="CostCoinLabel" type="Label" parent="Row/Choices/SecondaryButton/BackContent/BackColumn/BackCostRow/CostCoin"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BondChoiceCost"
+
+[node name="CostRest" type="HBoxContainer" parent="Row/Choices/SecondaryButton/BackContent/BackColumn/BackCostRow"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="CostRestIcon" type="TextureRect" parent="Row/Choices/SecondaryButton/BackContent/BackColumn/BackCostRow/CostRest"]
+custom_minimum_size = Vector2(14, 14)
+self_modulate = Color(0.23921569, 0.15686275, 0.09019608, 1)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("6_pause")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="CostRestLabel" type="Label" parent="Row/Choices/SecondaryButton/BackContent/BackColumn/BackCostRow/CostRest"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BondChoiceCost"
+
+[node name="CostDamage" type="HBoxContainer" parent="Row/Choices/SecondaryButton/BackContent/BackColumn/BackCostRow"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="CostDamageIcon" type="TextureRect" parent="Row/Choices/SecondaryButton/BackContent/BackColumn/BackCostRow/CostDamage"]
+custom_minimum_size = Vector2(14, 14)
+self_modulate = Color(0.23921569, 0.15686275, 0.09019608, 1)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("7_spark")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="CostDamageLabel" type="Label" parent="Row/Choices/SecondaryButton/BackContent/BackColumn/BackCostRow/CostDamage"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BondChoiceCost"
+
+[node name="KeepContent" type="MarginContainer" parent="Row/Choices/PrimaryButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 4
+
+[node name="KeepColumn" type="VBoxContainer" parent="Row/Choices/PrimaryButton/KeepContent"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+alignment = 1
+
+[node name="KeepTitleRow" type="HBoxContainer" parent="Row/Choices/PrimaryButton/KeepContent/KeepColumn"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="KeepTitle" type="Label" parent="Row/Choices/PrimaryButton/KeepContent/KeepColumn/KeepTitleRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BondChoiceTitle"
+
+[node name="KeepArrow" type="TextureRect" parent="Row/Choices/PrimaryButton/KeepContent/KeepColumn/KeepTitleRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("4_right")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="KeepCostRow" type="HBoxContainer" parent="Row/Choices/PrimaryButton/KeepContent/KeepColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 7
+
+[node name="CostSitsOut" type="HBoxContainer" parent="Row/Choices/PrimaryButton/KeepContent/KeepColumn/KeepCostRow"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="CostSitsOutIcon" type="TextureRect" parent="Row/Choices/PrimaryButton/KeepContent/KeepColumn/KeepCostRow/CostSitsOut"]
+custom_minimum_size = Vector2(15, 15)
+self_modulate = Color(0.23921569, 0.15686275, 0.09019608, 1)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("8_seat")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="CostSitsOutLabel" type="Label" parent="Row/Choices/PrimaryButton/KeepContent/KeepColumn/KeepCostRow/CostSitsOut"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BondChoiceCost"
+
+[node name="CostThinner" type="HBoxContainer" parent="Row/Choices/PrimaryButton/KeepContent/KeepColumn/KeepCostRow"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="CostThinnerIcon" type="TextureRect" parent="Row/Choices/PrimaryButton/KeepContent/KeepColumn/KeepCostRow/CostThinner"]
+custom_minimum_size = Vector2(15, 15)
+self_modulate = Color(0.23921569, 0.15686275, 0.09019608, 1)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("9_thin")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="CostThinnerLabel" type="Label" parent="Row/Choices/PrimaryButton/KeepContent/KeepColumn/KeepCostRow/CostThinner"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BondChoiceCost"

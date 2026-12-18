@@ -30,7 +30,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/motion_mark_hidden_until_beat_then_tappable", Callable(StageStopUITests, "_t_motion_shell_mark"))
 	runner.register_test("stage_stop_ui/motion_press_and_pulse_values", Callable(StageStopUITests, "_t_motion_press_pulse"))
 	runner.register_test("stage_stop_ui/motion_leaves_snapshot_untouched_and_frees_tweens", Callable(StageStopUITests, "_t_motion_no_leak"))
-	runner.register_test("stage_stop_ui/party_card_first_pinned_gap_32_echo_cards_scroll", Callable(StageStopUITests, "_t_party_pinned"))
+	runner.register_test("stage_stop_ui/party_card_first_gap_12_whole_party_fits_the_band", Callable(StageStopUITests, "_t_party_pinned"))
 	runner.register_test("stage_stop_ui/glyph_on_exactly_one_card_seven_kinds_both_cases", Callable(StageStopUITests, "_t_glyph_one_card"))
 	runner.register_test("stage_stop_ui/party_card_tap_rules", Callable(StageStopUITests, "_t_party_tap"))
 	runner.register_test("stage_stop_ui/cards_never_shift_when_glyph_shows_or_hides", Callable(StageStopUITests, "_t_no_shift"))
@@ -224,26 +224,19 @@ static func _t_party_pinned() -> Dictionary:
 					return _fail(m, "%s: party card %s outside view %s" % [where, str(rect), str(view)])
 				if rect.size.x < 150.0 or rect.size.x > 176.0 or absf(rect.size.y - 52.0) > 1.0:
 					return _fail(m, "%s: party card must be about 161 x 52, got %s" % [where, str(rect.size)])
-				if absf((first.position.x - rect.end.x) - 32.0) > 1.0:
-					return _fail(m, "%s: gap to the first Echo card must be 32, got %f" % [where, first.position.x - rect.end.x])
+				# Mockup v4 (D-94): one 12-unit gap, the cards narrow so the whole party fits the band; no scroll bar at 1280x720.
+				if absf((first.position.x - rect.end.x) - 12.0) > 1.0:
+					return _fail(m, "%s: gap to the first Echo card must be 12, got %f" % [where, first.position.x - rect.end.x])
 				if absf(rect.get_center().y - frame.get_global_rect().get_center().y) > 1.0:
 					return _fail(m, "%s: party card must be centred in the bar" % where)
-				var scrolls := scroll.get_h_scroll_bar().max_value > scroll.get_h_scroll_bar().page + 0.5
-				if (count == 5) != scrolls:
-					return _fail(m, "%s: the Echo cards must scroll only with 5 Echoes" % where)
-				if scrolls:
-					scroll.scroll_horizontal = 400
-					_settle_layout(shell)
-					if card.get_global_rect() != rect:
-						return _fail(m, "%s: the party card moved when the Echo cards scrolled" % where)
-					if absf(rect.position.x - frame.get_global_rect().position.x) > 0.5:
-						return _fail(m, "%s: a scrolling party must pin the party card at the frame left edge" % where)
-					scroll.scroll_horizontal = 0
+				if scroll.get_h_scroll_bar().visible or (_cards(shell).back() as Control).get_global_rect().end.x > view.end.x + 0.5:
+					return _fail(m, "%s: the whole party fits the band without a scroll bar" % where)
 				for c in _cards(shell):
-					if (c as Control).size.x < 280.0 - 0.1:
-						return _fail(m, "%s: card under 280 wide" % where)
-				if (_bar_gap(shell) != 16.0):
-					return _fail(m, "%s: Echo cards must sit 16 apart" % where)
+					var want := 280.0 if count <= 3 else PathHudSizes.card_width({}, 720.0, float(shell.get("_frame_width")) - rect.size.x - 12.0, count, 12.0)
+					if absf((c as Control).size.x - want) > 0.5 or want < 160.0:
+						return _fail(m, "%s: card %s wide, want %s (280 when the party fits, else narrower, floor 160)" % [where, str((c as Control).size.x), str(want)])
+				if (_bar_gap(shell) != 12.0):
+					return _fail(m, "%s: Echo cards must sit 12 apart" % where)
 	m[0].free()
 	return { "ok": true }
 

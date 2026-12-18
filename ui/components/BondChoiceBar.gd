@@ -1,6 +1,6 @@
 # res://ui/components/BondChoiceBar.gd
-# The answer to a bond stop (D-07, D-58 C): a parchment bar over the Advance row. It is an overlay and moves no layout.
-# It reads the stage snapshot only through present(); the screen sends the action.
+# The answer to a bond stop (D-07, D-58 C, mockup v4 D-94): a parchment bar in the slot between the Sanctum button and Advance.
+# It is an overlay and moves no layout. It reads the stage snapshot only through present(); the screen sends the action.
 class_name BondChoiceBar
 extends PanelContainer
 
@@ -12,9 +12,6 @@ const ABANDON := "abandon"
 const GUARD_SECONDS := 0.30
 ## The party card counts a partner as close from this tier (D-90). The snapshot carries the count, not the cut.
 const CLOSE_TIER := 2
-## The arrow shape carries the direction beside the word (mockup): back points left, keep going points right. Placeholder art (D-65).
-const ARROW_LEFT := preload("res://assets/ui/path_icons/icon_arrow_left.svg")
-const ARROW_RIGHT := preload("res://assets/ui/path_icons/icon_arrow.svg")
 const SLIDE_SECONDS := 0.22
 const SLIDE_SHARE := 0.4
 
@@ -32,8 +29,16 @@ var _placing := false
 
 @onready var _name_label: Label = %NameLabel
 @onready var _initial_label: Label = %InitialLabel
+@onready var _cause_label: Label = %CauseLabel
 @onready var _close_label: Label = %CloseLabel
 @onready var _choices: TwoChoiceButtons = %Choices
+@onready var _back_title: Label = %BackTitle
+@onready var _keep_title: Label = %KeepTitle
+@onready var _cost_coin: Control = %CostCoin
+@onready var _cost_rest: Control = %CostRest
+@onready var _cost_damage: Control = %CostDamage
+@onready var _cost_sits_out: Control = %CostSitsOut
+@onready var _cost_thinner: Control = %CostThinner
 
 
 func _ready() -> void:
@@ -42,10 +47,6 @@ func _ready() -> void:
 	# Both answers weigh the same (D-51): one parchment look for both, not the modal's primary and secondary.
 	_choices.primary_button().theme_type_variation = &"BondChoiceButton"
 	_choices.secondary_button().theme_type_variation = &"BondChoiceButton"
-	_choices.secondary_button().icon = ARROW_LEFT
-	_choices.secondary_button().icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_choices.primary_button().icon = ARROW_RIGHT
-	_choices.primary_button().icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_choices.chosen.connect(_on_chosen)
 	minimum_size_changed.connect(_refit)
 	set_process(false)
@@ -56,14 +57,22 @@ func _ready() -> void:
 func present(interrupt: Dictionary, preview: Array, rescue_label: String, abandon_label: String) -> void:
 	var who := str(interrupt.get("name", ""))
 	_name_label.text = who
-	_initial_label.text = who.substr(0, 1).to_upper()
+	_initial_label.text = who.substr(0, 2).to_upper()
+	var cause := cause_line(str(interrupt.get("cause", "")), who)
+	_cause_label.text = cause
+	_cause_label.visible = not cause.is_empty()
 	var line := close_line(str(interrupt.get("echo_id", "")), who, preview)
 	_close_label.text = line
 	_close_label.tooltip_text = line
 	_close_label.visible = not line.is_empty()
-	_name_label.visible = line.is_empty()
-	_choices.setup(abandon_label, rescue_label, [ABANDON, RESCUE])
-	accessibility_name = who if line.is_empty() else "%s. %s" % [who, line]
+	_choices.setup("", "", [ABANDON, RESCUE])
+	_back_title.text = rescue_label
+	_keep_title.text = abandon_label
+	var costs_v: Variant = interrupt.get("costs", {})
+	var spoken := _fill_costs(costs_v if costs_v is Dictionary else {})
+	_choices.secondary_button().accessibility_name = ", ".join(PackedStringArray([rescue_label] + spoken[0]))
+	_choices.primary_button().accessibility_name = ", ".join(PackedStringArray([abandon_label] + spoken[1]))
+	accessibility_name = ". ".join(PackedStringArray([who, cause, line].filter(func(t: String) -> bool: return not t.is_empty())))
 	if not _shown:
 		_shown = true
 		_answered = false
@@ -110,8 +119,40 @@ func choices() -> TwoChoiceButtons:
 	return _choices
 
 
+## The cause line under the name ("Efua is hurt."), from the label map by data.bond_interrupt.cause; "" for an unknown cause.
+static func cause_line(cause: String, who: String) -> String:
+	if not (cause in ["damage", "fear", "both"]):
+		return ""
+	return StageWhyText.text("ui", "bond_cause_" + cause).replace("{name}", who)
+
+
+## The small second line on each button (mockup v4, D-93 e): icons with short words or "-N", from data.bond_interrupt.costs.
+## A cost that does not apply is hidden. Returns the visible words per button for the screen reader: [rescue, abandon].
+func _fill_costs(costs: Dictionary) -> Array:
+	var rescue_v: Variant = costs.get("rescue", {})
+	var rescue: Dictionary = rescue_v if rescue_v is Dictionary else {}
+	var abandon_v: Variant = costs.get("abandon", {})
+	var abandon: Dictionary = abandon_v if abandon_v is Dictionary else {}
+	var back: Array = []
+	var keep: Array = []
+	var ase := int(rescue.get("ase", 0))
+	var damage := int(rescue.get("damage", 0))
+	back.append(_cost(_cost_coin, ase > 0, "-%d" % ase))
+	back.append(_cost(_cost_rest, int(rescue.get("tending", 0)) > 0, StageWhyText.text("ui", "bond_cost_rest")))
+	back.append(_cost(_cost_damage, damage > 0, "-%d" % damage))
+	keep.append(_cost(_cost_sits_out, bool(abandon.get("benched", false)), StageWhyText.text("ui", "bond_cost_sits_out")))
+	keep.append(_cost(_cost_thinner, str(abandon.get("bond", "")) == "thinner", StageWhyText.text("ui", "bond_cost_thinner")))
+	return [back.filter(func(t: String) -> bool: return not t.is_empty()), keep.filter(func(t: String) -> bool: return not t.is_empty())]
+
+
+static func _cost(group: Control, on: bool, text: String) -> String:
+	group.visible = on
+	(group.get_child(1) as Label).text = text
+	return text if on else ""
+
+
 ## The line "<close-to words> Sena Trusted, Kweku Friendly". Only partners who stand in the party and are close; "" when none.
-## The words come from the label map. The tier word is the row's tier_name.
+## The words come from the label map. The tier word is the row's tier_name. The bar shows two lines at most; the tooltip holds the rest.
 static func close_line(echo_id: String, who: String, preview: Array) -> String:
 	var in_party: Dictionary = {}
 	var own_bonds: Array = []
@@ -132,25 +173,24 @@ static func close_line(echo_id: String, who: String, preview: Array) -> String:
 	return "%s %s" % [StageWhyText.text("ui", "bond_choice_close_to").replace("{name}", who), ", ".join(parts)]
 
 
-## `row` is the action row (Sanctum button to Advance) in this bar's parent space; `chrome_top` is the top of the Echo bar frame in the same space.
-## The bar covers the whole row, so nothing under it can be pressed. Its bottom keeps a gap above the Echo cards; a taller line grows it upward.
-func place(row: Rect2, chrome_top: float, logical_height: float) -> void:
-	var gap := ShareSize.px(presentation, "bond_bar_gap", logical_height, 0.0222, 12.0, 28.0)
-	var bar_h := ShareSize.px(presentation, "bond_bar_height", logical_height, 0.09, 64.0, 112.0)
-	var button_h := ShareSize.px(presentation, "bond_bar_button_height", logical_height, 0.07, 48.0, 72.0)
+## `slot` is the action row's slot between the Sanctum button and Advance, and `center_y` the row's middle, in this bar's parent space.
+## The bar fills the slot's width and sits centred on the row (mockup v4: 644 x 80 at 720). A taller line grows it both ways.
+func place(slot: Rect2, center_y: float, logical_height: float) -> void:
+	# Cap 80: the bottom region is 32 Steps + 12 + 56 buttons at every size, so a taller bar would cover the Steps row.
+	var bar_h := ShareSize.px(presentation, "bond_bar_height", logical_height, 0.111, 80.0, 80.0)
+	var button_h := ShareSize.px(presentation, "bond_bar_button_height", logical_height, 0.078, 56.0, 72.0)
 	var button_w := ShareSize.px(presentation, "bond_bar_button_width", logical_height, 0.25, 164.0, 260.0)
 	_choices.presentation = {
 		"height_share": 0.0, "height_floor_px": button_h, "height_cap_px": button_h,
 		"primary_width_share": 0.0, "primary_width_floor_px": button_w, "primary_width_cap_px": button_w,
 		"secondary_width_share": 0.0, "secondary_width_floor_px": button_w, "secondary_width_cap_px": button_w }
 	_choices.apply_layout({ "logical_size": Vector2(0.0, logical_height) })
-	var who_w := maxf(96.0, row.size.x - get_theme_stylebox("panel").get_minimum_size().x - 12.0 - (2.0 * button_w + 12.0) - 44.0 - 12.0)
-	_close_label.custom_minimum_size.x = who_w
-	_name_label.custom_minimum_size.x = who_w
-	_last_place = [row, chrome_top, logical_height]
-	custom_minimum_size = Vector2(row.size.x, bar_h)
-	size = Vector2(row.size.x, bar_h)
-	_base_position = Vector2(row.position.x, chrome_top - gap - size.y)
+	var text_w := maxf(96.0, slot.size.x - get_theme_stylebox("panel").get_minimum_size().x - 12.0 - (2.0 * button_w + 12.0) - 36.0 - 8.0)
+	_close_label.custom_minimum_size.x = text_w
+	_last_place = [slot, center_y, logical_height]
+	custom_minimum_size = Vector2(slot.size.x, bar_h)
+	size = Vector2(slot.size.x, maxf(bar_h, get_combined_minimum_size().y))
+	_base_position = Vector2(slot.position.x, roundf(center_y - size.y * 0.5))
 	position = _base_position + Vector2(0.0, _slide * size.y * SLIDE_SHARE)
 
 

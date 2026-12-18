@@ -58,6 +58,8 @@ const _WAIT_INK := Color(0.239, 0.157, 0.09, 1.0)
 @onready var _out_pill: PanelContainer = %OutPill
 @onready var _out_pill_label: Label = %OutPillLabel
 @onready var _out_pill_icon: TextureRect = %OutPillIcon
+@onready var _help_pill: PanelContainer = %HelpPill
+@onready var _help_pill_label: Label = %HelpPillLabel
 @onready var _portrait_rest: Color = _portrait.color
 
 var _actor_id: String = ""
@@ -75,7 +77,7 @@ var _pulse: Tween
 var _glyph_pressed := false
 ## The snapshot's presentation timings, set by RealmShell. Read for the press feedback.
 var presentation: Dictionary = {}
-## Which pill the card shows: "" for none, "out" or "needs_help". Only "out" has a look today.
+## Which pill the card shows: "" for none, "out" or "needs_help".
 var pill_kind := ""
 ## How far the Out card sits below the others, in px. Set by RealmShell from a share of the logical height.
 var out_drop_px := 0.0
@@ -225,6 +227,9 @@ func set_pill(kind: String) -> void:
 	pill_kind = kind
 	var out := kind == "out"
 	_out_pill.visible = out
+	_help_pill.visible = kind == "needs_help"
+	if kind == "needs_help":
+		_help_pill_label.text = StageWhyText.text("ui", "pill_needs_help")
 	theme_type_variation = &"EchoCardOut" if out else &""
 	_portrait.color = _out_portrait_color() if out else _portrait_rest
 	hp_bar.modulate.a = _OUT_HP_ALPHA if out else 1.0
@@ -243,12 +248,15 @@ func _out_portrait_color() -> Color:
 
 
 func _out_accessible_name() -> String:
-	return "%s, %s" % [name_label.text, _out_pill_label.text] if pill_kind == "out" and not _is_party else ""
+	if _is_party or pill_kind == "":
+		return ""
+	return "%s, %s" % [name_label.text, _out_pill_label.text if pill_kind == "out" else _help_pill_label.text]
 
 
 ## Pill text and seat icon sides in px (a share of the logical height, set by RealmShell), and the drop of the Out card.
 func set_out_px(text_px: int, icon_px: float, drop_px: float) -> void:
 	_out_pill_label.add_theme_font_size_override("font_size", text_px)
+	_help_pill_label.add_theme_font_size_override("font_size", text_px)
 	_out_pill_icon.custom_minimum_size = Vector2(icon_px, icon_px)
 	out_drop_px = drop_px
 	_hold_out_drop()

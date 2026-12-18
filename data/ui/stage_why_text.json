@@ -69,6 +69,16 @@
 		"popover_bonds_title": "Bonds",
 		"popover_close": "Close",
 		"pill_out": "Out",
-		"bond_choice_close_to": "Close to {name}:"
+		"bond_choice_close_to": "Close to {name}:",
+		"_bond_bar_status": "AGENT-WRITTEN working labels from mockup v4 (D-94). Not approved; Jeff approves the copy later (ANSWERS #89).",
+		"bond_cause_damage": "{name} is hurt.",
+		"bond_cause_fear": "{name} is scared.",
+		"bond_cause_both": "{name} is hurt and scared.",
+		"bond_cost_rest": "Rest",
+		"bond_cost_sits_out": "Sits out",
+		"bond_cost_thinner": "Thinner",
+		"advance_waiting": "Waiting",
+		"pill_needs_help": "Needs help",
+		"popover_why_title": "Why"
 	}
 }

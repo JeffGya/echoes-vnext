@@ -3660,16 +3660,19 @@ static func _t_echo_bar_safe_geometry_matrix() -> Dictionary:
 		var frame_rect := frame.get_global_rect()
 		var safe_left := maxf(16.0, ceilf(insets.x))
 		var safe_right := maxf(16.0, ceilf(insets.z))
-		var safe_bottom := maxf(16.0, ceilf(insets.w))
 		var available_width := float(viewport_size.x) - safe_left - safe_right
 		var expected_width := minf(1440.0, available_width)
 		var expected_left := safe_left + maxf(0.0, (available_width - expected_width) * 0.5)
+		# Mockup v4 (D-94): on a stage snapshot the cards sit in the full-width bottom band, centred, above the bottom inset only.
+		var band_rect := (realm.get_node("%PathBand") as Control).get_global_rect()
+		var band_h := PathHudSizes.band_height({}, float(viewport_size.y))
 		var expected_rect := Rect2(
-			Vector2(expected_left, float(viewport_size.y) - safe_bottom - 88.0),
-			Vector2(expected_width, 88.0)
+			Vector2(expected_left, band_rect.position.y),
+			Vector2(expected_width, band_h)
 		)
-		if not frame_rect.position.is_equal_approx(expected_rect.position) \
-				or not frame_rect.size.is_equal_approx(expected_rect.size):
+		if not is_equal_approx(frame_rect.position.x, expected_rect.position.x) or not is_equal_approx(frame_rect.size.x, expected_rect.size.x) \
+				or not band_rect.is_equal_approx(Rect2(0.0, float(viewport_size.y) - ceilf(insets.w) - band_h, float(viewport_size.x), band_h + ceilf(insets.w))) \
+				or frame_rect.position.y < band_rect.position.y - 0.1 or frame_rect.end.y > float(viewport_size.y) - ceilf(insets.w) + 0.1:
 			viewport.free()
 			return {
 				"ok": false,
@@ -3682,7 +3685,7 @@ static func _t_echo_bar_safe_geometry_matrix() -> Dictionary:
 		var scroll_rect := scroll.get_global_rect()
 		if scroll_rect.position.x < safe_left - 0.1 \
 				or scroll_rect.end.x > float(viewport_size.x) - safe_right + 0.1 \
-				or scroll_rect.end.y > float(viewport_size.y) - safe_bottom + 0.1:
+				or scroll_rect.end.y > float(viewport_size.y) - ceilf(insets.w) + 0.1:
 			viewport.free()
 			return { "ok": false, "error": "EchoBar clipped viewport escaped safe rect at %s" % str(case["name"]) }
 		var cards := echo_bar.get_children().filter(func(c: Node) -> bool: return c is EchoCardItem)

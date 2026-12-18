@@ -51,8 +51,8 @@ const _TILE_VISUAL_TOP := 64.0
 const _TILE_VISUAL_RIGHT := 64.0
 const _TILE_VISUAL_BOTTOM := 32.0
 const _CONTENT_EDGE := 16.0
-const _PERSISTENT_CHROME_HEIGHT := 88.0
 const _CHROME_SEPARATION := 12.0
+const _PAUSE_ICON := preload("res://assets/ui/path_icons/icon_pause.svg")
 const _BOTTOM_HUD_HEIGHT := 100.0
 const _TOP_HUD_HEIGHT := 56.0
 const _TOP_HUD_SEPARATION := 12.0
@@ -298,6 +298,7 @@ var _board_span_px: Vector2 = Vector2(1280.0, 640.0)
 var _party_cell: Vector2i = Vector2i(-1, -1)
 # situation_id → cell, for the revealed situations of the latest explore snapshot.
 var _situation_cells: Dictionary = {}
+@onready var _advance_text: String = _advance_btn.text
 var _last_bark_anchor: Vector2 = Vector2.INF
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -336,6 +337,7 @@ func _ready() -> void:
 	_return_btn.pressed.connect(_on_return_pressed)
 	_choice_bar.answered.connect(_on_bond_answered)
 	_action_bar.item_rect_changed.connect(_place_choice_bar)
+	_bar_slot.item_rect_changed.connect(_place_choice_bar)
 	_pack_hud.set_on_dark(true)
 	_pack_hud.toggle_requested.connect(func() -> void:
 		if not _ambush_locked:
@@ -423,7 +425,6 @@ func _enter_preview_mode(data: Dictionary, actions: Dictionary) -> void:
 	_bond_actions = {}
 	_choice_bar.dismiss()
 	_party_layer.call("set_waiting", false)
-	_cover_action_row(false)
 	_sync_world_visibility()
 	_stage_info.modulate = Color.WHITE
 	_stage_info.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -537,7 +538,6 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 		_bond_actions = {}
 		_choice_bar.dismiss()
 		_party_layer.call("set_waiting", false)
-		_cover_action_row(false)
 	_current_mode = &"explore"
 	_stage_info.hide()
 	_stage_info.modulate = Color.WHITE
@@ -738,6 +738,7 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 	_ambush_locked = not _ambush_to_handle(data, actions).is_empty()
 	_advance_btn.disabled = not _advance_allowed or is_travel or _ambush_locked
 	_return_btn.disabled = _ambush_locked or bond_pending
+	_show_advance_waiting(bond_pending)
 	_cached_advance_action = { "type": "stage.advance_turn" }
 	_cached_return_action  = { "type": "stage.return_home" }
 	_cached_carry_preview  = _dict_or_empty(data.get("carry_home_preview", {}))
@@ -855,10 +856,8 @@ func _sync_choice_bar(data: Dictionary, actions: Dictionary) -> void:
 		_bond_actions = {}
 		_choice_bar.dismiss()
 		_party_layer.call("set_waiting", false)
-		_cover_action_row(false)
 		return
 	_party_layer.call("set_waiting", true)
-	_cover_action_row(true)
 	_bond_actions = { BondChoiceBar.RESCUE: rescue, BondChoiceBar.ABANDON: abandon }
 	_choice_bar.presentation = _presentation
 	var rows_v: Variant = data.get("party_preview", [])
@@ -866,23 +865,29 @@ func _sync_choice_bar(data: Dictionary, actions: Dictionary) -> void:
 	_place_choice_bar()
 
 
-## The bar is in front of the Sanctum button and Advance (both disabled by the snapshot). The bar keeps a gap above the cards, so its
-## bottom edge sits above the row's bottom edge; the two buttons and the Steps row (the bar would cut it) are drawn clear. Visibility only: no rect moves.
-func _cover_action_row(on: bool) -> void:
-	_return_btn.modulate.a = 0.0 if on else 1.0
-	_advance_btn.modulate.a = 0.0 if on else 1.0
-	_step_budget_row.modulate.a = 0.0 if on else 1.0
-
-
-## Covers the action row (Sanctum button to Advance), in the bar's own layer space, and keeps a gap above the Echo bar frame.
+## Mockup v4 (D-94): the bar fills the slot between the quiet Sanctum button and Advance, centred on the row. Both buttons stay in view.
 func _place_choice_bar() -> void:
 	if _choice_bar == null or not _choice_bar.is_shown() or _action_bar.size.x < 1.0:
 		return
+	_choice_bar.place(_bar_slot.get_global_rect(), _action_bar.get_global_rect().get_center().y, _logical_height())
+
+
+## The clear space above the band: the mockup's room for the card barks and the choice bar while exploring; the preview has
+## neither, so its Begin row keeps the plain chrome gap.
+func _band_gap(logical_height: float) -> float:
+	return _CHROME_SEPARATION if _current_mode == &"preview" else PathHudSizes.band_gap(_presentation, logical_height)
+
+
+func _logical_height() -> float:
 	var size_v: Variant = _layout.get("logical_size", Vector2.ZERO)
-	var height := (size_v as Vector2).y if size_v is Vector2 and (size_v as Vector2).y > 0.0 else get_viewport_rect().size.y
-	var row := _action_bar.get_global_rect()
-	var region := _bottom_hud_region.get_global_rect()
-	_choice_bar.place(row, region.end.y + _CHROME_SEPARATION, height)
+	return (size_v as Vector2).y if size_v is Vector2 and (size_v as Vector2).y > 0.0 else get_viewport_rect().size.y
+
+
+## While a bond stop waits, Advance stays in view, disabled, with the pause icon and the waiting word (mockup v4, D-11).
+func _show_advance_waiting(on: bool) -> void:
+	_advance_btn.theme_type_variation = &"PathAdvanceWaiting" if on else &"RealmModalPrimaryButton"
+	_advance_btn.icon = _PAUSE_ICON if on else null
+	_advance_btn.text = StageWhyText.text("ui", "advance_waiting") if on else _advance_text
 
 
 func _on_bond_answered(choice: String) -> void:
@@ -1488,15 +1493,15 @@ func _preview_safe_rect() -> Rect2:
 	var edge_left := maxf(_CONTENT_EDGE, ceilf(insets.x))
 	var edge_top := maxf(_CONTENT_EDGE, ceilf(insets.y))
 	var edge_right := maxf(_CONTENT_EDGE, ceilf(insets.z))
-	var edge_bottom := maxf(_CONTENT_EDGE, ceilf(insets.w))
 	# Derive the field boundary from the actual laid-out banner so the authored
 	# preview card and map fit cannot drift apart as profiles change.
 	var preview_top := maxf(edge_top, _stage_info.offset_bottom) + _PREVIEW_INFO_SEPARATION
 	var preview_bottom := (
-		edge_bottom
-		+ _PERSISTENT_CHROME_HEIGHT
+		ceilf(insets.w)
+		+ PathHudSizes.band_height(_presentation, logical_size.y)
 		+ _CHROME_SEPARATION
 		+ 56.0
+		+ _CHROME_SEPARATION
 	)
 	return Rect2(
 		Vector2(edge_left, preview_top),
@@ -2187,8 +2192,7 @@ func _apply_responsive_layout() -> void:
 	var top := maxf(_CONTENT_EDGE, float(ceilf(insets.y)))
 	var left := maxf(_CONTENT_EDGE, float(ceilf(insets.x)))
 	var right := maxf(_CONTENT_EDGE, float(ceilf(insets.z)))
-	var bottom_edge := maxf(_CONTENT_EDGE, float(ceilf(insets.w)))
-	var chrome_exclusion := bottom_edge + _PERSISTENT_CHROME_HEIGHT
+	var chrome_exclusion := ceilf(insets.w)
 	var logical_size_v: Variant = _layout.get("logical_size", Vector2.ZERO)
 	var logical_size: Vector2 = logical_size_v if logical_size_v is Vector2 else Vector2.ZERO
 	if logical_size.x <= 0.0 or logical_size.y <= 0.0:
@@ -2250,9 +2254,13 @@ func _apply_responsive_layout() -> void:
 		_vow_hint_label.custom_minimum_size.x = vow_summary_width
 	_bottom_hud_region.offset_left = left
 	_bottom_hud_region.offset_right = -right
-	_bottom_hud_region.offset_bottom = -chrome_exclusion - _CHROME_SEPARATION
+	_bottom_hud_region.offset_bottom = -chrome_exclusion - PathHudSizes.band_height(_presentation, logical_size.y) - _band_gap(logical_size.y)
 	_bottom_hud_region.offset_top = _bottom_hud_region.offset_bottom - _BOTTOM_HUD_HEIGHT
 	_apply_action_bar_sizes(logical_size.y)
+	# Explore: the row is the mockup's compact centred group (Sanctum, bar slot, Advance). Preview: Begin spans the region.
+	var spare := maxf(0.0, logical_size.x - left - right - _action_bar.get_combined_minimum_size().x) * 0.5 if _bar_slot.visible else 0.0
+	_action_bar.offset_left = spare
+	_action_bar.offset_right = -spare
 	_apply_hud_text_sizes(logical_size.y)
 	_directive_badge.offset_right = -right
 	_directive_badge.offset_left = _directive_badge.offset_right - _DIRECTIVE_BADGE_WIDTH
@@ -2267,13 +2275,14 @@ func _apply_hud_text_sizes(logical_height: float) -> void:
 	_hud_vignette.fit(_presentation, "hud_vignette", logical_height, Vector3(0.778, 480.0, 840.0), Vector3(0.264, 150.0, 285.0))
 
 
-## Path button widths and the quiet button height: a share of the logical height, with a floor and a cap. The primary height stays 56
-## (the project CTA height): the bottom region is 32 step row + 12 gap + 56, and the camera frame reads that budget.
+## Path button widths, the bar slot and the quiet button height: a share of the logical height, with a floor and a cap. The primary height
+## stays 56 (the project CTA height): the bottom region is 32 step row + 12 gap + 56, and the camera frame reads that budget.
 func _apply_action_bar_sizes(logical_height: float) -> void:
 	var quiet_h := ShareSize.px(_presentation, "path_quiet_height", logical_height, 0.0667, 48.0, 56.0)
 	_advance_btn.custom_minimum_size.x = ShareSize.px(_presentation, "path_advance_width", logical_height, 0.236, 160.0, 260.0)
 	_stage_complete_btn.custom_minimum_size.x = ShareSize.px(_presentation, "path_complete_width", logical_height, 0.25, 180.0, 300.0)
 	_return_btn.custom_minimum_size = Vector2(ShareSize.px(_presentation, "path_quiet_width", logical_height, 0.208, 140.0, 220.0), quiet_h)
+	_bar_slot.custom_minimum_size.x = PathHudSizes.bar_width(_presentation, logical_height)
 
 
 func _explore_requests_modal(data: Dictionary, actions: Dictionary) -> bool:
@@ -2308,14 +2317,13 @@ func _explore_spatial_rect(layout: Dictionary) -> Rect2:
 	var left := maxf(_CONTENT_EDGE, ceilf(insets.x))
 	var top := maxf(_CONTENT_EDGE, ceilf(insets.y)) + _TOP_HUD_HEIGHT + _TOP_HUD_SEPARATION
 	var right := maxf(_CONTENT_EDGE, ceilf(insets.z))
-	var bottom_edge := maxf(_CONTENT_EDGE, ceilf(insets.w))
 	var bottom := (
 		logical_size.y
-		- bottom_edge
-		- _PERSISTENT_CHROME_HEIGHT
-		- _CHROME_SEPARATION
+		- ceilf(insets.w)
+		- PathHudSizes.band_height(_presentation, logical_size.y)
+		- PathHudSizes.band_gap(_presentation, logical_size.y)
 		- _BOTTOM_HUD_HEIGHT
-		- 12.0
+		- _CHROME_SEPARATION
 	)
 	return Rect2(
 		Vector2(left, top),

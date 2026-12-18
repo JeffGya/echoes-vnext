@@ -7,11 +7,13 @@ class_name BondChoiceBarUITests
 const RealmShellScene := preload("res://ui/shells/RealmShell.tscn")
 const StageScene := preload("res://ui/screens/venture/StageExploreScreen.tscn")
 const SIZES: Array[Vector2] = [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]
-## Expected values per size (share x height with floor and cap): button height, button width, bar width before the slot limit.
-const BUTTON_H := [48.0, 50.0, 72.0]
+## Expected values per size from mockup v4 (D-94; share x height with floor and cap): button height and width, bar height and width,
+## and the clear space from the bar's bottom to the band top (band gap minus half the bar over the row: 72 - 12 = 60 at 720).
+const BUTTON_H := [56.0, 56.0, 72.0]
 const BUTTON_W := [164.0, 180.0, 260.0]
-const BAR_H := [64.0, 65.0, 97.0]
-const GAP := [12.0, 16.0, 24.0]
+const BAR_H := [80.0, 80.0, 80.0]
+const BAR_W := [560.0, 644.0, 860.0]
+const GAP := [42.0, 60.0, 96.0]
 
 
 static func register(runner: CoreTestRunner) -> void:
@@ -28,6 +30,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("bond_choice_ui/hold_longer_than_the_cap_keeps_the_bar", Callable(t, "_t_hold_cap"))
 	runner.register_test("bond_choice_ui/reload_shows_the_bar_again_with_the_guard_armed", Callable(t, "_t_reload"))
 	runner.register_test("bond_choice_ui/real_dispatch_rescue_and_abandon_through_the_shell", Callable(t, "_t_dispatch"))
+	runner.register_test("bond_choice_ui/cause_and_costs_on_the_buttons_from_the_snapshot", Callable(t, "_t_costs"))
+	runner.register_test("bond_choice_ui/advance_waits_and_the_band_holds_the_cards", Callable(t, "_t_band"))
 
 
 static func _party() -> Array:
@@ -118,18 +122,27 @@ static func _t_structure() -> Dictionary:
 			var row := _vp(screen.get_node("%ActionBar") as Control)
 			var ret := _vp(screen.get_node("%ReturnButton") as Control)
 			var adv := _vp(screen.get_node("%AdvanceButton") as Control)
-			if absf(rect.position.x - row.position.x) > 0.5 or absf(rect.size.x - row.size.x) > 0.5:
-				return StageStopUITests._fail(m, tag + "the bar spans the whole action row: %s vs %s" % [str(rect), str(row)])
-			if ret.position.x < rect.position.x - 0.5 or adv.end.x > rect.end.x + 0.5 \
-					or (screen.get_node("%ReturnButton") as Control).modulate.a > 0.0 or (screen.get_node("%AdvanceButton") as Control).modulate.a > 0.0:
-				return StageStopUITests._fail(m, tag + "the bar is in front of the Sanctum button and Advance, which are drawn clear under it: bar %s ret %s adv %s" % [str(rect), str(ret), str(adv)])
+			var slot := _vp(screen.get_node("%BarSlot") as Control)
+			if absf(rect.position.x - slot.position.x) > 0.5 or absf(rect.size.x - BAR_W[i]) > 0.5 or absf(slot.size.x - BAR_W[i]) > 0.5:
+				return StageStopUITests._fail(m, tag + "the bar fills the slot between Sanctum and Advance, %s wide: bar %s slot %s" % [str(BAR_W[i]), str(rect), str(slot)])
+			if absf(rect.get_center().y - row.get_center().y) > 1.0 or absf(row.get_center().x - _vp(shell).get_center().x) > 1.0:
+				return StageStopUITests._fail(m, tag + "the bar sits centred on the action row, and the row is centred on the screen: bar %s row %s" % [str(rect), str(row)])
+			if ret.end.x > rect.position.x - 8.0 + 0.5 or adv.position.x < rect.end.x + 8.0 - 0.5 \
+					or not (screen.get_node("%ReturnButton") as Control).is_visible_in_tree() or (screen.get_node("%ReturnButton") as Control).modulate.a < 1.0 \
+					or not (screen.get_node("%AdvanceButton") as Control).is_visible_in_tree() or (screen.get_node("%AdvanceButton") as Control).modulate.a < 1.0:
+				return StageStopUITests._fail(m, tag + "the Sanctum button and Advance stay in view beside the bar (D-94): bar %s ret %s adv %s" % [str(rect), str(ret), str(adv)])
 			if bar.mouse_filter != Control.MOUSE_FILTER_STOP:
 				return StageStopUITests._fail(m, tag + "the bar panel must stop presses")
-			if rect.size.y < BAR_H[i] - 0.5 or (not long_line and absf(rect.size.y - BAR_H[i]) > 0.5):
-				return StageStopUITests._fail(m, tag + "bar height %s, want %s (9 percent, floor 64, cap 112)" % [str(rect.size.y), str(BAR_H[i])])
-			var frame := _vp(shell.get_node("%EchoBarFrame") as Control)
+			# The bar is BAR_H; it grows (both ways, centred on the row) only when the close line needs its second line.
+			var one_line := (bar.get_node("%CloseLabel") as Label).get_line_count() <= 1
+			if rect.size.y < BAR_H[i] - 0.5 or (one_line and absf(rect.size.y - BAR_H[i]) > 0.5) or rect.size.y > BAR_H[i] + 8.0:
+				return StageStopUITests._fail(m, tag + "bar height %s, want %s (11.1 percent, floor 80, cap 80)" % [str(rect.size.y), str(BAR_H[i])])
+			var frame := _vp(shell.get_node("%PathBand") as Control)
 			var gap := frame.position.y - rect.end.y
-			if gap < GAP[i] - 0.5:
+			var steps := _vp(screen.get_node("%StepBudgetRow") as Control)
+			if steps.end.y > rect.position.y + (rect.size.y - BAR_H[i]) * 0.5 + 0.5:
+				return StageStopUITests._fail(m, tag + "the bar must not cover the Steps row: steps %s bar %s" % [str(steps), str(rect)])
+			if gap < GAP[i] - (rect.size.y - BAR_H[i]) * 0.5 - 0.5:
 				return StageStopUITests._fail(m, tag + "gap to the Echo bar %s, want at least %s; bar %s frame %s row %s region %s shell %s" % [str(gap), str(GAP[i]), str(rect), str(frame), str(row), str(_vp(screen.get_node("%BottomHudRegion") as Control)), str(_vp(shell))])
 			if not _vp(shell).grow(1.0).encloses(rect):
 				return StageStopUITests._fail(m, tag + "the bar must stay inside the screen: %s" % str(rect))
@@ -138,22 +151,25 @@ static func _t_structure() -> Dictionary:
 			for b: Button in [rescue, abandon]:
 				if absf(b.size.y - BUTTON_H[i]) > 0.5 or absf(b.size.x - BUTTON_W[i]) > 0.5 or b.size.x < 48.0 or b.size.y < 48.0:
 					return StageStopUITests._fail(m, tag + "button size %s, want %s x %s" % [str(b.size), str(BUTTON_W[i]), str(BUTTON_H[i])])
-				if b.icon == null:
+				if b.icon != null or not b.text.is_empty():
+					return StageStopUITests._fail(m, tag + "the button draws its own two lines, not the Button text and icon")
+			for arrow: String in ["%BackArrow", "%KeepArrow"]:
+				if not (bar.get_node(arrow) as Control).is_visible_in_tree() or (bar.get_node(arrow) as TextureRect).texture == null:
 					return StageStopUITests._fail(m, tag + "each answer carries its arrow")
 			if _vp(abandon).position.x - _vp(rescue).end.x < 8.0 or not rect.encloses(_vp(rescue)) or not rect.encloses(_vp(abandon)):
 				return StageStopUITests._fail(m, tag + "the buttons need 8 units between them and must sit inside the bar")
 			if rescue.position.x >= abandon.position.x:
 				return StageStopUITests._fail(m, tag + "order is Go back (rescue) on the left, Keep going (abandon) on the right")
 			var line := bar.get_node("%CloseLabel") as Label
-			if line.get_theme_font_size("font_size") < 14 or not line.visible or line.get_line_count() > 3:
-				return StageStopUITests._fail(m, tag + "the line must show at 14 or more on at most 3 lines")
-			if long_line and i > 0 and line.get_line_count() != 1:
-				return StageStopUITests._fail(m, tag + "the long line must fit on one line, got %d" % line.get_line_count())
+			# Mockup v4: 13 px, at most two lines; a longer line ends in an ellipsis and the tooltip holds all of it.
+			if line.get_theme_font_size("font_size") < 13 or not line.visible or line.max_lines_visible != 2 or line.tooltip_text != line.text:
+				return StageStopUITests._fail(m, tag + "the line must show at 13 or more on at most 2 lines, with the full line as tooltip")
 			if bar.find_child("GuardBar", true, false) != null:
 				return StageStopUITests._fail(m, tag + "no drawn guard line")
 			m[0].free()
 	var src := FileAccess.get_file_as_string("res://ui/components/BondChoiceBar.gd")
-	if not src.contains("\"bond_bar_height\"") or not src.contains("\"bond_bar_gap\"") or not src.contains("\"bond_bar_button_width\""):
+	var sizes := FileAccess.get_file_as_string("res://ui/components/PathHudSizes.gd")
+	if not src.contains("\"bond_bar_height\"") or not src.contains("\"bond_bar_button_width\"") or not sizes.contains("\"path_band_gap\"") or not sizes.contains("\"bond_bar_width\""):
 		return { "ok": false, "error": "sizes must go through ShareSize with presentation keys" }
 	return { "ok": true }
 
@@ -298,8 +314,8 @@ static func _t_words() -> Dictionary:
 	var m := _shell(Vector2(1280, 720), _snap(true, ["Turn back", "Press on"]))
 	var bar := _bar(m[2])
 	var label_text := (bar.get_node("%CloseLabel") as Label).text
-	var rescue := bar.choices().secondary_button().text
-	var abandon := bar.choices().primary_button().text
+	var rescue := (bar.get_node("%BackTitle") as Label).text
+	var abandon := (bar.get_node("%KeepTitle") as Label).text
 	ui["bond_choice_close_to"] = old
 	m[0].free()
 	var src := FileAccess.get_file_as_string("res://ui/components/BondChoiceBar.gd")
@@ -360,11 +376,16 @@ static func _t_focus() -> Dictionary:
 static func _t_waiting() -> Dictionary:
 	var m := _shell(Vector2(1280, 720), _snap(true))
 	var shell := m[1] as RealmShell
-	var holder := shell.call("_card_for_id", "e0") as EchoCardItem
-	var party := shell.get_node("%PartyCard") as EchoCardItem
-	if holder == null or not holder.has_stop_glyph() or party.has_stop_glyph():
-		return StageStopUITests._fail(m, "the glyph of a party-cause stop sits on the distressed Echo's own card, not on the party card")
-	if not holder.is_stop_waiting() or party.is_stop_waiting():
+	# Mockup v4 (D-94): the party card holds the glyph and its ring; the distressed Echo's card shows the Needs help pill instead.
+	var hurt := shell.call("_card_for_id", "e0") as EchoCardItem
+	var holder := shell.get_node("%PartyCard") as EchoCardItem
+	if hurt == null or hurt.has_stop_glyph() or not holder.has_stop_glyph():
+		return StageStopUITests._fail(m, "the glyph of a bond stop sits on the party card, not on the distressed Echo's card")
+	if hurt.pill_kind != "needs_help" or not (hurt.get_node("%HelpPill") as Control).visible or (hurt.get_node("%BondTags") as Control).visible:
+		return StageStopUITests._fail(m, "the distressed Echo's card shows the Needs help pill and hides its tags")
+	if (hurt.get_node("%HelpPillLabel") as Label).text != StageWhyText.text("ui", "pill_needs_help"):
+		return StageStopUITests._fail(m, "the pill word comes from the label map")
+	if not holder.is_stop_waiting() or hurt.is_stop_waiting():
 		return StageStopUITests._fail(m, "the holder shows the waiting ring")
 	for child in shell.get_node("%EchoBar").get_children():
 		if child is EchoCardItem and child != holder and (child as EchoCardItem).is_stop_waiting():
@@ -376,11 +397,11 @@ static func _t_waiting() -> Dictionary:
 	if not live:
 		return StageStopUITests._fail(m, "with motion the ring breathes")
 	shell.set_snapshot(_snap(false))
-	if holder.is_stop_waiting():
-		return StageStopUITests._fail(m, "no ring once the snapshot has no bond stop")
+	if holder.is_stop_waiting() or hurt.pill_kind != "":
+		return StageStopUITests._fail(m, "no ring and no pill once the snapshot has no bond stop")
 	StopMarkMotion.reduced = true
 	shell.set_snapshot(_snap(true))
-	var holder2 := shell.call("_card_for_id", "e0") as EchoCardItem
+	var holder2 := shell.get_node("%PartyCard") as EchoCardItem
 	var wait_tween: Variant = holder2.get("_motion").get("_wait")
 	var still: bool = holder2.is_stop_waiting() and is_equal_approx((holder2.get_node("%WaitRing") as Control).modulate.a, 1.0) \
 		and (wait_tween == null or not (wait_tween as Tween).is_valid())
@@ -490,5 +511,77 @@ static func _t_dispatch() -> Dictionary:
 		var ok_cards: bool = (out != null and out.pill_kind == "out") if choice == "abandon" else (benched.is_empty() and out != null and out.pill_kind != "out")
 		if bar.is_shown() or not ok_cards or (screen.get_node("%ReturnButton") as Button).disabled or (screen.get_node("%AdvanceButton") as Button).disabled:
 			return StageStopUITests._fail(m, "%s: after the answer the bar is gone, Advance and Sanctum work, and the card is %s" % [choice, "Out" if choice == "abandon" else "normal"])
+		m[0].free()
+	return { "ok": true }
+
+
+## Mockup v4 (D-93 e, D-95): the cause line and the small cost line on each button come from data.bond_interrupt and the label map.
+static func _t_costs() -> Dictionary:
+	var snap := _snap(true)
+	snap["data"]["bond_interrupt"]["costs"] = { "rescue": { "ase": 6, "ekwan": 1, "damage": 2, "tending": 1, "band": "heavy" },
+		"abandon": { "benched": true, "bond": "thinner" } }
+	var m := _shell(Vector2(1280, 720), snap)
+	var bar := _bar(m[2])
+	var want := { "%CostCoinLabel": "-6", "%CostRestLabel": StageWhyText.text("ui", "bond_cost_rest"), "%CostDamageLabel": "-2",
+		"%CostSitsOutLabel": StageWhyText.text("ui", "bond_cost_sits_out"), "%CostThinnerLabel": StageWhyText.text("ui", "bond_cost_thinner") }
+	for path: String in want:
+		var l := bar.get_node(path) as Label
+		if l.text != str(want[path]) or not l.is_visible_in_tree():
+			return StageStopUITests._fail(m, "%s shows '%s', want '%s'" % [path, l.text, want[path]])
+	var cause := bar.get_node("%CauseLabel") as Label
+	if cause.text != StageWhyText.text("ui", "bond_cause_damage").replace("{name}", "Efua") or not cause.visible:
+		return StageStopUITests._fail(m, "the cause line comes from ui.bond_cause_damage, got '%s'" % cause.text)
+	if (bar.get_node("%InitialLabel") as Label).text != "EF" or not (bar.get_node("%NameLabel") as Label).visible:
+		return StageStopUITests._fail(m, "the mini card shows two initials and the name")
+	var back := bar.choices().secondary_button()
+	if not back.accessibility_name.contains("-6") or not back.accessibility_name.begins_with("Go back"):
+		return StageStopUITests._fail(m, "the screen reader name carries the word and the costs: '%s'" % back.accessibility_name)
+	for row: String in ["%BackCostRow", "%KeepCostRow"]:
+		if not _vp(bar.choices().secondary_button()).grow(0.5).encloses(_vp(bar.get_node("%BackCostRow") as Control)) \
+				or not _vp(bar.choices().primary_button()).grow(0.5).encloses(_vp(bar.get_node("%KeepCostRow") as Control)):
+			return StageStopUITests._fail(m, "each cost line sits inside its own button")
+	var none := _snap(true)
+	none["data"]["bond_interrupt"]["cause"] = "something_new"
+	none["data"]["bond_interrupt"]["costs"] = { "rescue": { "ase": 0, "damage": 0, "tending": 0 }, "abandon": { "benched": false, "bond": "none" } }
+	(m[1] as RealmShell).set_snapshot(none)
+	for g: String in ["%CostCoin", "%CostRest", "%CostDamage", "%CostSitsOut", "%CostThinner"]:
+		if (bar.get_node(g) as Control).visible:
+			return StageStopUITests._fail(m, "%s hides when the cost does not apply" % g)
+	if cause.visible:
+		return StageStopUITests._fail(m, "an unknown cause shows no line")
+	m[0].free()
+	return { "ok": true }
+
+
+## Mockup v4 (D-94): Advance stays in view, disabled, with the pause icon and the waiting word; the band spans the width and holds every card.
+static func _t_band() -> Dictionary:
+	for size: Vector2 in SIZES:
+		var m := _shell(size, _snap(true))
+		var shell := m[1] as RealmShell
+		var screen := m[2] as StageExploreScreen
+		var adv := screen.get_node("%AdvanceButton") as Button
+		if not adv.disabled or adv.text != StageWhyText.text("ui", "advance_waiting") or adv.icon == null or adv.theme_type_variation != &"PathAdvanceWaiting":
+			return StageStopUITests._fail(m, "while the stop waits Advance shows the pause icon and the waiting word")
+		var band := _vp(shell.get_node("%PathBand") as Control)
+		var band_h := PathHudSizes.band_height({}, size.y)
+		if not shell.get_node("%PathBand").visible or absf(band.size.x - size.x) > 0.5 or absf(band.end.y - size.y) > 0.5 or absf(band.size.y - band_h) > 0.5:
+			return StageStopUITests._fail(m, "the band is full width at the bottom edge, %s high, at %s: %s" % [str(band_h), str(size), str(band)])
+		# 960x540 is below the supported floor (AGENTS.md, D-39): four cards may still need the scroll fallback there.
+		var frame := _vp(shell.get_node("%EchoBarFrame") as Control)
+		if size.y < 700.0:
+			shell.set_snapshot(_snap(false))
+			m[0].free()
+			continue
+		if not band.encloses(frame):
+			return StageStopUITests._fail(m, "the cards sit inside the band at %s: band %s frame %s" % [str(size), str(band), str(frame)])
+		var scroll := shell.get_node("%EchoBarScroll") as ScrollContainer
+		if scroll.get_h_scroll_bar().visible:
+			return StageStopUITests._fail(m, "the party of four fits without a scroll bar at %s" % str(size))
+		var region := _vp(screen.get_node("%BottomHudRegion") as Control)
+		if absf(band.position.y - region.end.y - PathHudSizes.band_gap({}, size.y)) > 0.5:
+			return StageStopUITests._fail(m, "the clear space above the band is the band gap at %s" % str(size))
+		shell.set_snapshot(_snap(false))
+		if adv.text != "Advance →" or adv.icon != null or adv.theme_type_variation != &"RealmModalPrimaryButton":
+			return StageStopUITests._fail(m, "Advance returns to its own word and look once the stop clears")
 		m[0].free()
 	return { "ok": true }
