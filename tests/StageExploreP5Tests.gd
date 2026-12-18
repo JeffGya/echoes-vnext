@@ -66,6 +66,10 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("explore_p5/card_barks_no_rng_source", Callable(StageExploreP5Tests, "_t_card_barks_no_rng_source"))
 	runner.register_test("explore_p5/bond_fields_absent_without_bonds", Callable(StageExploreP5Tests, "_t_bond_fields_absent_without_bonds"))
 	runner.register_test("explore_p5/bond_tags_count_shown_partners", Callable(StageExploreP5Tests, "_t_bond_tags_count_shown_partners"))
+	runner.register_test("explore_p5/bond_side_table_tiers_minus5_to_5", Callable(StageExploreP5Tests, "_t_bond_side_table"))
+	runner.register_test("explore_p5/bond_tags_middle_bonds_count_as_neither", Callable(StageExploreP5Tests, "_t_bond_tags_middle_neither"))
+	runner.register_test("explore_p5/bond_tags_counts_both_sides_and_words_from_service", Callable(StageExploreP5Tests, "_t_bond_tags_counts_and_words"))
+	runner.register_test("explore_p5/bond_stop_rows_strongest_first_both_signs", Callable(StageExploreP5Tests, "_t_bond_stop_rows_order"))
 	runner.register_test("explore_p5/bond_rows_equal_party_screen_rows", Callable(StageExploreP5Tests, "_t_bond_rows_equal_party_screen_rows"))
 	runner.register_test("explore_p5/bond_rows_left_behind_flag", Callable(StageExploreP5Tests, "_t_bond_rows_left_behind_flag"))
 	runner.register_test("explore_p5/bond_fields_deterministic_and_pure", Callable(StageExploreP5Tests, "_t_bond_fields_deterministic_and_pure"))
@@ -1195,11 +1199,11 @@ static func _bond_runtime(tag: String) -> FlowRuntime:
 	return rt
 
 
-## p0-p1 Friendly (40, met), p0-p2 Wary (-20, met), p0-p3 Friendly but unmet, p0-p4 Wary (-20) shown by a rescue event.
+## p0-p1 Friendly (40, met), p0-p2 Tense (-40, met), p0-p3 Friendly but unmet, p0-p4 Tense (-40) shown by a rescue event.
 static func _set_real_bonds(rt: FlowRuntime) -> void:
 	var cfg: Dictionary = ConfigService.get_bond_cfg(rt.config_service)
 	var bonds: Array = []
-	for row_v: Variant in [["p0", "p1", 40], ["p0", "p2", -20], ["p0", "p3", 40], ["p0", "p4", -20]]:
+	for row_v: Variant in [["p0", "p1", 40], ["p0", "p2", -40], ["p0", "p3", 40], ["p0", "p4", -40]]:
 		var row: Array = row_v
 		bonds = BondService.apply_pair_changes(bonds, [{ "a": str(row[0]), "b": str(row[1]), "delta": int(row[2]),
 			"reason": "t", "event_key": "bond.rescue" if str(row[1]) == "p4" else "" }], cfg, null, 0)
@@ -1234,10 +1238,10 @@ static func _t_bond_tags_count_shown_partners() -> Dictionary:
 	_set_real_bonds(rt)
 	var pv := _preview(rt)
 	var tags0: Dictionary = pv[0].get("bond_tags", {})
-	# p3 is unmet and not counted; p4 is shown by an event and strained.
-	if tags0 != { "close": 1, "strained": 2 }:
+	# p3 is unmet and not counted; p4 is shown by an event and is a rival.
+	if tags0 != { "friend": 1, "rival": 2 }:
 		return { "ok": false, "error": "p0 tags wrong: %s" % str(tags0) }
-	if pv[1].get("bond_tags", {}) != { "close": 1 } or pv[2].get("bond_tags", {}) != { "strained": 1 }:
+	if pv[1].get("bond_tags", {}) != { "friend": 1 } or pv[2].get("bond_tags", {}) != { "rival": 1 }:
 		return { "ok": false, "error": "p1/p2 tags wrong: %s %s" % [str(pv[1].get("bond_tags")), str(pv[2].get("bond_tags"))] }
 	if pv[3].has("bond_tags") or pv[3].has("bonds"):
 		return { "ok": false, "error": "unmet pair must add no key to p3" }
@@ -1313,4 +1317,83 @@ static func _t_bond_fields_no_rng_source() -> Dictionary:
 	for token in ["randf", "randi", "randomize", "rand_range", "RandomNumberGenerator", "get_unix_time", "Time.get_", "print("]:
 		if text.contains(token):
 			return { "ok": false, "error": "StageExploreSnapshotBuilder.gd contains forbidden token '%s'" % token }
+	return { "ok": true }
+
+
+# Tier -5..+5 with the default cuts and thresholds: one strength per tier, its word and the side the card tag counts it in.
+static func _t_bond_side_table() -> Dictionary:
+	var rt := _bond_runtime("bf_table")
+	var cfg: Dictionary = ConfigService.get_bond_cfg(rt.config_service)
+	var table: Array = [
+		[-95, -5, "Nemesis", "rival"], [-75, -4, "Rival", "rival"], [-55, -3, "Resentful", "rival"], [-35, -2, "Tense", "rival"],
+		[-15, -1, "Wary", ""], [0, 0, "Indifferent", ""], [15, 1, "Familiar", ""],
+		[35, 2, "Friendly", "friend"], [55, 3, "Trusted", "friend"], [75, 4, "Bonded", "friend"], [95, 5, "Kindred", "friend"],
+	]
+	for row_v in table:
+		var row: Array = row_v
+		var bonds: Array = BondService.apply_pair_changes([], [{ "a": "p0", "b": "p1", "delta": int(row[0]), "reason": "t", "event_key": "" }], cfg, null, 0)
+		var v := BondService.view(bonds, cfg, "p0", "p1")
+		var got := [int(v["tier"]), str(v["tier_name"]), BondService.side_of(str(v["type"]))]
+		if got != [row[1], row[2], row[3]]:
+			return { "ok": false, "error": "strength %d: got %s want %s" % [int(row[0]), str(got), str([row[1], row[2], row[3]])] }
+		if BondService.get_tier_name(int(row[1])) != str(row[2]):
+			return { "ok": false, "error": "tier %d word differs from get_tier_name" % int(row[1]) }
+	return { "ok": true }
+
+
+static func _set_pairs(rt: FlowRuntime, pairs: Array) -> void:
+	var cfg: Dictionary = ConfigService.get_bond_cfg(rt.config_service)
+	var bonds: Array = []
+	var met: Array = []
+	for row_v in pairs:
+		var row: Array = row_v
+		bonds = BondService.apply_pair_changes(bonds, [{ "a": str(row[0]), "b": str(row[1]), "delta": int(row[2]), "reason": "t", "event_key": "" }], cfg, null, 0)
+		met.append([str(row[0]), str(row[1])])
+	(rt.flow_ctx.save_data["sanctum"] as Dictionary)["bonds"] = BondService.record_met(bonds, met, "test", 0)
+
+
+## Familiar (+15) and Wary (-15) sit near the middle: rows show, the tag and the words do not.
+static func _t_bond_tags_middle_neither() -> Dictionary:
+	var rt := _bond_runtime("bf_mid")
+	_set_pairs(rt, [["p0", "p1", 15], ["p0", "p2", -15], ["p0", "p3", 0]])
+	var snap := StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)
+	var row0: Dictionary = (snap["data"]["party_preview"] as Array)[0]
+	if row0.has("bond_tags") or (row0.get("bonds", []) as Array).size() != 3:
+		return { "ok": false, "error": "middle bonds: three rows and no tag expected: %s" % str(row0) }
+	if (snap["data"] as Dictionary).has("bond_words"):
+		return { "ok": false, "error": "no tag anywhere: bond_words must be absent" }
+	return { "ok": true }
+
+
+static func _t_bond_tags_counts_and_words() -> Dictionary:
+	var rt := _bond_runtime("bf_both")
+	_set_pairs(rt, [["p0", "p1", 35], ["p0", "p2", 90], ["p0", "p3", -35], ["p0", "p4", -90], ["p1", "p3", -95]])
+	var snap := StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)
+	var pv: Array = snap["data"]["party_preview"]
+	if pv[0].get("bond_tags", {}) != { "friend": 2, "rival": 2 }:
+		return { "ok": false, "error": "p0 tags: %s" % str(pv[0].get("bond_tags")) }
+	if pv[1].get("bond_tags", {}) != { "friend": 1, "rival": 1 } or pv[2].get("bond_tags", {}) != { "friend": 1 } or pv[3].get("bond_tags", {}) != { "rival": 2 }:
+		return { "ok": false, "error": "p1..p3 tags: %s" % str([pv[1].get("bond_tags"), pv[2].get("bond_tags"), pv[3].get("bond_tags")]) }
+	if (snap["data"] as Dictionary).get("bond_words", {}) != BondService.side_words():
+		return { "ok": false, "error": "bond_words must equal BondService.side_words()" }
+	if var_to_str(snap) != var_to_str(StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)):
+		return { "ok": false, "error": "two builds differ" }
+	return { "ok": true }
+
+
+## The stopped Echo's rows: strongest tie first by absolute strength, a +40 and a -40 in party order, tier 0 left out.
+static func _t_bond_stop_rows_order() -> Dictionary:
+	var rt := _bond_runtime("bf_order")
+	_set_pairs(rt, [["p0", "p1", 40], ["p0", "p2", -40], ["p0", "p3", -55], ["p0", "p4", 15], ["p0", "p5", 0]])
+	_card_map(rt)["pending_bond_interrupt"] = { "echo_id": "p0", "cause": "damage", "candidates": [{ "echo_id": "p1", "band": "medium", "reluctant": false }],
+		"col": 0, "row": 0, "turn": 1 }
+	var bi: Dictionary = StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)["data"].get("bond_interrupt", {})
+	var ids: Array = (bi.get("bonds", []) as Array).map(func(b: Dictionary) -> String: return str(b["echo_id"]))
+	if ids != ["p3", "p1", "p2"]:
+		return { "ok": false, "error": "stop rows order %s, want p3 p1 p2 (party members only, no tier 0)" % str(ids) }
+	var rows: Array = [{ "echo_id": "a", "strength": -40 }, { "echo_id": "b", "strength": 40 }, { "echo_id": "c", "strength": 5 }]
+	var fwd: Array = BondService.strongest_first(rows).map(func(b: Dictionary) -> String: return str(b["echo_id"]))
+	var rev: Array = BondService.strongest_first([rows[1], rows[0], rows[2]]).map(func(b: Dictionary) -> String: return str(b["echo_id"]))
+	if fwd != ["a", "b", "c"] or rev != ["b", "a", "c"]:
+		return { "ok": false, "error": "equal strength must keep input order: %s %s" % [str(fwd), str(rev)] }
 	return { "ok": true }

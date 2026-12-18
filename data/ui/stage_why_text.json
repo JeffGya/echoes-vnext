@@ -64,8 +64,6 @@
 		"open_why": "Tell me why they stopped.",
 		"close_why": "Close",
 		"party_card_label": "The party",
-		"bond_tag_close": "{n} close",
-		"bond_tag_strained": "{n} strained",
 		"popover_bonds_title": "Bonds",
 		"popover_close": "Close",
 		"pill_out": "Out",

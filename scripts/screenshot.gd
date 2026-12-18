@@ -665,12 +665,13 @@ func _card_bark_snap(barks: Array) -> Dictionary:
 func _bond_snap() -> Dictionary:
 	var snap := _card_bark_snap([])
 	var rows: Array = snap["data"]["party_preview"]
-	rows[0]["bond_tags"] = { "close": 1, "strained": 1 }
+	rows[0]["bond_tags"] = { "friend": 1, "rival": 1 }
 	rows[0]["bonds"] = [
 		{ "echo_id": "e1", "name": "Kofi", "tier": -2, "tier_name": "Tense", "strength": -40, "bond_type": "rival" },
 		{ "echo_id": "e2", "name": "Yaa", "tier": 3, "tier_name": "Trusted", "strength": 55, "bond_type": "friend", "left_behind": true },
 	]
-	rows[1]["bond_tags"] = { "close": 2 }
+	rows[1]["bond_tags"] = { "friend": 2 }
+	snap["data"]["bond_words"] = BondService.side_words()
 	return snap
 
 

@@ -679,12 +679,12 @@ func _rebuild_bonds_page(selected: Dictionary) -> void:
 
 		var tier_label := row.find_child("BondTierLabel", true, false) as Label
 		if tier_label != null:
-			tier_label.text = str(entry.get("tier_name", "Indifferent"))
+			tier_label.text = str(entry.get("tier_name", ""))
 			tier_label.add_theme_color_override("font_color", _bond_tier_color(int(entry.get("tier", 0))))
 
 		var bar := row.find_child("BondTierBar", true, false)
 		if bar != null and bar.has_method("set_tier"):
-			bar.call("set_tier", int(entry.get("tier", 0)))
+			bar.call("set_tier", int(entry.get("tier", 0)), str(entry.get("tier_name", "")))
 			var tier_name := bar.find_child("TierNameLabel", true, false) as Label
 			if tier_name != null:
 				tier_name.visible = false

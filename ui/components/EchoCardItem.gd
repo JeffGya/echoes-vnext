@@ -84,6 +84,7 @@ var out_drop_px := 0.0
 const _OUT_PORTRAIT_MIX := 0.25
 const _OUT_HP_ALPHA := 0.7
 var _bond_tag_counts: Dictionary = {}
+var bond_words: Dictionary = {}
 var _drop_held := false
 ## A card of the path screen takes focus, so Enter opens its details.
 var opens_details := false:
@@ -206,23 +207,36 @@ func setup_party(label: String) -> void:
 	_place_party_glyph()
 
 
+## "3 friends", "1 rival": the count and the side word from `bond_words`. "" when the words are not set.
+func bond_tag_text(side: String, n: int) -> String:
+	var w_v: Variant = bond_words.get(side, {})
+	var w: Dictionary = w_v if w_v is Dictionary else {}
+	return "%d %s" % [n, str(w.get("one" if n == 1 else "other", ""))]
+
+
+## data.bond_words of the snapshot. Setting it redraws the tags.
+func set_bond_words(words: Dictionary) -> void:
+	bond_words = words
+	set_bond_tags(_bond_tag_counts)
+
+
 ## A card that shows a pill hides the bond tags.
 static func tags_hidden_by_pill(kind: String) -> bool:
 	return kind == "out" or kind == "needs_help"
 
 
-## `tags` is the row's bond_tags: { close, strained }, a key only for a count above 0. The words come from
-## data/ui/stage_why_text.json (ui.bond_tag_close, ui.bond_tag_strained).
+## `tags` is the row's bond_tags: { friend, rival }, a key only for a count above 0. The side words are the
+## snapshot's data.bond_words (from BondService), kept in `bond_words`; the card never types them.
 func set_bond_tags(tags: Dictionary) -> void:
 	_bond_tag_counts = tags
-	var close := int(tags.get("close", 0))
-	var strained := int(tags.get("strained", 0))
+	var close := int(tags.get("friend", 0))
+	var strained := int(tags.get("rival", 0))
 	_close_tag.visible = close > 0
 	_strained_tag.visible = strained > 0
 	if close > 0:
-		_close_tag_label.text = StageWhyText.text("ui", "bond_tag_close").replace("{n}", str(close))
+		_close_tag_label.text = bond_tag_text("friend", close)
 	if strained > 0:
-		_strained_tag_label.text = StageWhyText.text("ui", "bond_tag_strained").replace("{n}", str(strained))
+		_strained_tag_label.text = bond_tag_text("rival", strained)
 	_bond_tags.visible = (close > 0 or strained > 0) and not tags_hidden_by_pill(pill_kind)
 
 

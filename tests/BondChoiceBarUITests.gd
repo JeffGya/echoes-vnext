@@ -57,6 +57,7 @@ static func _snap(bond: bool, labels: Array = ["Go back", "Keep going"]) -> Dict
 	var snap := StageStopUITests._explore_snap(1, "held_up", "Efua", 0)
 	var d: Dictionary = snap["data"]
 	d["party_preview"] = _party()
+	d["bond_words"] = BondService.side_words()
 	d["stop"] = { "kind": "held_up", "col": 1, "row": 1, "echo_id": "e0" }
 	snap["actions"] = { "cta.advance_turn": { "disabled": bond }, "cta.return_home": { "disabled": bond } }
 	if bond:
@@ -65,6 +66,10 @@ static func _snap(bond: bool, labels: Array = ["Go back", "Keep going"]) -> Dict
 			var choice: String = ["rescue", "abandon"][i]
 			(snap["actions"] as Dictionary)["cta.bond_" + choice] = { "type": "stage.bond_interrupt.resolve", "choice": choice, "label": labels[i], "slot": "cta.bond_" + choice }
 	return snap
+
+
+static func _friend_count(n: int) -> String:
+	return "%d %s" % [n, str(BondService.side_words()["friend"]["one" if n == 1 else "other"])]
 
 
 static func _shell(size: Vector2, snap: Dictionary) -> Array:
@@ -166,7 +171,7 @@ static func _t_structure() -> Dictionary:
 			# Mockup v4: 13 px, at most two lines, names bold; a longer line drops whole entries ("and N more"); the tooltip holds all of it.
 			var used := _long_names(_snap(true)) if long_line else _snap(true)
 			var full := BondChoiceBar.close_line("e0", str(used["data"]["bond_interrupt"]["name"]), used["data"]["party_preview"])
-			var count_tag := StageWhyText.text("ui", "bond_tag_close").replace("{n}", "3" if long_line else "2")
+			var count_tag := _friend_count(3 if long_line else 2)
 			if line.get_theme_font_size("normal_font_size") < 13 or line.get_theme_font_size("bold_font_size") < 13 or not line.visible \
 					or line.get_line_count() > 2 or line.tooltip_text != full or not (line.text.contains("[b]") or line.text == count_tag):
 				return StageStopUITests._fail(m, tag + "the line must show at 13 or more on at most 2 lines with bold names, with the full line as tooltip: '%s' / '%s'" % [line.text, line.tooltip_text])
@@ -626,7 +631,7 @@ static func _t_close_trim() -> Dictionary:
 		var tag := "%s: " % str(size)
 		if size.y == 540.0:
 			# Not one whole entry fits two lines in the 960 bar: the line falls back to the card's tag word with the count.
-			if shown != StageWhyText.text("ui", "bond_tag_close").replace("{n}", str(names.size())) or line.tooltip_text != full or line.get_line_count() > 1:
+			if shown != _friend_count(names.size()) or line.tooltip_text != full or line.get_line_count() > 1:
 				return StageStopUITests._fail(m, tag + "the narrow bar shows the count tag, got '%s'" % shown)
 			m[0].free()
 			continue

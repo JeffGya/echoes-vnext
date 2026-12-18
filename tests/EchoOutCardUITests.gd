@@ -28,7 +28,7 @@ static func _path_snap(benched_index: int) -> Dictionary:
 	var rows: Array = []
 	for i in range(3):
 		var row := { "id": "e%d" % i, "name": "Echo %d" % i, "hp": 10, "max_hp": 12, "rank": 1, "calling_origin": "x", "emotional_status": "grounded",
-			"bond_tags": { "close": 2, "strained": 1 }, "bonds": [{ "echo_id": "p1", "name": "Kofi", "tier": 3, "tier_name": "Trusted", "strength": 55, "bond_type": "friend" }] }
+			"bond_tags": { "friend": 2, "rival": 1 }, "bonds": [{ "echo_id": "p1", "name": "Kofi", "tier": 3, "tier_name": "Trusted", "strength": 55, "bond_type": "friend" }] }
 		if i == benched_index:
 			row["benched"] = true
 		rows.append(row)

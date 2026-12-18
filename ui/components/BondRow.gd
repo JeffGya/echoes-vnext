@@ -38,7 +38,7 @@ func set_entry(entry: Dictionary) -> void:
 		else:
 			style.bg_color = Color(0.38, 0.38, 0.38, 1.0)
 		_tag.add_theme_stylebox_override("panel", style)
-	_bar.call("set_tier", tier)
+	_bar.call("set_tier", tier, str(entry.get("tier_name", "")))
 	_compact_word.text = tier_name()
 	var word_colour := _WORD_STRAINED if tier <= -1 else (_WORD_WARM if tier >= 1 else _WORD_NEUTRAL)
 	_compact_word.add_theme_color_override("font_color", word_colour)

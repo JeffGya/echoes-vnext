@@ -5,7 +5,7 @@
 #
 # Cell names (left to right): Cell_N5 .. Cell_0 .. Cell_P5
 # Tier int range: -5 .. 0 .. +5
-# Default state: tier 0 (Indifferent), centre cell active.
+# Default state: tier 0, centre cell active. The tier word is never kept here: the caller passes the row's tier_name.
 
 extends Control
 
@@ -14,17 +14,12 @@ extends Control
 
 @onready var tier_name_label: Label = %TierNameLabel
 var _pending_tier: int = 0
+var _pending_name: String = ""
 
 const _CELL_NAMES: Array = [
 	"Cell_N5", "Cell_N4", "Cell_N3", "Cell_N2", "Cell_N1",
 	"Cell_0",
 	"Cell_P1", "Cell_P2", "Cell_P3", "Cell_P4", "Cell_P5",
-]
-
-const _TIER_NAMES: Array = [
-	"Nemesis", "Rival", "Resentful", "Tense", "Wary",
-	"Indifferent",
-	"Familiar", "Friendly", "Trusted", "Bonded", "Kindred",
 ]
 
 const _DIM_ALPHA: float = 0.28
@@ -37,13 +32,14 @@ const _FULL_MIN_HEIGHT := 48.0
 
 
 func _ready() -> void:
-	set_tier(_pending_tier)
+	set_tier(_pending_tier, _pending_name)
 
 
 ## Sets the active tier and updates all cell modulate values + the tier name label.
-## tier must be in range -5..+5.
-func set_tier(tier: int) -> void:
+## tier must be in range -5..+5. `tier_name` is the word from the bond row (BondService.get_tier_name).
+func set_tier(tier: int, tier_name: String = "") -> void:
 	_pending_tier = tier
+	_pending_name = tier_name
 	if not is_node_ready():
 		return
 	var active_idx: int = clampi(tier + 5, 0, 10)
@@ -54,7 +50,7 @@ func set_tier(tier: int) -> void:
 		cell.modulate = Color(1.0, 1.0, 1.0, _ACTIVE_ALPHA if i == active_idx else _DIM_ALPHA)
 		cell.scale = _ACTIVE_SCALE if i == active_idx else _DEFAULT_SCALE
 	if tier_name_label != null:
-		tier_name_label.text = _TIER_NAMES[active_idx]
+		tier_name_label.text = tier_name
 
 
 ## Compact: smaller cells and no tier word (the caller shows the word beside the name). The party screen keeps the full bar.

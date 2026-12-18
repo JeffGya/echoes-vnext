@@ -8,9 +8,6 @@ const EmotionServiceScript    := preload("res://core/emotion/EmotionService.gd")
 const StageBarksScript        := preload("res://core/realms/StageBarks.gd")
 
 const StageTerrainScript      := preload("res://core/realms/StageTerrain.gd")        # V2-STAGE-004-P2
-## Tier 2 is Friendly, tier -1 is Wary (BondService.TIER_NAMES).
-const BOND_TAG_CLOSE_TIER: int = 2
-const BOND_TAG_STRAINED_TIER: int = -1
 const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
 const StageStopPolicyScript   := preload("res://core/movement/StageStopPolicy.gd")
 
@@ -269,7 +266,7 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 				break
 
 	var is_exploring := party_state == StageExploreModelScript.STATE_EXPLORING
-	var bond_interrupt := _project_bond_interrupt(explore_map, roster, flow_ctx, stage)
+	var bond_interrupt := _project_bond_interrupt(explore_map, roster, flow_ctx, stage, party_preview)
 	var has_bond := not bond_interrupt.is_empty()
 
 	# V2-STAGE-002: project stage objectives with label, reveal_hint, completed, required.
@@ -503,6 +500,11 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 	var card_barks := StageBarksScript.project(explore_map)
 	if not card_barks.is_empty():
 		snap["data"]["card_barks"] = card_barks
+	# Present only when a card carries a bond tag, so a snapshot with no bonds keeps its key set. Words come from BondService.
+	for pp_v in party_preview:
+		if (pp_v as Dictionary).has("bond_tags"):
+			snap["data"]["bond_words"] = BondService.side_words()
+			break
 	# Present only while a bond stop waits, so the snapshot of a path with no stop keeps its key set.
 	if has_bond:
 		snap["data"]["bond_interrupt"] = bond_interrupt
@@ -515,37 +517,27 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 ## The waiting bond stop: { echo_id, name, cause, candidates: [{ echo_id, name, band, reluctant }] } in party order; {} when none.
 ## Adds `bond_tags` and `bonds` to one party_preview row, each only when non-empty.
 ## Rows come from BondService.entries_for over shown_partners: the call the party screen makes.
-## close = tier >= BOND_TAG_CLOSE_TIER (Friendly), strained = tier <= BOND_TAG_STRAINED_TIER (Wary).
+## `bond_tags` counts by side ({ friend, rival }, a key only above 0) through BondService.side_counts.
 static func _add_bond_fields(row: Dictionary, bonds: Array, roster: Array, bond_cfg: Dictionary) -> void:
 	var id := str(row.get("id", ""))
 	var partners: Array = BondService.shown_partners(bonds, id)
 	if partners.is_empty():
 		return
 	var rows: Array = BondService.entries_for(id, partners, roster, bonds, bond_cfg)
-	var close := 0
-	var strained := 0
 	for r_v in rows:
 		var r: Dictionary = r_v
-		var tier := int(r.get("tier", 0))
-		if tier >= BOND_TAG_CLOSE_TIER:
-			close += 1
-		elif tier <= BOND_TAG_STRAINED_TIER:
-			strained += 1
 		var marks_v: Variant = BondService.get_edge(bonds, id, str(r.get("echo_id", ""))).get("marks", [])
 		if marks_v is Array and BondService.MARK_LEFT_BEHIND in (marks_v as Array):
 			r["left_behind"] = true
-	var tags: Dictionary = {}
-	if close > 0:
-		tags["close"] = close
-	if strained > 0:
-		tags["strained"] = strained
+	var tags := BondService.side_counts(rows)
 	if not tags.is_empty():
 		row["bond_tags"] = tags
 	if not rows.is_empty():
 		row["bonds"] = rows
 
 
-static func _project_bond_interrupt(explore_map: Dictionary, roster: Array, flow_ctx: FlowContext, stage: Dictionary) -> Dictionary:
+## `bonds` is the stopped Echo's own bond rows to the party, no tier-0 ties, strongest first by absolute strength, equal strength in party order.
+static func _project_bond_interrupt(explore_map: Dictionary, roster: Array, flow_ctx: FlowContext, stage: Dictionary, party_preview: Array) -> Dictionary:
 	var raw := _dict(explore_map.get("pending_bond_interrupt", {}))
 	if raw.is_empty():
 		return {}
@@ -563,7 +555,18 @@ static func _project_bond_interrupt(explore_map: Dictionary, roster: Array, flow
 	var fx := ActiveStageService.get_payout_factors(flow_ctx, flow_ctx.config_service)
 	var costs := StageBondInterruptScript.cost_preview(raw, flow_ctx.save_data, stage, flow_ctx.config_service,
 		float(fx["realm_scale"]), float(fx["replay_factor"]))
-	return { "echo_id": id, "name": str(names.get(id, "")), "cause": str(raw.get("cause", "")), "candidates": candidates, "costs": costs }
+	var own_rows: Dictionary = {}
+	for p_v in party_preview:
+		if str(_dict(p_v).get("id", "")) == id:
+			for b_v in _dict(p_v).get("bonds", []):
+				own_rows[str(_dict(b_v).get("echo_id", ""))] = b_v
+	var line_rows: Array = []
+	for p_v in party_preview:
+		var b: Dictionary = _dict(own_rows.get(str(_dict(p_v).get("id", "")), {}))
+		if not b.is_empty() and int(b.get("tier", 0)) != 0:
+			line_rows.append(b.duplicate())
+	return { "echo_id": id, "name": str(names.get(id, "")), "cause": str(raw.get("cause", "")), "candidates": candidates, "costs": costs,
+		"bonds": BondService.strongest_first(line_rows) }
 
 
 ## The carry-home preview. `items_at_risk` is present only when an item is at risk: [{ type_id, kind, grade,

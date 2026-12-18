@@ -197,6 +197,8 @@ func _update_echo_bar(snap: Dictionary) -> void:
 	# kind and position when the id is empty); new ones are added, gone ones removed.
 	var pres_v: Variant = data.get("presentation", {})
 	var pres: Dictionary = pres_v if pres_v is Dictionary else {}
+	var words_v: Variant = data.get("bond_words", {})
+	var bond_words: Dictionary = words_v if words_v is Dictionary else {}
 	_burn_by_echo = _sum_burns(data.get("hazard_damage", []) if _bar_is_stage else [])
 	var wanted: Array[Dictionary] = []
 	var empty_ids: Dictionary = {}
@@ -235,6 +237,7 @@ func _update_echo_bar(snap: Dictionary) -> void:
 				card.setup(entry["actor"])
 		_echo_bar.move_child(card, i)
 		card.presentation = pres
+		card.set_bond_words(bond_words)
 		card.opens_details = _bar_is_stage
 		_party_rows[str(entry["key"])] = entry["actor"]
 	for gone in existing.values():

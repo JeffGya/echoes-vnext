@@ -10,7 +10,7 @@ const SIZES: Array[Vector2] = [Vector2(960, 540), Vector2(1280, 720), Vector2(19
 static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("echo_popover_ui/tags_follow_bond_tags_and_keep_the_card_size_three_sizes", Callable(EchoPopoverUITests, "_t_tags"))
 	runner.register_test("echo_popover_ui/tags_hidden_by_the_pill_rule", Callable(EchoPopoverUITests, "_t_pill"))
-	runner.register_test("echo_popover_ui/tag_words_come_from_the_label_map", Callable(EchoPopoverUITests, "_t_words"))
+	runner.register_test("echo_popover_ui/tag_words_come_from_the_snapshot", Callable(EchoPopoverUITests, "_t_words"))
 	runner.register_test("echo_popover_ui/opens_on_tap_and_on_enter_with_the_snapshot_rows", Callable(EchoPopoverUITests, "_t_open"))
 	runner.register_test("echo_popover_ui/sections_api_is_generic", Callable(EchoPopoverUITests, "_t_sections"))
 	runner.register_test("echo_popover_ui/closes_on_outside_tap_escape_card_tap_and_close_button_focus_returns", Callable(EchoPopoverUITests, "_t_close"))
@@ -32,7 +32,7 @@ static func _bonds() -> Array:
 	]
 
 
-static func _snap(tags_by_index: Dictionary = { 0: { "close": 2, "strained": 1 } }) -> Dictionary:
+static func _snap(tags_by_index: Dictionary = { 0: { "friend": 2, "rival": 1 } }) -> Dictionary:
 	var snap := StageStopUITests._explore_snap(1, "", "", 0)
 	var rows: Array = []
 	for i in range(3):
@@ -42,6 +42,7 @@ static func _snap(tags_by_index: Dictionary = { 0: { "close": 2, "strained": 1 }
 			row["bonds"] = _bonds()
 		rows.append(row)
 	snap["data"]["party_preview"] = rows
+	snap["data"]["bond_words"] = BondService.side_words()
 	return snap
 
 
@@ -81,7 +82,7 @@ static func _press_at(vp: Viewport, point: Vector2) -> void:
 
 static func _t_tags() -> Dictionary:
 	for size in SIZES:
-		var m := _shell(size, _snap({ 0: { "close": 2, "strained": 1 }, 1: { "close": 1 } }))
+		var m := _shell(size, _snap({ 0: { "friend": 2, "rival": 1 }, 1: { "friend": 1 } }))
 		var shell := m[1] as RealmShell
 		var a := _card(shell, "e0")
 		var b := _card(shell, "e1")
@@ -91,7 +92,7 @@ static func _t_tags() -> Dictionary:
 		var base_card := _card(base[1], "e0")
 		var close_a := a.get_node("%CloseTag") as Control
 		var strained_a := a.get_node("%StrainedTag") as Control
-		if not (close_a.visible and strained_a.visible and (a.get_node("%CloseTagLabel") as Label).text == "2 close" and (a.get_node("%StrainedTagLabel") as Label).text == "1 strained"):
+		if not (close_a.visible and strained_a.visible and (a.get_node("%CloseTagLabel") as Label).text == "2 friends" and (a.get_node("%StrainedTagLabel") as Label).text == "1 rival"):
 			return StageStopUITests._fail(m, "at %s: card 0 must show two tags" % str(size))
 		if (b.get_node("%StrainedTag") as Control).visible or not (b.get_node("%CloseTag") as Control).visible:
 			return StageStopUITests._fail(m, "at %s: a key only for a count above 0" % str(size))
@@ -132,19 +133,17 @@ static func _t_pill() -> Dictionary:
 
 static func _t_words() -> Dictionary:
 	var src := FileAccess.get_file_as_string("res://ui/components/EchoCardItem.gd")
-	if src.contains("\" close\"") or src.contains("strained\"") and not src.contains("\"strained\""):
-		return { "ok": false, "error": "tag words must not sit in EchoCardItem.gd" }
-	StageWhyText.text("ui", "bond_tag_close")
-	var data: Dictionary = StageWhyText._data
-	var ui: Dictionary = data["ui"]
-	var old := str(ui["bond_tag_close"])
-	ui["bond_tag_close"] = "{n} near"
-	var m := _shell(Vector2(1280, 720), _snap())
-	var text := (_card(m[1], "e0").get_node("%CloseTagLabel") as Label).text
-	ui["bond_tag_close"] = old
+	for word in ["friend", "rival"]:
+		if src.contains("\"%s\"" % (word + "s")):
+			return { "ok": false, "error": "tag words must not sit in EchoCardItem.gd" }
+	var snap := _snap()
+	snap["data"]["bond_words"] = { "friend": { "one": "pal", "other": "pals" }, "rival": { "one": "foe", "other": "foes" } }
+	var m := _shell(Vector2(1280, 720), snap)
+	var card := _card(m[1], "e0")
+	var text := (card.get_node("%CloseTagLabel") as Label).text + "|" + (card.get_node("%StrainedTagLabel") as Label).text
 	m[0].free()
-	if text != "2 near":
-		return { "ok": false, "error": "the tag word must come from ui.bond_tag_close, got %s" % text }
+	if text != "2 pals|1 foe":
+		return { "ok": false, "error": "the tag words must come from data.bond_words, got %s" % text }
 	return { "ok": true }
 
 
@@ -232,7 +231,7 @@ static func _t_close() -> Dictionary:
 
 
 static func _t_one() -> Dictionary:
-	var m := _shell(Vector2(1280, 720), _snap({ 0: { "close": 1 }, 1: { "strained": 1 } }))
+	var m := _shell(Vector2(1280, 720), _snap({ 0: { "friend": 1 }, 1: { "rival": 1 } }))
 	var shell := m[1] as RealmShell
 	var pop := _pop(shell)
 	_card(shell, "e0").card_pressed.emit("e0")

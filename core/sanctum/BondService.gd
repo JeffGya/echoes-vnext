@@ -121,6 +121,43 @@ static func get_bond_type(strength: int, thresholds: Dictionary) -> String:
 	return "neutral"
 
 
+## Display words for the two sides of a bond. Placeholders until Jeff approves the copy.
+const SIDE_WORDS: Dictionary = {
+	"friend": { "one": "friend", "other": "friends" },
+	"rival": { "one": "rival", "other": "rivals" },
+}
+
+
+## "friend" or "rival" for a bond type from get_bond_type; "" for neutral (a mid-range bond is on neither side).
+static func side_of(bond_type: String) -> String:
+	return bond_type if bond_type == "friend" or bond_type == "rival" else ""
+
+
+## A copy of SIDE_WORDS: { friend: { one, other }, rival: { one, other } }.
+static func side_words() -> Dictionary:
+	return SIDE_WORDS.duplicate(true)
+
+
+## { friend: n, rival: n } over entries_for rows (by their bond_type); a key only when n > 0.
+static func side_counts(rows: Array) -> Dictionary:
+	var out: Dictionary = {}
+	for r_v in rows:
+		if r_v is Dictionary:
+			var side := side_of(str((r_v as Dictionary).get("bond_type", "")))
+			if not side.is_empty():
+				out[side] = int(out.get(side, 0)) + 1
+	return out
+
+
+## Rows ordered by absolute strength, strongest first; equal strength keeps the input order.
+static func strongest_first(rows: Array) -> Array:
+	var keyed: Array = []
+	for i in rows.size():
+		keyed.append([absi(int((rows[i] as Dictionary).get("strength", 0))), i])
+	keyed.sort_custom(func(a: Array, b: Array) -> bool: return int(a[1]) < int(b[1]) if a[0] == b[0] else int(a[0]) > int(b[0]))
+	return keyed.map(func(k: Array) -> Variant: return rows[int(k[1])])
+
+
 static func get_bonds_for_actor(bonds: Array, actor_id: String) -> Array:
 	var result: Array = []
 	for edge_v in bonds:

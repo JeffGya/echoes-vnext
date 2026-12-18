@@ -28,6 +28,8 @@ var _last_place: Array = []
 var _placing := false
 # The close partners as [name, tier word], best first, and the hurt Echo's name: the close line is fitted from them.
 var _close_entries: Array = []
+## data.bond_words of the snapshot (words from BondService); the fallback count line reads the friend side.
+var bond_words: Dictionary = {}
 var _close_who := ""
 
 @onready var _name_label: Label = %NameLabel
@@ -206,7 +208,7 @@ func _fit_close_line() -> void:
 	while shown > 0 and _close_lines(_line(_close_who, _close_entries, shown, true), width) > 2:
 		shown -= 1
 	var want := _line(_close_who, _close_entries, shown, true) if shown > 0 \
-		else StageWhyText.text("ui", "bond_tag_close").replace("{n}", str(_close_entries.size()))
+		else _fallback_count()
 	if _close_entries.is_empty():
 		want = ""
 	# The height is set from the same measure, not from the label's own fit: its first layout pass would see the wrong width.
@@ -219,6 +221,13 @@ func _fit_close_line() -> void:
 
 
 ## Lines the close line takes at `width`: the names in the bold face, the rest in the regular face, wrapped at word bounds as the label does.
+func _fallback_count() -> String:
+	var w_v: Variant = bond_words.get("friend", {})
+	var w: Dictionary = w_v if w_v is Dictionary else {}
+	var n := _close_entries.size()
+	return "%d %s" % [n, str(w.get("one" if n == 1 else "other", ""))]
+
+
 func _close_lines(bbcode: String, width: float) -> int:
 	var para := TextParagraph.new()
 	para.width = width
