@@ -19,6 +19,18 @@ corner_radius_top_right = 17
 corner_radius_bottom_right = 17
 corner_radius_bottom_left = 17
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_wait_ring"]
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 64
+corner_radius_top_right = 64
+corner_radius_bottom_right = 64
+corner_radius_bottom_left = 64
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hpfill"]
 resource_local_to_scene = true
 content_margin_left = 2.0
@@ -310,6 +322,23 @@ mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
 texture_filter = 4
+
+[node name="WaitRing" type="Panel" parent="GlyphOverlay/StopGlyph"]
+unique_name_in_owner = true
+visible = false
+show_behind_parent = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -6.0
+offset_top = -6.0
+offset_right = 6.0
+offset_bottom = 6.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_wait_ring")
 
 [node name="FeedbackOverlay" type="Control" parent="."]
 layout_mode = 2

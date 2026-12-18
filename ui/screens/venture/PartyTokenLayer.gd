@@ -27,12 +27,23 @@ var _pstate = CombatTokenPresentationStateScript.new()
 var _token_scale := 1.0
 var _flash := 0.0
 var _label_dark := false
+# D-11: a bond stop waits for the Keeper. A gold ring round the token: it breathes, or stays still and full in reduced motion.
+const WAIT_COLOR := Color(0.831, 0.686, 0.216)
+const WAIT_SECONDS := 1.6
+var _waiting := false
+var _wait_t := 0.0
 
 
 ## Hazard reaction: the alpha of the light overlay. The token never moves for a hit; the camera shakes instead (D-119).
 func set_flash(flash: float, label_dark: bool = false) -> void:
 	_flash = flash
 	_label_dark = label_dark
+	queue_redraw()
+
+
+func set_waiting(on: bool) -> void:
+	_waiting = on
+	_wait_t = 0.0
 	queue_redraw()
 
 
@@ -75,6 +86,9 @@ func set_party_position(draw_pos: Vector2, duration: float = MOVE_DURATION) -> v
 
 
 func _process(delta: float) -> void:
+	if _waiting and not StopMarkMotion.reduced:
+		_wait_t += delta
+		queue_redraw()
 	if _pstate.advance(delta):
 		queue_redraw()
 
@@ -90,6 +104,9 @@ func _draw() -> void:
 		draw_circle(Vector2.ZERO, TOKEN_RADIUS, Color(FLASH_COLOR, _flash))
 	# Outline
 	draw_arc(Vector2.ZERO, TOKEN_RADIUS, 0.0, TAU, 32, OUTLINE_COLOR, 2.0, true)
+	if _waiting:
+		var level := 1.0 if StopMarkMotion.reduced else lerpf(0.45, 1.0, (sin(_wait_t * TAU / WAIT_SECONDS) + 1.0) * 0.5)
+		draw_arc(Vector2.ZERO, TOKEN_RADIUS + 7.0, 0.0, TAU, 48, Color(WAIT_COLOR, level), 3.0, true)
 	# Label
 	draw_string(
 		ThemeDB.fallback_font,

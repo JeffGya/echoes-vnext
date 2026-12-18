@@ -1,0 +1,494 @@
+extends RefCounted
+class_name BondChoiceBarUITests
+
+## V2-BOND-004 D2: the choice bar for a bond stop (D-07, D-11, D-13, D-42, D-51, D-58 C, D-59, D-89, D-91). Names are test strings only.
+## The words "Close to" and the tier words come from data/ui/stage_why_text.json and the snapshot; the button words come from the cta slots.
+
+const RealmShellScene := preload("res://ui/shells/RealmShell.tscn")
+const StageScene := preload("res://ui/screens/venture/StageExploreScreen.tscn")
+const SIZES: Array[Vector2] = [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]
+## Expected values per size (share x height with floor and cap): button height, button width, bar width before the slot limit.
+const BUTTON_H := [48.0, 50.0, 72.0]
+const BUTTON_W := [164.0, 180.0, 260.0]
+const BAR_H := [64.0, 65.0, 97.0]
+const GAP := [12.0, 16.0, 24.0]
+
+
+static func register(runner: CoreTestRunner) -> void:
+	var t := BondChoiceBarUITests
+	runner.register_test("bond_choice_ui/structure_and_sizes_three_sizes", Callable(t, "_t_structure"))
+	runner.register_test("bond_choice_ui/absent_without_an_interrupt_and_leaves_when_it_clears", Callable(t, "_t_absent"))
+	runner.register_test("bond_choice_ui/nothing_moves_when_the_bar_shows", Callable(t, "_t_nothing_moves"))
+	runner.register_test("bond_choice_ui/guard_blocks_the_first_300_ms_then_accepts", Callable(t, "_t_guard"))
+	runner.register_test("bond_choice_ui/one_action_per_answer_with_the_choice_ids", Callable(t, "_t_one_action"))
+	runner.register_test("bond_choice_ui/close_line_friends_in_party_only_hidden_when_none", Callable(t, "_t_close_line"))
+	runner.register_test("bond_choice_ui/words_follow_the_label_map_and_the_cta_slots", Callable(t, "_t_words"))
+	runner.register_test("bond_choice_ui/focus_keyboard_sanctum_and_advance_disabled", Callable(t, "_t_focus"))
+	runner.register_test("bond_choice_ui/waiting_ring_on_the_holder_static_when_reduced", Callable(t, "_t_waiting"))
+	runner.register_test("bond_choice_ui/hold_longer_than_the_cap_keeps_the_bar", Callable(t, "_t_hold_cap"))
+	runner.register_test("bond_choice_ui/reload_shows_the_bar_again_with_the_guard_armed", Callable(t, "_t_reload"))
+	runner.register_test("bond_choice_ui/real_dispatch_rescue_and_abandon_through_the_shell", Callable(t, "_t_dispatch"))
+
+
+static func _party() -> Array:
+	var bonds := [
+		{ "echo_id": "e2", "name": "Kweku", "tier": 2, "tier_name": "Friendly" },
+		{ "echo_id": "e1", "name": "Sena", "tier": 3, "tier_name": "Trusted" },
+		{ "echo_id": "e3", "name": "Yaw", "tier": -2, "tier_name": "Tense" },
+		{ "echo_id": "gone", "name": "Abena", "tier": 3, "tier_name": "Trusted" },
+	]
+	var rows: Array = []
+	for i in range(4):
+		var row := { "id": "e%d" % i, "name": ["Efua", "Sena", "Kweku", "Yaw"][i], "hp": 10, "max_hp": 12, "rank": 1, "calling_origin": "x", "emotional_status": "grounded" }
+		if i == 0:
+			row["bonds"] = bonds
+		rows.append(row)
+	return rows
+
+
+## A stage explore snapshot parked on the stop. With `bond` it carries the waiting stop and the two answer slots.
+static func _snap(bond: bool, labels: Array = ["Go back", "Keep going"]) -> Dictionary:
+	var snap := StageStopUITests._explore_snap(1, "held_up", "Efua", 0)
+	var d: Dictionary = snap["data"]
+	d["party_preview"] = _party()
+	d["stop"] = { "kind": "held_up", "col": 1, "row": 1, "echo_id": "e0" }
+	snap["actions"] = { "cta.advance_turn": { "disabled": bond }, "cta.return_home": { "disabled": bond } }
+	if bond:
+		d["bond_interrupt"] = { "echo_id": "e0", "name": "Efua", "cause": "damage", "candidates": [] }
+		for i in range(2):
+			var choice: String = ["rescue", "abandon"][i]
+			(snap["actions"] as Dictionary)["cta.bond_" + choice] = { "type": "stage.bond_interrupt.resolve", "choice": choice, "label": labels[i], "slot": "cta.bond_" + choice }
+	return snap
+
+
+static func _shell(size: Vector2, snap: Dictionary) -> Array:
+	var m := StageStopUITests._mount(RealmShellScene, Vector2i(size))
+	var shell := m[1] as RealmShell
+	shell.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shell.set_layout({ "profile": &"standard", "logical_size": size, "safe_insets": Vector4.ZERO })
+	shell.set_snapshot(snap)
+	StageStopUITests._settle_layout(shell)
+	var screen := shell.get("_active_overlay") as StageExploreScreen
+	_bar(screen).finish_enter()
+	screen.call("_place_choice_bar")
+	return [m[0], shell, screen]
+
+
+static func _bare(snap: Dictionary) -> Array:
+	var m := StageStopUITests._mount(StageScene, Vector2i(1280, 720))
+	(m[1] as StageExploreScreen).set_snapshot(snap)
+	StageStopUITests._settle_layout(m[1])
+	return m
+
+
+static func _bar(screen: Node) -> BondChoiceBar:
+	return screen.get("_choice_bar") as BondChoiceBar
+
+
+static func _vp(c: Control) -> Rect2:
+	return c.get_global_rect()
+
+
+static func _long_names(snap: Dictionary) -> Dictionary:
+	var rows: Array = snap["data"]["party_preview"]
+	rows[0]["name"] = "Ekow Boateng"
+	rows[0]["bonds"] = [
+		{ "echo_id": "e1", "name": "Adwoaa Kwarteng", "tier": 3, "tier_name": "Trusted" },
+		{ "echo_id": "e2", "name": "Emmanuel Agyapong", "tier": 3, "tier_name": "Trusted" },
+		{ "echo_id": "e3", "name": "Ewurabena Boadu", "tier": 3, "tier_name": "Trusted" }]
+	snap["data"]["bond_interrupt"]["name"] = "Ekow Boateng"
+	return snap
+
+
+static func _t_structure() -> Dictionary:
+	for i in SIZES.size():
+		for long_line: bool in [false, true]:
+			var size := SIZES[i]
+			var m := _shell(size, _long_names(_snap(true)) if long_line else _snap(true))
+			var shell := m[1] as RealmShell
+			var screen := m[2] as StageExploreScreen
+			var bar := _bar(screen)
+			var tag := "at %s (long line %s): " % [str(size), str(long_line)]
+			if not bar.is_shown() or not bar.visible:
+				return StageStopUITests._fail(m, tag + "the bar must show")
+			var layer := bar.get_parent().get_parent() as CanvasLayer
+			if layer == null or layer.layer != 30 or layer != screen.get("_transient_layer"):
+				return StageStopUITests._fail(m, tag + "the bar must sit in the screen's layer 30 (below the modal host at 40)")
+			var rect := _vp(bar)
+			var row := _vp(screen.get_node("%ActionBar") as Control)
+			var ret := _vp(screen.get_node("%ReturnButton") as Control)
+			var adv := _vp(screen.get_node("%AdvanceButton") as Control)
+			if absf(rect.position.x - row.position.x) > 0.5 or absf(rect.size.x - row.size.x) > 0.5:
+				return StageStopUITests._fail(m, tag + "the bar spans the whole action row: %s vs %s" % [str(rect), str(row)])
+			if ret.position.x < rect.position.x - 0.5 or adv.end.x > rect.end.x + 0.5 \
+					or (screen.get_node("%ReturnButton") as Control).modulate.a > 0.0 or (screen.get_node("%AdvanceButton") as Control).modulate.a > 0.0:
+				return StageStopUITests._fail(m, tag + "the bar is in front of the Sanctum button and Advance, which are drawn clear under it: bar %s ret %s adv %s" % [str(rect), str(ret), str(adv)])
+			if bar.mouse_filter != Control.MOUSE_FILTER_STOP:
+				return StageStopUITests._fail(m, tag + "the bar panel must stop presses")
+			if rect.size.y < BAR_H[i] - 0.5 or (not long_line and absf(rect.size.y - BAR_H[i]) > 0.5):
+				return StageStopUITests._fail(m, tag + "bar height %s, want %s (9 percent, floor 64, cap 112)" % [str(rect.size.y), str(BAR_H[i])])
+			var frame := _vp(shell.get_node("%EchoBarFrame") as Control)
+			var gap := frame.position.y - rect.end.y
+			if gap < GAP[i] - 0.5:
+				return StageStopUITests._fail(m, tag + "gap to the Echo bar %s, want at least %s; bar %s frame %s row %s region %s shell %s" % [str(gap), str(GAP[i]), str(rect), str(frame), str(row), str(_vp(screen.get_node("%BottomHudRegion") as Control)), str(_vp(shell))])
+			if not _vp(shell).grow(1.0).encloses(rect):
+				return StageStopUITests._fail(m, tag + "the bar must stay inside the screen: %s" % str(rect))
+			var rescue := bar.choices().secondary_button()
+			var abandon := bar.choices().primary_button()
+			for b: Button in [rescue, abandon]:
+				if absf(b.size.y - BUTTON_H[i]) > 0.5 or absf(b.size.x - BUTTON_W[i]) > 0.5 or b.size.x < 48.0 or b.size.y < 48.0:
+					return StageStopUITests._fail(m, tag + "button size %s, want %s x %s" % [str(b.size), str(BUTTON_W[i]), str(BUTTON_H[i])])
+				if b.icon == null:
+					return StageStopUITests._fail(m, tag + "each answer carries its arrow")
+			if _vp(abandon).position.x - _vp(rescue).end.x < 8.0 or not rect.encloses(_vp(rescue)) or not rect.encloses(_vp(abandon)):
+				return StageStopUITests._fail(m, tag + "the buttons need 8 units between them and must sit inside the bar")
+			if rescue.position.x >= abandon.position.x:
+				return StageStopUITests._fail(m, tag + "order is Go back (rescue) on the left, Keep going (abandon) on the right")
+			var line := bar.get_node("%CloseLabel") as Label
+			if line.get_theme_font_size("font_size") < 14 or not line.visible or line.get_line_count() > 3:
+				return StageStopUITests._fail(m, tag + "the line must show at 14 or more on at most 3 lines")
+			if long_line and i > 0 and line.get_line_count() != 1:
+				return StageStopUITests._fail(m, tag + "the long line must fit on one line, got %d" % line.get_line_count())
+			if bar.find_child("GuardBar", true, false) != null:
+				return StageStopUITests._fail(m, tag + "no drawn guard line")
+			m[0].free()
+	var src := FileAccess.get_file_as_string("res://ui/components/BondChoiceBar.gd")
+	if not src.contains("\"bond_bar_height\"") or not src.contains("\"bond_bar_gap\"") or not src.contains("\"bond_bar_button_width\""):
+		return { "ok": false, "error": "sizes must go through ShareSize with presentation keys" }
+	return { "ok": true }
+
+
+static func _t_absent() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _snap(false))
+	var screen := m[2] as StageExploreScreen
+	var bar := _bar(screen)
+	if bar.is_shown() or bar.visible or not (screen.get("_bond_actions") as Dictionary).is_empty():
+		return StageStopUITests._fail(m, "no bar without data.bond_interrupt")
+	if (screen.get_node("%ReturnButton") as Button).disabled:
+		return StageStopUITests._fail(m, "the Sanctum button stays enabled without a stop")
+	(m[1] as RealmShell).set_snapshot(_snap(true))
+	if not bar.is_shown() or not (screen.get_node("%ReturnButton") as Button).disabled or not (screen.get_node("%AdvanceButton") as Button).disabled:
+		return StageStopUITests._fail(m, "the bar shows and Sanctum and Advance are disabled while the stop waits")
+	(m[1] as RealmShell).set_snapshot(_snap(false))
+	if bar.is_shown() or bar.visible or (screen.get_node("%ReturnButton") as Button).disabled:
+		return StageStopUITests._fail(m, "the bar leaves when a snapshot has no data.bond_interrupt")
+	var only_slots := _snap(true)
+	(only_slots["actions"] as Dictionary).erase("cta.bond_abandon")
+	(m[1] as RealmShell).set_snapshot(only_slots)
+	if bar.is_shown():
+		return StageStopUITests._fail(m, "with one answer slot missing there is no bar (the snapshot decides)")
+	m[0].free()
+	return { "ok": true }
+
+
+static func _rects(shell: RealmShell, screen: StageExploreScreen) -> Array:
+	var out: Array = []
+	for n: String in ["ActionBar", "ReturnButton", "BarSlot", "AdvanceButton", "BottomHudRegion", "StepBudgetRow", "PackHudButton"]:
+		out.append(str(_vp(screen.get_node("%" + n) as Control)))
+	out.append(str(_vp(screen.get_node("HudStrip") as Control)))
+	for n: String in ["EchoBarFrame", "PartyCard", "EchoBarScroll"]:
+		out.append(str(_vp(shell.get_node("%" + n) as Control)))
+	out.append(str(_vp(shell.get_node("OverlayRoot") as Control)))
+	var cam := screen.get("camera") as Camera2D
+	out.append("%s %s" % [str(cam.position), str(cam.zoom)])
+	out.append(str(screen.call("_explore_spatial_rect", screen.get("_layout"))))
+	return out
+
+
+static func _t_nothing_moves() -> Dictionary:
+	for size: Vector2 in [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]:
+		var plain := _shell(size, _snap(false))
+		var with_bar := _shell(size, _snap(true))
+		var a := _rects(plain[1], plain[2])
+		var b := _rects(with_bar[1], with_bar[2])
+		var ok := a == b and _bar(with_bar[2]).is_shown() and not _bar(plain[2]).is_shown()
+		var error := "at %s the layout moved when the bar showed: %s vs %s" % [str(size), str(a), str(b)]
+		plain[0].free()
+		with_bar[0].free()
+		if not ok:
+			return { "ok": false, "error": error }
+	return { "ok": true }
+
+
+static func _t_guard() -> Dictionary:
+	var m := _bare(_snap(true))
+	var screen := m[1] as StageExploreScreen
+	var bar := _bar(screen)
+	var got: Array = []
+	screen.action_requested.connect(func(a: Dictionary) -> void: got.append(a))
+	var c := bar.choices()
+	if absf(c.guard_seconds - 0.30) > 0.0001:
+		return StageStopUITests._fail(m, "the guard is 0.30 s")
+	var now := [1000]
+	c.clock = func() -> int: return now[0]
+	c.arm()
+	c.secondary_button().pressed.emit()
+	c.primary_button().pressed.emit()
+	now[0] = 1299
+	c.secondary_button().pressed.emit()
+	if not got.is_empty() or not c.guard_active():
+		return StageStopUITests._fail(m, "no press may pass in the first 300 ms: %s" % str(got))
+	now[0] = 1300
+	c.secondary_button().pressed.emit()
+	if got.size() != 1:
+		return StageStopUITests._fail(m, "a press at 300 ms must pass once: %s" % str(got))
+	m[0].free()
+	return { "ok": true }
+
+
+static func _t_one_action() -> Dictionary:
+	for pair: Array in [["rescue", false], ["abandon", true]]:
+		var m := _bare(_snap(true))
+		var screen := m[1] as StageExploreScreen
+		var bar := _bar(screen)
+		var got: Array = []
+		screen.action_requested.connect(func(a: Dictionary) -> void: got.append(a))
+		var c := bar.choices()
+		c.guard_seconds = 0.0
+		var button := c.primary_button() if pair[1] else c.secondary_button()
+		button.pressed.emit()
+		button.pressed.emit()
+		(c.secondary_button() if pair[1] else c.primary_button()).pressed.emit()
+		var want := [{ "type": "stage.bond_interrupt.resolve", "choice": pair[0] }]
+		if got != want or not c.primary_button().disabled or not c.secondary_button().disabled:
+			return StageStopUITests._fail(m, "%s: want exactly %s and both buttons disabled, got %s" % [pair[0], str(want), str(got)])
+		screen.set_snapshot(_snap(true))
+		if c.primary_button().disabled or c.secondary_button().disabled:
+			return StageStopUITests._fail(m, "a snapshot that still holds the stop must let the Keeper answer again")
+		m[0].free()
+	return { "ok": true }
+
+
+static func _t_close_line() -> Dictionary:
+	var rows := _party()
+	var line := BondChoiceBar.close_line("e0", "Efua", rows)
+	if line != "Close to Efua: Sena Trusted, Kweku Friendly":
+		return { "ok": false, "error": "friends in the party only, best first; got '%s'" % line }
+	if BondChoiceBar.close_line("e1", "Sena", rows) != "" or BondChoiceBar.close_line("nobody", "X", rows) != "":
+		return { "ok": false, "error": "no close partners gives an empty line" }
+	var tie := _party()
+	tie[0]["bonds"] = [{ "echo_id": "e2", "name": "Kweku", "tier": 2, "tier_name": "Friendly" }, { "echo_id": "e1", "name": "Sena", "tier": 2, "tier_name": "Friendly" }]
+	if BondChoiceBar.close_line("e0", "Efua", tie) != "Close to Efua: Kweku Friendly, Sena Friendly":
+		return { "ok": false, "error": "ties sort by name so the line is stable" }
+	var strained := _party()
+	strained[0]["bonds"] = [{ "echo_id": "e3", "name": "Yaw", "tier": 1, "tier_name": "Warm" }, { "echo_id": "e1", "name": "Sena", "tier": -1, "tier_name": "Wary" }]
+	if BondChoiceBar.close_line("e0", "Efua", strained) != "":
+		return { "ok": false, "error": "only Friendly or higher counts as close" }
+	var m := _shell(Vector2(1280, 720), _snap(true))
+	var label := _bar(m[2]).get_node("%CloseLabel") as Label
+	if label.text != "Close to Efua: Sena Trusted, Kweku Friendly" or not label.visible:
+		return StageStopUITests._fail(m, "the bar must show the line, got '%s'" % label.text)
+	var lone := _snap(true)
+	for r: Dictionary in lone["data"]["party_preview"]:
+		r.erase("bonds")
+	(m[1] as RealmShell).set_snapshot(lone)
+	if label.visible or label.text != "":
+		return StageStopUITests._fail(m, "the line is hidden when there are no close partners")
+	m[0].free()
+	return { "ok": true }
+
+
+static func _t_words() -> Dictionary:
+	StageWhyText.text("ui", "bond_choice_close_to")
+	var ui: Dictionary = StageWhyText._data["ui"]
+	var old := str(ui.get("bond_choice_close_to", ""))
+	if old.is_empty():
+		return { "ok": false, "error": "ui.bond_choice_close_to must exist in the label map" }
+	ui["bond_choice_close_to"] = "Near {name}:"
+	var m := _shell(Vector2(1280, 720), _snap(true, ["Turn back", "Press on"]))
+	var bar := _bar(m[2])
+	var label_text := (bar.get_node("%CloseLabel") as Label).text
+	var rescue := bar.choices().secondary_button().text
+	var abandon := bar.choices().primary_button().text
+	ui["bond_choice_close_to"] = old
+	m[0].free()
+	var src := FileAccess.get_file_as_string("res://ui/components/BondChoiceBar.gd")
+	if label_text != "Near Efua: Sena Trusted, Kweku Friendly" or src.contains("Close to") or src.contains("Go back"):
+		return { "ok": false, "error": "the line must come from ui.bond_choice_close_to, got '%s'" % label_text }
+	if rescue != "Turn back" or abandon != "Press on":
+		return { "ok": false, "error": "the button words follow the cta slots, got '%s' and '%s'" % [rescue, abandon] }
+	return { "ok": true }
+
+
+static func _t_focus() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _snap(true))
+	var screen := m[2] as StageExploreScreen
+	var bar := _bar(screen)
+	var c := bar.choices()
+	var rescue := c.secondary_button()
+	var abandon := c.primary_button()
+	var got: Array = []
+	screen.action_requested.connect(func(a: Dictionary) -> void: got.append(a))
+	var now := [1000]
+	c.clock = func() -> int: return now[0]
+	c.arm()
+	bar.call("_process", 0.0)
+	if rescue.has_focus() or abandon.has_focus():
+		return StageStopUITests._fail(m, "no focus lands during the guard")
+	now[0] = 1300
+	bar.call("_process", 0.0)
+	if not rescue.has_focus():
+		return StageStopUITests._fail(m, "after the guard the focus lands on Go back (the safe answer)")
+	if rescue.find_next_valid_focus() != abandon or abandon.find_prev_valid_focus() != rescue:
+		return StageStopUITests._fail(m, "Tab order inside the bar is Go back, then Keep going")
+	if rescue.focus_mode != Control.FOCUS_ALL or abandon.focus_mode != Control.FOCUS_ALL:
+		return StageStopUITests._fail(m, "both answers take focus")
+	var sanctum := screen.get_node("%ReturnButton") as Button
+	var advance := screen.get_node("%AdvanceButton") as Button
+	if not sanctum.disabled or not advance.disabled or advance.has_focus() or sanctum.has_focus():
+		return StageStopUITests._fail(m, "Sanctum and Advance are disabled and hold no focus")
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	(m[0] as Viewport).push_input(esc)
+	if not got.is_empty() or not bar.is_shown():
+		return StageStopUITests._fail(m, "Escape does nothing")
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.physical_keycode = KEY_ENTER
+	enter.pressed = true
+	(m[0] as Viewport).push_input(enter)
+	var release := enter.duplicate() as InputEventKey
+	release.pressed = false
+	(m[0] as Viewport).push_input(release)
+	var accepted: bool = got.size() == 1 and got[0].get("choice", "") == "rescue"
+	m[0].free()
+	return { "ok": accepted, "error": "Enter on the focused Go back sends one rescue answer, got %s" % str(got) }
+
+
+static func _t_waiting() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _snap(true))
+	var shell := m[1] as RealmShell
+	var holder := shell.call("_card_for_id", "e0") as EchoCardItem
+	var party := shell.get_node("%PartyCard") as EchoCardItem
+	if holder == null or not holder.has_stop_glyph() or party.has_stop_glyph():
+		return StageStopUITests._fail(m, "the glyph of a party-cause stop sits on the distressed Echo's own card, not on the party card")
+	if not holder.is_stop_waiting() or party.is_stop_waiting():
+		return StageStopUITests._fail(m, "the holder shows the waiting ring")
+	for child in shell.get_node("%EchoBar").get_children():
+		if child is EchoCardItem and child != holder and (child as EchoCardItem).is_stop_waiting():
+			return StageStopUITests._fail(m, "only the holder waits")
+	var ring := holder.get_node("%WaitRing") as Control
+	if ring.get_parent() != holder.get_node("%StopGlyph") or not ring.show_behind_parent:
+		return StageStopUITests._fail(m, "the ring is drawn behind the existing glyph; no new glyph shape")
+	var live: bool = holder.get("_motion").get("_wait") != null and (holder.get("_motion").get("_wait") as Tween).is_valid()
+	if not live:
+		return StageStopUITests._fail(m, "with motion the ring breathes")
+	shell.set_snapshot(_snap(false))
+	if holder.is_stop_waiting():
+		return StageStopUITests._fail(m, "no ring once the snapshot has no bond stop")
+	StopMarkMotion.reduced = true
+	shell.set_snapshot(_snap(true))
+	var holder2 := shell.call("_card_for_id", "e0") as EchoCardItem
+	var wait_tween: Variant = holder2.get("_motion").get("_wait")
+	var still: bool = holder2.is_stop_waiting() and is_equal_approx((holder2.get_node("%WaitRing") as Control).modulate.a, 1.0) \
+		and (wait_tween == null or not (wait_tween as Tween).is_valid())
+	StopMarkMotion.reduced = false
+	m[0].free()
+	return { "ok": still, "error": "reduced motion: a static full ring and no tween" }
+
+
+static func _t_hold_cap() -> Dictionary:
+	var m := StageHazardCueTests._parked()
+	var screen := m[1] as StageExploreScreen
+	var data := StageHazardUITests._data(StageHazardCueTests.THREE_KNOWN)
+	var snap := _snap(true)
+	for k: String in ["party_preview", "bond_interrupt", "stop", "travel_why"]:
+		data[k] = snap["data"][k]
+	data["presentation"] = StageHazardCueTests.CAP_PRES
+	data["turn_count"] = 1
+	data["party_pos"] = { "col": 2, "row": 1 }
+	data["traveled_path"] = StageHazardCueTests.PATH
+	data["hazard_beats"] = StageHazardCueTests._three_noticed()
+	screen.set_snapshot({ "type": "flow.stage_explore", "data": data, "actions": snap["actions"] })
+	var bar := _bar(screen)
+	var holds: Dictionary = screen.call("_beat_holds", 3)
+	var raw := 1.5
+	var capped := 0.0
+	for h: float in holds.values():
+		capped += h
+	if holds.is_empty() or capped >= raw or absf(capped - 0.9) > 0.01:
+		return StageStopUITests._fail(m, "the fixture must hold longer than the cap: raw 1.5 s, capped %s" % str(holds))
+	if bar.is_shown():
+		return StageStopUITests._fail(m, "the bar waits for the walk and the mark")
+	var tw := screen.get("_travel_tween") as Tween
+	tw.custom_step(1.3)
+	if bar.is_shown():
+		return StageStopUITests._fail(m, "the bar must not show in the middle of the held walk")
+	tw.custom_step(60.0)
+	if not bar.is_shown() or not (screen.get_node("%AdvanceButton") as Button).disabled:
+		return StageStopUITests._fail(m, "the bar shows after the walk and Advance stays disabled")
+	var stop_tween := screen.get("_stop_tween") as Tween
+	if stop_tween != null and stop_tween.is_valid():
+		stop_tween.custom_step(600.0)
+	screen.call("_cut_effects")
+	screen.call("_finish_hazard_beats")
+	if not bar.is_shown() or not (screen.get_node("%AdvanceButton") as Button).disabled:
+		return StageStopUITests._fail(m, "no timer or cap may remove the bar before the snapshot clears the stop (D-13)")
+	screen.set_snapshot({ "type": "flow.stage_explore", "data": StageHazardUITests._data([]), "actions": {} })
+	var gone := not bar.is_shown()
+	m[0].free()
+	return { "ok": gone, "error": "the snapshot without the stop removes the bar" }
+
+
+static func _t_reload() -> Dictionary:
+	for _pass in range(2):
+		var m := _bare(_snap(true))
+		var bar := _bar(m[1])
+		var now := [5000]
+		bar.choices().clock = func() -> int: return now[0]
+		bar.choices().arm()
+		if not bar.is_shown() or not bar.choices().guard_active():
+			return StageStopUITests._fail(m, "a screen built on a pending stop shows the bar with the guard armed")
+		m[0].free()
+	return { "ok": true }
+
+
+## The runtime fixture of the bond stop, with every pair marked as met so the snapshot rows carry their bonds (the builder shows met pairs only).
+static func _rt_met(n: int) -> FlowRuntime:
+	var rt := StageBondInterruptTests._rt_c8(n)
+	for edge_v in rt.flow_ctx.save_data["sanctum"]["bonds"]:
+		(edge_v as Dictionary)["met"] = { "source": BondService.MET_SOURCE_LEGACY }
+	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+	return rt
+
+
+static func _t_dispatch() -> Dictionary:
+	for choice: String in ["rescue", "abandon"]:
+		var rt := _rt_met(3)
+		var before: Dictionary = rt.flow_ctx.last_snapshot
+		if not (before.get("data", {}) as Dictionary).has("bond_interrupt"):
+			return { "ok": false, "error": "the fixture must hold a waiting stop" }
+		var m := _shell(Vector2(1280, 720), before)
+		var shell := m[1] as RealmShell
+		var screen := m[2] as StageExploreScreen
+		var bar := _bar(screen)
+		var sent: Array = []
+		shell.action_requested.connect(func(a: Dictionary) -> void:
+			sent.append(a)
+			rt.dispatch(a))
+		var c := bar.choices()
+		c.guard_seconds = 0.0
+		var bond: Dictionary = before["data"]["bond_interrupt"]
+		var line := (bar.get_node("%CloseLabel") as Label).text
+		var name_text := str(bond["name"])
+		var expect := BondChoiceBar.close_line(str(bond["echo_id"]), name_text, before["data"]["party_preview"])
+		if name_text.is_empty() or expect.is_empty() or line != expect or not line.begins_with("Close to %s:" % name_text):
+			return StageStopUITests._fail(m, "%s: the bar names the Echo and her close partners from the snapshot: '%s' / '%s'" % [choice, line, expect])
+		var button := c.primary_button() if choice == "abandon" else c.secondary_button()
+		button.pressed.emit()
+		button.pressed.emit()
+		if sent.size() != 1 or sent[0].get("choice", "") != choice:
+			return StageStopUITests._fail(m, "%s: one action with the choice id, got %s" % [choice, str(sent)])
+		var after: Dictionary = rt.flow_ctx.last_snapshot
+		if (after.get("data", {}) as Dictionary).has("bond_interrupt") or str(after.get("type", "")) != FlowStateIds.STAGE_EXPLORE:
+			return StageStopUITests._fail(m, "%s: the answered snapshot has no stop" % choice)
+		shell.set_snapshot(after)
+		var benched := StageBondInterruptTests._bench(rt)
+		var out := shell.call("_card_for_id", str(bond["echo_id"])) as EchoCardItem
+		var ok_cards: bool = (out != null and out.pill_kind == "out") if choice == "abandon" else (benched.is_empty() and out != null and out.pill_kind != "out")
+		if bar.is_shown() or not ok_cards or (screen.get_node("%ReturnButton") as Button).disabled or (screen.get_node("%AdvanceButton") as Button).disabled:
+			return StageStopUITests._fail(m, "%s: after the answer the bar is gone, Advance and Sanctum work, and the card is %s" % [choice, "Out" if choice == "abandon" else "normal"])
+		m[0].free()
+	return { "ok": true }

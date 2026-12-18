@@ -16,6 +16,7 @@
 [ext_resource type="Texture2D" path="res://assets/sanctum/tiles/hazard/cues/board_cue_burning_plain_128x96.png" id="12_cue_burn_plain"]
 
 [ext_resource type="Shader" path="res://ui/shared/hazard_face_mask.gdshader" id="13_face_mask"]
+[ext_resource type="PackedScene" path="res://ui/components/BondChoiceBar.tscn" id="14_choicebar"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_face_mask"]
 shader = ExtResource("13_face_mask")
@@ -617,6 +618,10 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+
+[node name="BondChoiceBar" parent="TransientLayer/TransientRoot" instance=ExtResource("14_choicebar")]
+unique_name_in_owner = true
+layout_mode = 0
 
 [node name="BarkPopupLayer" parent="TransientLayer/TransientRoot" instance=ExtResource("7_barklayer") unique_id=5100000030]
 unique_name_in_owner = true

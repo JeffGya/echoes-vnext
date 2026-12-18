@@ -27,6 +27,7 @@ const CardBarkUITestsScript := preload("res://tests/CardBarkUITests.gd")
 const EchoPopoverUITestsScript := preload("res://tests/EchoPopoverUITests.gd")
 const TwoChoiceButtonsUITestsScript := preload("res://tests/TwoChoiceButtonsUITests.gd")
 const EchoOutCardUITestsScript := preload("res://tests/EchoOutCardUITests.gd")
+const BondChoiceBarUITestsScript := preload("res://tests/BondChoiceBarUITests.gd")
 
 @onready var snapshot_view: RichTextLabel = %SnapshotView
 @onready var renderer: UISnapshotRenderer = %UISnapshotRenderer
@@ -622,6 +623,7 @@ func _run_tests(parts: Array) -> void:
 	EchoPopoverUITestsScript.register(runner)
 	TwoChoiceButtonsUITestsScript.register(runner)
 	EchoOutCardUITestsScript.register(runner)
+	BondChoiceBarUITestsScript.register(runner)
 	RetreatTests.register(runner)        # UI-004
 	ArchetypeTests.register(runner)      # 9-archetype personality system
 	MaturityExpressionTests.register(runner)  # V2-PROG-006

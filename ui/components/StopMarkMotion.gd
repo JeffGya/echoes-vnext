@@ -12,6 +12,9 @@ var _host: Control
 var _settle: Tween
 var _press: Tween
 var _fade: Tween
+var _wait: Tween
+var _wait_ring: Control
+var _wait_pres: Dictionary = {}
 
 
 static func pres(p: Dictionary, key: String, fallback: float) -> float:
@@ -57,6 +60,8 @@ func settle(p: Dictionary, named: bool) -> void:
 	_settle.tween_property(_target, "modulate:a", 1.0, seconds * 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_settle.tween_property(_target, "scale", Vector2.ONE * over, seconds * 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_settle.chain().tween_property(_target, "scale", Vector2.ONE, seconds * 0.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if _wait_ring != null:
+		_settle.chain().tween_callback(func() -> void: wait(_wait_ring, true, _wait_pres))
 
 
 ## Fades the old mark out while the next walk runs, then calls `done`.
@@ -91,8 +96,29 @@ static func _set_brightness(level: float, node: Control) -> void:
 	node.modulate = Color(level, level, level, node.modulate.a)
 
 
+## The waiting cue (D-11): `ring` shows while `on`. The ring and the glyph breathe together (scale 1.00 to 1.06, ring alpha),
+## or stay still and full when `reduced`.
+func wait(ring: Control, on: bool, p: Dictionary) -> void:
+	_wait_ring = ring if on else null
+	_wait_pres = p
+	if _wait != null and _wait.is_valid():
+		_wait.kill()
+	_target.scale = Vector2.ONE
+	ring.visible = on
+	ring.modulate.a = 1.0
+	if not on or reduced:
+		return
+	var half := pres(p, "wait_ring_seconds", 1.6) * 0.5
+	_target.pivot_offset = _target.size * 0.5
+	_wait = ring.create_tween().set_loops().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_wait.tween_property(ring, "modulate:a", pres(p, "wait_ring_low", 0.45), half)
+	_wait.tween_property(_target, "scale", Vector2.ONE * pres(p, "wait_breath_scale", 1.06), half)
+	_wait.chain().tween_property(ring, "modulate:a", 1.0, half)
+	_wait.tween_property(_target, "scale", Vector2.ONE, half)
+
+
 func stop() -> void:
-	for t in [_settle, _press, _fade]:
+	for t in [_settle, _press, _fade, _wait]:
 		if t != null and t.is_valid():
 			t.kill()
 	_fade = null

@@ -38,6 +38,9 @@ const HarnessScene := preload("res://scripts/screenshot_harness.tscn")
 const SanctumHarnessScene := preload("res://scripts/screenshot_harness_sanctum.tscn")
 const AppRootScene := preload("res://ui/Approot.tscn")
 const SETTLE_FRAMES := 45
+## The real runtime of a bond fixture: real_bond:before builds it (the stop waits), real_bond:rescue and real_bond:abandon answer through the real handler.
+## The trigger flag is turned on inside that runtime only; data/balance.json stays off.
+var _bond_rt: FlowRuntime = null
 
 
 func _initialize() -> void:
@@ -122,6 +125,13 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 				if res_parts[1] == "frozen" and (res_event["lost"] as Array).is_empty():
 					push_error("real_resolve:frozen: the chooser did not freeze, so this still is NOT a frozen card")
 				shell.call("set_snapshot", res_snap)
+		elif snap is String and (snap as String).begins_with("real_bond:"):
+			var bond_step := (snap as String).substr(10)
+			if bond_step == "before" or _bond_rt == null:
+				_bond_rt = BondChoiceBarUITests._rt_met(4)
+			if bond_step != "before":
+				_bond_rt.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": bond_step })
+			shell.call("set_snapshot", _bond_rt.flow_ctx.last_snapshot)
 		elif snap is String and (snap as String).begins_with("wait:"):
 			for _w in range(int((snap as String).substr(5))):
 				await process_frame
@@ -133,6 +143,16 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 	for _i in range(SETTLE_FRAMES):
 		await process_frame
 
+	if fixture_name.begins_with("bond_choice") and _bond_rt != null:
+		var bar_node := harness.find_child("BondChoiceBar", true, false) as Control
+		var frame_node := harness.find_child("EchoBarFrame", true, false) as Control
+		var steps_node := harness.find_child("StepBudgetRow", true, false) as Control
+		var row_node := harness.find_child("ActionBar", true, false) as Control
+		if bar_node != null and bar_node.visible:
+			for dbg in ["Who", "Choices", "SecondaryButton", "CloseLabel", "InitialBox", "Row"]:
+				var dn := bar_node.find_child(dbg, true, false) as Control
+				print("MIN %s %s size %s" % [dbg, str(dn.get_combined_minimum_size()), str(dn.size)])
+			print("RECTS bar=%s steps=%s row=%s cards_top=%s" % [str(bar_node.get_global_rect()), str(steps_node.get_global_rect()), str(row_node.get_global_rect()), str(frame_node.get_global_rect().position.y)])
 	var file_name := fixture_name if profile.is_empty() else "%s_%s" % [fixture_name, profile]
 	var path := out_dir.path_join(file_name + ".png")
 	var err := root.get_texture().get_image().save_png(path)
@@ -312,6 +332,11 @@ func _fixtures() -> Dictionary:
 		"out_card_path": [_out_path_snap()],
 		"out_card_path_popover": [_out_path_snap(), "popover:e1"],
 		"out_card_fight": [_out_fight_snap()],
+		# D2: the bond stop's choice bar and waiting mark, from the real runtime (flag on in the fixture runtime only).
+		"bond_choice": ["real_bond:before"],
+		"bond_choice_reduced": ["reduced:1", "real_bond:before"],
+		"bond_choice_rescued": ["real_bond:before", "real_bond:rescue"],
+		"bond_choice_abandoned": ["real_bond:before", "real_bond:abandon"],
 		"combat_pace_full":    [_combat(3, _with(recover, "pace_state", "full"))],
 		"combat_pace_partial": [_combat(6, _with(recover, "pace_state", "partial"))],
 		"combat_pace_none":    [_combat(9, _with(recover, "pace_state", "none"))],

@@ -90,6 +90,8 @@ var _cached_back_action:    Dictionary = {}
 var _cached_stage_complete_action: Dictionary = {}
 var _cached_advance_action: Dictionary = {}
 var _cached_return_action:  Dictionary = {}
+# The two answers of a waiting bond stop, from the snapshot's cta slots: choice id -> slot. Empty when no stop waits.
+var _bond_actions: Dictionary = {}
 var _cached_carry_preview:  Dictionary = {}
 # The standoff card asked for the return confirmation: it opens once per request, not on every refresh.
 var _return_confirm_opened := false
@@ -261,6 +263,7 @@ var _cam_focus := Vector2.ZERO
 @onready var _choice_btn_1:       Button         = %ChoiceButton1
 @onready var _transition_flash:   ColorRect      = %TransitionFlash
 @onready var _transient_layer:    CanvasLayer    = $TransientLayer
+@onready var _choice_bar:         BondChoiceBar  = %BondChoiceBar
 
 # ─── Contact conversation @onready refs ──────────────────────────────────────
 @onready var _dim_overlay:             ColorRect      = $DimOverlay
@@ -331,6 +334,8 @@ func _ready() -> void:
 	_stage_complete_btn.pressed.connect(_on_stage_complete_pressed)
 	_advance_btn.pressed.connect(_on_advance_pressed)
 	_return_btn.pressed.connect(_on_return_pressed)
+	_choice_bar.answered.connect(_on_bond_answered)
+	_action_bar.item_rect_changed.connect(_place_choice_bar)
 	_pack_hud.set_on_dark(true)
 	_pack_hud.toggle_requested.connect(func() -> void:
 		if not _ambush_locked:
@@ -348,6 +353,7 @@ func _ready() -> void:
 func set_layout(layout: Dictionary) -> void:
 	_layout = layout.duplicate(true)
 	_apply_responsive_layout()
+	_place_choice_bar()
 	# Preview is a fit-to-safe-body composition, so live profile changes refit it.
 	if _current_mode == &"preview" and _current_map_size.x > 0 and _current_map_size.y > 0:
 		_build_preview(_current_map_size.x, _current_map_size.y)
@@ -414,6 +420,10 @@ func _enter_preview_mode(data: Dictionary, actions: Dictionary) -> void:
 	_last_party_col = -1
 	_last_party_row = -1
 	_pointer.reset()
+	_bond_actions = {}
+	_choice_bar.dismiss()
+	_party_layer.call("set_waiting", false)
+	_cover_action_row(false)
 	_sync_world_visibility()
 	_stage_info.modulate = Color.WHITE
 	_stage_info.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -522,6 +532,12 @@ func _enter_preview_mode(data: Dictionary, actions: Dictionary) -> void:
 
 func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 	_cancel_preview_transition()
+	var bond_pending := not _dict_or_empty(data.get("bond_interrupt", {})).is_empty()
+	if not bond_pending:
+		_bond_actions = {}
+		_choice_bar.dismiss()
+		_party_layer.call("set_waiting", false)
+		_cover_action_row(false)
 	_current_mode = &"explore"
 	_stage_info.hide()
 	_stage_info.modulate = Color.WHITE
@@ -672,7 +688,7 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 		_travel_tween.tween_callback(_begin_stop_beats)
 
 		# The mark lands first: an overlay opens when the stop beats end, and never before the hold.
-		if _explore_requests_modal(data, actions):
+		if _explore_requests_modal(data, actions) or bond_pending:
 			_travel_tween.tween_interval(maxf(_pres("overlay_hold_seconds", 0.0), float(_stop_plan["ready_at"])))
 		_pending_overlay_data    = data
 		_pending_overlay_actions = actions
@@ -721,7 +737,7 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 	_advance_allowed = not bool(adv.get("disabled", false))
 	_ambush_locked = not _ambush_to_handle(data, actions).is_empty()
 	_advance_btn.disabled = not _advance_allowed or is_travel or _ambush_locked
-	_return_btn.disabled = _ambush_locked
+	_return_btn.disabled = _ambush_locked or bond_pending
 	_cached_advance_action = { "type": "stage.advance_turn" }
 	_cached_return_action  = { "type": "stage.return_home" }
 	_cached_carry_preview  = _dict_or_empty(data.get("carry_home_preview", {}))
@@ -765,6 +781,7 @@ func _apply_pending_overlay() -> void:
 
 
 func _apply_overlay_from(data: Dictionary, actions: Dictionary) -> void:
+	_sync_choice_bar(data, actions)
 	# Contact conversation takes priority over all other overlays
 	var cp_v: Variant = data.get("contact_pending", {})
 	var cp: Dictionary = cp_v if cp_v is Dictionary else {}
@@ -824,6 +841,55 @@ func _apply_overlay_from(data: Dictionary, actions: Dictionary) -> void:
 		_sit_overlay.hide()
 		_ignore_btn.visible = false
 		_choice_container.visible = false
+
+
+# ─── Bond stop choice (D-07) ─────────────────────────────────────────────────
+
+## The choice bar shows while the snapshot holds data.bond_interrupt and leaves when a snapshot does not. Nothing here uses a timer,
+## so no hold cap can cut the stop (D-13). It is an overlay on layer 30: it moves no layout, camera or HUD rect.
+func _sync_choice_bar(data: Dictionary, actions: Dictionary) -> void:
+	var bond := _dict_or_empty(data.get("bond_interrupt", {}))
+	var rescue := _dict_or_empty(actions.get("cta.bond_rescue", {}))
+	var abandon := _dict_or_empty(actions.get("cta.bond_abandon", {}))
+	if bond.is_empty() or rescue.is_empty() or abandon.is_empty():
+		_bond_actions = {}
+		_choice_bar.dismiss()
+		_party_layer.call("set_waiting", false)
+		_cover_action_row(false)
+		return
+	_party_layer.call("set_waiting", true)
+	_cover_action_row(true)
+	_bond_actions = { BondChoiceBar.RESCUE: rescue, BondChoiceBar.ABANDON: abandon }
+	_choice_bar.presentation = _presentation
+	var rows_v: Variant = data.get("party_preview", [])
+	_choice_bar.present(bond, rows_v if rows_v is Array else [], str(rescue.get("label", "")), str(abandon.get("label", "")))
+	_place_choice_bar()
+
+
+## The bar is in front of the Sanctum button and Advance (both disabled by the snapshot). The bar keeps a gap above the cards, so its
+## bottom edge sits above the row's bottom edge; the two buttons and the Steps row (the bar would cut it) are drawn clear. Visibility only: no rect moves.
+func _cover_action_row(on: bool) -> void:
+	_return_btn.modulate.a = 0.0 if on else 1.0
+	_advance_btn.modulate.a = 0.0 if on else 1.0
+	_step_budget_row.modulate.a = 0.0 if on else 1.0
+
+
+## Covers the action row (Sanctum button to Advance), in the bar's own layer space, and keeps a gap above the Echo bar frame.
+func _place_choice_bar() -> void:
+	if _choice_bar == null or not _choice_bar.is_shown() or _action_bar.size.x < 1.0:
+		return
+	var size_v: Variant = _layout.get("logical_size", Vector2.ZERO)
+	var height := (size_v as Vector2).y if size_v is Vector2 and (size_v as Vector2).y > 0.0 else get_viewport_rect().size.y
+	var row := _action_bar.get_global_rect()
+	var region := _bottom_hud_region.get_global_rect()
+	_choice_bar.place(row, region.end.y + _CHROME_SEPARATION, height)
+
+
+func _on_bond_answered(choice: String) -> void:
+	var slot: Dictionary = _dict_or_empty(_bond_actions.get(choice, {}))
+	if slot.is_empty():
+		return
+	action_requested.emit({ "type": str(slot.get("type", "")), "choice": str(slot.get("choice", choice)) })
 
 
 # ─── Ambush hand-off (D-97, D-98) ────────────────────────────────────────────

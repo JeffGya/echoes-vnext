@@ -362,6 +362,13 @@ func _update_stop_mark(snap: Dictionary) -> void:
 	else:
 		_party_card.set_stop_glyph("", party_name)
 	_stop_holder = holder if holder != null else (_party_card if kind != "" else null)
+	# D-11: while a bond stop waits for the answer, the holder's mark shows the waiting ring.
+	var bond_v: Variant = data.get("bond_interrupt", {})
+	var waiting := bond_v is Dictionary and not (bond_v as Dictionary).is_empty() and kind != ""
+	for child in _echo_bar.get_children():
+		if child is EchoCardItem:
+			(child as EchoCardItem).set_stop_waiting(waiting and child == _stop_holder)
+	_party_card.set_stop_waiting(waiting and _party_card == _stop_holder)
 	if _stop_holder == null:
 		_mark_hidden = false
 		_why_card.close()

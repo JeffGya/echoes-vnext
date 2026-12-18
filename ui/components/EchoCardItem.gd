@@ -28,6 +28,9 @@ const _SPIRIT_PANEL_STYLE: StyleBox = preload("res://ui/components/EchoCardSpiri
 # Mist Blue accent border applied only to the combat RECRUITED_ALLY slot. Authored declaratively
 # as a standalone StyleBox resource; script only toggles it on for the ally variant.
 const _ALLY_PANEL_STYLE: StyleBox = preload("res://ui/components/EchoCardAllyAccent.tres")
+# The waiting ring takes its colour here (D-65): gold on an Echo card, ink on the parchment party card.
+const _WAIT_GOLD := Color(0.831, 0.686, 0.216, 1.0)
+const _WAIT_INK := Color(0.239, 0.157, 0.09, 1.0)
 
 @onready var hp_bar: ProgressBar     = %HpBar
 @onready var hp_label: Label         = %HpLabel
@@ -40,6 +43,7 @@ const _ALLY_PANEL_STYLE: StyleBox = preload("res://ui/components/EchoCardAllyAcc
 @onready var ally_badge: Label       = %AllyBadge
 @onready var companion_tag: Label    = %CompanionTag
 @onready var _stop_glyph: TextureRect = %StopGlyph
+@onready var _wait_ring: Panel = %WaitRing
 @onready var _party_glyph_slot: Control = %PartyGlyphSlot
 @onready var party_label: Label = %PartyLabel
 @onready var _token_disc: Panel = %TokenDisc
@@ -152,6 +156,7 @@ func set_stop_glyph(kind: String, accessible_name: String = "") -> void:
 	_stop_glyph.texture = tex
 	_stop_glyph.visible = tex != null
 	_stop_glyph.modulate = Color.WHITE
+	_motion.wait(_wait_ring, false, presentation)
 	focus_mode = Control.FOCUS_ALL if tex != null or _is_party or opens_details else Control.FOCUS_NONE
 	accessibility_name = party_label.text if _is_party else (accessible_name if tex != null else _out_accessible_name())
 
@@ -268,6 +273,16 @@ func set_bond_tag_text_px(px: int) -> void:
 
 func stop_glyph_rect() -> Rect2:
 	return _stop_glyph.get_global_rect()
+
+
+## The mark waits for the Keeper's answer: a ring round the glyph. Only a card that holds a glyph shows it.
+func set_stop_waiting(on: bool) -> void:
+	_wait_ring.self_modulate = _WAIT_INK if _is_party else _WAIT_GOLD
+	_motion.wait(_wait_ring, on and _stop_glyph.visible, presentation)
+
+
+func is_stop_waiting() -> bool:
+	return _wait_ring.visible
 
 
 func has_stop_glyph() -> bool:
