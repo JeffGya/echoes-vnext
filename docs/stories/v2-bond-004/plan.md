@@ -210,3 +210,5 @@ Frontend tests: `stage_stop_ui` (a `cause party` case, kind count stays 7), `haz
 - Benching touches the death record rules and the stipend. P0(d) must find the one spawn place.
 - A missing shared refusal getter is a blocker (C1), not a reason to copy a lookalike.
 - Adding a snapshot key while a bond stop is not pending would move the `stage_explore` golden. Check by running.
+
+- Phase D addition (D-102): after the D2 UI steps and before D3, run the bond source-of-truth audit (all hard-coded bond values outside BondService), then fix every place found. No guard test (D-101).
