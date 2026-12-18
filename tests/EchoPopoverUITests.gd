@@ -18,9 +18,10 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("echo_popover_ui/nothing_moves_and_it_sits_above_its_card_three_sizes", Callable(EchoPopoverUITests, "_t_nothing_moves"))
 	runner.register_test("echo_popover_ui/sizes_are_shares_with_floor_and_cap", Callable(EchoPopoverUITests, "_t_sizes"))
 	runner.register_test("echo_popover_ui/echo_without_bonds_shows_the_empty_line", Callable(EchoPopoverUITests, "_t_no_bonds"))
-	runner.register_test("echo_popover_ui/layers_chrome_below_modal_host", Callable(EchoPopoverUITests, "_t_layers"))
-	runner.register_test("echo_popover_ui/card_with_the_stop_mark_keeps_the_why_card", Callable(EchoPopoverUITests, "_t_why_kept"))
+	runner.register_test("echo_popover_ui/layers_popover_above_hud_below_modal_host", Callable(EchoPopoverUITests, "_t_layers"))
+	runner.register_test("echo_popover_ui/card_with_the_stop_mark_opens_why_then_bonds", Callable(EchoPopoverUITests, "_t_why_kept"))
 	runner.register_test("echo_popover_ui/party_screen_renders_rows_through_the_shared_component", Callable(EchoPopoverUITests, "_t_party"))
+	runner.register_test("echo_popover_ui/stacked_name_tag_holds_a_long_name", Callable(EchoPopoverUITests, "_t_long_tag"))
 
 
 static func _bonds() -> Array:
@@ -304,20 +305,34 @@ static func _t_layers() -> Dictionary:
 	var chrome := (m[1] as Node).get_node("ChromeLayer") as CanvasLayer
 	var modal_scene := load("res://ui/AppRoot.tscn") as PackedScene
 	var text := FileAccess.get_file_as_string("res://ui/AppRoot.tscn")
-	var ok := chrome.layer == 20 and chrome.is_ancestor_of(_pop(m[1])) and text.contains("layer = 40") and modal_scene != null
+	# D-96: the popover covers the path HUD (layer 30, where the choice bar sits) as in mockup v4, and stays below the modal host (40).
+	var pop_layer := (m[1] as Node).get_node("PopoverLayer") as CanvasLayer
+	var hud_text := FileAccess.get_file_as_string("res://ui/screens/venture/StageExploreScreen.tscn")
+	var ok := chrome.layer == 20 and pop_layer.layer == 35 and pop_layer.is_ancestor_of(_pop(m[1])) and hud_text.contains("layer = 30") \
+		and text.contains("layer = 40") and modal_scene != null
 	m[0].free()
-	return { "ok": ok, "error": "popover must live on ChromeLayer (20), below the modal host (40)" }
+	return { "ok": ok, "error": "popover must live on its own layer (35): above the chrome (20) and the path HUD (30), below the modal host (40)" }
 
 
+## Jeff 2026-12-18 (D-96): one popover per card. The card that holds the stop glyph opens it with the Why section first, then Bonds;
+## EchoPopover itself holds no stop logic (the shell builds the WhySection).
 static func _t_why_kept() -> Dictionary:
-	var m := _shell(Vector2(1280, 720), _snap())
+	var snap := _snap()
+	snap["data"]["stop"] = { "kind": "capacity_spent", "col": 1, "row": 1, "echo_id": "e0" }
+	snap["data"]["travel_why"]["stop_kind"] = "capacity_spent"
+	snap["data"]["travel_why"]["named_echo_name"] = "Echo 0"
+	var m := _shell(Vector2(1280, 720), snap)
 	var shell := m[1] as RealmShell
 	var card := _card(shell, "e0")
-	card.set_stop_glyph("capacity_spent", "x")
 	card.card_pressed.emit("e0")
-	var ok := not _pop(shell).is_open()
+	var pop := _pop(shell)
+	var why := pop.section_content(0) as WhySection
+	var ok := card.has_stop_glyph() and pop.is_open() and pop.section_titles() == [StageWhyText.text("ui", "popover_why_title"), StageWhyText.text("ui", "popover_bonds_title")] \
+		and why != null and pop.section_content(1) is BondsSection and pop.close_button().accessibility_name == StageWhyText.text("ui", "close_why")
+	var src := FileAccess.get_file_as_string("res://ui/components/EchoPopover.gd")
+	ok = ok and not src.contains("stop") and not src.contains("Why")
 	m[0].free()
-	return { "ok": ok, "error": "a card that holds the stop mark keeps its why card and opens no popover" }
+	return { "ok": ok, "error": "the glyph holder opens its popover with Why then Bonds, and EchoPopover.gd names no stop logic" }
 
 
 static func _t_party() -> Dictionary:
@@ -332,3 +347,20 @@ static func _t_party() -> Dictionary:
 	ok = ok and section.empty_shown()
 	screen.queue_free()
 	return { "ok": ok, "error": "the party screen must show its bond rows through BondsSection" }
+
+
+## The popover's stacked name tag widens for a long name, so the name is never cut at both ends (real names, D-96 screenshots).
+static func _t_long_tag() -> Dictionary:
+	var snap := _snap()
+	snap["data"]["party_preview"][0]["bonds"] = [{ "echo_id": "p1", "name": "Emmanuel Agyapong", "tier": 3, "tier_name": "Trusted", "strength": 55, "bond_type": "friend" }]
+	var m := _shell(Vector2(1280, 720), snap)
+	var shell := m[1] as RealmShell
+	_card(shell, "e0").card_pressed.emit("e0")
+	StageStopUITests._settle_layout(_pop(shell))
+	var row := (_pop(shell).section_content(0) as BondsSection).rows()[0]
+	var tag := row.get_node("%BondNameTag") as Control
+	var label := row.get_node("%BondEchoNameLabel") as Label
+	var ok := tag.size.x >= label.get_minimum_size().x and _pop(shell).frame_rect().encloses(tag.get_global_rect())
+	var error := "tag %s must hold the name %s inside the popover" % [str(tag.size), str(label.get_minimum_size())]
+	m[0].free()
+	return { "ok": ok, "error": error }

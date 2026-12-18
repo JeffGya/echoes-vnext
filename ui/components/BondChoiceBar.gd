@@ -26,11 +26,14 @@ var _base_position := Vector2.ZERO
 var _enter: Tween
 var _last_place: Array = []
 var _placing := false
+# The close partners as [name, tier word], best first, and the hurt Echo's name: the close line is fitted from them.
+var _close_entries: Array = []
+var _close_who := ""
 
 @onready var _name_label: Label = %NameLabel
 @onready var _initial_label: Label = %InitialLabel
 @onready var _cause_label: Label = %CauseLabel
-@onready var _close_label: Label = %CloseLabel
+@onready var _close_label: RichTextLabel = %CloseLabel
 @onready var _choices: TwoChoiceButtons = %Choices
 @onready var _back_title: Label = %BackTitle
 @onready var _keep_title: Label = %KeepTitle
@@ -61,10 +64,12 @@ func present(interrupt: Dictionary, preview: Array, rescue_label: String, abando
 	var cause := cause_line(str(interrupt.get("cause", "")), who)
 	_cause_label.text = cause
 	_cause_label.visible = not cause.is_empty()
-	var line := close_line(str(interrupt.get("echo_id", "")), who, preview)
-	_close_label.text = line
+	_close_entries = close_entries(str(interrupt.get("echo_id", "")), preview)
+	_close_who = who
+	var line := _close_plain(_close_entries.size())
 	_close_label.tooltip_text = line
 	_close_label.visible = not line.is_empty()
+	_fit_close_line()
 	_choices.setup("", "", [ABANDON, RESCUE])
 	_back_title.text = rescue_label
 	_keep_title.text = abandon_label
@@ -152,8 +157,14 @@ static func _cost(group: Control, on: bool, text: String) -> String:
 
 
 ## The line "<close-to words> Sena Trusted, Kweku Friendly". Only partners who stand in the party and are close; "" when none.
-## The words come from the label map. The tier word is the row's tier_name. The bar shows two lines at most; the tooltip holds the rest.
+## The words come from the label map. The tier word is the row's tier_name. This full line is the tooltip and the accessible name.
 static func close_line(echo_id: String, who: String, preview: Array) -> String:
+	var entries := close_entries(echo_id, preview)
+	return _line(who, entries, entries.size(), false)
+
+
+## The close partners as [name, tier word], best tier first, ties by name.
+static func close_entries(echo_id: String, preview: Array) -> Array:
 	var in_party: Dictionary = {}
 	var own_bonds: Array = []
 	for row_v in preview:
@@ -163,14 +174,67 @@ static func close_line(echo_id: String, who: String, preview: Array) -> String:
 			own_bonds = row.get("bonds", [])
 	var close: Array = own_bonds.filter(func(b: Variant) -> bool:
 		return b is Dictionary and in_party.has(str((b as Dictionary).get("echo_id", ""))) and int((b as Dictionary).get("tier", 0)) >= CLOSE_TIER)
-	if close.is_empty():
-		return ""
 	close.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a.get("tier", 0)) > int(b.get("tier", 0)) if int(a.get("tier", 0)) != int(b.get("tier", 0)) else str(a.get("name", "")) < str(b.get("name", "")))
+	return close.map(func(b: Dictionary) -> Array: return [str(b.get("name", "")), str(b.get("tier_name", ""))])
+
+
+## The first `shown` entries, then "and N more" for the rest. `bold` marks the names for the RichTextLabel (mockup v4).
+static func _line(who: String, entries: Array, shown: int, bold: bool) -> String:
+	if entries.is_empty():
+		return ""
 	var parts: PackedStringArray = []
-	for b: Dictionary in close:
-		parts.append("%s %s" % [str(b.get("name", "")), str(b.get("tier_name", ""))])
-	return "%s %s" % [StageWhyText.text("ui", "bond_choice_close_to").replace("{name}", who), ", ".join(parts)]
+	for i in mini(shown, entries.size()):
+		var name: String = entries[i][0]
+		parts.append(("[b]%s[/b] %s" if bold else "%s %s") % [name.replace("[", "[lb]") if bold else name, entries[i][1]])
+	var head := StageWhyText.text("ui", "bond_choice_close_to").replace("{name}", who)
+	var tail := ", ".join(parts)
+	if shown < entries.size():
+		tail += " " + StageWhyText.text("ui", "bond_choice_close_more").replace("{n}", str(entries.size() - shown))
+	return "%s %s" % [head.replace("[", "[lb]") if bold else head, tail]
+
+
+func _close_plain(shown: int) -> String:
+	return _line(_close_who, _close_entries, shown, false)
+
+
+## Shows as many whole entries as fit two lines at the label's width; the rest become "and N more". Never cuts a word.
+## When not even one entry fits (the narrow 960 x 540 bar), the line is the card's own "N close" tag word.
+func _fit_close_line() -> void:
+	var width := _close_label.custom_minimum_size.x
+	var shown := _close_entries.size()
+	while shown > 0 and _close_lines(_line(_close_who, _close_entries, shown, true), width) > 2:
+		shown -= 1
+	var want := _line(_close_who, _close_entries, shown, true) if shown > 0 \
+		else StageWhyText.text("ui", "bond_tag_close").replace("{n}", str(_close_entries.size()))
+	if _close_entries.is_empty():
+		want = ""
+	# The height is set from the same measure, not from the label's own fit: its first layout pass would see the wrong width.
+	var lines := maxi(1, _close_lines(want, width))
+	var font := _close_label.get_theme_font("normal_font")
+	var font_size := _close_label.get_theme_font_size("normal_font_size")
+	_close_label.custom_minimum_size.y = lines * font.get_height(font_size) + (lines - 1) * _close_label.get_theme_constant("line_separation")
+	if _close_label.text != want:
+		_close_label.text = want
+
+
+## Lines the close line takes at `width`: the names in the bold face, the rest in the regular face, wrapped at word bounds as the label does.
+func _close_lines(bbcode: String, width: float) -> int:
+	var para := TextParagraph.new()
+	para.width = width
+	para.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+	var regular := _close_label.get_theme_font("normal_font")
+	var bold := _close_label.get_theme_font("bold_font")
+	var regular_size := _close_label.get_theme_font_size("normal_font_size")
+	var bold_size := _close_label.get_theme_font_size("bold_font_size")
+	var chunks := bbcode.split("[b]")
+	for i in chunks.size():
+		var pair := chunks[i].split("[/b]") if i > 0 else PackedStringArray(["", chunks[i]])
+		if not pair[0].is_empty():
+			para.add_string(pair[0].replace("[lb]", "["), bold, bold_size)
+		if pair.size() > 1 and not pair[1].is_empty():
+			para.add_string(pair[1].replace("[lb]", "["), regular, regular_size)
+	return para.get_line_count()
 
 
 ## `slot` is the action row's slot between the Sanctum button and Advance, and `center_y` the row's middle, in this bar's parent space.
@@ -187,6 +251,7 @@ func place(slot: Rect2, center_y: float, logical_height: float) -> void:
 	_choices.apply_layout({ "logical_size": Vector2(0.0, logical_height) })
 	var text_w := maxf(96.0, slot.size.x - get_theme_stylebox("panel").get_minimum_size().x - 12.0 - (2.0 * button_w + 12.0) - 36.0 - 8.0)
 	_close_label.custom_minimum_size.x = text_w
+	_fit_close_line()
 	_last_place = [slot, center_y, logical_height]
 	custom_minimum_size = Vector2(slot.size.x, bar_h)
 	size = Vector2(slot.size.x, maxf(bar_h, get_combined_minimum_size().y))

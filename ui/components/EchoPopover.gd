@@ -30,12 +30,13 @@ func _ready() -> void:
 	_close.pressed.connect(close)
 
 
-## Starts a fresh content: the header from `header` ({ name, hp, max_hp, status }) and no sections.
+## Starts a fresh content: the header from `header` ({ name, hp, max_hp, status, initials }) and no sections.
+## `initials` is optional; the first two letters of the name stand in for it.
 func begin(header: Dictionary, close_name: String = "") -> void:
 	clear_sections()
 	var name_str := str(header.get("name", ""))
 	_name.text = name_str
-	_initials.text = name_str.substr(0, 2).to_upper()
+	_initials.text = str(header.get("initials", name_str.substr(0, 2).to_upper()))
 	_status.text = str(header.get("status", ""))
 	_status.visible = not _status.text.is_empty()
 	var has_hp := header.has("hp") and header.has("max_hp")
@@ -85,6 +86,11 @@ func hp_text() -> String:
 
 func close_button() -> Button:
 	return _close
+
+
+## The width a section gets inside a popover of `width`.
+func content_width(width: float) -> float:
+	return width - _frame.get_theme_stylebox("panel").get_minimum_size().x
 
 
 func frame_rect() -> Rect2:

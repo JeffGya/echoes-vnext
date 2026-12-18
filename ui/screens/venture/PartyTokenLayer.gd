@@ -13,7 +13,6 @@ const CombatTokenPresentationStateScript := preload("res://ui/screens/combat/Com
 const ACTOR_ID      := "party"
 const TOKEN_RADIUS  := 18.0
 const TOKEN_COLOR   := Color(0.20, 0.45, 0.90)   # echo-faction blue — matches combat echo tokens
-const SHADOW_OFFSET := Vector2(3.0, 5.0)
 const SHADOW_COLOR  := Color(0.0, 0.0, 0.0, 0.38)
 const OUTLINE_COLOR := Color(0.0, 0.0, 0.0, 0.65)
 const LABEL_COLOR   := Color.WHITE
@@ -45,6 +44,12 @@ func set_waiting(on: bool) -> void:
 	_waiting = on
 	_wait_t = 0.0
 	queue_redraw()
+
+
+## The flat ground shadow under the token, in token space: mockup v4 draws a 40 x 16 ellipse 20 below the centre of a 50 token.
+static func shadow_rect() -> Rect2:
+	var d := TOKEN_RADIUS * 2.0
+	return Rect2(Vector2(-0.4 * d, 0.4 * d - 0.16 * d), Vector2(0.8 * d, 0.32 * d))
 
 
 ## Multiplies the drawn size of the token. 1.0 in explore; 1 / BoardRoot scale in preview.
@@ -96,8 +101,8 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var pos: Vector2 = display_position()
 	draw_set_transform(pos, 0.0, Vector2(_token_scale, _token_scale))
-	# Shadow
-	draw_circle(SHADOW_OFFSET, TOKEN_RADIUS * 0.85, SHADOW_COLOR)
+	var shadow := shadow_rect()
+	draw_ellipse(shadow.get_center(), shadow.size.x * 0.5, shadow.size.y * 0.5, SHADOW_COLOR)
 	# Body
 	draw_circle(Vector2.ZERO, TOKEN_RADIUS, TOKEN_COLOR)
 	if _flash > 0.0:

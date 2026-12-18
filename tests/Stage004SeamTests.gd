@@ -3499,6 +3499,11 @@ static func _t_hidden_realm_chrome_does_not_block_sanctum_nav() -> Dictionary:
 	}
 	sanctum.set_layout(layout)
 	realm.set_layout(layout)
+	# The bottom band sizes the frame to its cards (D-94), so the Realm needs a party for its bar to cover the Party target.
+	var party: Array = []
+	for index in range(5):
+		party.append({ "name": "Echo %d" % index, "rank": 1, "calling_origin": "Warden", "emotional_status": "Steady" })
+	realm.call("_update_echo_bar", { "type": "flow.stage", "data": { "party_preview": party } })
 	sanctum.set_snapshot({
 		"type": "flow.sanctum",
 		"meta": { "t": 1 },

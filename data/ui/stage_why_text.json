@@ -79,6 +79,8 @@
 		"bond_cost_thinner": "Thinner",
 		"advance_waiting": "Waiting",
 		"pill_needs_help": "Needs help",
-		"popover_why_title": "Why"
+		"popover_why_title": "Why",
+		"advance_rest_here": "Rest here",
+		"bond_choice_close_more": "and {n} more"
 	}
 }

@@ -68,15 +68,15 @@ layout_mode = 2
 theme_type_variation = &"BondBarCause"
 text_overrun_behavior = 3
 
-[node name="CloseLabel" type="Label" parent="Row/Who/TextColumn"]
+[node name="CloseLabel" type="RichTextLabel" parent="Row/Who/TextColumn"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(160, 0)
 layout_mode = 2
 mouse_filter = 1
-theme_type_variation = &"BondBarClose"
-theme_override_constants/line_spacing = -3
+theme_type_variation = &"BondBarCloseRich"
+bbcode_enabled = true
+scroll_active = false
 autowrap_mode = 3
-max_lines_visible = 2
 
 [node name="Choices" parent="Row" instance=ExtResource("2_buttons")]
 unique_name_in_owner = true

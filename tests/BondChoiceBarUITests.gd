@@ -32,6 +32,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("bond_choice_ui/real_dispatch_rescue_and_abandon_through_the_shell", Callable(t, "_t_dispatch"))
 	runner.register_test("bond_choice_ui/cause_and_costs_on_the_buttons_from_the_snapshot", Callable(t, "_t_costs"))
 	runner.register_test("bond_choice_ui/advance_waits_and_the_band_holds_the_cards", Callable(t, "_t_band"))
+	runner.register_test("bond_choice_ui/close_line_drops_whole_entries_to_fit_two_lines", Callable(t, "_t_close_trim"))
+	runner.register_test("bond_choice_ui/advance_reads_rest_here_only_while_tending", Callable(t, "_t_rest_here"))
 
 
 static func _party() -> Array:
@@ -134,7 +136,7 @@ static func _t_structure() -> Dictionary:
 			if bar.mouse_filter != Control.MOUSE_FILTER_STOP:
 				return StageStopUITests._fail(m, tag + "the bar panel must stop presses")
 			# The bar is BAR_H; it grows (both ways, centred on the row) only when the close line needs its second line.
-			var one_line := (bar.get_node("%CloseLabel") as Label).get_line_count() <= 1
+			var one_line := (bar.get_node("%CloseLabel") as RichTextLabel).get_line_count() <= 1
 			if rect.size.y < BAR_H[i] - 0.5 or (one_line and absf(rect.size.y - BAR_H[i]) > 0.5) or rect.size.y > BAR_H[i] + 8.0:
 				return StageStopUITests._fail(m, tag + "bar height %s, want %s (11.1 percent, floor 80, cap 80)" % [str(rect.size.y), str(BAR_H[i])])
 			var frame := _vp(shell.get_node("%PathBand") as Control)
@@ -160,10 +162,14 @@ static func _t_structure() -> Dictionary:
 				return StageStopUITests._fail(m, tag + "the buttons need 8 units between them and must sit inside the bar")
 			if rescue.position.x >= abandon.position.x:
 				return StageStopUITests._fail(m, tag + "order is Go back (rescue) on the left, Keep going (abandon) on the right")
-			var line := bar.get_node("%CloseLabel") as Label
-			# Mockup v4: 13 px, at most two lines; a longer line ends in an ellipsis and the tooltip holds all of it.
-			if line.get_theme_font_size("font_size") < 13 or not line.visible or line.max_lines_visible != 2 or line.tooltip_text != line.text:
-				return StageStopUITests._fail(m, tag + "the line must show at 13 or more on at most 2 lines, with the full line as tooltip")
+			var line := bar.get_node("%CloseLabel") as RichTextLabel
+			# Mockup v4: 13 px, at most two lines, names bold; a longer line drops whole entries ("and N more"); the tooltip holds all of it.
+			var used := _long_names(_snap(true)) if long_line else _snap(true)
+			var full := BondChoiceBar.close_line("e0", str(used["data"]["bond_interrupt"]["name"]), used["data"]["party_preview"])
+			var count_tag := StageWhyText.text("ui", "bond_tag_close").replace("{n}", "3" if long_line else "2")
+			if line.get_theme_font_size("normal_font_size") < 13 or line.get_theme_font_size("bold_font_size") < 13 or not line.visible \
+					or line.get_line_count() > 2 or line.tooltip_text != full or not (line.text.contains("[b]") or line.text == count_tag):
+				return StageStopUITests._fail(m, tag + "the line must show at 13 or more on at most 2 lines with bold names, with the full line as tooltip: '%s' / '%s'" % [line.text, line.tooltip_text])
 			if bar.find_child("GuardBar", true, false) != null:
 				return StageStopUITests._fail(m, tag + "no drawn guard line")
 			m[0].free()
@@ -291,14 +297,15 @@ static func _t_close_line() -> Dictionary:
 	if BondChoiceBar.close_line("e0", "Efua", strained) != "":
 		return { "ok": false, "error": "only Friendly or higher counts as close" }
 	var m := _shell(Vector2(1280, 720), _snap(true))
-	var label := _bar(m[2]).get_node("%CloseLabel") as Label
-	if label.text != "Close to Efua: Sena Trusted, Kweku Friendly" or not label.visible:
-		return StageStopUITests._fail(m, "the bar must show the line, got '%s'" % label.text)
+	var label := _bar(m[2]).get_node("%CloseLabel") as RichTextLabel
+	if label.get_parsed_text() != "Close to Efua: Sena Trusted, Kweku Friendly" or not label.visible \
+			or label.text != "Close to Efua: [b]Sena[/b] Trusted, [b]Kweku[/b] Friendly":
+		return StageStopUITests._fail(m, "the bar must show the line with the names bold, got '%s'" % label.text)
 	var lone := _snap(true)
 	for r: Dictionary in lone["data"]["party_preview"]:
 		r.erase("bonds")
 	(m[1] as RealmShell).set_snapshot(lone)
-	if label.visible or label.text != "":
+	if label.visible or label.get_parsed_text() != "":
 		return StageStopUITests._fail(m, "the line is hidden when there are no close partners")
 	m[0].free()
 	return { "ok": true }
@@ -313,7 +320,7 @@ static func _t_words() -> Dictionary:
 	ui["bond_choice_close_to"] = "Near {name}:"
 	var m := _shell(Vector2(1280, 720), _snap(true, ["Turn back", "Press on"]))
 	var bar := _bar(m[2])
-	var label_text := (bar.get_node("%CloseLabel") as Label).text
+	var label_text := (bar.get_node("%CloseLabel") as RichTextLabel).get_parsed_text()
 	var rescue := (bar.get_node("%BackTitle") as Label).text
 	var abandon := (bar.get_node("%KeepTitle") as Label).text
 	ui["bond_choice_close_to"] = old
@@ -492,7 +499,7 @@ static func _t_dispatch() -> Dictionary:
 		var c := bar.choices()
 		c.guard_seconds = 0.0
 		var bond: Dictionary = before["data"]["bond_interrupt"]
-		var line := (bar.get_node("%CloseLabel") as Label).text
+		var line := (bar.get_node("%CloseLabel") as RichTextLabel).tooltip_text
 		var name_text := str(bond["name"])
 		var expect := BondChoiceBar.close_line(str(bond["echo_id"]), name_text, before["data"]["party_preview"])
 		if name_text.is_empty() or expect.is_empty() or line != expect or not line.begins_with("Close to %s:" % name_text):
@@ -511,6 +518,15 @@ static func _t_dispatch() -> Dictionary:
 		var ok_cards: bool = (out != null and out.pill_kind == "out") if choice == "abandon" else (benched.is_empty() and out != null and out.pill_kind != "out")
 		if bar.is_shown() or not ok_cards or (screen.get_node("%ReturnButton") as Button).disabled or (screen.get_node("%AdvanceButton") as Button).disabled:
 			return StageStopUITests._fail(m, "%s: after the answer the bar is gone, Advance and Sanctum work, and the card is %s" % [choice, "Out" if choice == "abandon" else "normal"])
+		# Mockup v4 rescued and abandoned: data.stop still names the Echo until the next Advance, but no card shows the mark.
+		var holders := StageStopUITests._cards(shell).filter(func(c: Node) -> bool: return (c as EchoCardItem).has_stop_glyph())
+		if not holders.is_empty() or (shell.get_node("%PartyCard") as EchoCardItem).has_stop_glyph() or str((after["data"]["stop"] as Dictionary).get("echo_id", "")).is_empty():
+			return StageStopUITests._fail(m, "%s: the answered stop shows no glyph on any card (data.stop %s)" % [choice, str(after["data"]["stop"])])
+		var adv := screen.get_node("%AdvanceButton") as Button
+		var rest := choice == "rescue"
+		if bool((after["data"] as Dictionary).get("tending", false)) != rest \
+				or adv.text != (StageWhyText.text("ui", "advance_rest_here") if rest else str(screen.get("_advance_text"))) or (adv.icon != null) != rest:
+			return StageStopUITests._fail(m, "%s: Advance reads '%s' (icon %s); want Rest here with the pause icon only after a rescue" % [choice, adv.text, str(adv.icon != null)])
 		m[0].free()
 	return { "ok": true }
 
@@ -584,4 +600,72 @@ static func _t_band() -> Dictionary:
 		if adv.text != "Advance →" or adv.icon != null or adv.theme_type_variation != &"RealmModalPrimaryButton":
 			return StageStopUITests._fail(m, "Advance returns to its own word and look once the stop clears")
 		m[0].free()
+	return { "ok": true }
+
+
+## Mockup v4: the close line keeps the 80-unit bar. Seven partners do not fit two lines, so whole entries drop into "and N more";
+## a shown entry is never cut. The full line stays in the tooltip and the bar's accessible name.
+static func _t_close_trim() -> Dictionary:
+	var snap := _snap(true)
+	var rows: Array = snap["data"]["party_preview"]
+	var names := ["Adwoaa Kwarteng", "Ewurabena Boadu", "Emmanuel Agyapong", "Kwabena Owusu", "Akosua Mensah", "Yaw Darko", "Abena Sarpong"]
+	var bonds: Array = []
+	rows.resize(1)
+	for i in names.size():
+		rows.append({ "id": "p%d" % i, "name": names[i], "hp": 10, "max_hp": 12, "rank": 1, "calling_origin": "x", "emotional_status": "grounded" })
+		bonds.append({ "echo_id": "p%d" % i, "name": names[i], "tier": 3, "tier_name": "Trusted" })
+	rows[0]["bonds"] = bonds
+	for size: Vector2 in [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]:
+		var m := _shell(size, snap)
+		var bar := _bar(m[2])
+		StageStopUITests._settle_layout(m[1])
+		var line := bar.get_node("%CloseLabel") as RichTextLabel
+		var full := BondChoiceBar.close_line("e0", "Efua", rows)
+		var shown := line.get_parsed_text()
+		var more := StageWhyText.text("ui", "bond_choice_close_more")
+		var tag := "%s: " % str(size)
+		if size.y == 540.0:
+			# Not one whole entry fits two lines in the 960 bar: the line falls back to the card's tag word with the count.
+			if shown != StageWhyText.text("ui", "bond_tag_close").replace("{n}", str(names.size())) or line.tooltip_text != full or line.get_line_count() > 1:
+				return StageStopUITests._fail(m, tag + "the narrow bar shows the count tag, got '%s'" % shown)
+			m[0].free()
+			continue
+		if line.get_line_count() > 2 or not shown.contains(more.split("{n}")[0].strip_edges()) or line.tooltip_text != full or not bar.accessibility_name.contains(full):
+			return StageStopUITests._fail(m, tag + "two lines at most, the rest as 'and N more', full line in tooltip and name: '%s' (%d lines)" % [shown, line.get_line_count()])
+		var head := shown.split(" " + more.split("{n}")[0].strip_edges())[0]
+		if not full.begins_with(head) or not (full.substr(head.length(), 2) == ", "):
+			return StageStopUITests._fail(m, tag + "the shown part must end on a whole entry: '%s' of '%s'" % [head, full])
+		var dropped := int(shown.get_slice(" ", shown.get_slice_count(" ") - 2))
+		if dropped < 1 or head.count(",") + 1 + dropped != names.size():
+			return StageStopUITests._fail(m, tag + "shown entries plus N must count every partner: '%s'" % shown)
+		if _vp(bar).size.y > ShareSize.px({}, "bond_bar_height", size.y, 0.111, 80.0, 80.0) + 0.5:
+			return StageStopUITests._fail(m, tag + "the bar keeps its height, got %s" % str(_vp(bar).size.y))
+		m[0].free()
+	return { "ok": true }
+
+
+## Mockup v4 rescued: while data.tending is true the Advance button reads the label map's Rest here with the pause icon, enabled;
+## the action it sends is the plain Advance. Without the flag it is Advance again; a waiting stop still reads Waiting.
+static func _t_rest_here() -> Dictionary:
+	var snap := _snap(false)
+	snap["data"]["stop"] = { "kind": "", "col": 1, "row": 1, "echo_id": "" }
+	snap["data"]["tending"] = true
+	var m := _shell(Vector2(1280, 720), snap)
+	var screen := m[2] as StageExploreScreen
+	var adv := screen.get_node("%AdvanceButton") as Button
+	if adv.text != StageWhyText.text("ui", "advance_rest_here") or adv.icon == null or adv.disabled or adv.theme_type_variation != &"PathAdvanceRest":
+		return StageStopUITests._fail(m, "tending: Advance must read Rest here with the pause icon, got '%s'" % adv.text)
+	var ink := Color(0.23921569, 0.15686275, 0.09019608, 1)
+	if adv.get_theme_color("icon_normal_color") != ink:
+		return StageStopUITests._fail(m, "the pause icon is ink on the gold button")
+	if str(screen.get("_cached_advance_action").get("type", "")) != "stage.advance_turn":
+		return StageStopUITests._fail(m, "Rest here sends the plain Advance action")
+	snap["data"].erase("tending")
+	(m[1] as RealmShell).set_snapshot(snap)
+	if adv.text != str(screen.get("_advance_text")) or adv.icon != null:
+		return StageStopUITests._fail(m, "without tending the button reads Advance again, got '%s'" % adv.text)
+	(m[1] as RealmShell).set_snapshot(_snap(true))
+	if adv.text != StageWhyText.text("ui", "advance_waiting"):
+		return StageStopUITests._fail(m, "a waiting stop still reads Waiting, got '%s'" % adv.text)
+	m[0].free()
 	return { "ok": true }

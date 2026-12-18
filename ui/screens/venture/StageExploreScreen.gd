@@ -738,7 +738,7 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 	_ambush_locked = not _ambush_to_handle(data, actions).is_empty()
 	_advance_btn.disabled = not _advance_allowed or is_travel or _ambush_locked
 	_return_btn.disabled = _ambush_locked or bond_pending
-	_show_advance_waiting(bond_pending)
+	_show_advance_state(bond_pending, bool(data.get("tending", false)))
 	_cached_advance_action = { "type": "stage.advance_turn" }
 	_cached_return_action  = { "type": "stage.return_home" }
 	_cached_carry_preview  = _dict_or_empty(data.get("carry_home_preview", {}))
@@ -883,11 +883,13 @@ func _logical_height() -> float:
 	return (size_v as Vector2).y if size_v is Vector2 and (size_v as Vector2).y > 0.0 else get_viewport_rect().size.y
 
 
-## While a bond stop waits, Advance stays in view, disabled, with the pause icon and the waiting word (mockup v4, D-11).
-func _show_advance_waiting(on: bool) -> void:
-	_advance_btn.theme_type_variation = &"PathAdvanceWaiting" if on else &"RealmModalPrimaryButton"
-	_advance_btn.icon = _PAUSE_ICON if on else null
-	_advance_btn.text = StageWhyText.text("ui", "advance_waiting") if on else _advance_text
+## While a bond stop waits, Advance stays in view, disabled, with the pause icon and the waiting word (mockup v4, D-11). After a
+## rescue the next Advance is the tending one (data.tending, D-43): it reads "Rest here" with the pause icon. The action is the same.
+func _show_advance_state(waiting: bool, tending: bool) -> void:
+	_advance_btn.theme_type_variation = &"PathAdvanceWaiting" if waiting else (&"PathAdvanceRest" if tending else &"RealmModalPrimaryButton")
+	_advance_btn.icon = _PAUSE_ICON if waiting or tending else null
+	_advance_btn.text = StageWhyText.text("ui", "advance_waiting") if waiting \
+		else (StageWhyText.text("ui", "advance_rest_here") if tending else _advance_text)
 
 
 func _on_bond_answered(choice: String) -> void:

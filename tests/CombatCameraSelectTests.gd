@@ -13,6 +13,9 @@ const RealmShellScene := preload("res://ui/shells/RealmShell.tscn")
 const _VIEW := Vector2i(1280, 720)
 const _CENTER := Vector2(640, 360)
 const _LAYOUT := { "profile": &"standard", "safe_insets": Vector4.ZERO, "logical_size": Vector2(1280, 720) }
+# The fight band narrows cards so the party fits (D-94), so six cards overflow only at the smallest supported size.
+const _OVERFLOW_VIEW := Vector2i(960, 540)
+const _OVERFLOW_LAYOUT := { "profile": &"compact", "safe_insets": Vector4.ZERO, "logical_size": Vector2(960, 540) }
 
 
 static func register(runner: CoreTestRunner) -> void:
@@ -123,7 +126,7 @@ static func _snapshot(env: Dictionary) -> Dictionary:
 	return EncounterSnapshotBuilder.build_round_snapshot(env["flow_ctx"], 1)
 
 
-static func _make_fixture(objective: String, guide_mode: String = "") -> Dictionary:
+static func _make_fixture(objective: String, guide_mode: String = "", view: Vector2i = _VIEW, layout: Dictionary = _LAYOUT) -> Dictionary:
 	var tree := Engine.get_main_loop() as SceneTree
 	var host := tree.current_scene.get_node_or_null("UISnapshotRenderer") if tree != null and tree.current_scene != null else null
 	if host == null:
@@ -135,7 +138,7 @@ static func _make_fixture(objective: String, guide_mode: String = "") -> Diction
 	if str(snap.get("type", "")) != "flow.encounter":
 		return {}
 	var vp := SubViewport.new()
-	vp.size = _VIEW
+	vp.size = view
 	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	host.add_child(vp)
 	var content_layer := CanvasLayer.new()
@@ -143,7 +146,7 @@ static func _make_fixture(objective: String, guide_mode: String = "") -> Diction
 	vp.add_child(content_layer)
 	var realm := RealmShellScene.instantiate() as RealmShell
 	content_layer.add_child(realm)
-	realm.set_layout(_LAYOUT)
+	realm.set_layout(layout)
 	realm.set_snapshot(snap)
 	SanctumLayoutTests._force_control_layout(realm)
 	var combat := realm.get("_active_overlay") as CombatBoardScreen
@@ -1092,7 +1095,7 @@ static func _t_wheel_steps_zoom_and_stops_at_limits() -> Dictionary:
 # Over the initiative panel and the echo bar the hovered control is not the board, so the wheel
 # must not zoom. The echo bar overflows here (GUIDE_SPIRIT: 5 echoes + spirit).
 static func _t_wheel_over_panels_does_not_zoom() -> Dictionary:
-	var fx := _make_fixture(EncounterResolutionModes.GUIDE_SPIRIT, "escort")
+	var fx := _make_fixture(EncounterResolutionModes.GUIDE_SPIRIT, "escort", _OVERFLOW_VIEW, _OVERFLOW_LAYOUT)
 	if fx.is_empty():
 		return { "ok": false, "error": "Fixture failed" }
 	var vp := fx["viewport"] as SubViewport
@@ -2158,9 +2161,9 @@ static func _t_feet_offset_does_not_shift_a_locked_camera() -> Dictionary:
 # Echo cards in the overflowing EchoBar (follow-up #17)
 # ---------------------------------------------------------------------------
 
-# GUIDE_SPIRIT has six cards, which overflow the bar. Returns the fixture plus the bar's parts.
+# GUIDE_SPIRIT has six cards, which overflow the bar at 960 x 540. Returns the fixture plus the bar's parts.
 static func _card_fixture() -> Dictionary:
-	var fx := _make_fixture(EncounterResolutionModes.GUIDE_SPIRIT, "escort")
+	var fx := _make_fixture(EncounterResolutionModes.GUIDE_SPIRIT, "escort", _OVERFLOW_VIEW, _OVERFLOW_LAYOUT)
 	if fx.is_empty():
 		return {}
 	var realm := fx["realm"] as RealmShell
@@ -2480,14 +2483,20 @@ static func _t_snapshot_keeps_the_bar_scroll() -> Dictionary:
 	var vp := fx["viewport"] as SubViewport
 	var realm := fx["realm"] as RealmShell
 	var scroll := fx["scroll"] as ScrollContainer
-	scroll.scroll_horizontal = 300
+	# A point inside the scroll range: the narrowed fight band overflows by less than the old fixed 300.
+	var hbar := scroll.get_h_scroll_bar()
+	var want := int((hbar.max_value - hbar.page) * 0.5)
+	if want <= 0:
+		vp.free()
+		return { "ok": false, "error": "The bar has no scroll range; premise failed" }
+	scroll.scroll_horizontal = want
 	realm.set_snapshot(_snapshot_with_hp(fx, 3))
 	_frame_end(realm)
 	SanctumLayoutTests._force_control_layout(realm)
 	var kept := scroll.scroll_horizontal
 	vp.free()
-	if kept != 300:
-		return { "ok": false, "error": "A snapshot moved the bar scroll from 300 to %d" % kept }
+	if kept != want:
+		return { "ok": false, "error": "A snapshot moved the bar scroll from %d to %d" % [want, kept] }
 	return { "ok": true }
 
 

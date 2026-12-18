@@ -55,12 +55,13 @@ func _run() -> void:
 	var out_dir := str(args[1]) if args.size() > 1 else "user://screenshots"
 	var profile := str(args[2]) if args.size() > 2 else ""
 	var fixtures := _fixtures()
-	if which == "list" or (which != "all" and not fixtures.has(which)):
+	# A comma list renders several fixtures in one run.
+	var names: Array = fixtures.keys() if which == "all" else Array(which.split(","))
+	if which == "list" or names.any(func(n: Variant) -> bool: return not fixtures.has(str(n))):
 		print("Fixtures: all, ", ", ".join(PackedStringArray(fixtures.keys())))
 		quit(0 if which == "list" else 1)
 		return
 	DirAccess.make_dir_recursive_absolute(out_dir)
-	var names: Array = fixtures.keys() if which == "all" else [which]
 	for fixture_name in names:
 		await _render_fixture(str(fixture_name), fixtures[fixture_name], out_dir, profile)
 	quit(0)
@@ -337,6 +338,9 @@ func _fixtures() -> Dictionary:
 		"bond_choice_reduced": ["reduced:1", "real_bond:before"],
 		"bond_choice_rescued": ["real_bond:before", "real_bond:rescue"],
 		"bond_choice_abandoned": ["real_bond:before", "real_bond:abandon"],
+		# D-96: the party card's popover with the Why section, and the stopped Echo's popover (Bonds), while the stop waits.
+		"bond_choice_why": ["real_bond:before", "popover_party"],
+		"bond_choice_echo_popover": ["real_bond:before", "popover:echo_0001"],
 		"combat_pace_full":    [_combat(3, _with(recover, "pace_state", "full"))],
 		"combat_pace_partial": [_combat(6, _with(recover, "pace_state", "partial"))],
 		"combat_pace_none":    [_combat(9, _with(recover, "pace_state", "none"))],
@@ -928,6 +932,9 @@ func _run_step(harness: Node, step: String) -> void:
 	if parts[0] == "popover":
 		var realm := harness.get_node("ContentLayer/RealmShell")
 		realm.call("_toggle_popover", realm.call("_card_for_id", parts[1]))
+	if parts[0] == "popover_party":
+		var realm_p := harness.get_node("ContentLayer/RealmShell")
+		realm_p.call("_toggle_popover", realm_p.get_node("%PartyCard"))
 	if parts[0] == "inv":
 		var panels := harness.find_child("InventoryPanels", true, false)
 		if panels == null:

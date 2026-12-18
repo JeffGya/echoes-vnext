@@ -46,7 +46,7 @@ corner_radius_bottom_left = 6
 [node name="EchoCardItem" type="PanelContainer" unique_id=470777062]
 custom_minimum_size = Vector2(280, 0)
 offset_right = 130.0
-offset_bottom = 80.0
+offset_bottom = 76.0
 size_flags_vertical = 0
 mouse_filter = 1
 script = ExtResource("1_echocard")
@@ -58,9 +58,9 @@ theme_override_constants/separation = 0
 [node name="BodyMargin" type="MarginContainer" parent="VBoxContainer" unique_id=494246466]
 layout_mode = 2
 theme_override_constants/margin_left = 6
-theme_override_constants/margin_top = 6
+theme_override_constants/margin_top = 4
 theme_override_constants/margin_right = 6
-theme_override_constants/margin_bottom = 6
+theme_override_constants/margin_bottom = 4
 
 [node name="BodyRow" type="HBoxContainer" parent="VBoxContainer/BodyMargin" unique_id=1991509182]
 unique_name_in_owner = true

@@ -15,6 +15,7 @@ const _STACKED_TAG_SIZE := Vector2(112, 28)
 ## `entry` is one bond row of the snapshot: { name, tier, left_behind? }.
 func set_entry(entry: Dictionary) -> void:
 	_name_label.text = str(entry.get("name", ""))
+	_fit_stacked_tag()
 	_left_behind.visible = bool(entry.get("left_behind", false))
 	var tier := int(entry.get("tier", 0))
 	var base := _tag.get_theme_stylebox("panel") as StyleBoxFlat
@@ -35,6 +36,13 @@ func set_stacked(stacked: bool) -> void:
 	vertical = stacked
 	_tag.custom_minimum_size = _STACKED_TAG_SIZE if stacked else Vector2.ZERO
 	_tag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if stacked else Control.SIZE_EXPAND_FILL
+	_fit_stacked_tag()
+
+
+## The stacked tag is a plain Panel, so it does not grow with its label: a long name widens it here (8 each side).
+func _fit_stacked_tag() -> void:
+	if vertical:
+		_tag.custom_minimum_size.x = maxf(_STACKED_TAG_SIZE.x, _name_label.get_minimum_size().x + 16.0)
 
 
 func name_text() -> String:

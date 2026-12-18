@@ -174,8 +174,8 @@ var _camera_needs_reset: bool     = true
 # Pickup framing (D-73): the tiles to keep in view, the camera tunables of the snapshot, and the running move.
 const _PICKUP_FRAME_PAD: float    = 16.0
 const _PICKUP_FRAME_STRIP_GAP: float = 8.0
-# EchoBar height (ui/AGENTS.md: 88). The pads 16 and 8 and the 88 stay in code: screen-layout offsets, as in _apply_responsive_layout (ANSWERS #83).
-const _ECHO_BAR_HEIGHT: float     = 88.0
+# The pads 16 and 8 stay in code: screen-layout offsets, as in _apply_responsive_layout (ANSWERS #83). The Echo band height is
+# PathHudSizes.band_height, the same band RealmShell draws (mockup v4 s2-fight).
 var _pickup_cells: Array[Vector2i] = []
 var _pickup_camera_cfg: Dictionary = {}
 var _pickup_camera_tween: Tween = null
@@ -762,7 +762,7 @@ func frame_pickup_camera(animated: bool) -> void:
 	var insets: Vector4 = _layout.get("safe_insets", Vector4.ZERO)
 	var bottom := _echo_bar_top()
 	if is_nan(bottom):
-		bottom = view.y - ceilf(insets.w) - _ECHO_BAR_HEIGHT
+		bottom = view.y - ceilf(insets.w) - PathHudSizes.band_height(_presentation, _logical_height())
 	var strip := _pickup_stage.pack_strip().panel_global_rect()
 	if strip.size.y > 0.0:
 		bottom = minf(bottom, strip.position.y - _PICKUP_FRAME_STRIP_GAP)
@@ -823,6 +823,10 @@ static func pickup_frame_cells(data: Dictionary) -> Array[Vector2i]:
 func _echo_bar_top() -> float:
 	var node: Node = get_parent()
 	while node != null:
+		# The bottom chrome is the band (D-94); the card frame sits inside it, lower than its top.
+		var band := node.get_node_or_null("%PathBand") as Control
+		if band != null and band.visible:
+			return band.get_global_rect().position.y
 		var frame := node.get_node_or_null("%EchoBarFrame") as Control
 		if frame != null:
 			return frame.get_global_rect().position.y
@@ -2368,7 +2372,7 @@ func _pickup_usable_rect() -> Rect2:
 	var insets: Vector4 = _layout.get("safe_insets", Vector4.ZERO)
 	var bottom := _echo_bar_top()
 	if is_nan(bottom):
-		bottom = view.end.y - ceilf(insets.w) - _ECHO_BAR_HEIGHT
+		bottom = view.end.y - ceilf(insets.w) - PathHudSizes.band_height(_presentation, _logical_height())
 	# The 16 unit safe zone of ui/AGENTS.md.
 	var margin := 16.0
 	var left := view.position.x + ceilf(insets.x) + margin
@@ -2467,7 +2471,7 @@ func _apply_responsive_layout() -> void:
 		_pursue_exit_cue.set_safe_insets(insets)
 	var top := float(ceilf(insets.y))
 	var right := float(ceilf(insets.z))
-	var bottom := float(ceilf(insets.w)) + _ECHO_BAR_HEIGHT
+	var bottom := float(ceilf(insets.w)) + PathHudSizes.band_height(_presentation, _logical_height())
 	_back_button.offset_top = 16.0 + top
 	_back_button.offset_bottom = _back_button.offset_top + 48.0
 	_round_label.offset_top = 16.0 + top

@@ -1,12 +1,12 @@
 extends RefCounted
 class_name StageStopUITests
 
-## V2-DIRECTIVE-002 B+C frontend, structure and data only: the stop glyph, the party card, the why card,
+## V2-DIRECTIVE-002 B+C frontend, structure and data only: the stop glyph, the party card, the popover's Why section,
 ## the step row, the Directive badge and the presentation reads. Each test mounts the real .tscn.
 
 const RealmShellScene := preload("res://ui/shells/RealmShell.tscn")
 const StageScene := preload("res://ui/screens/venture/StageExploreScreen.tscn")
-const WhyCardScene := preload("res://ui/components/StageWhyCard.tscn")
+const WhySectionScene := preload("res://ui/components/WhySection.tscn")
 const CardScene := preload("res://ui/components/EchoCardItem.tscn")
 const PARTY: Array[String] = ["Ama", "Kofi", "Yaa"]
 
@@ -42,10 +42,10 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/path_bar_sanctum_left_advance_right_sizes_by_share", Callable(StageStopUITests, "_t_path_bar"))
 	runner.register_test("stage_stop_ui/party_card_fitted_share_height_glyph_slot_holds_width", Callable(StageStopUITests, "_t_party_card_fitted"))
 	runner.register_test("stage_stop_ui/top_left_card_has_no_panel_outlined_text_vignette_by_share", Callable(StageStopUITests, "_t_hud_bare"))
-	runner.register_test("stage_stop_ui/why_card_above_icon_inside_safe_area_above_advance_bar", Callable(StageStopUITests, "_t_why_place"))
+	runner.register_test("stage_stop_ui/why_popover_above_holder_tail_on_holder_inside_safe_area", Callable(StageStopUITests, "_t_why_place"))
 	runner.register_test("stage_stop_ui/overlay_opens_after_the_mark_lands", Callable(StageStopUITests, "_t_overlay_after_mark"))
-	runner.register_test("stage_stop_ui/token_tap_closes_open_why_card", Callable(StageStopUITests, "_t_token_tap_closes"))
-	runner.register_test("stage_stop_ui/hidden_shell_closes_why_card_and_leaves_cancel", Callable(StageStopUITests, "_t_hidden_shell"))
+	runner.register_test("stage_stop_ui/token_tap_closes_open_why_popover", Callable(StageStopUITests, "_t_token_tap_closes"))
+	runner.register_test("stage_stop_ui/hidden_shell_closes_popover_and_leaves_cancel", Callable(StageStopUITests, "_t_hidden_shell"))
 	runner.register_test("stage_stop_ui/token_tap_rules", Callable(StageStopUITests, "_t_token_tap_rules"))
 	runner.register_test("stage_stop_ui/same_holder_old_glyph_fades_then_new_settles", Callable(StageStopUITests, "_t_same_holder_fade"))
 	runner.register_test("stage_stop_ui/no_directive_id_literal_in_ui", Callable(StageStopUITests, "_t_no_directive_literal"))
@@ -85,6 +85,9 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/unstable_hold_gets_its_own_line", Callable(StageStopUITests, "_t_unstable_hold"))
 	runner.register_test("stage_stop_ui/held_up_mark_on_party_card", Callable(StageStopUITests, "_t_held_up_party"))
 	runner.register_test("stage_stop_ui/pick_ignores_underscore_tokens", Callable(StageStopUITests, "_t_pick_underscore"))
+	runner.register_test("stage_stop_ui/answered_bond_stop_shows_no_glyph_waiting_one_on_party_card", Callable(StageStopUITests, "_t_answered_bond_no_glyph"))
+	runner.register_test("stage_stop_ui/party_wait_ring_clears_the_label_inside_the_card", Callable(StageStopUITests, "_t_party_ring_clear"))
+	runner.register_test("stage_stop_ui/token_shadow_is_the_mockup_ellipse", Callable(StageStopUITests, "_t_token_shadow"))
 
 
 static func _mount(scene: PackedScene, view_size := Vector2i(1280, 720)) -> Array:
@@ -129,7 +132,7 @@ static func _cards(shell: Control) -> Array:
 
 
 static func _t_scenes_load() -> Dictionary:
-	for scene in [RealmShellScene, StageScene, WhyCardScene, CardScene]:
+	for scene in [RealmShellScene, StageScene, WhySectionScene, CardScene]:
 		var m := _mount(scene)
 		var ok: bool = m[1] != null
 		m[0].free()
@@ -267,10 +270,12 @@ static func _t_glyph_one_card() -> Dictionary:
 	return { "ok": true }
 
 
+## The Why section (D-96, Jeff 2026-12-18) sits in the popover of the card that holds the glyph, first; with no glyph, the party card holds the
+## last journey entry. A card without it shows Bonds only; the party card without it opens nothing.
 static func _t_party_tap() -> Dictionary:
 	var m := _mount(RealmShellScene)
 	var shell := m[1] as RealmShell
-	var why := shell.get_node("%StageWhyCard") as StageWhyCard
+	var pop := shell.get_node("%EchoPopover") as EchoPopover
 	var party := shell.get_node("%PartyCard") as EchoCardItem
 	var cases := {
 		"glyph on the party card": [_party_snap("capacity_spent", "", 3), true],
@@ -286,15 +291,16 @@ static func _t_party_tap() -> Dictionary:
 		_feed(shell, cases[name][0])
 		_settle_layout(shell)
 		party.card_pressed.emit("")
-		if why.is_open() != cases[name][1]:
-			return _fail(m, "%s: the why card open state must be %s" % [name, str(cases[name][1])])
-		if why.is_open():
-			var rect := why.get_global_rect()
-			if absf(rect.get_center().x - party.get_global_rect().get_center().x) > 1.0 and rect.position.x > 17.0:
-				return _fail(m, "%s: the why card must sit above the party card" % name)
+		if pop.is_open() != cases[name][1]:
+			return _fail(m, "%s: the party popover open state must be %s" % [name, str(cases[name][1])])
+		if pop.is_open():
+			if pop.section_titles() != [StageWhyText.text("ui", "popover_why_title")] or pop.header_name() != party.party_label.text:
+				return _fail(m, "%s: the party popover holds the Why section only, got %s" % [name, str(pop.section_titles())])
+			if absf(pop.tail_rect().get_center().x - party.get_global_rect().get_center().x) > 1.0 or pop.frame_rect().end.y > party.get_global_rect().position.y:
+				return _fail(m, "%s: the popover must sit above the party card, its tail on the card centre" % name)
 			party.card_pressed.emit("")
-			if why.is_open():
-				return _fail(m, "%s: a second tap must close the card" % name)
+			if pop.is_open():
+				return _fail(m, "%s: a second tap must close the popover" % name)
 	_feed(shell, _party_snap("capacity_spent", "Echo 1", 3))
 	_settle_layout(shell)
 	var named: EchoCardItem
@@ -302,19 +308,20 @@ static func _t_party_tap() -> Dictionary:
 		if (c as EchoCardItem).has_stop_glyph():
 			named = c
 	shell.call("_on_echo_card_pressed", "e1", named)
-	var rect := why.get_global_rect()
-	if not why.is_open() or absf(rect.get_center().x - named.get_global_rect().get_center().x) > 1.0:
-		return _fail(m, "a tap on the named card must open the why card above that card")
+	var why_bonds := [StageWhyText.text("ui", "popover_why_title"), StageWhyText.text("ui", "popover_bonds_title")]
+	if not pop.is_open() or pop.section_titles() != why_bonds or absf(pop.tail_rect().get_center().x - named.get_global_rect().get_center().x) > 1.0:
+		return _fail(m, "a tap on the named card must open its popover above that card, Why first then Bonds: %s" % str(pop.section_titles()))
 	shell.call("_on_echo_card_pressed", "e1", named)
-	if why.is_open():
-		return _fail(m, "a second tap on the named card must close the card")
+	if pop.is_open():
+		return _fail(m, "a second tap on the named card must close the popover")
 	var other: EchoCardItem = _cards(shell)[0] if _cards(shell)[0] != named else _cards(shell)[2]
 	shell.call("_on_echo_card_pressed", other.actor_id(), other)
-	if why.is_open():
-		return _fail(m, "a card without a glyph must not open the why card")
+	if not pop.is_open() or pop.section_titles() != [StageWhyText.text("ui", "popover_bonds_title")]:
+		return _fail(m, "a card without the glyph opens its popover with no Why section: %s" % str(pop.section_titles()))
+	pop.hide_now()
 	party.card_pressed.emit("")
-	if not why.is_open():
-		return _fail(m, "named stop: the party card has no mark but the last entry exists, so it opens")
+	if pop.is_open():
+		return _fail(m, "named stop: the Why sits on the named card, so the party card has nothing to open")
 	m[0].free()
 	return { "ok": true }
 
@@ -389,6 +396,8 @@ static func _t_glyph_corner() -> Dictionary:
 	return { "ok": error == "", "error": error }
 
 
+## The popover that holds the Why section sits above the glyph holder (its tail on the holder centre), inside the safe area, with the
+## popover gap and tail between it and the card. It is the shared Echo popover: an overlay over the action row, as in mockup v4.
 static func _t_why_place() -> Dictionary:
 	for view_size in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
 		for count in [3, 5]:
@@ -403,32 +412,33 @@ static func _t_why_place() -> Dictionary:
 				shell.set_snapshot(snap)
 				_settle_layout(shell)
 				shell.call("_on_stop_beat", &"mark")
-				var card := shell.get_node("%StageWhyCard") as StageWhyCard
-				var screen := shell.get("_active_overlay") as Control
-				var holder := shell.get("_stop_holder") as Control
+				var pop := shell.get_node("%EchoPopover") as EchoPopover
+				var holder := shell.get("_stop_holder") as EchoCardItem
 				var where := "%s party %d source %s" % [str(view_size), count, source]
 				if holder == null:
 					return _fail(m, "%s: no mark holder" % where)
 				match source:
-					"party", "named": shell.call("_toggle_why", holder)
+					"party", "named": shell.call("_toggle_popover", holder)
 					_: shell.call("_on_why_requested")
-				if not card.is_open():
-					return _fail(m, "%s: the card did not open" % where)
-				var rect := card.get_global_rect()
+				if not pop.is_open() or shell.get("_popover_card") != holder or pop.section_titles().is_empty() \
+						or pop.section_titles()[0] != StageWhyText.text("ui", "popover_why_title"):
+					return _fail(m, "%s: the holder's popover did not open with the Why section first" % where)
+				var h := float(view_size.y)
+				var gap := ShareSize.px({}, "echo_popover_gap", h, 0.0111, 6.0, 12.0)
+				var tail := ShareSize.px({}, "echo_popover_tail", h, 0.0125, 9.0, 14.0)
+				var rect := pop.frame_rect()
 				var icon := holder.get_global_rect()
-				var bar_top: float = screen.call("advance_bar_top")
 				var safe := Rect2(Vector2(16, 16), Vector2(view_size) - Vector2(32, 32))
-				var centred := absf(rect.get_center().x - icon.get_center().x) < 1.0
-				var clamped := absf(rect.position.x - safe.position.x) < 1.0 or absf(rect.end.x - safe.end.x) < 1.0
 				var error := ""
-				if absf(rect.end.y - (bar_top - 8.0)) > 1.0:
-					error = "bottom %f must be 8 px above the Advance bar top %f" % [rect.end.y, bar_top]
-				elif not (centred or clamped):
-					error = "card centre %f must match icon centre %f" % [rect.get_center().x, icon.get_center().x]
+				if absf(rect.end.y + tail + gap - icon.position.y) > 1.0:
+					error = "frame bottom %f + tail %f + gap %f must meet the card top %f" % [rect.end.y, tail, gap, icon.position.y]
+				elif absf(pop.tail_rect().get_center().x - icon.get_center().x) > 1.0:
+					error = "tail centre %f must match the holder centre %f" % [pop.tail_rect().get_center().x, icon.get_center().x]
 				elif not safe.encloses(rect):
-					error = "card %s outside the safe area" % str(rect)
-				elif rect.intersects((screen.get_node("%AdvanceButton") as Control).get_global_rect()) or rect.intersects((screen.get_node("%ReturnButton") as Control).get_global_rect()):
-					error = "card covers the Advance or Return button"
+					error = "popover %s outside the safe area" % str(rect)
+				elif rect.size.y > h * 0.5 or pop.get_node("%Scroll").get_v_scroll_bar().visible:
+					# A wrapped row measured at width 0 made the popover fill the screen; the Why rows are short.
+					error = "popover %s is taller than half the screen or scrolls" % str(rect.size)
 				if error != "":
 					return _fail(m, "%s: %s" % [where, error])
 				m[0].free()
@@ -438,7 +448,7 @@ static func _t_why_place() -> Dictionary:
 static func _t_token_tap_rules() -> Dictionary:
 	var m := _mount(RealmShellScene)
 	var shell := m[1] as RealmShell
-	var card := shell.get_node("%StageWhyCard") as StageWhyCard
+	var card := shell.get_node("%EchoPopover") as EchoPopover
 	var empty := _snap("", "")
 	empty["data"]["travel_why"] = {}
 	var cases := {
@@ -451,7 +461,9 @@ static func _t_token_tap_rules() -> Dictionary:
 		shell.call("_on_why_requested")
 		if card.is_open() != cases[name][1]:
 			return _fail(m, "token tap, %s: open state must be %s" % [name, str(cases[name][1])])
-		card.close()
+		if card.is_open() and (shell.get("_popover_card") != shell.get_node("%PartyCard") or card.section_titles() != [StageWhyText.text("ui", "popover_why_title")]):
+			return _fail(m, "token tap, %s: the party card's popover with the Why section must open" % name)
+		card.hide_now()
 	m[0].free()
 	return { "ok": true }
 
@@ -459,7 +471,7 @@ static func _t_token_tap_rules() -> Dictionary:
 static func _t_token_tap_closes() -> Dictionary:
 	var m := _mount(RealmShellScene)
 	var shell := m[1] as RealmShell
-	var card := shell.get_node("%StageWhyCard") as StageWhyCard
+	var card := shell.get_node("%EchoPopover") as EchoPopover
 	_feed(shell, _snap("capacity_spent", ""))
 	shell.call("_on_why_requested")
 	if not card.is_open():
@@ -471,7 +483,7 @@ static func _t_token_tap_closes() -> Dictionary:
 	shell.call("_input", press)
 	shell.call("_on_why_requested")
 	if card.is_open():
-		return _fail(m, "second token tap (press closes, release taps) must leave the card closed")
+		return _fail(m, "second token tap (press closes, release taps) must leave the popover closed")
 	m[0].free()
 	return { "ok": true }
 
@@ -479,14 +491,14 @@ static func _t_token_tap_closes() -> Dictionary:
 static func _t_hidden_shell() -> Dictionary:
 	var m := _mount(RealmShellScene)
 	var shell := m[1] as RealmShell
-	var card := shell.get_node("%StageWhyCard") as StageWhyCard
+	var card := shell.get_node("%EchoPopover") as EchoPopover
 	_feed(shell, _snap("capacity_spent", ""))
 	shell.call("_on_why_requested")
 	if not card.is_open():
 		return _fail(m, "the card must open before the shell is hidden")
 	shell.visible = false  # AppRoot hides non-target shells the same way
 	if card.is_open():
-		return _fail(m, "hiding the shell must close the why card")
+		return _fail(m, "hiding the shell must close the popover")
 	var cancel := InputEventAction.new()
 	cancel.action = "ui_cancel"
 	cancel.pressed = true
@@ -557,10 +569,10 @@ const _WHY_ROWS: Array[String] = ["%RowCause", "%RowPurpose", "%RowRoute", "%Row
 
 
 static func _t_why_card_clean() -> Dictionary:
-	var m := _mount(WhyCardScene)
-	var card := m[1] as StageWhyCard
+	var m := _mount(WhySectionScene)
+	var card := m[1] as WhySection
 	for echo in ["", "Ama"]:
-		card.open({ "cause": "echo", "purpose_family": "read", "route_character": "skirted", "stop_kind": "paused_to_read",
+		card.fill({ "cause": "echo", "purpose_family": "read", "route_character": "skirted", "stop_kind": "paused_to_read",
 			"named_echo_name": echo, "echo_reason_class": "fear" if echo != "" else "" })
 		var shown := 0
 		for text in _visible_texts(card):
@@ -577,7 +589,7 @@ static func _t_why_card_clean() -> Dictionary:
 					return _fail(m, "empty row visible: " + row)
 		if shown > 4 or shown == 0:
 			return _fail(m, "rows shown: %d" % shown)
-	card.open({ "cause": "echo", "purpose_family": "advance", "route_character": "direct", "named_echo_name": "Ama", "echo_reason_class": "fear",
+	card.fill({ "cause": "echo", "purpose_family": "advance", "route_character": "direct", "named_echo_name": "Ama", "echo_reason_class": "fear",
 		"hazard_note": "burned", "hazard_log": "missed_burning", "known_slowing": true })
 	var worst := 0
 	for row in _WHY_ROWS:
@@ -593,9 +605,9 @@ static func _t_why_card_clean() -> Dictionary:
 
 
 static func _t_why_unknown_token() -> Dictionary:
-	var m := _mount(WhyCardScene)
-	var card := m[1] as StageWhyCard
-	card.open({ "cause": "e_0142", "purpose_family": "_status", "route_character": "7", "stop_kind": "nope", "named_echo_name": "", "echo_reason_class": "" })
+	var m := _mount(WhySectionScene)
+	var card := m[1] as WhySection
+	card.fill({ "cause": "e_0142", "purpose_family": "_status", "route_character": "7", "stop_kind": "nope", "named_echo_name": "", "echo_reason_class": "" })
 	var texts := _visible_texts(card).filter(func(t: String) -> bool: return not t.is_empty() and t != "✕")
 	m[0].free()
 	return { "ok": texts.is_empty(), "error": "unknown tokens must show nothing, got %s" % str(texts) }
@@ -947,7 +959,7 @@ static func _t_motion_shell_mark() -> Dictionary:
 		if (card as EchoCardItem).has_stop_glyph():
 			holder = card
 	var glyph := holder.get_node("%StopGlyph") as Control
-	var why := shell.get_node("%StageWhyCard") as StageWhyCard
+	var why := shell.get_node("%EchoPopover") as EchoPopover
 	if glyph.modulate.a != 0.0:
 		return _fail(m, "the mark must be invisible before its beat")
 	holder.card_pressed.emit(holder.actor_id())
@@ -958,8 +970,8 @@ static func _t_motion_shell_mark() -> Dictionary:
 	if settle == null or not settle.is_valid():
 		return _fail(m, "the mark must settle on its beat")
 	holder.card_pressed.emit(holder.actor_id())
-	if not why.is_open():
-		return _fail(m, "a tap must open the why card from the first visible frame")
+	if not why.is_open() or why.section_titles().is_empty() or why.section_titles()[0] != StageWhyText.text("ui", "popover_why_title"):
+		return _fail(m, "a tap must open the popover with its Why section from the first visible frame")
 	settle.custom_step(0.239)
 	var over := glyph.scale.x
 	settle.custom_step(0.5001)
@@ -1048,7 +1060,7 @@ static func _t_no_svg_glyph() -> Dictionary:
 
 static func _t_glyph_filter() -> Dictionary:
 	var card := CardScene.instantiate() as Control
-	var why := WhyCardScene.instantiate() as Control
+	var why := WhySectionScene.instantiate() as Control
 	var ok: bool = (card.get_node("%StopGlyph") as TextureRect).texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS \
 		and (why.get_node("%HeaderGlyph") as TextureRect).texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	card.free()
@@ -1325,7 +1337,14 @@ static func _t_card_glyph_share() -> Dictionary:
 	return { "ok": true }
 
 
-## Why card: 540 -> 21.6 floor 28; 720 -> 28.8 -> 29; 864 -> 34.56 -> 35; 1080 -> 43.2 cap 40.
+## The glyph opens the party card's popover and reads its Why section header glyph.
+static func _why_glyph(shell: RealmShell) -> Vector2:
+	shell.call("_toggle_popover", shell.get_node("%PartyCard"))
+	var why := (shell.get_node("%EchoPopover") as EchoPopover).section_content(0) as WhySection
+	return (why.get_node("%HeaderGlyph") as Control).custom_minimum_size if why != null else Vector2.ZERO
+
+
+## Why section glyph: 540 -> 21.6 floor 28; 720 -> 28.8 -> 29; 864 -> 34.56 -> 35; 1080 -> 43.2 cap 40.
 ## Mutation: swap the why floor and cap keys in StopGlyphs.size_px -> 1080 gives 43 -> red.
 static func _t_why_glyph_share() -> Dictionary:
 	var want := { 540: 28.0, 720: 29.0, 864: 35.0, 1080: 40.0, 1500: 40.0 }
@@ -1336,7 +1355,7 @@ static func _t_why_glyph_share() -> Dictionary:
 		var snap := _party_snap("held_up", "", 3)
 		snap["data"]["presentation"] = _GLYPH_TOKENS.duplicate()
 		_feed(shell, snap)
-		var got := (shell.get_node("%StageWhyCard/Margin/Column/Header/HeaderGlyph") as Control).custom_minimum_size
+		var got := _why_glyph(shell)
 		m[0].free()
 		if got != Vector2(want[h], want[h]):
 			return { "ok": false, "error": "height %d: why glyph %s, wanted %s" % [h, str(got), str(want[h])] }
@@ -1368,7 +1387,7 @@ static func _t_glyph_config_read() -> Dictionary:
 		snap["data"]["presentation"] = (c[1] as Dictionary).duplicate()
 		_feed(shell, snap)
 		var card_got: Vector2 = (shell.get_node("%PartyCard") as EchoCardItem).get_node("%StopGlyph").custom_minimum_size
-		var why_got: Vector2 = (shell.get_node("%StageWhyCard/Margin/Column/Header/HeaderGlyph") as Control).custom_minimum_size
+		var why_got: Vector2 = _why_glyph(shell)
 		m[0].free()
 		if card_got != Vector2(c[2], c[2]) or why_got != Vector2(c[3], c[3]):
 			return { "ok": false, "error": "height %d config %s: card glyph %s wanted %s, why glyph %s wanted %s" % [c[0], str(c[1]), str(card_got), str(c[2]), str(why_got), str(c[3])] }
@@ -1432,9 +1451,9 @@ static func _t_hazard_approved() -> Dictionary:
 
 ## The text of the one row that holds a hazard line, or "<hidden>". The rows are positional, so the label is not the test.
 static func _hazard_row(note: String, named: String) -> String:
-	var m := _mount(WhyCardScene)
-	var card := m[1] as StageWhyCard
-	card.open({ "cause": "terrain", "purpose_family": "advance", "route_character": "direct", "stop_kind": "held_up",
+	var m := _mount(WhySectionScene)
+	var card := m[1] as WhySection
+	card.fill({ "cause": "terrain", "purpose_family": "advance", "route_character": "direct", "stop_kind": "held_up",
 		"named_echo_name": named, "echo_reason_class": "", "hazard_note": note })
 	var all := ["spots bad ground", "Nobody saw", "given way", "restricts", "burns", "shifts"]
 	var out := "<hidden>"
@@ -1514,9 +1533,9 @@ const _PREVIEW: Array = [{ "id": "e_a", "name": "Ama" }, { "id": "e_k", "name": 
 
 ## The visible, non-empty row texts of a why card opened on `why` (the close mark is not a row).
 static func _rows_of(why: Dictionary) -> Array[String]:
-	var m := _mount(WhyCardScene)
-	var card := m[1] as StageWhyCard
-	card.open(why)
+	var m := _mount(WhySectionScene)
+	var card := m[1] as WhySection
+	card.fill(why)
 	var out: Array[String] = []
 	for t in _visible_texts(card):
 		if not t.is_empty() and t != "\u2715":
@@ -1644,8 +1663,8 @@ static func _t_worst_case_rows() -> Dictionary:
 	var r := _expect_rows(rows, want, "worst case")
 	if not r["ok"]:
 		return r
-	var m := _mount(WhyCardScene)
-	var count: int = (m[1] as StageWhyCard).get("_rows").size()
+	var m := _mount(WhySectionScene)
+	var count: int = (m[1] as WhySection).get("_rows").size()
 	m[0].free()
 	return { "ok": count == 7, "error": "the card needs 7 row labels for 6 rows plus the dropped slot, has %d" % count }
 
@@ -1727,8 +1746,9 @@ static func _t_has_entry() -> Dictionary:
 
 ## Logical sizes the three supported windows give: 960x540 compact, 1280x720 standard, 1920x1080 wide (scaled to 1536x864).
 const _LOGICAL: Array[Vector2i] = [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(1536, 864)]
-## Expected [primary height, quiet height, Advance width, Return width, party card height] for each size above. The card content (40 + 12) is the floor at 540.
-const _PATH_SIZES: Array = [[56.0, 48.0, 160.0, 140.0, 52.0], [56.0, 48.0, 170.0, 150.0, 52.0], [56.0, 56.0, 204.0, 180.0, 62.0]]
+## Expected [primary height, quiet height, Advance width, Return width, party card height] for each size above. At 540 the share (38.9)
+## is below the 48 floor; the card content (40 + 2 x 4) is 48 too since the card margins match the mockup's 76 card (D-96).
+const _PATH_SIZES: Array = [[56.0, 48.0, 160.0, 140.0, 48.0], [56.0, 48.0, 170.0, 150.0, 52.0], [56.0, 56.0, 204.0, 180.0, 62.0]]
 
 
 ## Return (quiet, left) then the slot, then Advance (right). Sizes follow the share, floor and cap at each size; every target is 48 or more.
@@ -1825,3 +1845,60 @@ static func _t_hud_bare() -> Dictionary:
 		if error != "":
 			return { "ok": false, "error": error }
 	return { "ok": true }
+
+
+## Mockup v4 (D-96): a bond stop (travel_why cause "party") shows its glyph on the party card only while data.bond_interrupt waits.
+## After the answer data.stop still names the Echo, also after a reload, but no card shows a glyph. A non-bond named stop keeps its glyph.
+static func _t_answered_bond_no_glyph() -> Dictionary:
+	var m := _mount(RealmShellScene)
+	var shell := m[1] as RealmShell
+	var party := shell.get_node("%PartyCard") as EchoCardItem
+	var snap := _party_snap("held_up", "Echo 1", 3)
+	snap["data"]["travel_why"]["cause"] = "party"
+	snap["data"]["bond_interrupt"] = { "echo_id": "e1", "name": "Echo 1", "cause": "damage", "candidates": [] }
+	_feed(shell, snap)
+	var holders := _cards(shell).filter(func(c: Node) -> bool: return (c as EchoCardItem).has_stop_glyph())
+	if not party.has_stop_glyph() or not holders.is_empty() or not party.is_stop_waiting():
+		return _fail(m, "a waiting bond stop puts the glyph and the ring on the party card only")
+	snap["data"].erase("bond_interrupt")
+	_feed(shell, snap)
+	holders = _cards(shell).filter(func(c: Node) -> bool: return (c as EchoCardItem).has_stop_glyph())
+	if party.has_stop_glyph() or not holders.is_empty() or shell.get("_stop_holder") != null:
+		return _fail(m, "an answered bond stop shows no glyph on any card")
+	var plain := _party_snap("held_up", "Echo 1", 3)
+	_feed(shell, plain)
+	holders = _cards(shell).filter(func(c: Node) -> bool: return (c as EchoCardItem).has_stop_glyph())
+	if holders.size() != 1 or (holders[0] as EchoCardItem).display_name() != "Echo 1":
+		return _fail(m, "a named stop that is not a bond stop keeps its glyph on the named card")
+	m[0].free()
+	return { "ok": true }
+
+
+## The party card's slot holds the glyph and its waiting ring: the ring never covers the label and stays inside the card (mockup v4).
+static func _t_party_ring_clear() -> Dictionary:
+	for h in [540, 720, 1080]:
+		var m := _mount(RealmShellScene, Vector2i(int(h * 16.0 / 9.0), h))
+		var shell := m[1] as RealmShell
+		shell.set_layout({ "profile": &"standard", "logical_size": Vector2(h * 16.0 / 9.0, h), "safe_insets": Vector4.ZERO })
+		var snap := _party_snap("held_up", "", 3)
+		snap["data"]["bond_interrupt"] = { "echo_id": "e1", "name": "Echo 1", "cause": "damage", "candidates": [] }
+		_feed(shell, snap)
+		_settle_layout(shell)
+		var party := shell.get_node("%PartyCard") as EchoCardItem
+		var ring := (party.get_node("%WaitRing") as Control).get_global_rect()
+		var label := (party.get_node("%PartyLabel") as Control).get_global_rect()
+		var label_ink := Rect2(label.position, Vector2((party.get_node("%PartyLabel") as Label).get_minimum_size().x, label.size.y))
+		if not party.is_stop_waiting() or ring.position.x < label_ink.end.x or not party.get_global_rect().encloses(ring):
+			return _fail(m, "%d: ring %s must sit right of the label text %s and inside the card %s" % [h, str(ring), str(label_ink), str(party.get_global_rect())])
+		m[0].free()
+	return { "ok": true }
+
+
+## Mockup v4 bond-kit.js: a 40 x 16 ground ellipse, 20 below the centre of a 50 token, black at 38 percent. Same ratios on the board token.
+static func _t_token_shadow() -> Dictionary:
+	var layer: GDScript = load("res://ui/screens/venture/PartyTokenLayer.gd")
+	var r: Rect2 = layer.call("shadow_rect")
+	var d: float = layer.get("TOKEN_RADIUS") * 2.0
+	var ok := r.size.is_equal_approx(Vector2(0.8 * d, 0.32 * d)) and r.get_center().is_equal_approx(Vector2(0.0, 0.4 * d)) \
+		and is_equal_approx((layer.get("SHADOW_COLOR") as Color).a, 0.38)
+	return { "ok": ok, "error": "shadow %s for a token of %s" % [str(r), str(d)] }

@@ -133,15 +133,20 @@ func set_stop_glyph_px(px: float) -> void:
 	_stop_glyph.custom_minimum_size = Vector2(px, px)
 	_stop_glyph.offset_right = _stop_glyph.offset_left + px
 	_stop_glyph.offset_bottom = _stop_glyph.offset_top + px
-	_party_glyph_slot.custom_minimum_size = Vector2(px, px)
+	# The slot also holds the waiting ring, which reaches past the glyph on each side, so the ring never covers the label.
+	_party_glyph_slot.custom_minimum_size = Vector2(px + 2.0 * _ring_reach(), px)
 	_place_party_glyph()
+
+
+func _ring_reach() -> float:
+	return -_wait_ring.offset_left
 
 
 ## The party card keeps a slot for the glyph beside the label, so the card does not change width when the mark appears.
 func _place_party_glyph() -> void:
 	if not _is_party:
 		return
-	var at := _party_glyph_slot.global_position - global_position
+	var at := _party_glyph_slot.global_position - global_position + Vector2(_ring_reach(), 0.0)
 	_stop_glyph.offset_right = at.x + _stop_glyph.custom_minimum_size.x
 	_stop_glyph.offset_bottom = at.y + _stop_glyph.custom_minimum_size.y
 	_stop_glyph.offset_left = at.x

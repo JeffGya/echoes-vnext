@@ -24,38 +24,37 @@ var _return_home_modal_scene := preload("res://ui/overlays/realm/ReturnHomeModal
 var _discard_modal_scene := preload("res://ui/overlays/ItemDiscardModal.tscn")
 
 const EchoCardScene := preload("res://ui/components/EchoCardItem.tscn")
-const _ECHO_BAR_HEIGHT := 88.0
 const _CHROME_EDGE_INSET := 16.0
 const _ECHO_BAR_MAX_WIDTH := 1440.0
 const _PATH_BOTTOM_HUD := 100.0  # the path screen's step row, gap and buttons: panels stop above them
-const _CARD_WIDTH := 280.0  # EchoCardItem.tscn; the fight bar keeps it
-const _WHY_CARD_GAP := 8.0  # between the why card and the Advance bar
 const BondsSectionScene := preload("res://ui/components/BondsSection.tscn")
+const WhySectionScene := preload("res://ui/components/WhySection.tscn")
 
 var _scene_by_flow_type: Dictionary = {}
 
 @onready var _overlay_root: Control      = $OverlayRoot
 @onready var _chrome_layer: CanvasLayer = $ChromeLayer
+# The popover is an overlay above the path screen's HUD layer (30), where the choice bar lives, and below the modal host (40).
+@onready var _popover_layer: CanvasLayer = $PopoverLayer
 @onready var _echo_bar_frame: HBoxContainer = %EchoBarFrame
 @onready var _path_band: Panel = %PathBand
 @onready var _party_card: EchoCardItem = %PartyCard
 @onready var _echo_bar_scroll: ScrollContainer = %EchoBarScroll
 @onready var _echo_bar:     HBoxContainer = %EchoBar
-@onready var _why_card: StageWhyCard = %StageWhyCard
 @onready var _inventory_panels: Control = %InventoryPanels
 @onready var _feedback_layer: Control = %FeedbackLayer
 @onready var _card_bark_layer: BarkPopupLayer = %CardBarkLayer
 @onready var _popover: EchoPopover = %EchoPopover
 
-# The last stop mark: the snapshot's travel_why for the why card, and the control that holds the glyph.
+# The last stop mark: the snapshot's travel_why for the popover's Why section, and the card that holds the glyph.
 var _stop_why: Dictionary = {}
 var _stop_holder: Control = null
-var _why_opener: Control = null
+var _why_glyph_px := 29.0
 var _safe_rect := Rect2(16, 16, 1248, 688)
 var _frame_width := 1248.0
 # The mark is set but its beat has not come: it is invisible and a tap on it does nothing yet.
 var _mark_hidden := false
-# A press outside the card closed it; the tap that follows on release must not reopen it.
+# A press outside every card closed the popover; the token tap that follows on release must not reopen it.
 var _press_closed_card := false
 var _pres: Dictionary = {}
 # Health the last snapshot's burns took, one entry per Echo id: { before, amount }. Empty when nothing burned.
@@ -68,6 +67,7 @@ var _dismissed_barks: Dictionary = {}
 # The last snapshot's party rows by card slot key, and the card whose popover is open.
 var _party_rows: Dictionary = {}
 var _popover_card: EchoCardItem = null
+var _popover_has_why := false
 var _placing_frame := false
 var _frame_dirty := false
 
@@ -88,7 +88,6 @@ func _ready() -> void:
 	_party_card.setup_party(StageWhyText.text("ui", "party_card_label"))
 	_party_card.card_pressed.connect(_on_party_card_pressed)
 	_card_bark_layer.dismissed.connect(_on_card_bark_dismissed)
-	_why_card.closed.connect(_on_why_closed)
 	_popover.closed.connect(_on_popover_closed)
 	# The scroll bar shows or hides one sort after the cards change width; place the frame again once it has.
 	_echo_bar_frame.minimum_size_changed.connect(_place_echo_bar)
@@ -100,8 +99,9 @@ func _ready() -> void:
 func _sync_chrome_layer_visibility() -> void:
 	if _chrome_layer != null:
 		_chrome_layer.visible = is_visible_in_tree()
+	if _popover_layer != null:
+		_popover_layer.visible = is_visible_in_tree()
 	if not is_visible_in_tree():
-		_why_card.close()
 		_popover.hide_now()
 
 func set_snapshot(snap: Dictionary) -> void:
@@ -272,8 +272,8 @@ func _fit_echo_scroll() -> void:
 	_echo_bar_scroll.custom_minimum_size.x = minf(_echo_bar.get_combined_minimum_size().x, maxf(0.0, _frame_width - left_of_cards))
 
 
-## The path draws mockup v4's bottom band (D-94): full width to the screen edge, the party card and the Echo cards centred in it
-## with one gap, every card narrowed so the party fits. The fight bar keeps the inset 88-unit frame.
+## The path and the fight draw mockup v4's bottom band (D-94, s2-fight): full width to the screen edge, the cards centred in it with
+## one gap, every card narrowed so the whole party fits. The path adds the party card in front.
 func _place_echo_bar() -> void:
 	if _echo_bar_frame == null or _path_band == null:
 		return
@@ -292,35 +292,29 @@ func _place_echo_bar() -> void:
 func _place_echo_bar_once() -> void:
 	var height := _logical_height()
 	var insets: Vector4 = _layout.get("safe_insets", Vector4.ZERO)
-	_path_band.visible = _bar_is_stage
-	var gap := PathHudSizes.card_gap(_pres, height) if _bar_is_stage else 0.0
-	_echo_bar_frame.add_theme_constant_override("separation", int(gap) if _bar_is_stage else 32)
-	_echo_bar.add_theme_constant_override("separation", int(gap) if _bar_is_stage else 16)
+	_path_band.visible = true
+	var gap := PathHudSizes.card_gap(_pres, height)
+	_echo_bar_frame.add_theme_constant_override("separation", int(gap))
+	_echo_bar.add_theme_constant_override("separation", int(gap))
 	var cards: Array = _echo_bar.get_children().filter(func(c: Node) -> bool: return c is EchoCardItem and not c.is_queued_for_deletion())
-	var width := _CARD_WIDTH
-	var fits := false
-	if _bar_is_stage:
-		var room := _frame_width - (_party_card.get_combined_minimum_size().x + gap if _party_card.visible else 0.0)
-		width = PathHudSizes.card_width(_pres, height, room, cards.size(), gap)
-		fits = width * cards.size() + gap * maxf(0.0, cards.size() - 1.0) <= room
+	var room := _frame_width - (_party_card.get_combined_minimum_size().x + gap if _party_card.visible else 0.0)
+	var width := PathHudSizes.card_width(_pres, height, room, cards.size(), gap)
+	var fits := width * cards.size() + gap * maxf(0.0, cards.size() - 1.0) <= room
 	for card: EchoCardItem in cards:
 		card.custom_minimum_size.x = width
-	# The path narrows the cards so the party fits (mockup: no scroll bar). The fight bar, and a party too wide even at the card
-	# floor, keep the scroll bar so the overflow stays reachable.
+	# The cards narrow so the party fits (mockup: no scroll bar). A party too wide even at the card floor keeps the scroll bar,
+	# so the overflow stays reachable.
 	_echo_bar_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER if fits else ScrollContainer.SCROLL_MODE_AUTO
-	if _bar_is_stage:
-		var band_h := PathHudSizes.band_height(_pres, height)
-		var bottom := ceilf(insets.w)
-		_path_band.offset_top = -(band_h + bottom)
-		# Room for the Out card's drop below the others (D-92), inside the band.
-		var card_h := maxf(_echo_bar.get_combined_minimum_size().y, _party_card.get_combined_minimum_size().y) \
-			+ ShareSize.px(_pres, "out_card_drop", height, 0.0069, 4.0, 8.0)
-		var top := -(bottom + band_h) + maxf(0.0, (band_h - card_h) * 0.5)
-		_set_frame_offsets(top, top + minf(card_h, band_h))
-	else:
-		var safe_bottom := maxf(_CHROME_EDGE_INSET, ceilf(insets.w))
-		_set_frame_offsets(-(_ECHO_BAR_HEIGHT + safe_bottom), -safe_bottom)
+	var band_h := PathHudSizes.band_height(_pres, height)
+	var bottom := ceilf(insets.w)
+	_path_band.offset_top = -(band_h + bottom)
+	# Room for the Out card's drop below the others (D-92), inside the band.
+	var card_h := maxf(_echo_bar.get_combined_minimum_size().y, _party_card.get_combined_minimum_size().y if _party_card.visible else 0.0) \
+		+ ShareSize.px(_pres, "out_card_drop", height, 0.0069, 4.0, 8.0)
+	var top := -(bottom + band_h) + maxf(0.0, (band_h - card_h) * 0.5)
+	# The scroll's minimum first: the frame measures again on the offset change below, and keeps any wider size it measures.
 	_fit_echo_scroll()
+	_set_frame_offsets(top, top + minf(card_h, band_h))
 
 
 ## A Control below its minimum size grows and keeps that size after the minimum drops; only a changed offset makes it measure again.
@@ -368,7 +362,7 @@ static func _card_key(kind: String, actor_id: String, empty_ids: Dictionary) -> 
 
 
 # ─────────────────────────────────────────────────────────────
-# Stop mark (D-41, D-42) and why card (D-32)
+# Stop mark (D-41, D-42) and the popover's Why section (D-32)
 # ─────────────────────────────────────────────────────────────
 
 ## The mark is drawn from snapshot.stop, so it survives a reload. It sits on the named Echo's card,
@@ -388,8 +382,6 @@ func _update_stop_mark(snap: Dictionary) -> void:
 	_stop_why = StageWhyText.with_beats(_stop_why, beats_v if beats_v is Array else [], preview_v if preview_v is Array else [])
 	var pres_v: Variant = data.get("presentation", {})
 	_pres = pres_v if pres_v is Dictionary else {}
-	_why_card.open_seconds = StopMarkMotion.pres(_pres, "why_open_seconds", 0.15)
-	_why_card.close_seconds = StopMarkMotion.pres(_pres, "why_close_seconds", 0.1)
 	_party_card.presentation = _pres
 	_apply_glyph_sizes()
 	var kind := str(stop.get("kind", "")) if str(snap.get("type", "")) == "flow.stage_explore" else ""
@@ -402,6 +394,10 @@ func _update_stop_mark(snap: Dictionary) -> void:
 	var bond: Dictionary = bond_v if bond_v is Dictionary else {}
 	if not bond.is_empty():
 		echo_id = ""
+	# Core writes cause "party" only for a bond stop. Once it is answered, data.stop still names the Echo until the next Advance,
+	# but the mockup (v4 rescued, abandoned) shows no mark after the answer.
+	elif str(_stop_why.get("cause", "")) == "party":
+		kind = ""
 	var help_id := str(bond.get("echo_id", ""))
 	for child in _echo_bar.get_children():
 		if child is EchoCardItem:
@@ -452,18 +448,15 @@ func _update_stop_mark(snap: Dictionary) -> void:
 	_party_card.set_stop_waiting(waiting and _party_card == _stop_holder)
 	if _stop_holder == null:
 		_mark_hidden = false
-		_why_card.close()
 	elif _mark_hidden:
 		_stop_holder.call("hide_stop_glyph_for_beat")
-	elif _why_card.is_open():
-		_why_card.open(_stop_why)
-		_place_why_card()
 	_place_echo_bar()  # the glyph widens the party card
+	_refresh_popover()
 
 
 ## Stop glyph sides and the party card height: a share of the logical height, with a floor and a cap (config `glyph_card_*`, `glyph_why_*`, `path_party_card_height_*`).
 func _apply_glyph_sizes() -> void:
-	if _party_card == null or _why_card == null:
+	if _party_card == null or _popover == null:
 		return
 	var size_v: Variant = _layout.get("logical_size", Vector2(1280, 720))
 	var height := (size_v as Vector2).y if size_v is Vector2 else 720.0
@@ -478,38 +471,29 @@ func _apply_glyph_sizes() -> void:
 			(child as EchoCardItem).set_stop_glyph_px(card_px)
 			(child as EchoCardItem).set_bond_tag_text_px(tag_px)
 			(child as EchoCardItem).set_out_px(tag_px, pill_icon, out_drop)
-	_why_card.set_glyph_px(StopGlyphs.size_px(_pres, "glyph_why", height))
+	_why_glyph_px = StopGlyphs.size_px(_pres, "glyph_why", height)
 	_place_echo_bar()
 
 
-func _toggle_why(opener: Control) -> void:
-	if _mark_hidden:
-		return
-	_popover.hide_now()
-	if _why_card.is_open():
-		_why_card.close()
-	elif _stop_holder != null or _has_journey_entry():
-		_why_opener = opener
-		_why_card.open(_stop_why)
-		_place_why_card()
+## The Why section belongs to the card that holds the stop glyph, once the glyph shows. With no glyph anywhere, the party card
+## holds the last journey entry (a travel_why with a non-empty slot or a true flag).
+func _why_applies(card: EchoCardItem) -> bool:
+	if _mark_hidden or card == null:
+		return false
+	if _stop_holder != null:
+		return card == _stop_holder
+	return card == _party_card and StageWhyText.has_entry(_stop_why)
 
 
-## The last journey entry: travel_why with at least one non-empty slot or a true flag.
-func _has_journey_entry() -> bool:
-	return StageWhyText.has_entry(_stop_why)
-
-
-## The party token is an alias for the party card: the mark, else the last journey entry. Its tap fires on release; a press that just closed the
-## card already made the net result "closed", so the release must not open it again.
+## The party token is an alias for the card that holds the Why section. Its tap fires on release; a press that just closed the
+## popover already made the net result "closed", so the release must not open it again.
 func _on_why_requested() -> void:
 	if _press_closed_card:
 		_press_closed_card = false
 		return
-	if not _mark_hidden and not _why_card.is_open() and (_stop_holder != null or _has_journey_entry()):
-		_popover.hide_now()
-		_why_opener = _stop_holder if _stop_holder != null else _party_card
-		_why_card.open(_stop_why)
-		_place_why_card()
+	var card := (_stop_holder if _stop_holder != null else _party_card) as EchoCardItem
+	if _why_applies(card) and not (_popover.is_open() and _popover_card == card):
+		_toggle_popover(card)
 
 
 ## One popover at a time. A tap on the open card closes it. Focus goes into it and returns to the card on close.
@@ -517,7 +501,9 @@ func _toggle_popover(card: EchoCardItem) -> void:
 	if _popover.is_open() and _popover_card == card:
 		_popover.close()
 		return
-	_why_card.close()
+	# The party card has no bonds: without a Why section it has nothing to show. A mark that waits for its beat is not tappable yet.
+	if (card == _party_card and not _why_applies(card)) or (_mark_hidden and card == _stop_holder):
+		return
 	if _popover.is_open():
 		_popover.hide_now()
 	_popover_card = card
@@ -528,28 +514,40 @@ func _toggle_popover(card: EchoCardItem) -> void:
 	_popover.open()
 
 
-## Builds the header and the sections from the card's snapshot row, then places the popover above the card.
+## Builds the header and the sections from the card's snapshot row, then places the popover above the card. The Why section comes
+## first and only on the card that holds the stop glyph; the party card has no Bonds section.
 func _fill_popover() -> void:
-	var row_v: Variant = _party_rows.get(_popover_card.slot_key, {})
-	var row: Dictionary = row_v if row_v is Dictionary else {}
-	var status_word := EmotionPresentation.display_name(EmotionPresentation.normalize(str(row.get("emotional_status", "")))) \
-		if not (bool(row.get("benched", false)) and str(row.get("emotional_status", "")).strip_edges().is_empty()) else ""
-	if _popover_card.pill_kind == "out":
-		status_word = StageWhyText.text("ui", "pill_out") if status_word.is_empty() else "%s, %s" % [status_word, StageWhyText.text("ui", "pill_out")]
-	var header := { "name": str(row.get("name", "")), "status": status_word }
-	if row.has("hp") and row.has("max_hp"):
-		header["hp"] = row["hp"]
-		header["max_hp"] = row["max_hp"]
-	_popover.begin(header, StageWhyText.text("ui", "popover_close"))
-	var bonds_v: Variant = row.get("bonds", [])
-	var section := BondsSectionScene.instantiate() as BondsSection
-	_popover.add_section(StageWhyText.text("ui", "popover_bonds_title"), section)
-	section.set_entries(bonds_v if bonds_v is Array else [], true)
 	var size_v: Variant = _layout.get("logical_size", Vector2(1280, 720))
 	var height := (size_v as Vector2).y if size_v is Vector2 else 720.0
 	var tail_h := ShareSize.px(_pres, "echo_popover_tail", height, 0.0125, 9.0, 14.0)
 	var gap := ShareSize.px(_pres, "echo_popover_gap", height, 0.0111, 6.0, 12.0)
 	var width := ShareSize.px(_pres, "echo_popover_width", height, 0.5, 360.0, 440.0)
+	var is_party := _popover_card == _party_card
+	var row_v: Variant = {} if is_party else _party_rows.get(_popover_card.slot_key, {})
+	var row: Dictionary = row_v if row_v is Dictionary else {}
+	var header := { "name": _party_card.party_label.text, "initials": "P" }
+	if not is_party:
+		var status_word := EmotionPresentation.display_name(EmotionPresentation.normalize(str(row.get("emotional_status", "")))) \
+			if not (bool(row.get("benched", false)) and str(row.get("emotional_status", "")).strip_edges().is_empty()) else ""
+		if _popover_card.pill_kind == "out":
+			status_word = StageWhyText.text("ui", "pill_out") if status_word.is_empty() else "%s, %s" % [status_word, StageWhyText.text("ui", "pill_out")]
+		header = { "name": str(row.get("name", "")), "status": status_word }
+		if row.has("hp") and row.has("max_hp"):
+			header["hp"] = row["hp"]
+			header["max_hp"] = row["max_hp"]
+	_popover_has_why = _why_applies(_popover_card)
+	_popover.begin(header, StageWhyText.text("ui", "close_why" if _popover_has_why else "popover_close"))
+	if _popover_has_why:
+		var why := WhySectionScene.instantiate() as WhySection
+		_popover.add_section(StageWhyText.text("ui", "popover_why_title"), why)
+		why.set_glyph_px(_why_glyph_px)
+		why.set_wrap_width(_popover.content_width(width))
+		why.fill(_stop_why)
+	if not is_party:
+		var bonds_v: Variant = row.get("bonds", [])
+		var section := BondsSectionScene.instantiate() as BondsSection
+		_popover.add_section(StageWhyText.text("ui", "popover_bonds_title"), section)
+		section.set_entries(bonds_v if bonds_v is Array else [], true)
 	_popover.place_above(_popover_card.get_global_rect(), _safe_rect, width, gap, tail_h)
 
 
@@ -557,9 +555,13 @@ func _fill_popover() -> void:
 func _refresh_popover() -> void:
 	if not _popover.is_open():
 		return
-	if not _bar_is_stage or _popover_card == null or not is_instance_valid(_popover_card) or _popover_card.get_parent() != _echo_bar:
+	var gone := _popover_card == null or not is_instance_valid(_popover_card) \
+		or (_popover_card != _party_card and _popover_card.get_parent() != _echo_bar) \
+		or (_popover_card == _party_card and not _why_applies(_party_card))
+	if not _bar_is_stage or gone:
 		_popover.hide_now()
 		_popover_card = null
+		_popover_has_why = false
 		return
 	_fill_popover()
 
@@ -584,24 +586,15 @@ func _popover_input(event: InputEvent) -> bool:
 		var on_card := _popover_card != null and is_instance_valid(_popover_card) and _popover_card.get_global_rect().has_point(point)
 		if not _popover.shown_rect().has_point(point) and not on_card:
 			_popover.close()
+			# Another card's tap on release opens that card; any other release (the board token) must not reopen this one.
+			_press_closed_card = not _point_on_a_card(point)
 	return false
 
 
-## The card opens centred above the tapped card, inside the safe area, with its bottom edge just above
-## the Advance bar.
-func _place_why_card() -> void:
-	var source: Control = _why_opener if _why_opener != null and is_instance_valid(_why_opener) else _stop_holder
-	if source == null:
-		return
-	var rect := source.get_global_rect()
-	var card_size := _why_card.get_combined_minimum_size()
-	var bar_top := _echo_bar_frame.get_global_rect().position.y
-	if _active_overlay != null and _active_overlay.has_method("advance_bar_top"):
-		bar_top = float(_active_overlay.call("advance_bar_top"))
-	_why_card.size = card_size
-	_why_card.position = Vector2(
-		clampf(rect.get_center().x - card_size.x * 0.5, _safe_rect.position.x, maxf(_safe_rect.position.x, _safe_rect.end.x - card_size.x)),
-		maxf(_safe_rect.position.y, bar_top - _WHY_CARD_GAP - card_size.y))
+func _point_on_a_card(point: Vector2) -> bool:
+	if _party_card.visible and _party_card.get_global_rect().has_point(point):
+		return true
+	return _echo_bar.get_children().any(func(c: Node) -> bool: return c is EchoCardItem and (c as EchoCardItem).get_global_rect().has_point(point))
 
 
 ## The Echoes' own lines, drawn above their cards (D-59). Read from the snapshot like the stop mark. A line for an Echo
@@ -654,18 +647,13 @@ func _focus_advance() -> void:
 		_active_overlay.call("focus_advance")
 
 
-func _on_why_closed() -> void:
-	if _why_opener != null and is_instance_valid(_why_opener) and _why_opener.is_visible_in_tree():
-		_why_opener.grab_focus()
-	_why_opener = null
-
-
-## The next Advance has started: the old mark goes dim and the card closes. A new snapshot redraws both.
+## The next Advance has started: the old mark goes dim and a popover that shows its Why closes. A new snapshot redraws both.
 func _on_advance_started() -> void:
 	for e: Dictionary in _card_barks:
 		_dismissed_barks["%s|%s" % [e["key"], e["line"]]] = true
 	_sync_card_barks()
-	_why_card.close()
+	if _popover.is_open() and _popover_has_why:
+		_popover.close()
 	_stop_motion_off()
 	if _stop_holder != null and not _mark_hidden:
 		_stop_holder.call("dim_stop_glyph")
@@ -744,43 +732,26 @@ func _exit_tree() -> void:
 	_stop_motion_off()
 
 
-# A press outside the card closes it and is not consumed, so the Advance button still gets it.
+# A press outside the popover closes it and is not consumed, so the Advance button still gets it.
 func _input(event: InputEvent) -> void:
 	if (event is InputEventMouseButton or event is InputEventScreenTouch) and not event.is_pressed():
 		set_deferred("_press_closed_card", false)  # after this release's tap has been handled
-	if is_visible_in_tree() and _popover.is_open() and _popover_input(event):
-		return
-	if not is_visible_in_tree() or not _why_card.is_open():
-		return
-	if event.is_action_pressed("ui_cancel"):
-		_why_card.close()
-		get_viewport().set_input_as_handled()
-	elif (event is InputEventMouseButton or event is InputEventScreenTouch) and event.is_pressed():
-		var point: Vector2 = (event as InputEventMouse).position if event is InputEventMouse else (event as InputEventScreenTouch).position
-		if not _why_card.get_global_rect().has_point(point) \
-				and not (_stop_holder != null and _stop_holder.get_global_rect().has_point(point)) \
-				and not (_why_opener != null and is_instance_valid(_why_opener) and _why_opener.get_global_rect().has_point(point)):
-			_press_closed_card = true
-			_why_card.close()
+	if is_visible_in_tree() and _popover.is_open():
+		_popover_input(event)
 
 
 ## ANSWERS.md #77: a card tap locks the active screen's camera onto that actor. On a Stage
 ## snapshot the id only matches the stop glyph, so the tap means the party ("").
 func _on_echo_card_pressed(actor_id: String, card: EchoCardItem) -> void:
-	if card.has_stop_glyph():
-		_toggle_why(card)
-	elif _bar_is_stage:
+	if _bar_is_stage:
 		_toggle_popover(card)
 	if _active_overlay != null and _active_overlay.has_method("select_board_target"):
 		_active_overlay.call("select_board_target", "" if _bar_is_stage else actor_id)
 
 
-## A tap on the party card: the why card of the stop mark, or the last journey entry when no mark shows.
+## A tap on the party card: its popover, when the party card holds the Why section.
 func _on_party_card_pressed(_actor_id: String) -> void:
-	if _press_closed_card:
-		_press_closed_card = false
-		return
-	_toggle_why(_party_card)
+	_toggle_popover(_party_card)
 
 
 ## Composes the spirit ally's one-line objective status from objective_state.
@@ -825,8 +796,6 @@ func _apply_shell_layout() -> void:
 		_inventory_panels.set_layout(_layout)
 		var h := logical_size.y
 		_inventory_panels.set_bottom_content_exclusion(int(ceilf(PathHudSizes.band_height(_pres, h) + ceilf(insets.w) + PathHudSizes.band_gap(_pres, h) + _PATH_BOTTOM_HUD)))
-	if _why_card != null and _why_card.is_open():
-		_place_why_card()
 	if _popover != null and _popover.is_open():
 		_fill_popover()
 

@@ -2,7 +2,6 @@
 
 [ext_resource type="Script" uid="uid://c7smmm40nja3b" path="res://ui/shells/RealmShell.gd" id="1_realmshell"]
 [ext_resource type="PackedScene" uid="uid://cfpuypq3we4w1" path="res://ui/components/EchoCardItem.tscn" id="2_card"]
-[ext_resource type="PackedScene" path="res://ui/components/StageWhyCard.tscn" id="3_why"]
 [ext_resource type="PackedScene" path="res://ui/components/InventoryPanels.tscn" id="4_invpanels"]
 [ext_resource type="PackedScene" path="res://ui/components/FloatingNumber.tscn" id="5_number"]
 [ext_resource type="PackedScene" uid="uid://voice001_bark_popup_layer" path="res://ui/screens/combat/BarkPopupLayer.tscn" id="6_barklayer"]
@@ -120,19 +119,22 @@ layout_mode = 0
 unique_name_in_owner = true
 layout_mode = 1
 
-[node name="StageWhyCard" parent="ChromeLayer/ChromeRoot" instance=ExtResource("3_why")]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 0
-offset_left = 16.0
-offset_top = 96.0
-offset_right = 376.0
-offset_bottom = 96.0
-
-[node name="EchoPopover" parent="ChromeLayer/ChromeRoot" instance=ExtResource("7_popover")]
-unique_name_in_owner = true
-layout_mode = 1
-
 [node name="InventoryPanels" parent="ChromeLayer/ChromeRoot" instance=ExtResource("4_invpanels")]
+unique_name_in_owner = true
+layout_mode = 1
+
+[node name="PopoverLayer" type="CanvasLayer" parent="."]
+layer = 35
+
+[node name="PopoverRoot" type="Control" parent="PopoverLayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="EchoPopover" parent="PopoverLayer/PopoverRoot" instance=ExtResource("7_popover")]
 unique_name_in_owner = true
 layout_mode = 1
