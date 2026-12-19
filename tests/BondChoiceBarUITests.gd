@@ -10,7 +10,7 @@ const SIZES: Array[Vector2] = [Vector2(960, 540), Vector2(1280, 720), Vector2(19
 ## Expected values per size from mockup v4 (D-94; share x height with floor and cap): button height and width, bar height and width,
 ## and the clear space from the bar's bottom to the band top (band gap minus half the bar over the row: 72 - 12 = 60 at 720).
 const BUTTON_H := [56.0, 56.0, 72.0]
-const BUTTON_W := [164.0, 180.0, 260.0]
+const BUTTON_W := [154.0, 155.0, 232.0]
 const BAR_H := [80.0, 80.0, 80.0]
 const BAR_W := [560.0, 644.0, 860.0]
 const GAP := [42.0, 60.0, 96.0]
@@ -33,6 +33,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("bond_choice_ui/cause_and_costs_on_the_buttons_from_the_snapshot", Callable(t, "_t_costs"))
 	runner.register_test("bond_choice_ui/advance_waits_and_the_band_holds_the_cards", Callable(t, "_t_band"))
 	runner.register_test("bond_choice_ui/bonds_line_drops_whole_entries_to_fit_two_lines", Callable(t, "_t_close_trim"))
+	runner.register_test("bond_choice_ui/narrow_buttons_leave_the_text_column_at_least_the_mockup_width", Callable(t, "_t_text_column"))
 	runner.register_test("bond_choice_ui/advance_reads_rest_here_only_while_tending", Callable(t, "_t_rest_here"))
 
 
@@ -689,4 +690,36 @@ static func _t_rest_here() -> Dictionary:
 	if adv.text != StageWhyText.text("ui", "advance_waiting"):
 		return StageStopUITests._fail(m, "a waiting stop still reads Waiting, got '%s'" % adv.text)
 	m[0].free()
+	return { "ok": true }
+
+
+
+## Jeff: the buttons took more than half the bar. The mockup text column is 186 at 1280 (230 wide block minus the 36 square and 8 gap).
+## The buttons stay wide enough for the widest cost row, and the bonds line shows at least the first two entries of five.
+static func _t_text_column() -> Dictionary:
+	var floors := [150.0, 186.0, 280.0]
+	var snap := _snap(true)
+	snap["data"]["bond_interrupt"]["costs"] = { "rescue": { "ase": 6, "damage": 2, "tending": 1 }, "abandon": { "benched": true, "bond": "thinner" } }
+	var rows: Array = snap["data"]["party_preview"]
+	var bonds: Array = _stop_bonds()
+	bonds.append({ "echo_id": "e4", "name": "Yaa", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "" })
+	bonds.append({ "echo_id": "e5", "name": "Ama", "tier": -1, "tier_name": "Wary", "strength": -9, "bond_type": "" })
+	snap["data"]["bond_interrupt"]["bonds"] = bonds
+	rows[0]["bond_tags"] = { "friend": 2, "rival": 1 }
+	for i in SIZES.size():
+		var m := _shell(SIZES[i], snap)
+		var bar := _bar(m[2])
+		var label := bar.get_node("%BondsLabel") as RichTextLabel
+		var tag := "at %s: " % str(SIZES[i])
+		if label.custom_minimum_size.x < floors[i]:
+			return StageStopUITests._fail(m, tag + "text column %s, want at least %s" % [str(label.custom_minimum_size.x), str(floors[i])])
+		for pair: Array in [[bar.choices().secondary_button(), "%BackCostRow", "%BackTitle"], [bar.choices().primary_button(), "%KeepCostRow", "%KeepTitle"]]:
+			var button := pair[0] as Button
+			var inner := button.size.x - 16.0
+			var need := maxf((bar.get_node(pair[1]) as Control).get_combined_minimum_size().x, (bar.get_node(pair[2]) as Control).get_combined_minimum_size().x + 24.0)
+			if inner + 0.5 < need or button.size.y < 48.0:
+				return StageStopUITests._fail(m, tag + "button %s inner %s must hold its widest row %s, height %s" % [button.name, str(inner), str(need), str(button.size.y)])
+		if label.get_parsed_text().find("Sena Trusted") < 0 or (i > 0 and label.get_parsed_text().find("Yaw Tense") < 0) or label.get_line_count() > 2:
+			return StageStopUITests._fail(m, tag + "the first entries show on at most 2 lines: '%s'" % label.get_parsed_text())
+		m[0].free()
 	return { "ok": true }

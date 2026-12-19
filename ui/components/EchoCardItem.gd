@@ -235,7 +235,7 @@ static func tags_hidden_by_pill(kind: String) -> bool:
 
 ## `tags` is the row's bond_tags: { friend, rival }, a key only for a count above 0. The side words are the
 ## snapshot's data.bond_words (from BondService), kept in `bond_words`; the card never types them.
-## Both sides show, friends first. A side that does not fit beside the status word drops (see _fit_row).
+## Both sides show, friends first. When they do not fit beside the status word, both drop together (see _fit_row).
 func set_bond_tags(tags: Dictionary) -> void:
 	_bond_tag_counts = tags
 	var friends := int(tags.get("friend", 0))
@@ -244,6 +244,9 @@ func set_bond_tags(tags: Dictionary) -> void:
 		_friend_tag_label.text = side_tag_text(bond_words, "friend", friends)
 	if rivals > 0:
 		_rival_tag_label.text = side_tag_text(bond_words, "rival", rivals)
+	tooltip_text = tag_line()
+	if not _is_party and not has_stop_glyph():
+		accessibility_name = _out_accessible_name()
 	_fit_row()
 
 
@@ -258,7 +261,7 @@ func _row_room() -> float:
 
 
 ## The status word is never cut: what sits beside it yields when the row is too narrow. The Out pill loses its icon
-## first (the word stays), the Needs help pill drops whole, and the tags drop rival first, then friend.
+## first (the word stays), then the Needs help pill drops whole, and the tags drop together.
 func _fit_row() -> void:
 	if _fitting or _status_row == null:
 		return
@@ -274,20 +277,15 @@ func _fit_row() -> void:
 	if _out_pill.visible and measured and left < sep + _out_pill.get_combined_minimum_size().x:
 		_out_pill_icon.visible = false
 	_help_pill.visible = pill_kind == "needs_help" and measured and sep + _help_pill.get_combined_minimum_size().x <= left
-	var show_friend := false
-	var show_rival := false
-	if measured and not tags_hidden_by_pill(pill_kind):
-		var used := 0.0
-		var fw := _friend_tag.get_combined_minimum_size().x
-		var rw := _rival_tag.get_combined_minimum_size().x
+	# Friend and rival are equal: every present tag shows, or none does. The count stays in the tooltip and the accessible name.
+	var show_tags := false
+	if measured and not tags_hidden_by_pill(pill_kind) and (friends or rivals):
 		var gap := float(_bond_tags.get_theme_constant("separation"))
-		if friends and sep + fw <= left:
-			show_friend = true
-			used = fw
-		if rivals and (show_friend or not friends):
-			var more := rw + (gap + used if show_friend else 0.0)
-			if sep + more <= left:
-				show_rival = true
+		var need := (_friend_tag.get_combined_minimum_size().x if friends else 0.0) + (_rival_tag.get_combined_minimum_size().x if rivals else 0.0) \
+			+ (gap if friends and rivals else 0.0)
+		show_tags = sep + need <= left
+	var show_friend := show_tags and friends
+	var show_rival := show_tags and rivals
 	_friend_tag.visible = show_friend
 	_rival_tag.visible = show_rival
 	_bond_tags.visible = show_friend or show_rival
@@ -341,10 +339,26 @@ func _out_portrait_color() -> Color:
 	return grey.lerp(Color(fill, 1.0), _OUT_PORTRAIT_MIX)
 
 
+## The card's spoken name: the name, the pill word and the side counts. "" for a plain card without tags.
 func _out_accessible_name() -> String:
-	if _is_party or pill_kind == "":
+	var tags := tag_line()
+	if _is_party or (pill_kind == "" and tags.is_empty()):
 		return ""
-	return "%s, %s" % [_full_name, _out_pill_label.text if pill_kind == "out" else _help_pill_label.text]
+	var parts: PackedStringArray = [_full_name]
+	if pill_kind != "":
+		parts.append(_out_pill_label.text if pill_kind == "out" else _help_pill_label.text)
+	if not tags.is_empty():
+		parts.append(tags)
+	return ", ".join(parts)
+
+
+## "2 friends, 1 rival": the side counts as one line, from the snapshot words. "" when the card has none.
+func tag_line() -> String:
+	var parts: PackedStringArray = []
+	for side: String in ["friend", "rival"]:
+		if int(_bond_tag_counts.get(side, 0)) > 0:
+			parts.append(side_tag_text(bond_words, side, int(_bond_tag_counts[side])))
+	return ", ".join(parts)
 
 
 ## Pill text and seat icon sides in px (a share of the logical height, set by RealmShell), and the drop of the Out card.

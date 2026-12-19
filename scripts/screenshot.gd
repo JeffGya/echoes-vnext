@@ -330,6 +330,7 @@ func _fixtures() -> Dictionary:
 		# D2-bond-ui: both signs on the cards (friend and rival), a mid-only Echo with no tag, and a stop whose line holds both signs.
 		"bond_tags_mixed": [_mixed_snap(false)],
 		"bond_choice_mixed": [_mixed_snap(true)],
+		"bond_choice_long": [BondChoiceBarUITests._long_names(_mixed_snap(true))],
 		"popover_two_bonds": [_bond_snap(), "popover:e0"],
 		"popover_no_bonds": [_bond_snap(), "popover:e2"],
 		# D0e-UI: the Out card on the path bar (second row benched) and in the fight bar (seat 1). Names are test data.
@@ -688,6 +689,7 @@ func _mixed_snap(stop: bool) -> Dictionary:
 	rows[3]["name"] = "Emmanuel Agyapong"
 	rows[3]["emotional_status"] = "grounded"
 	rows[3]["bond_tags"] = { "friend": 1 }
+	rows[2]["bond_tags"] = { "rival": 1 }
 	rows[4]["bonds"] = [
 		{ "echo_id": "e0", "name": "Efua", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "" },
 		{ "echo_id": "e1", "name": "Sena", "tier": -1, "tier_name": "Wary", "strength": -9, "bond_type": "" }]

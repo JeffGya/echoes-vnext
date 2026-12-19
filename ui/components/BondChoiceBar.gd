@@ -255,7 +255,7 @@ func place(slot: Rect2, center_y: float, logical_height: float) -> void:
 	# Cap 80: the bottom region is 32 Steps + 12 + 56 buttons at every size, so a taller bar would cover the Steps row.
 	var bar_h := ShareSize.px(presentation, "bond_bar_height", logical_height, 0.111, 80.0, 80.0)
 	var button_h := ShareSize.px(presentation, "bond_bar_button_height", logical_height, 0.078, 56.0, 72.0)
-	var button_w := ShareSize.px(presentation, "bond_bar_button_width", logical_height, 0.25, 164.0, 260.0)
+	var button_w := ShareSize.px(presentation, "bond_bar_button_width", logical_height, 0.215, 154.0, 240.0)
 	_choices.presentation = {
 		"height_share": 0.0, "height_floor_px": button_h, "height_cap_px": button_h,
 		"primary_width_share": 0.0, "primary_width_floor_px": button_w, "primary_width_cap_px": button_w,

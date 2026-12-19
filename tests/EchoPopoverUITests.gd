@@ -13,6 +13,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("echo_popover_ui/status_word_is_never_cut_and_tags_and_pills_yield_three_sizes", Callable(EchoPopoverUITests, "_t_yield"))
 	runner.register_test("echo_popover_ui/long_names_shorten_by_whole_word_and_keep_the_full_name", Callable(EchoPopoverUITests, "_t_long_name"))
 	runner.register_test("echo_popover_ui/mid_only_bonds_show_no_tag_and_a_rival_alone_shows_its_word", Callable(EchoPopoverUITests, "_t_mid_only"))
+	runner.register_test("echo_popover_ui/one_side_alone_shows_when_both_would_not_fit_at_the_floor", Callable(EchoPopoverUITests, "_t_equal_sides"))
 	runner.register_test("echo_popover_ui/tag_words_come_from_the_snapshot", Callable(EchoPopoverUITests, "_t_words"))
 	runner.register_test("echo_popover_ui/opens_on_tap_and_on_enter_with_the_snapshot_rows", Callable(EchoPopoverUITests, "_t_open"))
 	runner.register_test("echo_popover_ui/sections_api_is_generic", Callable(EchoPopoverUITests, "_t_sections"))
@@ -89,7 +90,7 @@ static func _word_fits(card: EchoCardItem) -> bool:
 	return font.get_string_size(card.status_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x <= card.status_label.size.x + 0.5
 
 
-## A card of 240 or more holds a short word and both tags; narrower cards drop the rival tag first (see _t_yield for 176).
+## A card of 240 or more holds a short word and both tags; a narrower card drops both together (see _t_yield for 176).
 static func _t_tags() -> Dictionary:
 	for size in SIZES:
 		var snap := _snap({ 0: { "friend": 2, "rival": 1 }, 1: { "friend": 1 } })
@@ -106,10 +107,12 @@ static func _t_tags() -> Dictionary:
 		var wide := a.size.x >= 240.0
 		var friend_a := a.get_node("%FriendTag") as Control
 		var rival_a := a.get_node("%RivalTag") as Control
-		if not friend_a.visible or (a.get_node("%FriendTagLabel") as Label).text != "2 friends" or rival_a.visible == (not wide) \
-				or (wide and (a.get_node("%RivalTagLabel") as Label).text != "1 rival"):
-			return StageStopUITests._fail(m, "at %s (card %s): a friend tag always; the rival tag beside it only on a wide card" % [str(size), str(a.size.x)])
-		if (b.get_node("%RivalTag") as Control).visible or not (b.get_node("%FriendTag") as Control).visible:
+		if friend_a.visible != wide or rival_a.visible != wide or (a.get_node("%FriendTagLabel") as Label).text != "2 friends" \
+				or (a.get_node("%RivalTagLabel") as Label).text != "1 rival":
+			return StageStopUITests._fail(m, "at %s (card %s): friend and rival are equal: both show on a wide card, both drop on a narrow one" % [str(size), str(a.size.x)])
+		if a.tooltip_text != "2 friends, 1 rival" or not a.accessibility_name.contains("2 friends, 1 rival"):
+			return StageStopUITests._fail(m, "at %s: the counts stay in the tooltip and the accessible name even when the tags drop: '%s' / '%s'" % [str(size), a.tooltip_text, a.accessibility_name])
+		if (b.get_node("%RivalTag") as Control).visible or not (b.get_node("%FriendTag") as Control).visible or b.tooltip_text != "1 friend":
 			return StageStopUITests._fail(m, "at %s: a key only for a count above 0" % str(size))
 		if (c.get_node("%BondTags") as Control).visible:
 			return StageStopUITests._fail(m, "at %s: a card with no bond_tags shows none" % str(size))
@@ -165,8 +168,10 @@ static func _yield_problem(card: EchoCardItem, kind: String, tag: String) -> Str
 		return tag + "the card keeps its width and its 76 height"
 	var friend := card.get_node("%FriendTag") as Control
 	var rival := card.get_node("%RivalTag") as Control
-	if rival.visible and not friend.visible:
-		return tag + "the rival tag drops before the friend tag"
+	if rival.visible != friend.visible:
+		return tag + "friend and rival are equal: both show or both drop"
+	if card.tooltip_text != "3 friends, 2 rivals" or not card.accessibility_name.contains("3 friends, 2 rivals"):
+		return tag + "the counts stay in the tooltip and the accessible name: '%s' / '%s'" % [card.tooltip_text, card.accessibility_name]
 	if EchoCardItem.tags_hidden_by_pill(kind) and (friend.visible or rival.visible):
 		return tag + "a pill hides the tags"
 	var row := card.get_node("%StatusRow") as Control
@@ -205,6 +210,27 @@ static func _t_long_name() -> Dictionary:
 			if (shown != names[i]) != (card.name_label.tooltip_text == names[i]):
 				return StageStopUITests._fail(m, "at %s: a shortened name carries the full name as its tooltip" % str(size))
 		m[0].free()
+	return { "ok": true }
+
+
+## At the 176 floor a card with a friend count alone and one with a rival count alone both show their tag beside "Whole";
+## the card that holds both shows neither (they are equal, so they drop together).
+static func _t_equal_sides() -> Dictionary:
+	var snap := _snap({ 0: { "friend": 1 }, 1: { "rival": 1 }, 2: { "friend": 1, "rival": 1 } })
+	for row: Dictionary in snap["data"]["party_preview"]:
+		row["emotional_status"] = "whole"
+	var m := _shell(Vector2(1280, 720), snap)
+	var want := { "e0": [true, false], "e1": [false, true], "e2": [false, false] }
+	for id: String in want:
+		var card := _card(m[1], id)
+		card.custom_minimum_size.x = 176.0
+	StageStopUITests._settle_layout(m[1])
+	for id: String in want:
+		var card := _card(m[1], id)
+		var got := [(card.get_node("%FriendTag") as Control).visible, (card.get_node("%RivalTag") as Control).visible]
+		if got != want[id]:
+			return StageStopUITests._fail(m, "%s at 176: friend/rival visible %s, want %s" % [id, str(got), str(want[id])])
+	m[0].free()
 	return { "ok": true }
 
 
