@@ -11,6 +11,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("echo_popover_ui/tags_follow_bond_tags_and_keep_the_card_size_three_sizes", Callable(EchoPopoverUITests, "_t_tags"))
 	runner.register_test("echo_popover_ui/tags_hidden_by_the_pill_rule", Callable(EchoPopoverUITests, "_t_pill"))
 	runner.register_test("echo_popover_ui/status_word_is_never_cut_and_tags_and_pills_yield_three_sizes", Callable(EchoPopoverUITests, "_t_yield"))
+	runner.register_test("echo_popover_ui/needs_help_pill_goes_beside_the_word_then_to_the_name_row_then_drops", Callable(EchoPopoverUITests, "_t_pill_places"))
 	runner.register_test("echo_popover_ui/long_names_shorten_by_whole_word_and_keep_the_full_name", Callable(EchoPopoverUITests, "_t_long_name"))
 	runner.register_test("echo_popover_ui/mid_only_bonds_show_no_tag_and_a_rival_alone_shows_its_word", Callable(EchoPopoverUITests, "_t_mid_only"))
 	runner.register_test("echo_popover_ui/one_side_alone_shows_when_both_would_not_fit_at_the_floor", Callable(EchoPopoverUITests, "_t_equal_sides"))
@@ -178,11 +179,57 @@ static func _yield_problem(card: EchoCardItem, kind: String, tag: String) -> Str
 	for node: Control in [friend, rival, card.get_node("%HelpPill"), card.get_node("%OutPill")]:
 		if node.visible and (not row.get_global_rect().grow(0.5).encloses(node.get_global_rect()) or node.get_global_rect().intersects(card.status_label.get_global_rect().grow(-0.5))):
 			return tag + "%s must sit whole inside the row, off the word: %s in %s" % [node.name, str(node.get_global_rect()), str(row.get_global_rect())]
+	var name_pill := card.get_node("%HelpPillName") as Control
+	if name_pill.visible:
+		var name_row := card.get_node("%NameRow") as Control
+		if (card.get_node("%HelpPill") as Control).visible or kind != "needs_help" or not name_row.get_global_rect().grow(0.5).encloses(name_pill.get_global_rect()) \
+				or name_pill.get_global_rect().intersects(card.name_label.get_global_rect().grow(-0.5)):
+			return tag + "the name-row pill must be alone, on its row, off the name: %s in %s" % [str(name_pill.get_global_rect()), str(name_row.get_global_rect())]
 	if kind == "out" and (not (card.get_node("%OutPill") as Control).visible or not (card.get_node("%OutPillLabel") as Label).is_visible_in_tree()):
 		return tag + "the Out pill keeps its place with its word"
 	if kind == "needs_help" and card.size.x >= 280.0 and not (card.get_node("%HelpPill") as Control).visible:
 		return tag + "a wide card shows the Needs help pill"
 	return ""
+
+
+## Order of yields at a tight card: beside the word, on the name row (the name keeps its first whole word), dropped.
+## Moving the pill moves nothing else: the health bar, the portrait and the next card keep their rects.
+static func _t_pill_places() -> Dictionary:
+	var names := ["Efua", "Ekow Boateng", "Emmanuel Agyapong", "Adwoaa Kwarteng"]
+	var want_176 := ["name", "name", "drop", "drop"]
+	for status: String in EmotionPresentation.STATUSES:
+		var snap := _snap({})
+		var rows: Array = snap["data"]["party_preview"]
+		rows[0]["emotional_status"] = status
+		var m := _shell(Vector2(1280, 720), snap)
+		var card := _card(m[1], "e0")
+		var next := _card(m[1], "e1")
+		for width: float in [176.0, 280.0]:
+			card.custom_minimum_size.x = width
+			for i in names.size():
+				card.setup(rows[0].merged({ "name": names[i] }, true))
+				card.set_pill("")
+				StageStopUITests._settle_layout(m[1])
+				var hp_before := card.hp_bar.get_global_rect()
+				var portrait_before := (card.get_node("%PortraitPanel") as Control).get_global_rect()
+				var next_before := next.get_global_rect()
+				card.set_pill("needs_help")
+				StageStopUITests._settle_layout(m[1])
+				var beside := (card.get_node("%HelpPill") as Control).visible
+				var on_name := (card.get_node("%HelpPillName") as Control).visible
+				var got := "word" if beside else ("name" if on_name else "drop")
+				var want: String = "word" if width >= 280.0 else want_176[i]
+				var tag := "%s, %s, width %s: " % [status, names[i], str(width)]
+				if got != want:
+					return StageStopUITests._fail(m, tag + "the pill is '%s', want '%s'" % [got, want])
+				if not _word_fits(card) or absf(card.size.y - 76.0) > 0.5:
+					return StageStopUITests._fail(m, tag + "the word stays whole and the card stays 76 high")
+				if on_name and (card.name_label.text.split(" ")[0] != names[i].split(" ")[0] or card.display_name() != names[i]):
+					return StageStopUITests._fail(m, tag + "the name keeps its first whole word and the full name: '%s'" % card.name_label.text)
+				if card.hp_bar.get_global_rect() != hp_before or (card.get_node("%PortraitPanel") as Control).get_global_rect() != portrait_before or next.get_global_rect() != next_before:
+					return StageStopUITests._fail(m, tag + "moving the pill must move nothing else")
+		m[0].free()
+	return { "ok": true }
 
 
 static func _t_long_name() -> Dictionary:

@@ -330,6 +330,7 @@ func _fixtures() -> Dictionary:
 		# D2-bond-ui: both signs on the cards (friend and rival), a mid-only Echo with no tag, and a stop whose line holds both signs.
 		"bond_tags_mixed": [_mixed_snap(false)],
 		"bond_choice_mixed": [_mixed_snap(true)],
+		"bond_choice_longname": [_hurt_long_name_snap()],
 		"bond_choice_long": [BondChoiceBarUITests._long_names(_mixed_snap(true))],
 		"popover_two_bonds": [_bond_snap(), "popover:e0"],
 		"popover_no_bonds": [_bond_snap(), "popover:e2"],
@@ -696,6 +697,13 @@ func _mixed_snap(stop: bool) -> Dictionary:
 	if stop:
 		var interrupt: Dictionary = snap["data"]["bond_interrupt"]
 		(interrupt["bonds"] as Array).append({ "echo_id": "e4", "name": "Yaa", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "" })
+	return snap
+
+
+func _hurt_long_name_snap() -> Dictionary:
+	var snap := _mixed_snap(true)
+	(snap["data"]["party_preview"] as Array)[0]["name"] = "Emmanuel Agyapong"
+	snap["data"]["bond_interrupt"]["name"] = "Emmanuel Agyapong"
 	return snap
 
 

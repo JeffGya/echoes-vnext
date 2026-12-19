@@ -63,6 +63,9 @@ const _WAIT_INK := Color(0.239, 0.157, 0.09, 1.0)
 @onready var _out_pill_icon: TextureRect = %OutPillIcon
 @onready var _help_pill: PanelContainer = %HelpPill
 @onready var _help_pill_label: Label = %HelpPillLabel
+@onready var _name_row: HBoxContainer = %NameRow
+@onready var _help_pill_name: PanelContainer = %HelpPillName
+@onready var _help_pill_name_label: Label = %HelpPillNameLabel
 @onready var _portrait_rest: Color = _portrait.color
 
 var _actor_id: String = ""
@@ -261,7 +264,8 @@ func _row_room() -> float:
 
 
 ## The status word is never cut: what sits beside it yields when the row is too narrow. The Out pill loses its icon
-## first (the word stays), then the Needs help pill drops whole, and the tags drop together.
+## first (the word stays). The Needs help pill sits beside the word, else on the name row when the first whole word of the
+## name leaves room for it, else it drops (the ring, the bar, the tooltip and the accessible name keep the cue). Tags drop together.
 func _fit_row() -> void:
 	if _fitting or _status_row == null:
 		return
@@ -276,7 +280,15 @@ func _fit_row() -> void:
 	_out_pill_icon.visible = true
 	if _out_pill.visible and measured and left < sep + _out_pill.get_combined_minimum_size().x:
 		_out_pill_icon.visible = false
-	_help_pill.visible = pill_kind == "needs_help" and measured and sep + _help_pill.get_combined_minimum_size().x <= left
+	var help_wanted := pill_kind == "needs_help" and measured
+	var beside := help_wanted and sep + _help_pill.get_combined_minimum_size().x <= left
+	var on_name := false
+	if help_wanted and not beside and name_label.visible and not _full_name.is_empty():
+		var first := _full_name.split(" ", false)[0]
+		var first_w := name_label.get_theme_font("font").get_string_size(first, HORIZONTAL_ALIGNMENT_LEFT, -1, name_label.get_theme_font_size("font_size")).x
+		on_name = first_w + float(_name_row.get_theme_constant("separation")) + _help_pill_name.get_combined_minimum_size().x <= room
+	_help_pill.visible = beside
+	_help_pill_name.visible = on_name
 	# Friend and rival are equal: every present tag shows, or none does. The count stays in the tooltip and the accessible name.
 	var show_tags := false
 	if measured and not tags_hidden_by_pill(pill_kind) and (friends or rivals):
@@ -290,12 +302,16 @@ func _fit_row() -> void:
 	_rival_tag.visible = show_rival
 	_bond_tags.visible = show_friend or show_rival
 	_fitting = false
+	_fit_name()
 
 
-## The name is never cut inside a word: trailing words shrink to an initial ("Emmanuel A.") until the line fits.
+## The name is never cut inside a word: trailing words shrink to an initial ("Emmanuel A."), then drop, until the line fits.
+## The first word always stays whole.
 ## The full name stays in the tooltip and in display_name(). A single word wider than the room is the only case the label clips.
 func _fit_name() -> void:
-	var room := name_label.size.x
+	var room := _row_room()
+	if _help_pill_name.visible:
+		room -= float(_name_row.get_theme_constant("separation")) + _help_pill_name.get_combined_minimum_size().x
 	if room < 1.0 or _full_name.is_empty():
 		return
 	var font := name_label.get_theme_font("font")
@@ -309,6 +325,8 @@ func _fit_name() -> void:
 		for i in words.size():
 			parts.append(words[i] if i < k else words[i].substr(0, 1) + ".")
 		shown = " ".join(parts)
+	if words.size() > 1 and font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > room:
+		shown = words[0]
 	name_label.text = shown
 	name_label.tooltip_text = _full_name if shown != _full_name else ""
 
@@ -322,6 +340,7 @@ func set_pill(kind: String) -> void:
 	_help_pill.visible = kind == "needs_help"
 	if kind == "needs_help":
 		_help_pill_label.text = StageWhyText.text("ui", "pill_needs_help")
+		_help_pill_name_label.text = _help_pill_label.text
 	theme_type_variation = &"EchoCardOut" if out else &""
 	_portrait.color = _out_portrait_color() if out else _portrait_rest
 	hp_bar.modulate.a = _OUT_HP_ALPHA if out else 1.0
@@ -365,6 +384,7 @@ func tag_line() -> String:
 func set_out_px(text_px: int, icon_px: float, drop_px: float) -> void:
 	_out_pill_label.add_theme_font_size_override("font_size", text_px)
 	_help_pill_label.add_theme_font_size_override("font_size", text_px)
+	_help_pill_name_label.add_theme_font_size_override("font_size", text_px)
 	_out_pill_icon.custom_minimum_size = Vector2(icon_px, icon_px)
 	out_drop_px = drop_px
 	_hold_out_drop()
