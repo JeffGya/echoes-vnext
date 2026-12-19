@@ -236,17 +236,18 @@ static func tags_hidden_by_pill(kind: String) -> bool:
 	return kind == "out" or kind == "needs_help"
 
 
-## `tags` is the row's bond_tags: { friend, rival }, a key only for a count above 0. The side words are the
-## snapshot's data.bond_words (from BondService), kept in `bond_words`; the card never types them.
+## `tags` is the row's bond_tags: { friend, rival }, a key only for a count above 0. A chip is an icon (a heart for friends,
+## crossed swords for rivals: the shape is the cue) and the count. The side words (data.bond_words, from BondService, kept in
+## `bond_words`) live in the tooltip and the accessible name through tag_line(); the card never types them.
 ## Both sides show, friends first. When they do not fit beside the status word, both drop together (see _fit_row).
 func set_bond_tags(tags: Dictionary) -> void:
 	_bond_tag_counts = tags
 	var friends := int(tags.get("friend", 0))
 	var rivals := int(tags.get("rival", 0))
 	if friends > 0:
-		_friend_tag_label.text = side_tag_text(bond_words, "friend", friends)
+		_friend_tag_label.text = str(friends)
 	if rivals > 0:
-		_rival_tag_label.text = side_tag_text(bond_words, "rival", rivals)
+		_rival_tag_label.text = str(rivals)
 	tooltip_text = tag_line()
 	if not _is_party and not has_stop_glyph():
 		accessibility_name = _out_accessible_name()
@@ -316,19 +317,26 @@ func _fit_name() -> void:
 		return
 	var font := name_label.get_theme_font("font")
 	var font_size := name_label.get_theme_font_size("font_size")
-	var words := _full_name.split(" ", false)
-	var shown := _full_name
+	var shown := fit_words(_full_name, room, func(t: String) -> float: return font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+	name_label.text = shown
+	name_label.tooltip_text = _full_name if shown != _full_name else ""
+
+
+## The longest form of `full` whose measured width fits `room`: the name, then trailing words as an initial, then the
+## first word alone. `measure` maps text to its width. Never cuts inside a word. Shared by the card and the choice bar.
+static func fit_words(full: String, room: float, measure: Callable) -> String:
+	var words := full.split(" ", false)
+	var shown := full
 	var k := words.size()
-	while k > 1 and font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > room:
+	while k > 1 and float(measure.call(shown)) > room:
 		k -= 1
 		var parts := PackedStringArray()
 		for i in words.size():
 			parts.append(words[i] if i < k else words[i].substr(0, 1) + ".")
 		shown = " ".join(parts)
-	if words.size() > 1 and font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > room:
+	if words.size() > 1 and float(measure.call(shown)) > room:
 		shown = words[0]
-	name_label.text = shown
-	name_label.tooltip_text = _full_name if shown != _full_name else ""
+	return shown
 
 
 ## Sets the pill the card shows and applies the hide rule again. "out" also gives the card the Out look:

@@ -34,6 +34,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("bond_choice_ui/advance_waits_and_the_band_holds_the_cards", Callable(t, "_t_band"))
 	runner.register_test("bond_choice_ui/bonds_line_drops_whole_entries_to_fit_two_lines", Callable(t, "_t_close_trim"))
 	runner.register_test("bond_choice_ui/narrow_buttons_leave_the_text_column_at_least_the_mockup_width", Callable(t, "_t_text_column"))
+	runner.register_test("bond_choice_ui/name_and_cause_line_shorten_by_whole_word_never_an_ellipsis", Callable(t, "_t_cause_whole_words"))
 	runner.register_test("bond_choice_ui/advance_reads_rest_here_only_while_tending", Callable(t, "_t_rest_here"))
 
 
@@ -722,4 +723,37 @@ static func _t_text_column() -> Dictionary:
 		if label.get_parsed_text().find("Sena Trusted") < 0 or (i > 0 and label.get_parsed_text().find("Yaw Tense") < 0) or label.get_line_count() > 2:
 			return StageStopUITests._fail(m, tag + "the first entries show on at most 2 lines: '%s'" % label.get_parsed_text())
 		m[0].free()
+	return { "ok": true }
+
+
+## The cause line under a long name used to end in "h…". It now shortens the name by whole word ("Emmanuel A. is hurt.")
+## inside the text column, the bar keeps its 80 height, and the full text stays in the tooltip and the accessible name.
+static func _t_cause_whole_words() -> Dictionary:
+	for size: Vector2 in SIZES:
+		var snap := _snap(true)
+		(snap["data"]["party_preview"] as Array)[0]["name"] = "Emmanuel Agyapong"
+		snap["data"]["bond_interrupt"]["name"] = "Emmanuel Agyapong"
+		var m := _shell(size, snap)
+		var bar := _bar(m[2])
+		var cause := bar.get_node("%CauseLabel") as Label
+		var who := bar.get_node("%NameLabel") as Label
+		var room := (bar.get_node("%BondsLabel") as Control).custom_minimum_size.x
+		var tag := "at %s: " % str(size)
+		for label: Label in [cause, who]:
+			var width := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
+			if label.text.contains("…") or width > room + 0.5 or not label.text.begins_with("Emmanuel") or (label.text.contains("Agyap") and label.text.contains("Agyapon") and not label.text.contains("Agyapong")):
+				return StageStopUITests._fail(m, tag + "'%s' must fit the %s column by whole words" % [label.text, str(room)])
+		var cut := cause.text != "Emmanuel Agyapong is hurt."
+		if (cut and cause.tooltip_text != "Emmanuel Agyapong is hurt.") or (not cut and cause.tooltip_text != "") or not bar.accessibility_name.contains("Emmanuel Agyapong is hurt."):
+			return StageStopUITests._fail(m, tag + "the full text stays in the tooltip when shortened and always in the accessible name: '%s'" % cause.tooltip_text)
+		if size.y < 600.0 and not cut:
+			return StageStopUITests._fail(m, tag + "the 960 column is narrower than the full cause line, so it must shorten: '%s'" % cause.text)
+		if _vp(bar).size.y > 80.5:
+			return StageStopUITests._fail(m, tag + "the bar keeps its 80 height, got %s" % str(_vp(bar).size.y))
+		m[0].free()
+	var short := _shell(Vector2(1280, 720), _snap(true))
+	var plain := _bar(short[2]).get_node("%CauseLabel") as Label
+	if plain.text != "Efua is hurt." or plain.tooltip_text != "":
+		return StageStopUITests._fail(short, "a short name is left whole: '%s'" % plain.text)
+	short[0].free()
 	return { "ok": true }

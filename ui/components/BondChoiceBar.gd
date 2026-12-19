@@ -31,6 +31,7 @@ var bond_words: Dictionary = {}
 # The stopped Echo's own bond_tags ({ friend, rival }): the fallback when not even one entry fits.
 var _own_tags: Dictionary = {}
 var _who := ""
+var _cause := ""
 
 @onready var _name_label: Label = %NameLabel
 @onready var _initial_label: Label = %InitialLabel
@@ -64,7 +65,7 @@ func present(interrupt: Dictionary, preview: Array, rescue_label: String, abando
 	_name_label.text = who
 	_initial_label.text = who.substr(0, 2).to_upper()
 	var cause := cause_line(str(interrupt.get("cause", "")), who)
-	_cause_label.text = cause
+	_cause = str(interrupt.get("cause", ""))
 	_cause_label.visible = not cause.is_empty()
 	_entries = bond_entries(interrupt.get("bonds", []) if interrupt.get("bonds", []) is Array else [])
 	_who = who
@@ -202,6 +203,7 @@ static func _line(who: String, entries: Array, shown: int, bold: bool) -> String
 ## Shows as many whole entries as fit two lines at the label's width; the rest become "and N more". Never cuts a word.
 ## When not even one entry fits (the narrow 960 x 540 bar), the line is the stopped Echo's side counts: "3 friends, 1 rival".
 func _fit_line() -> void:
+	_fit_head()
 	var width := _bonds_label.custom_minimum_size.x
 	var shown := _entries.size()
 	while shown > 0 and _line_count(_line(_who, _entries, shown, true), width) > 2:
@@ -218,6 +220,26 @@ func _fit_line() -> void:
 	_bonds_label.custom_minimum_size.y = lines * font.get_height(font_size) + (lines - 1) * _bonds_label.get_theme_constant("line_separation")
 	if _bonds_label.text != want:
 		_bonds_label.text = want
+
+
+## The name line and the cause line never end in an ellipsis: a name too wide for the text column shortens by whole word
+## ("Emmanuel A. is hurt."), as the card does. The full text stays in the tooltips and the accessible name.
+func _fit_head() -> void:
+	var room := _bonds_label.custom_minimum_size.x
+	var name_font := _name_label.get_theme_font("font")
+	var name_px := _name_label.get_theme_font_size("font_size")
+	var shown_name := EchoCardItem.fit_words(_who, room, func(t: String) -> float: return name_font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, name_px).x)
+	_name_label.text = shown_name
+	_name_label.tooltip_text = _who if shown_name != _who else ""
+	var full := cause_line(_cause, _who)
+	var font := _cause_label.get_theme_font("font")
+	var px := _cause_label.get_theme_font_size("font_size")
+	var shown := full
+	if not full.is_empty():
+		var short := EchoCardItem.fit_words(_who, room, func(t: String) -> float: return font.get_string_size(cause_line(_cause, t), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x)
+		shown = cause_line(_cause, short)
+	_cause_label.text = shown
+	_cause_label.tooltip_text = full if shown != full else ""
 
 
 ## "3 friends, 1 rival": both sides, friends first, the words from data.bond_words. "" when the Echo has no tags.

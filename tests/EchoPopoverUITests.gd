@@ -15,6 +15,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("echo_popover_ui/long_names_shorten_by_whole_word_and_keep_the_full_name", Callable(EchoPopoverUITests, "_t_long_name"))
 	runner.register_test("echo_popover_ui/mid_only_bonds_show_no_tag_and_a_rival_alone_shows_its_word", Callable(EchoPopoverUITests, "_t_mid_only"))
 	runner.register_test("echo_popover_ui/one_side_alone_shows_when_both_would_not_fit_at_the_floor", Callable(EchoPopoverUITests, "_t_equal_sides"))
+	runner.register_test("echo_popover_ui/icon_chips_heart_and_swords_with_counts_words_in_the_tooltip", Callable(EchoPopoverUITests, "_t_icon_chips"))
 	runner.register_test("echo_popover_ui/tag_words_come_from_the_snapshot", Callable(EchoPopoverUITests, "_t_words"))
 	runner.register_test("echo_popover_ui/opens_on_tap_and_on_enter_with_the_snapshot_rows", Callable(EchoPopoverUITests, "_t_open"))
 	runner.register_test("echo_popover_ui/sections_api_is_generic", Callable(EchoPopoverUITests, "_t_sections"))
@@ -108,8 +109,8 @@ static func _t_tags() -> Dictionary:
 		var wide := a.size.x >= 240.0
 		var friend_a := a.get_node("%FriendTag") as Control
 		var rival_a := a.get_node("%RivalTag") as Control
-		if friend_a.visible != wide or rival_a.visible != wide or (a.get_node("%FriendTagLabel") as Label).text != "2 friends" \
-				or (a.get_node("%RivalTagLabel") as Label).text != "1 rival":
+		if friend_a.visible != wide or rival_a.visible != wide or (a.get_node("%FriendTagLabel") as Label).text != "2" \
+				or (a.get_node("%RivalTagLabel") as Label).text != "1":
 			return StageStopUITests._fail(m, "at %s (card %s): friend and rival are equal: both show on a wide card, both drop on a narrow one" % [str(size), str(a.size.x)])
 		if a.tooltip_text != "2 friends, 1 rival" or not a.accessibility_name.contains("2 friends, 1 rival"):
 			return StageStopUITests._fail(m, "at %s: the counts stay in the tooltip and the accessible name even when the tags drop: '%s' / '%s'" % [str(size), a.tooltip_text, a.accessibility_name])
@@ -260,12 +261,12 @@ static func _t_long_name() -> Dictionary:
 	return { "ok": true }
 
 
-## At the 176 floor a card with a friend count alone and one with a rival count alone both show their tag beside "Whole";
-## the card that holds both shows neither (they are equal, so they drop together).
+## At the 176 floor a card with a friend count alone and one with a rival count alone both show their tag beside "Whole" or "Grounded";
+## the card that holds both shows both beside the short "Whole" (icon chips, D-107) and neither beside "Grounded": they are equal, so they drop together.
 static func _t_equal_sides() -> Dictionary:
 	var snap := _snap({ 0: { "friend": 1 }, 1: { "rival": 1 }, 2: { "friend": 1, "rival": 1 } })
 	for row: Dictionary in snap["data"]["party_preview"]:
-		row["emotional_status"] = "whole"
+		row["emotional_status"] = "grounded"
 	var m := _shell(Vector2(1280, 720), snap)
 	var want := { "e0": [true, false], "e1": [false, true], "e2": [false, false] }
 	for id: String in want:
@@ -277,6 +278,38 @@ static func _t_equal_sides() -> Dictionary:
 		var got := [(card.get_node("%FriendTag") as Control).visible, (card.get_node("%RivalTag") as Control).visible]
 		if got != want[id]:
 			return StageStopUITests._fail(m, "%s at 176: friend/rival visible %s, want %s" % [id, str(got), str(want[id])])
+	m[0].free()
+	return { "ok": true }
+
+
+## D-107: a chip is an icon and a count. The shapes differ (heart, crossed swords), so colour is not the only cue; the words
+## (from the snapshot) stay in the tooltip and the accessible name.
+static func _t_icon_chips() -> Dictionary:
+	var snap := _snap({ 0: { "friend": 2, "rival": 1 }, 1: { "friend": 1 }, 2: { "rival": 3 } })
+	snap["data"]["party_preview"].append({ "id": "e3", "name": "Echo 3", "hp": 10, "max_hp": 12, "rank": 1, "calling_origin": "x", "emotional_status": "whole",
+		"bonds": [{ "echo_id": "e0", "name": "Yaa", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "" }] })
+	snap["data"]["bond_words"] = { "friend": { "one": "pal", "other": "pals" }, "rival": { "one": "foe", "other": "foes" } }
+	var m := _shell(Vector2(1280, 720), snap)
+	var a := _card(m[1], "e0")
+	var b := _card(m[1], "e1")
+	var c := _card(m[1], "e2")
+	var none := _card(m[1], "e3")
+	var friend_tex := (a.get_node("%FriendTagIcon") as TextureRect).texture
+	var rival_tex := (a.get_node("%RivalTagIcon") as TextureRect).texture
+	if friend_tex == null or rival_tex == null or friend_tex.resource_path.get_file() != "icon_bond_friend.svg" or rival_tex.resource_path.get_file() != "icon_bond_rival.svg":
+		return StageStopUITests._fail(m, "the chips carry the heart and the swords icons")
+	var cases := [[a, true, true, "2", "1", "2 pals, 1 foe"], [b, true, false, "1", "", "1 pal"], [c, false, true, "", "3", "3 foes"], [none, false, false, "", "", ""]]
+	for case: Array in cases:
+		var card := case[0] as EchoCardItem
+		var friend := card.get_node("%FriendTag") as Control
+		var rival := card.get_node("%RivalTag") as Control
+		if friend.visible != case[1] or rival.visible != case[2] or (case[1] and (card.get_node("%FriendTagLabel") as Label).text != case[3]) \
+				or (case[2] and (card.get_node("%RivalTagLabel") as Label).text != case[4]) or card.tooltip_text != case[5]:
+			return StageStopUITests._fail(m, "%s: friend %s rival %s tooltip '%s'" % [card.display_name(), str(friend.visible), str(rival.visible), card.tooltip_text])
+		if case[1] and (not (card.get_node("%FriendTagIcon") as Control).is_visible_in_tree() or (card.get_node("%FriendTag") as Control).size.x > 40.0):
+			return StageStopUITests._fail(m, "the friend chip is an icon and a count, under 40 wide: %s" % str((card.get_node("%FriendTag") as Control).size.x))
+		if not case[5].is_empty() and not card.accessibility_name.contains(case[5]):
+			return StageStopUITests._fail(m, "the accessible name carries the words: '%s'" % card.accessibility_name)
 	m[0].free()
 	return { "ok": true }
 
@@ -293,7 +326,7 @@ static func _t_mid_only() -> Dictionary:
 		return StageStopUITests._fail(m, "Familiar and Wary are neither side: no tag")
 	var rival := _card(m[1], "e1")
 	if (rival.get_node("%FriendTag") as Control).visible or not (rival.get_node("%RivalTag") as Control).visible \
-			or (rival.get_node("%RivalTagLabel") as Label).text != "2 rivals":
+			or (rival.get_node("%RivalTagLabel") as Label).text != "2" or rival.tooltip_text != "2 rivals":
 		return StageStopUITests._fail(m, "a rival alone shows its own word and count, with no friend tag")
 	m[0].free()
 	return { "ok": true }
@@ -326,10 +359,9 @@ static func _t_words() -> Dictionary:
 	var m := _shell(Vector2(1280, 720), snap)
 	var card := _card(m[1], "e0")
 	var other := _card(m[1], "e1")
-	var text := (card.get_node("%FriendTagLabel") as Label).text + "|" + (card.get_node("%RivalTagLabel") as Label).text \
-		+ "|" + (other.get_node("%FriendTagLabel") as Label).text + "|" + (other.get_node("%RivalTagLabel") as Label).text
+	var text := card.tooltip_text + "|" + other.tooltip_text
 	m[0].free()
-	if text != "2 pals|1 foe|1 pal|2 foes":
+	if text != "2 pals, 1 foe|1 pal, 2 foes":
 		return { "ok": false, "error": "the tag words must come from data.bond_words, got %s" % text }
 	return { "ok": true }
 
