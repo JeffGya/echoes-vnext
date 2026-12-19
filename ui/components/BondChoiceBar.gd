@@ -245,7 +245,7 @@ func _fit_head() -> void:
 ## "3 friends, 1 rival": both sides, friends first, the words from data.bond_words. "" when the Echo has no tags.
 func _fallback_counts() -> String:
 	var parts: PackedStringArray = []
-	for side: String in ["friend", "rival"]:
+	for side: String in bond_words.keys():
 		var n := int(_own_tags.get(side, 0))
 		if n > 0:
 			parts.append(EchoCardItem.side_tag_text(bond_words, side, n))

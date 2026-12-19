@@ -382,7 +382,7 @@ func _out_accessible_name() -> String:
 ## "2 friends, 1 rival": the side counts as one line, from the snapshot words. "" when the card has none.
 func tag_line() -> String:
 	var parts: PackedStringArray = []
-	for side: String in ["friend", "rival"]:
+	for side: String in bond_words.keys():
 		if int(_bond_tag_counts.get(side, 0)) > 0:
 			parts.append(side_tag_text(bond_words, side, int(_bond_tag_counts[side])))
 	return ", ".join(parts)

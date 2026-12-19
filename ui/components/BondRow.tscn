@@ -55,7 +55,7 @@ layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.43, 0.35, 0.23, 1)
 theme_override_font_sizes/font_size = 15
-text = "Indifferent"
+text = ""
 
 [node name="LeftBehindChip" type="PanelContainer" parent="Head"]
 unique_name_in_owner = true

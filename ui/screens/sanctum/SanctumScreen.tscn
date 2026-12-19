@@ -982,7 +982,7 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.356863, 0.25098, 0.14902, 0.86)
 theme_override_font_sizes/font_size = 18
-text = "Indifferent"
+text = ""
 
 [node name="BondDivider" type="PanelContainer" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/BondsPage/BondsListPanel/BondsListMargin/BondsListStack/BondsList/BondEntryTemplate/BondEntryMargin/BondEntryRow" unique_id=100100014]
 visible = false

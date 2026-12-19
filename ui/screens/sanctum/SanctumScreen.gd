@@ -680,7 +680,7 @@ func _rebuild_bonds_page(selected: Dictionary) -> void:
 		var tier_label := row.find_child("BondTierLabel", true, false) as Label
 		if tier_label != null:
 			tier_label.text = str(entry.get("tier_name", ""))
-			tier_label.add_theme_color_override("font_color", _bond_tier_color(int(entry.get("tier", 0))))
+			tier_label.add_theme_color_override("font_color", BondRow.word_colour(str(entry.get("bond_type", ""))))
 
 		var bar := row.find_child("BondTierBar", true, false)
 		if bar != null and bar.has_method("set_tier"):
@@ -690,14 +690,6 @@ func _rebuild_bonds_page(selected: Dictionary) -> void:
 				tier_name.visible = false
 
 		bonds_list.add_child(row)
-
-
-func _bond_tier_color(tier: int) -> Color:
-	if tier <= -1:
-		return Color("#9A4C36")
-	if tier >= 1:
-		return Color("#4B6D36")
-	return Color("#6E583A")
 
 
 # V2-PROG-009: Constellation Web rebuild

@@ -28,6 +28,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("echo_popover_ui/card_with_the_stop_mark_opens_why_then_bonds", Callable(EchoPopoverUITests, "_t_why_kept"))
 	runner.register_test("echo_popover_ui/party_screen_renders_rows_through_the_shared_component", Callable(EchoPopoverUITests, "_t_party"))
 	runner.register_test("echo_popover_ui/stacked_name_tag_holds_a_long_name", Callable(EchoPopoverUITests, "_t_long_tag"))
+	runner.register_test("echo_popover_ui/bond_colours_follow_the_side_not_the_tier", Callable(EchoPopoverUITests, "_t_side_colours"))
 	runner.register_test("echo_popover_ui/compact_rows_put_the_tier_word_beside_the_name_with_dividers_and_show_negative_bonds", Callable(EchoPopoverUITests, "_t_compact_rows"))
 
 
@@ -287,7 +288,7 @@ static func _t_equal_sides() -> Dictionary:
 static func _t_icon_chips() -> Dictionary:
 	var snap := _snap({ 0: { "friend": 2, "rival": 1 }, 1: { "friend": 1 }, 2: { "rival": 3 } })
 	snap["data"]["party_preview"].append({ "id": "e3", "name": "Echo 3", "hp": 10, "max_hp": 12, "rank": 1, "calling_origin": "x", "emotional_status": "whole",
-		"bonds": [{ "echo_id": "e0", "name": "Yaa", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "" }] })
+		"bonds": [{ "echo_id": "e0", "name": "Yaa", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "neutral" }] })
 	snap["data"]["bond_words"] = { "friend": { "one": "pal", "other": "pals" }, "rival": { "one": "foe", "other": "foes" } }
 	var m := _shell(Vector2(1280, 720), snap)
 	var a := _card(m[1], "e0")
@@ -318,8 +319,8 @@ static func _t_mid_only() -> Dictionary:
 	var snap := _snap({ 0: { "friend": 1 }, 1: { "rival": 2 } })
 	var rows: Array = snap["data"]["party_preview"]
 	rows[2]["bonds"] = [
-		{ "echo_id": "e0", "name": "Yaa", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "" },
-		{ "echo_id": "e1", "name": "Kofi", "tier": -1, "tier_name": "Wary", "strength": -9, "bond_type": "" }]
+		{ "echo_id": "e0", "name": "Yaa", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "neutral" },
+		{ "echo_id": "e1", "name": "Kofi", "tier": -1, "tier_name": "Wary", "strength": -9, "bond_type": "neutral" }]
 	var m := _shell(Vector2(1280, 720), snap)
 	var mid := _card(m[1], "e2")
 	if (mid.get_node("%BondTags") as Control).visible or (mid.get_node("%FriendTag") as Control).visible or (mid.get_node("%RivalTag") as Control).visible:
@@ -591,7 +592,7 @@ static func _t_compact_rows() -> Dictionary:
 	var snap := _snap()
 	snap["data"]["party_preview"][0]["bonds"] = [
 		{ "echo_id": "p1", "name": "Kofi", "tier": -4, "tier_name": "Rival", "strength": -70, "bond_type": "rival" },
-		{ "echo_id": "p2", "name": "Yaa", "tier": -1, "tier_name": "Wary", "strength": -15, "bond_type": "rival" },
+		{ "echo_id": "p2", "name": "Yaa", "tier": -1, "tier_name": "Wary", "strength": -15, "bond_type": "neutral" },
 		{ "echo_id": "p3", "name": "Ama", "tier": 3, "tier_name": "Trusted", "strength": 55, "bond_type": "friend" },
 	]
 	var m := _shell(Vector2(1280, 720), snap)
@@ -634,3 +635,39 @@ static func _t_compact_rows() -> Dictionary:
 		error = "three compact rows must fit half the screen without a scroll bar: %s" % str(pr.size)
 	m[0].free()
 	return { "ok": error == "", "error": error }
+
+
+## D-101/D-102: tag and word colour follow the row's side (friend, rival, neither), never the tier number.
+static func _t_side_colours() -> Dictionary:
+	var cases := [[-70, -4], [-15, -1], [0, 0], [12, 1], [55, 3]]
+	var want_type := ["rival", "neutral", "neutral", "neutral", "friend"]
+	var rows: Array = []
+	for i in range(cases.size()):
+		var strength: int = cases[i][0]
+		var tier: int = cases[i][1]
+		var t := BondService.get_bond_type(strength, {})
+		if t != want_type[i]:
+			return { "ok": false, "error": "fixture %d: strength %d is %s, want %s" % [i, strength, t, want_type[i]] }
+		rows.append({ "echo_id": "p%d" % i, "name": "P%d" % i, "tier": tier, "tier_name": BondService.get_tier_name(tier), "strength": strength, "bond_type": t })
+	var friend_tag: Color = BondRow.tag_colour("friend")
+	var rival_tag: Color = BondRow.tag_colour("rival")
+	var neither_tag: Color = BondRow.tag_colour("neutral")
+	if friend_tag == rival_tag or friend_tag == neither_tag or rival_tag == neither_tag:
+		return { "ok": false, "error": "three states need three tag colours" }
+	if BondRow.word_colour("friend") == BondRow.word_colour("rival") or BondRow.word_colour("neutral") == BondRow.word_colour("rival") or BondRow.word_colour("neutral") == BondRow.word_colour("friend"):
+		return { "ok": false, "error": "three states need three word colours" }
+	var scene := load("res://ui/components/BondRow.tscn") as PackedScene
+	for i in range(rows.size()):
+		var m := StageStopUITests._mount(scene)
+		var row := m[1] as BondRow
+		row.set_compact(true)
+		row.set_entry(rows[i])
+		var side: String = want_type[i]
+		var tag := (row.get_node("%BondNameTag") as Panel).get_theme_stylebox("panel") as StyleBoxFlat
+		var word := (row.get_node("%CompactTierLabel") as Label).get_theme_color("font_color")
+		var ok_tag := tag.bg_color == BondRow.tag_colour(side)
+		var ok_word := word == BondRow.word_colour(side)
+		if not ok_tag or not ok_word:
+			return StageStopUITests._fail(m, "row %d (tier %d, %s): tag ok %s, word ok %s" % [i, int(rows[i]["tier"]), side, str(ok_tag), str(ok_word)])
+		m[0].free()
+	return { "ok": true, "error": "" }

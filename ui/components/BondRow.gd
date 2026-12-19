@@ -12,6 +12,10 @@ const _WORD_STRAINED := Color(0.604, 0.298, 0.212, 1.0)
 const _WORD_NEUTRAL := Color(0.431, 0.345, 0.227, 1.0)
 const _WORD_WARM := Color(0.294, 0.427, 0.212, 1.0)
 
+const _TAG_FRIEND := Color(0.1, 0.55, 0.22, 1.0)
+const _TAG_RIVAL := Color(0.65, 0.12, 0.1, 1.0)
+const _TAG_NEITHER := Color(0.38, 0.38, 0.38, 1.0)
+
 var _compact := false
 
 @onready var _tag: Panel = %BondNameTag
@@ -22,26 +26,41 @@ var _compact := false
 @onready var _compact_word: Label = %CompactTierLabel
 
 
-## `entry` is one bond row of the snapshot: { name, tier, left_behind? }.
+## Tier word colour for a row's `bond_type` (from BondService): friend warm, rival strained, anything else neutral.
+static func word_colour(bond_type: String) -> Color:
+	match bond_type:
+		"friend":
+			return _WORD_WARM
+		"rival":
+			return _WORD_STRAINED
+	return _WORD_NEUTRAL
+
+
+## Name tag colour for a row's `bond_type`; same three states as word_colour.
+static func tag_colour(bond_type: String) -> Color:
+	match bond_type:
+		"friend":
+			return _TAG_FRIEND
+		"rival":
+			return _TAG_RIVAL
+	return _TAG_NEITHER
+
+
+## `entry` is one bond row of the snapshot: { name, tier, tier_name, bond_type, left_behind? }.
 func set_entry(entry: Dictionary) -> void:
 	_name_label.text = str(entry.get("name", ""))
 	_fit_stacked_tag()
 	_left_behind.visible = bool(entry.get("left_behind", false))
 	var tier := int(entry.get("tier", 0))
+	var bond_type := str(entry.get("bond_type", ""))
 	var base := _tag.get_theme_stylebox("panel") as StyleBoxFlat
 	if base != null:
 		var style := base.duplicate() as StyleBoxFlat
-		if tier >= 2:
-			style.bg_color = Color(0.1, 0.55, 0.22, 1.0)
-		elif tier <= -2:
-			style.bg_color = Color(0.65, 0.12, 0.1, 1.0)
-		else:
-			style.bg_color = Color(0.38, 0.38, 0.38, 1.0)
+		style.bg_color = tag_colour(bond_type)
 		_tag.add_theme_stylebox_override("panel", style)
 	_bar.call("set_tier", tier, str(entry.get("tier_name", "")))
 	_compact_word.text = tier_name()
-	var word_colour := _WORD_STRAINED if tier <= -1 else (_WORD_WARM if tier >= 1 else _WORD_NEUTRAL)
-	_compact_word.add_theme_color_override("font_color", word_colour)
+	_compact_word.add_theme_color_override("font_color", word_colour(bond_type))
 
 
 ## Stacked: name above the bar, for a narrow host. Side by side: the party screen's layout.

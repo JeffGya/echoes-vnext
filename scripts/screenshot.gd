@@ -672,8 +672,8 @@ func _bond_snap() -> Dictionary:
 	var rows: Array = snap["data"]["party_preview"]
 	rows[0]["bond_tags"] = { "friend": 1, "rival": 1 }
 	rows[0]["bonds"] = [
-		{ "echo_id": "e1", "name": "Kofi", "tier": -2, "tier_name": "Tense", "strength": -40, "bond_type": "rival" },
-		{ "echo_id": "e2", "name": "Yaa", "tier": 3, "tier_name": "Trusted", "strength": 55, "bond_type": "friend", "left_behind": true },
+		{ "echo_id": "e1", "name": "Kofi", "tier": -2, "tier_name": BondService.get_tier_name(-2), "strength": -40, "bond_type": "rival" },
+		{ "echo_id": "e2", "name": "Yaa", "tier": 3, "tier_name": BondService.get_tier_name(3), "strength": 55, "bond_type": "friend", "left_behind": true },
 	]
 	rows[1]["bond_tags"] = { "friend": 2 }
 	snap["data"]["bond_words"] = BondService.side_words()
@@ -692,11 +692,11 @@ func _mixed_snap(stop: bool) -> Dictionary:
 	rows[3]["bond_tags"] = { "friend": 1 }
 	rows[2]["bond_tags"] = { "rival": 1 }
 	rows[4]["bonds"] = [
-		{ "echo_id": "e0", "name": "Efua", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "" },
-		{ "echo_id": "e1", "name": "Sena", "tier": -1, "tier_name": "Wary", "strength": -9, "bond_type": "" }]
+		{ "echo_id": "e0", "name": "Efua", "tier": 1, "tier_name": BondService.get_tier_name(1), "strength": 12, "bond_type": "neutral" },
+		{ "echo_id": "e1", "name": "Sena", "tier": -1, "tier_name": BondService.get_tier_name(-1), "strength": -9, "bond_type": "neutral" }]
 	if stop:
 		var interrupt: Dictionary = snap["data"]["bond_interrupt"]
-		(interrupt["bonds"] as Array).append({ "echo_id": "e4", "name": "Yaa", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "" })
+		(interrupt["bonds"] as Array).append({ "echo_id": "e4", "name": "Yaa", "tier": 1, "tier_name": BondService.get_tier_name(1), "strength": 12, "bond_type": "neutral" })
 	return snap
 
 

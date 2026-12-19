@@ -307,7 +307,7 @@ static func _t_close_line() -> Dictionary:
 		return { "ok": false, "error": "both signs together, in the order the snapshot gives; got '%s'" % line }
 	if BondChoiceBar.bonds_line("Efua", []) != "":
 		return { "ok": false, "error": "no bonds gives an empty line" }
-	var mid: Array = [{ "echo_id": "e3", "name": "Yaa", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "" }, { "echo_id": "e1", "name": "Sena", "tier": -1, "tier_name": "Wary", "strength": -9, "bond_type": "" }]
+	var mid: Array = [{ "echo_id": "e3", "name": "Yaa", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "neutral" }, { "echo_id": "e1", "name": "Sena", "tier": -1, "tier_name": "Wary", "strength": -9, "bond_type": "" }]
 	if BondChoiceBar.bonds_line("Efua", mid) != "Efua's bonds: Yaa Familiar, Sena Wary":
 		return { "ok": false, "error": "mid tiers are bonds too: the line lists them with their words" }
 	var swapped: Array = [_stop_bonds()[2], _stop_bonds()[1], _stop_bonds()[0]]
@@ -703,7 +703,7 @@ static func _t_text_column() -> Dictionary:
 	snap["data"]["bond_interrupt"]["costs"] = { "rescue": { "ase": 6, "damage": 2, "tending": 1 }, "abandon": { "benched": true, "bond": "thinner" } }
 	var rows: Array = snap["data"]["party_preview"]
 	var bonds: Array = _stop_bonds()
-	bonds.append({ "echo_id": "e4", "name": "Yaa", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "" })
+	bonds.append({ "echo_id": "e4", "name": "Yaa", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "neutral" })
 	bonds.append({ "echo_id": "e5", "name": "Ama", "tier": -1, "tier_name": "Wary", "strength": -9, "bond_type": "" })
 	snap["data"]["bond_interrupt"]["bonds"] = bonds
 	rows[0]["bond_tags"] = { "friend": 2, "rival": 1 }
