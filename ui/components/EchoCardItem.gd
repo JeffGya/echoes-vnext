@@ -716,6 +716,8 @@ func setup(actor: Dictionary) -> void:
 	_actor_id = str(actor.get("id", ""))
 	var name_str := str(actor.get("name", "?"))
 	_full_name = name_str
+	# A smaller pill must not shorten the card: the row keeps the height of the status word even when the word is hidden.
+	_status_row.custom_minimum_size.y = status_label.get_combined_minimum_size().y
 	name_label.text     = name_str
 	_fit_name()
 	portrait_label.text = name_str.substr(0, 2).to_upper()

@@ -125,8 +125,8 @@ static func _t_tags_and_cue() -> Dictionary:
 	var rect := out.get_global_rect()
 	if not rect.encloses(pill.get_global_rect()) or pill.get_global_rect().intersects(out.hp_bar.get_global_rect()):
 		return StageStopUITests._fail(m, "the pill must sit inside the card and off the health bar: %s %s" % [str(rect), str(pill.get_global_rect())])
-	if label.get_theme_font_size("font_size") < 14:
-		return StageStopUITests._fail(m, "pill text must be at least 14")
+	if label.get_theme_font_size("font_size") < 12:
+		return StageStopUITests._fail(m, "pill text must be at least 12 (the mockup shows 13; Jeff chose a smaller font so the pill fits)")
 	m[0].free()
 	return { "ok": true }
 
@@ -297,7 +297,7 @@ static func _t_shares() -> Dictionary:
 		var drop := clampf(roundf(0.0069 * h), 4.0, 8.0)
 		var icon := (out.get_node("%OutPillIcon") as Control).custom_minimum_size.x
 		var text := (out.get_node("%OutPillLabel") as Label).get_theme_font_size("font_size")
-		if absf(out.out_drop_px - drop) > 0.01 or icon != 14.0 or text != 14:
+		if absf(out.out_drop_px - drop) > 0.01 or icon != 14.0 or text != 12:
 			return StageStopUITests._fail(m, "at %s: drop %s (want %s), icon %s, text %s" % [str(size), str(out.out_drop_px), str(drop), str(icon), str(text)])
 		m[0].free()
 	var src := FileAccess.get_file_as_string("res://ui/shells/RealmShell.gd")
