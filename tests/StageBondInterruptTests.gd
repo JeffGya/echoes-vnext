@@ -131,6 +131,7 @@ const _TESTS: Array = [
 	"c9_guards_reset_on_sanctum_entry",
 	"c9_stale_stop_dropped",
 	"c9_replay_loss_row_base_and_paid",
+	"d3a_card_number_equals_the_bar_number",
 	"c9_defeat_marks_rescue_loss_row_lost",
 	"d2_costs_absent_without_a_stop_and_built_only_while_pending",
 	"d2_rescue_costs_equal_the_real_rescue",
@@ -2745,14 +2746,14 @@ static func _t_c9_stale_stop_dropped() -> Dictionary:
 	return _res(errs)
 
 
-## Replay stage (run_count 1, factor 0.35): the loss row holds BASE units; the paid amount is scaled once.
+## Replay stage (run_count 1, factor 0.35): the loss row holds BASE units; the card shows the scaled loss; the paid amount is scaled once.
 static func _t_c9_replay_loss_row_base_and_paid() -> Dictionary:
 	var errs: Array = []
 	var rt := _rt_c6(100, 0, "damage")
 	rt.flow_ctx.save_data["realms"]["realm.01"]["run_count"] = 1
 	var info: Dictionary = _answer_info(rt, "rescue")["info"]
 	var loss: Dictionary = (_stage(rt)["earnings"] as Array).back()
-	_eq(errs, "card shows base units lost", info["cost"]["ase_lost"], 15)
+	_eq(errs, "card shows the scaled loss (base 15)", info["cost"]["ase_lost"], 5)
 	_eq(errs, "loss row holds base units", [loss["source"], loss["ase"]], ["loss", -15])
 	var fx := ActiveStageService.get_payout_factors(rt.flow_ctx, rt.config_service)
 	_eq(errs, "replay factor", fx["replay_factor"], 0.35)
@@ -2781,6 +2782,27 @@ static func _t_c9_defeat_marks_rescue_loss_row_lost() -> Dictionary:
 	_eq(errs, "nothing left to pay", EarningsService.sums(EarningsService.unsettled(_stage(rt)["earnings"]))["scaled_ase"], 0)
 	_eq(errs, "reported loss is the scaled net amount", rt.flow_ctx.encounter_ctx.packs_lost.get("lost_ase", -1), want)
 	_eq(errs, "a repeat marks nothing", ActiveStageService.lose_unsettled_packs(rt.flow_ctx, 10), 0)
+	return _res(errs)
+
+
+## D3a: the Resolve card's loss numbers equal the choice bar's, on a first run and a replay, with a friend bond and
+## with a friend plus a rival (a rival alone raises no stop).
+static func _t_d3a_card_number_equals_the_bar_number() -> Dictionary:
+	var errs: Array = []
+	for bonds: Array in [[[0, 1, 50]], [[0, 1, 50], [0, 2, -50]]]:
+		for runs: int in [0, 1]:
+			var rt := _rt_c5(bonds.size() + 1, bonds)
+			_stage(rt)["earnings"] = [EarningsService.make_row("found:d3a", EarningsService.SOURCE_FOUND, "money", 100, 40)]
+			(_map(rt)[StageBondInterruptScript.PENDING_KEY] as Dictionary)["cause"] = "damage"
+			rt.flow_ctx.save_data["realms"]["realm.01"]["run_count"] = runs
+			var bar: Dictionary = _costs(rt)["rescue"]
+			var info: Dictionary = _answer_info(rt, "rescue")["info"]
+			var tag := "%d bond(s), run_count %d" % [bonds.size(), runs]
+			_eq(errs, tag + ": card equals bar", [info["cost"]["ase_lost"], info["cost"]["ekwan_lost"]], [bar["ase"], bar["ekwan"]])
+			_eq(errs, tag + ": the bar loses something", int(bar["ase"]) > 0 and int(bar["ekwan"]) > 0, true)
+			if runs == 0:
+				var row: Dictionary = (_stage(rt)["earnings"] as Array).back()
+				_eq(errs, tag + ": first run card equals base loss row", info["cost"]["ase_lost"], -int(row["ase"]))
 	return _res(errs)
 
 

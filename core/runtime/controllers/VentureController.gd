@@ -552,11 +552,16 @@ func _bond_interrupt_outcome(record: Dictionary, choice: String, stage: Dictiona
 	var applied := "rescue" if not override.is_empty() else choice
 	var cost_plan: Dictionary = StageBondInterruptScript.rescue_cost_plan(record, flow_ctx.save_data,
 		ConfigService.get_balance_data(config_service)) if applied == "rescue" else {}
+	var shown: Dictionary = {}
+	if applied == "rescue":
+		var fx := ActiveStageService.get_payout_factors(flow_ctx, config_service)
+		shown = StageBondInterruptScript.cost_preview(record, flow_ctx.save_data, stage, config_service,
+			float(fx["realm_scale"]), float(fx["replay_factor"]))["rescue"]
 	var outcome := BondConsequenceService.new(flow_ctx, config_service, logger).apply_bond_interrupt(record, applied, explore_map,
 		bond_budget, t, override)
 	if not cost_plan.is_empty():
 		(outcome["info"] as Dictionary)["cost"] = StageBondInterruptScript.apply_rescue_cost(cost_plan, record, stage, explore_map,
-			flow_ctx.save_data, ConfigService.get_rewards_cfg(config_service), logger, t)
+			flow_ctx.save_data, ConfigService.get_rewards_cfg(config_service), logger, t, shown)
 	if not override.is_empty():
 		var price: Dictionary = (outcome["info"] as Dictionary).get("override", {})
 		logger.info(t, "stage.bond_interrupt.override", "An Echo acted against Keep going", {

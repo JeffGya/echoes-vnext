@@ -319,9 +319,10 @@ static func rescue_cost_plan(record: Dictionary, save_data: Dictionary, cfg_data
 
 ## Applies a `rescue_cost_plan`: the pack share is lost (EarningsService), the rescued Echo takes the stage damage tick
 ## (StageHazardService, at least 1, never past max health minus 1), and the next `tending` Advances take no step.
-## `turn_count` is not written. Returns the numbers for the Resolve card.
+## `turn_count` is not written. Returns the numbers for the Resolve card. `shown` is `cost_preview(...)["rescue"]`, read
+## before this call: the card's `ase_lost` and `ekwan_lost` are those scaled numbers (the loss row keeps base units).
 static func apply_rescue_cost(plan: Dictionary, record: Dictionary, stage: Dictionary, explore_map: Dictionary,
-		save_data: Dictionary, reward_cfg: Dictionary, logger: StructuredLogger, t: int) -> Dictionary:
+		save_data: Dictionary, reward_cfg: Dictionary, logger: StructuredLogger, t: int, shown: Dictionary) -> Dictionary:
 	var echo_id := str(record.get("echo_id", ""))
 	var share := float(plan["pack_share"])
 	var lost := EarningsService.lose_pack_share(stage, "rescue:%d:%s" % [int(record.get("turn", 0)), echo_id], "rescue",
@@ -333,7 +334,7 @@ static func apply_rescue_cost(plan: Dictionary, record: Dictionary, stage: Dicti
 		explore_map[TENDING_KEY] = tending
 	var out := {
 		"band": plan["band"], "base_band": plan["base_band"], "discounted": plan["discounted"], "traits": (plan["traits"] as Dictionary).duplicate(),
-		"ase_lost": int(lost["ase"]), "ekwan_lost": int(lost["ekwan"]), "ase_held": int(lost["ase_held"]), "ekwan_held": int(lost["ekwan_held"]),
+		"ase_lost": int(shown["ase"]), "ekwan_lost": int(shown["ekwan"]), "ase_held": int(lost["ase_held"]), "ekwan_held": int(lost["ekwan_held"]),
 		"damage": int((rows[0] as Dictionary)["amount"]) if not rows.is_empty() else 0, "damage_echo_id": echo_id, "tending": tending,
 	}
 	logger.info(t, "stage.bond_interrupt.rescue_cost", "The rescue cost was taken", out)
