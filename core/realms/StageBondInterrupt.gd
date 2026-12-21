@@ -336,13 +336,13 @@ static func rescue_cost_plan(record: Dictionary, save_data: Dictionary, cfg_data
 ## Applies a `rescue_cost_plan`: the pack share is lost (EarningsService), the rescued Echo takes the stage damage tick
 ## (StageHazardService, at least 1, never past max health minus 1), and the next `tending` Advances take no step.
 ## `turn_count` is not written. Returns the numbers for the Resolve card. `shown` is `cost_preview(...)["rescue"]`, read
-## before this call: the card's `ase_lost` and `ekwan_lost` are those scaled numbers (the loss row keeps base units).
+## before this call: the card's `ase_lost` and `ekwan_lost` are those scaled numbers. The loss row keeps base units and also stores them as `shown_ase`, `shown_ekwan`.
 static func apply_rescue_cost(plan: Dictionary, record: Dictionary, stage: Dictionary, explore_map: Dictionary,
 		save_data: Dictionary, reward_cfg: Dictionary, logger: StructuredLogger, t: int, shown: Dictionary) -> Dictionary:
 	var echo_id := str(record.get("echo_id", ""))
 	var share := float(plan["pack_share"])
 	var lost := EarningsService.lose_pack_share(stage, "rescue:%d:%s" % [int(record.get("turn", 0)), echo_id], "rescue",
-		share, share, reward_cfg, logger, t)
+		share, share, reward_cfg, logger, t, shown)
 	var rescued: Array = SanctumService.get_party_actors_static(save_data).filter(func(a: Dictionary) -> bool: return str(a.get("id", "")) == echo_id)
 	var rows := StageHazardServiceScript.add_stage_damage(explore_map, rescued, float(plan["damage_share"]))
 	var tending := int(plan["tending"])

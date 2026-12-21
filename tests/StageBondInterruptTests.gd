@@ -130,6 +130,8 @@ const _TESTS: Array = [
 	"d3b5_override_rescue_carries_the_memo",
 	"d3b5_memo_survives_a_quit",
 	"d3b5_rounding_difference_example",
+	"d3b5_two_rescues_sum_the_bar_numbers",
+	"d3b5_missing_field_and_settled_row_give_no_memo",
 	"c8_all_benched_packs_match_player_leave",
 	"c8_all_benched_deterministic_double_run",
 	"c8_flag_off_changes_nothing",
@@ -3113,21 +3115,63 @@ static func _t_d3b5_memo_row_equals_the_bar_number() -> Dictionary:
 
 
 ## The row is information only: totals and every other row match a twin run that took the same loss with no memo.
-## The pure formula, over scales the test realm cannot reach: memo from `stage_payout_rows` equals `cost_preview`.
+## The stored shown numbers, over scales the test realm cannot reach: the memo equals the bar `cost_preview` gave.
 static func _t_d3b5_memo_equals_the_bar_at_other_scales() -> Dictionary:
 	var errs: Array = []
 	for scale: float in [1.0, 1.25, 1.5, 2.0]:
 		for replay: float in [1.0, 0.7, 0.35]:
 			var rt := _rt_c6(100, 40, "damage")
-			var record := _pending(rt).duplicate(true)
-			var bar: Dictionary = StageBondInterruptScript.cost_preview(record, rt.flow_ctx.save_data, _stage(rt), rt.config_service, scale, replay)["rescue"]
-			_answer(rt, "rescue")
-			var plan := _plan_of(rt)
-			var rows: Dictionary = EconomyService.stage_payout_rows(plan["base"], scale, replay, plan["counts"], plan["ekwan_base"],
-				plan["echo_home"], 0, 0, plan["sources"], plan["rescue_lost"])
-			var memo := _memo_of(rows["breakdown"])
+			var bar := _take_rescue(rt, scale, replay)
+			var memo := _memo_of(_preview(rt)["rows"])
 			var tag := "scale %s replay %s" % [str(scale), str(replay)]
 			_eq(errs, tag, [memo.get("params", {}).get("lost_ase", -1), memo.get("params", {}).get("lost_ekwan", -1)], [bar["ase"], bar["ekwan"]])
+	return _res(errs)
+
+
+## One real rescue at an explicit scale: the bar is read first, then `apply_rescue_cost` takes it as `shown`.
+static func _take_rescue(rt: FlowRuntime, scale: float, replay: float, turn: int = -1) -> Dictionary:
+	var record := _pending(rt).duplicate(true)
+	if turn >= 0:
+		record["turn"] = turn
+	var bar: Dictionary = StageBondInterruptScript.cost_preview(record, rt.flow_ctx.save_data, _stage(rt), rt.config_service, scale, replay)["rescue"]
+	var lg := StructuredLogger.new()
+	lg.set_level("off")
+	var plan := StageBondInterruptScript.rescue_cost_plan(record, rt.flow_ctx.save_data, ConfigService.get_balance_data(rt.config_service))
+	StageBondInterruptScript.apply_rescue_cost(plan, record, _stage(rt), _map(rt), rt.flow_ctx.save_data,
+		ConfigService.get_rewards_cfg(rt.config_service), lg, 7, bar)
+	return bar
+
+
+## Two rescues on one stage: the memo is the sum of the two bar numbers, each rounded once.
+static func _t_d3b5_two_rescues_sum_the_bar_numbers() -> Dictionary:
+	var errs: Array = []
+	for replay: float in [1.0, 0.35]:
+		var rt := _rt_c6(100, 40, "damage")
+		var bar1 := _take_rescue(rt, 1.0, replay, 1)
+		var bar2 := _take_rescue(rt, 1.0, replay, 2)
+		var memo := _memo_of(_preview(rt)["rows"])
+		var loss_rows := (_stage(rt)["earnings"] as Array).filter(func(r: Dictionary) -> bool: return r["source"] == "loss")
+		_eq(errs, "replay %s: two loss rows" % str(replay), loss_rows.size(), 2)
+		_eq(errs, "replay %s: sum of the two bars" % str(replay), [memo["params"]["lost_ase"], memo["params"]["lost_ekwan"]],
+			[int(bar1["ase"]) + int(bar2["ase"]), int(bar1["ekwan"]) + int(bar2["ekwan"])])
+	return _res(errs)
+
+
+## A loss row without the shown fields (an older row) adds nothing, and a settled row adds nothing. No guess.
+static func _t_d3b5_missing_field_and_settled_row_give_no_memo() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(100, 40, "damage")
+	_answer(rt, "rescue")
+	var row: Dictionary = (_stage(rt)["earnings"] as Array).back()
+	_eq(errs, "fixture: loss row has the fields", [row["source"], row.has("shown_ase"), row.has("shown_ekwan")], ["loss", true, true])
+	_eq(errs, "memo present", _memo_of(_preview(rt)["rows"]).is_empty(), false)
+	row["settled"] = true
+	_eq(errs, "settled row: no memo", _memo_of(_preview(rt).get("rows", [])).is_empty(), true)
+	row["settled"] = false
+	row.erase("shown_ase")
+	row.erase("shown_ekwan")
+	_eq(errs, "fields absent: no memo", _memo_of(_preview(rt)["rows"]).is_empty(), true)
+	_eq(errs, "fields absent: totals still reduced", _packs(rt), [85, 34])
 	return _res(errs)
 
 
@@ -3202,8 +3246,8 @@ static func _t_d3b5_memo_survives_a_quit() -> Dictionary:
 	return _res(errs)
 
 
-## The bar rounds the pack held at the stop; the memo rounds the pack held when the card is built. Base loss 15, k = 0.35:
-## held 100 gives 35 - 30 = 5 on the bar. A 10 Ase fight won after the rescue gives held 110: 39 - 33 = 6 on the memo.
+## The memo is the stored bar number, so a later find cannot move it. Base loss 15, k = 0.35: the bar reads 5 at held 100.
+## A 10 Ase find after the rescue would give 6 if the memo were recomputed (held 110: 39 - 33); the stored number stays 5.
 static func _t_d3b5_rounding_difference_example() -> Dictionary:
 	var errs: Array = []
 	var rt := _rt_c6(100, 0, "damage")
@@ -3211,7 +3255,7 @@ static func _t_d3b5_rounding_difference_example() -> Dictionary:
 	var bar: Dictionary = _costs(rt)["rescue"]
 	_answer(rt, "rescue")
 	_eq(errs, "bar", bar["ase"], 5)
-	_eq(errs, "memo before the fight", _memo_of(_preview(rt)["rows"])["params"]["lost_ase"], 5)
+	_eq(errs, "memo before the find", _memo_of(_preview(rt)["rows"])["params"]["lost_ase"], 5)
 	(_stage(rt)["earnings"] as Array).append(EarningsService.make_row("found:later", EarningsService.SOURCE_FOUND, "money", 10, 0))
-	_eq(errs, "memo after a 10 Ase find", _memo_of(_preview(rt)["rows"])["params"]["lost_ase"], 6)
+	_eq(errs, "memo after a 10 Ase find equals the bar", _memo_of(_preview(rt)["rows"])["params"]["lost_ase"], 5)
 	return _res(errs)
