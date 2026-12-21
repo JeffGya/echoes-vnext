@@ -175,7 +175,7 @@ static func _t_rescue_lost_row() -> Dictionary:
 	if rows.size() != 3 or rows[1].cause != "settled_on_leave" or rows[2].cause != "rescue_lost":
 		return _fail(m, "rows do not keep settled then rescue_lost: %s" % str(_names(rows)))
 	var memo: RewardEntryItem = rows[2]
-	if memo.entry_label.text != "Lost on rescue" or memo.delta_label.text != "+0 Ase" or not memo.cause_button.visible:
+	if memo.entry_label.text != "Lost on rescue" or memo.delta_label.visible or not memo.cause_button.visible:
 		return _fail(m, "memo shows %s / %s" % [memo.entry_label.text, memo.delta_label.text])
 	if memo.note_label.text != "Lost 5 Ase and 2 Ekwan." or not memo.note_label.visible:
 		return _fail(m, "note: %s" % memo.note_label.text)
@@ -223,7 +223,7 @@ static func _t_stage_end() -> Dictionary:
 		return _fail(m, "lost-name lines: %s" % str(named))
 	# The memo row changes no total: zero delta, the exact label, and no carried_advance row any more.
 	var memo: RewardEntryItem = stage_rows[3]
-	if memo.delta_label.text != "+0 Ase" or memo.entry_label.text != "Settled when you left" or not memo.cause_button.visible:
+	if memo.delta_label.visible or memo.entry_label.text != "Settled when you left" or not memo.cause_button.visible:
 		return _fail(m, "memo row is %s / %s" % [memo.entry_label.text, memo.delta_label.text])
 	if _label(screen, "%TotalValue").text != "= 30 Ase" or _label(screen, "%AseTotalLabel").text != "+30 Ase":
 		return _fail(m, "total is not ase_awarded + stage_payout_ase")

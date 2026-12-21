@@ -46,6 +46,7 @@ func setup(entry: Dictionary, row_scope: String = PayoutCausePresentation.SCOPE_
 	else:
 		delta_label.text = "\u2212%d Ase" % abs(delta)
 		delta_label.add_theme_color_override("font_color", color_negative)
+	delta_label.visible = not (delta == 0 and PayoutCausePresentation.is_memo(cause))
 	if delta == 0:
 		entry_label.add_theme_color_override("font_color", color_zero)
 	else:

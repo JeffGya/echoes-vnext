@@ -56,6 +56,11 @@ const REPLAY_STAGE := "The party has been here before. All of it earns less."
 const OBJECTIVES := "Only objectives the party found and overcame earn Ase."
 
 
+## A memo row changes no total, so a zero delta is not shown on it (Jeff, D-123): the settled row and the rescue row.
+static func is_memo(cause: String) -> bool:
+	return cause == "settled_on_leave" or cause == "rescue_lost"
+
+
 static func has_cause(cause: String) -> bool:
 	return cause == "replay" or cause == "objectives_overcome" or cause == "encounters_overcome" or TEXT.has(cause)
 
