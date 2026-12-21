@@ -63,6 +63,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("sanctum.layout/thread_string_clears_ase_card_children", Callable(SanctumLayoutTests, "_t_thread_string_clears_ase_card_children"))
 	runner.register_test("sanctum.layout/drawer_left_behind_lines_first_on_overview_and_cleared", Callable(SanctumLayoutTests, "_t_drawer_left_behind_lines"))
 	runner.register_test("sanctum.layout/drawer_left_behind_chip_per_row_no_leak_and_accessible_names", Callable(SanctumLayoutTests, "_t_drawer_left_behind_chips"))
+	runner.register_test("sanctum.layout/drawer_chip_sits_beside_the_name_and_wraps_under_the_widest_one", Callable(SanctumLayoutTests, "_t_drawer_chip_beside_name"))
 	runner.register_test("sanctum.layout/drawer_left_behind_long_line_wraps_at_960x540", Callable(SanctumLayoutTests, "_t_drawer_left_behind_wrap"))
 
 
@@ -1406,11 +1407,11 @@ static func _t_thread_string_clears_ase_card_children() -> Dictionary:
 			return { "ok": false, "error": "The Thread string (pin included) starts inside the Ase card. " + message }
 	return { "ok": true }
 
-static func _left_behind_drawer(size: Vector2i, first_line: String) -> Array:
+static func _left_behind_drawer(size: Vector2i, first_line: String, first_name: String = "Kofi", word: String = "Test word") -> Array:
 	var m := StageStopUITests._mount(SanctumScreenScene, size)
 	var sanctum := m[1] as Control
 	var rows: Array = []
-	for r in [["Kofi", "friend", "Test word"], ["Yaa", "neutral", ""], ["Ama", "rival", "Test word"], ["Efua", "neutral", "Test word"], ["Esi", "rival", ""]]:
+	for r in [[first_name, "friend", word], ["Yaa", "neutral", ""], ["Ama", "rival", "Test word"], ["Efua", "neutral", "Test word"], ["Esi", "rival", ""]]:
 		var row := { "echo_id": r[0], "name": r[0], "tier": 1, "tier_name": "Familiar", "bond_type": r[1] }
 		if r[2] != "":
 			row["left_behind_word"] = r[2]
@@ -1454,6 +1455,39 @@ static func _t_drawer_left_behind_chips() -> Dictionary:
 	if got != want:
 		return StageStopUITests._fail(m, "drawer rows: %s" % str(got))
 	m[0].free()
+	return { "ok": true }
+
+## The widest full name NameBank can build, in this label's font.
+static func widest_name(label: Label) -> String:
+	var font := label.get_theme_font("font")
+	var px := label.get_theme_font_size("font_size")
+	var out: Array[String] = []
+	for pool in [NameBank.FIRST_NAMES_FEMALE + NameBank.FIRST_NAMES_MALE, NameBank.LAST_NAMES_AKAN]:
+		var best := ""
+		for candidate in pool:
+			if font.get_string_size(str(candidate), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > font.get_string_size(best, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x:
+				best = str(candidate)
+		out.append(best)
+	return " ".join(out)
+
+## A name that leaves room keeps the chip on its line; the widest name NameBank can build moves the chip under it. Neither widens the 326 card.
+static func _t_drawer_chip_beside_name() -> Dictionary:
+	var m0 := StageStopUITests._mount(SanctumScreenScene, Vector2i(1280, 720))
+	var real := widest_name((m0[1] as Control).get_node("%BondEntryTemplate").find_child("BondEchoNameLabel", true, false) as Label)
+	m0[0].free()
+	var chip_word: String = BondService.left_behind_words()["chip"]
+	for size in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(960, 540)]:
+		for case in [["Emmanuel Agyapong", true], [real, false]]:
+			var m := _left_behind_drawer(size, "First test line.", case[0], chip_word)
+			(m[1] as Control).call("_on_tab_selected", "bonds")
+			_force_control_layout(m[1])
+			var row := (m[1] as Control).get_node("%BondsList").get_child(1) as Control
+			var name_label := row.find_child("BondEchoNameLabel", true, false) as Control
+			var chip := row.find_child("LeftBehindChip", true, false) as Control
+			var beside: bool = chip.position.x > name_label.position.x + name_label.size.x and chip.position.y < name_label.size.y
+			if beside != case[1] or row.get_combined_minimum_size().x > 364.0 or chip.position.x + chip.size.x > 328.0:
+				return StageStopUITests._fail(m, "%s at %s: chip beside the name is %s; name %s, chip %s" % [case[0], str(size), str(beside), str(name_label.get_rect()), str(chip.get_rect())])
+			m[0].free()
 	return { "ok": true }
 
 static func _t_drawer_left_behind_wrap() -> Dictionary:

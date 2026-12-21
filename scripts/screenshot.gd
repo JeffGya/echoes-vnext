@@ -701,7 +701,7 @@ func _bond_snap() -> Dictionary:
 func _left_behind_snap(type: String) -> Dictionary:
 	var words := BondService.left_behind_words()
 	var rows: Array = []
-	for r in [["Kwabena Ofori-Atta", -2, "rival", true], ["Yaa", 1, "neutral", false], ["Emmanuel Agyapong", 3, "friend", true]]:
+	for r in [["Kwabena Ofori-Atta", -2, "rival", true], ["Yaa", 1, "neutral", false], ["Philomena Acheampong", 3, "friend", true]]:
 		var row := { "echo_id": str(r[0]), "name": r[0], "tier": r[1], "tier_name": BondService.get_tier_name(r[1]), "strength": 0, "bond_type": r[2] }
 		if r[3]:
 			row["left_behind"] = true
