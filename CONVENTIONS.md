@@ -657,7 +657,7 @@ Pure-static `RefCounted`. BOND-001 social graph — 11-tier signed score (-100..
 
 **`left_behind_lines` per echo** (V2-BOND-004; `flow.echo_party` `echoes[]` and `flow.sanctum` `echo_detail_roster[]`): `Array[{ dir, text }]`, `dir` = `"left"` (this Echo left others behind; one line, up to 4 names, most recent first, then "and N more") or `"was"` (this Echo was left behind). The key exists only when there is a line. Built by `BondService.left_behind_lines`.
 
-**Left-behind mark** (saved on the pair in `bonds[]`): `marks[]` holds `left_behind:<abandoned echo id>`; `mark_t[mark]` is the time the mark was added, written once by `BondService.apply_marks`. A mark stays until a repair clears it (D-129).
+**Left-behind mark** (saved on the pair in `bonds[]`): `marks[]` holds `left_behind:<abandoned echo id>`; `mark_seq[mark]` is its number, written once by `BondService.apply_marks` (every new mark gets one, `break_away:` too): one more than the highest number in `bonds[]`, so the order survives a restart. It is not a time. A mark stays until a repair clears it (D-129).
 
 **Bond triggers** (wired in BOND-002 — `FlowRuntime._apply_combat_bond_triggers()`):
 

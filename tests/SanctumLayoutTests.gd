@@ -1487,6 +1487,9 @@ static func _t_drawer_chip_beside_name() -> Dictionary:
 			var beside: bool = chip.position.x > name_label.position.x + name_label.size.x and chip.position.y < name_label.size.y
 			if beside != case[1] or row.get_combined_minimum_size().x > 364.0 or chip.position.x + chip.size.x > 328.0:
 				return StageStopUITests._fail(m, "%s at %s: chip beside the name is %s; name %s, chip %s" % [case[0], str(size), str(beside), str(name_label.get_rect()), str(chip.get_rect())])
+			var plain := (m[1] as Control).get_node("%BondsList").get_child(2) as Control
+			if case[1] and not is_equal_approx(row.size.y, plain.size.y):
+				return StageStopUITests._fail(m, "a marked card is as high as an unmarked one: %.0f and %.0f" % [row.size.y, plain.size.y])
 			m[0].free()
 	return { "ok": true }
 

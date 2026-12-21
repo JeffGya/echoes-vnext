@@ -1280,7 +1280,7 @@ static func _t_bond_rows_left_behind_flag() -> Dictionary:
 	var rt := _bond_runtime("bf_left")
 	_set_real_bonds(rt)
 	var sanctum: Dictionary = rt.flow_ctx.save_data["sanctum"]
-	sanctum["bonds"] = BondService.apply_marks(sanctum["bonds"], [{ "a": "p0", "b": "p2", "mark": BondService.left_behind_mark("p2") }], 7)
+	sanctum["bonds"] = BondService.apply_marks(sanctum["bonds"], [{ "a": "p0", "b": "p2", "mark": BondService.left_behind_mark("p2") }])
 	for row_v in _preview(rt)[0]["bonds"]:
 		var row: Dictionary = row_v
 		var want := str(row["echo_id"]) == "p2"

@@ -1370,10 +1370,10 @@ static func _t_c5_left_behind_mark_survives_save() -> Dictionary:
 	BondService.apply_pair_changes(bonds, [{ "a": _id(rt, 0), "b": _id(rt, 1), "delta": 20, "reason": "x", "event_key": "combat.triggers" }], cfg)
 	BondService.apply_pair_changes(bonds, BondService.resolve("vow_break", { "bond_delta": -30 }, bonds, cfg)["pair_changes"], cfg)
 	var mark_key: String = BondService.left_behind_mark(_id(rt, 0))
-	var stamp_before: Variant = BondService.get_edge(bonds, _id(rt, 0), _id(rt, 1))["mark_t"][mark_key]
-	BondService.apply_marks(bonds, [{ "a": _id(rt, 1), "b": _id(rt, 0), "mark": mark_key }], 99)
+	var stamp_before: Variant = BondService.get_edge(bonds, _id(rt, 0), _id(rt, 1))["mark_seq"][mark_key]
+	BondService.apply_marks(bonds, [{ "a": _id(rt, 1), "b": _id(rt, 0), "mark": mark_key }])
 	_eq(errs, "mark kept once", BondService.get_edge(bonds, _id(rt, 0), _id(rt, 1))["marks"], [mark_key])
-	_eq(errs, "stamp written once, not moved", [BondService.get_edge(bonds, _id(rt, 0), _id(rt, 1))["mark_t"][mark_key], stamp_before != 99], [stamp_before, true])
+	_eq(errs, "stamp written once, not moved", BondService.get_edge(bonds, _id(rt, 0), _id(rt, 1))["mark_seq"][mark_key], stamp_before)
 	return _res(errs)
 
 
@@ -3301,7 +3301,7 @@ static func _t_d3c1_nothing_clears_the_mark() -> Dictionary:
 	_obey(rt)
 	_answer(rt, "abandon")
 	var want: Array = [BondService.left_behind_mark(_id(rt, 0))]
-	var stamp: Variant = _edge_of(rt, 0, 1)["mark_t"].duplicate()
+	var stamp: Variant = _edge_of(rt, 0, 1)["mark_seq"].duplicate()
 	_map(rt)["party_state"] = StageExploreModel.STATE_ESCAPED
 	StageExploreStateScript._reset_session_state(rt.flow_ctx, 40)
 	_eq(errs, "return home keeps it", _edge_of(rt, 0, 1)["marks"], want)
@@ -3311,7 +3311,7 @@ static func _t_d3c1_nothing_clears_the_mark() -> Dictionary:
 	var cfg := ConfigService.get_bond_cfg(rt.config_service)
 	BondService.apply_pair_changes(rt.flow_ctx.save_data["sanctum"]["bonds"], [{ "a": _id(rt, 0), "b": _id(rt, 1), "delta": 30, "reason": "x", "event_key": "combat.triggers" }], cfg)
 	_eq(errs, "a later bond change keeps it", _edge_of(rt, 0, 1)["marks"], want)
-	_eq(errs, "and its stamp", _edge_of(rt, 0, 1)["mark_t"], stamp)
+	_eq(errs, "and its stamp", _edge_of(rt, 0, 1)["mark_seq"], stamp)
 	return _res(errs)
 
 
@@ -3326,7 +3326,7 @@ static func _t_d3c1_no_new_key_without_a_mark() -> Dictionary:
 	]
 	for i in shots.size():
 		_eq(errs, "snapshot %d has no left_behind text" % i, (shots[i] as String).contains("left_behind"), false)
-	_eq(errs, "no stamp key on the pair record", _edge_of(rt, 0, 1).has("mark_t"), false)
+	_eq(errs, "no stamp key on the pair record", _edge_of(rt, 0, 1).has("mark_seq"), false)
 	return _res(errs)
 
 

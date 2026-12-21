@@ -105,6 +105,11 @@ static func _test_left_behind_lines() -> Dictionary:
 	var ascend := screen.get_node("%AscendButton") as Control
 	if block.get_index() <= ascend.get_index() or block.get_index() >= xp_row.get_index():
 		return StageStopUITests._fail(m, "the lines sit after the calling, standing and step rows and before the XP row")
+	for handler in ["_on_tab_bonds_pressed", "_on_tab_skills_pressed", "_on_tab_base_pressed"]:
+		(screen.get_node("%TabSkills") as Button).disabled = false
+		screen.call(handler)
+		if not block.is_visible_in_tree():
+			return StageStopUITests._fail(m, "the lines stay visible on every tab (D-139): hidden after %s" % handler)
 	screen.call("_on_echo_selected", "b")
 	if block.visible or not block.shown_lines().is_empty():
 		return StageStopUITests._fail(m, "an Echo with no lines must clear and hide the block")
@@ -122,5 +127,9 @@ static func _test_left_behind_size() -> Dictionary:
 		var px := label.get_theme_font_size("font_size")
 		if px != pair[1]:
 			return StageStopUITests._fail(m, "at %s: line size %d, want %d" % [str(pair[0]), px, pair[1]])
+		# A window resize while the screen is open: 720 high gives 16.
+		(m[0] as SubViewport).size = Vector2i(1280, 720)
+		if label.get_theme_font_size("font_size") != 16:
+			return StageStopUITests._fail(m, "a live resize from %s keeps size %d, want 16" % [str(pair[0]), label.get_theme_font_size("font_size")])
 		m[0].free()
 	return { "ok": true }

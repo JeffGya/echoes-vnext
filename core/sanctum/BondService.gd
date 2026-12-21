@@ -281,7 +281,7 @@ static func _has_left_behind(edge: Dictionary) -> bool:
 ## Lines for the Base tab and the Overview tab: [{ dir: "left"|"was", text }], `left` first.
 ## `left`: one line naming every partner this Echo left behind, most recent first, at most LEFT_BEHIND_MAX_NAMES names,
 ## then "and N more". `was`: one line, no names, when this Echo is the abandoned one in any pair.
-## Order by the mark stamp (`mark_t`), newest first; equal stamps keep the order of `bonds`.
+## Order by the mark number (`mark_seq`), newest first; equal numbers keep the order of `bonds`.
 static func left_behind_lines(bonds: Array, echo_id: String, roster: Array) -> Array:
 	var name_by_id: Dictionary = _name_by_id(roster)
 	var own_mark: String = left_behind_mark(echo_id)
@@ -302,11 +302,11 @@ static func left_behind_lines(bonds: Array, echo_id: String, roster: Array) -> A
 			was = true
 		var partner_mark: String = left_behind_mark(partner)
 		if partner_mark in marks:
-			var stamps_v: Variant = edge.get("mark_t", {})
-			var stamps: Dictionary = stamps_v if stamps_v is Dictionary else {}
-			left.append({ "name": _display_name(name_by_id, partner), "t": int(stamps[partner_mark]), "i": i })
+			var seqs_v: Variant = edge.get("mark_seq", {})
+			var seqs: Dictionary = seqs_v if seqs_v is Dictionary else {}
+			left.append({ "name": _display_name(name_by_id, partner), "seq": int(seqs[partner_mark]), "i": i })
 	left.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
-		return int(x["i"]) < int(y["i"]) if int(x["t"]) == int(y["t"]) else int(x["t"]) > int(y["t"])
+		return int(x["i"]) < int(y["i"]) if int(x["seq"]) == int(y["seq"]) else int(x["seq"]) > int(y["seq"])
 	)
 	var out: Array = []
 	if not left.is_empty():
@@ -1315,9 +1315,11 @@ static func apply_pair_changes(bonds: Array, pair_changes: Array, cfg: Dictionar
 
 
 ## Adds each { a, b, mark } once to its canonical pair; a missing pair gets a strength-0 record. Nothing here
-## removes a mark: a mark stays until a repair clears it (D-31). A new mark gets its stamp `mark_t[mark] = t` once;
-## the stamp only orders names, most recent first. Returns `bonds`.
-static func apply_marks(bonds: Array, marks_add: Array, t: int) -> Array:
+## removes a mark: a mark stays until a repair clears it (D-31). A new mark gets its number `mark_seq[mark]` once:
+## one more than the highest number in `bonds`, the same for every mark of one call. It is saved, so it keeps its order
+## across a restart (the sim tick starts at 0 on every boot). It only orders names, most recent first. Returns `bonds`.
+static func apply_marks(bonds: Array, marks_add: Array) -> Array:
+	var seq := _last_mark_seq(bonds) + 1
 	for m_v in marks_add:
 		if not (m_v is Dictionary):
 			continue
@@ -1331,12 +1333,21 @@ static func apply_marks(bonds: Array, marks_add: Array, t: int) -> Array:
 		var mark := str(m.get("mark", ""))
 		if not (mark in marks):
 			marks.append(mark)
-			var stamps_v: Variant = edge.get("mark_t", {})
-			var stamps: Dictionary = stamps_v if stamps_v is Dictionary else {}
-			stamps[mark] = t
-			edge["mark_t"] = stamps
+			var seqs_v: Variant = edge.get("mark_seq", {})
+			var seqs: Dictionary = seqs_v if seqs_v is Dictionary else {}
+			seqs[mark] = seq
+			edge["mark_seq"] = seqs
 		edge["marks"] = marks
 	return bonds
+
+
+static func _last_mark_seq(bonds: Array) -> int:
+	var last := 0
+	for edge_v in bonds:
+		var seqs_v: Variant = (edge_v as Dictionary).get("mark_seq", {}) if edge_v is Dictionary else {}
+		for n in (seqs_v as Dictionary).values() if seqs_v is Dictionary else []:
+			last = maxi(last, int(n))
+	return last
 
 
 ## Writes `met` = { source, t } on each canonical pair that has none. A missing pair gets a
