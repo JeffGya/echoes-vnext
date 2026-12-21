@@ -79,6 +79,11 @@
 		"pill_needs_help": "Needs help",
 		"popover_why_title": "Why",
 		"advance_rest_here": "Rest here",
-		"bond_choice_close_more": "and {n} more"
+		"bond_choice_close_more": "and {n} more",
+		"_resolve_bonds_status": "AGENT-WRITTEN placeholders for the Resolve Bonds section (D3b-4, D-111 Q5). Not approved; Jeff approves the copy at D5 (ANSWERS #89).",
+		"resolve_bonds_title": "Bonds",
+		"resolve_bond_pair": "{a} and {b}",
+		"resolve_bond_a11y": "{a} and {b}: {from} to {to}.",
+		"resolve_bond_a11y_same": "{a} and {b}: still {to}."
 	}
 }

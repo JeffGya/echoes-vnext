@@ -452,6 +452,33 @@ theme_type_variation = &"RealmWarmMeta"
 theme_override_font_sizes/font_size = 14
 autowrap_mode = 3
 
+[node name="BondChangesSection" type="VBoxContainer" parent="SafeFrame/CenterContainer/ResultCard/CardMargin/CardLayout/BodyViewport/ScrollContainer/CardContent"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BondChangesSeparator" type="HSeparator" parent="SafeFrame/CenterContainer/ResultCard/CardMargin/CardLayout/BodyViewport/ScrollContainer/CardContent/BondChangesSection"]
+layout_mode = 2
+
+[node name="BondChangesTitle" type="Label" parent="SafeFrame/CenterContainer/ResultCard/CardMargin/CardLayout/BodyViewport/ScrollContainer/CardContent/BondChangesSection"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Bonds"
+theme_override_font_sizes/font_size = 14
+
+[node name="BondChangesList" type="VBoxContainer" parent="SafeFrame/CenterContainer/ResultCard/CardMargin/CardLayout/BodyViewport/ScrollContainer/CardContent/BondChangesSection"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BondChangesMoreLabel" type="Label" parent="SafeFrame/CenterContainer/ResultCard/CardMargin/CardLayout/BodyViewport/ScrollContainer/CardContent/BondChangesSection"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "and 1 more"
+theme_override_font_sizes/font_size = 14
+
 [node name="StoryLines" type="VBoxContainer" parent="SafeFrame/CenterContainer/ResultCard/CardMargin/CardLayout/BodyViewport/ScrollContainer/CardContent"]
 unique_name_in_owner = true
 visible = false

@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://ui/components/BondRow.gd" id="1_row"]
 [ext_resource type="PackedScene" uid="uid://bond_tier_bar" path="res://ui/components/BondTierBar.tscn" id="2_bar"]
+[ext_resource type="FontFile" uid="uid://bfsq2e35nr6sd" path="res://assets/fonts/Spectral-Bold.ttf" id="3_bold"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bond_tag"]
 bg_color = Color(0.38, 0.38, 0.38, 1)
@@ -54,6 +55,28 @@ visible = false
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.43, 0.35, 0.23, 1)
+theme_override_font_sizes/font_size = 15
+text = ""
+
+[node name="ChangeWords" type="HBoxContainer" parent="Head"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 6
+
+[node name="ChangeFromLabel" type="Label" parent="Head/ChangeWords"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.43, 0.35, 0.23, 1)
+theme_override_font_sizes/font_size = 15
+text = ""
+
+[node name="ChangeToLabel" type="Label" parent="Head/ChangeWords"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.43, 0.35, 0.23, 1)
+theme_override_fonts/font = ExtResource("3_bold")
 theme_override_font_sizes/font_size = 15
 text = ""
 

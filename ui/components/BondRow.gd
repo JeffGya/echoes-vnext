@@ -24,6 +24,9 @@ var _compact := false
 @onready var _bar: Control = %BondTierBar
 @onready var _divider: ColorRect = %Divider
 @onready var _compact_word: Label = %CompactTierLabel
+@onready var _change_words: Control = %ChangeWords
+@onready var _change_from: Label = %ChangeFromLabel
+@onready var _change_to: Label = %ChangeToLabel
 
 
 ## Tier word colour for a row's `bond_type` (from BondService): friend warm, rival strained, anything else neutral.
@@ -46,7 +49,8 @@ static func tag_colour(bond_type: String) -> Color:
 	return _TAG_NEITHER
 
 
-## `entry` is one bond row of the snapshot: { name, tier, tier_name, bond_type, left_behind? }.
+## `entry` is one bond row of the snapshot: { name, tier, tier_name, bond_type, left_behind?, tier_from_name? }.
+## `tier_from_name` (a changed pair on Resolve) swaps the bar's word for "from -> to", the target word bold; from equal to target shows the word alone.
 func set_entry(entry: Dictionary) -> void:
 	_name_label.text = str(entry.get("name", ""))
 	_fit_stacked_tag()
@@ -61,6 +65,18 @@ func set_entry(entry: Dictionary) -> void:
 	_bar.call("set_tier", tier, str(entry.get("tier_name", "")))
 	_compact_word.text = tier_name()
 	_compact_word.add_theme_color_override("font_color", word_colour(bond_type))
+	var change := entry.has("tier_from_name")
+	_change_words.visible = change
+	if change:
+		_bar.call("set_trimmed")
+		_bar.call("set_word_visible", false)
+		_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		var from_word := str(entry["tier_from_name"])
+		_change_from.visible = from_word != "" and from_word != tier_name()
+		_change_from.text = "%s \u2192" % from_word
+		_change_to.text = tier_name()
+		_change_from.add_theme_color_override("font_color", word_colour(bond_type))
+		_change_to.add_theme_color_override("font_color", word_colour(bond_type))
 
 
 ## Stacked: name above the bar, for a narrow host. Side by side: the party screen's layout.
@@ -103,3 +119,15 @@ func tier_name() -> String:
 
 func left_behind_shown() -> bool:
 	return _left_behind.visible
+
+
+func change_from_text() -> String:
+	return _change_from.text if _change_from.visible else ""
+
+
+func change_to_text() -> String:
+	return _change_to.text if _change_words.visible else ""
+
+
+func tier_bar() -> Control:
+	return _bar

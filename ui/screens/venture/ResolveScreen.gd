@@ -42,6 +42,7 @@ const PayoutCausePresentation := preload("res://ui/components/PayoutCausePresent
 const CarriedHomePresentation := preload("res://ui/components/CarriedHomePresentation.gd")
 const StandoffPresentation := preload("res://ui/components/StandoffPresentation.gd")
 const ActorStatusLineScene := preload("res://ui/components/ActorStatusLine.tscn")
+const BondChangeRowScene := preload("res://ui/components/BondChangeRow.tscn")
 
 # Seconds. Pacing from the approved motion mockup (stage-flow-motion.html, Direction E).
 @export var home_start_delay: float = 0.5
@@ -59,6 +60,9 @@ const ActorStatusLineScene := preload("res://ui/components/ActorStatusLine.tscn"
 const LEDGER_SEEN_ACTION := { "type": "resolve.ledger.mark_seen" }
 ## Height of the compact card without an item row: the ResultCard offsets of ResolveScreen.tscn (-238 to 238).
 const CARD_BASE_HEIGHT := 476.0
+## CardMargin left and right (24 each), and the room a scroll bar takes.
+const BODY_SIDE_MARGINS := 48.0
+const SCROLLBAR_ROOM := 16.0
 ## Tile flow width used only while the row has no layout yet (size 0): the 680 card less its 24 unit side margins.
 const ITEM_WIDTH_FALLBACK := 632.0
 
@@ -119,6 +123,10 @@ const ITEM_WIDTH_FALLBACK := 632.0
 # CardContent — parent of all card sections, used for dynamic vow nodes.
 @onready var _card_content:            VBoxContainer = %CardContent
 # V2-VOW-002: vow outcome section nodes (authored in .tscn).
+@onready var _bond_section:            VBoxContainer = %BondChangesSection
+@onready var _bond_title:              Label         = %BondChangesTitle
+@onready var _bond_list:               VBoxContainer = %BondChangesList
+@onready var _bond_more:               Label         = %BondChangesMoreLabel
 @onready var _vow_section:             VBoxContainer = %VowOutcomeSection
 @onready var _vow_outcome_header:      Label         = %VowOutcomeHeader
 @onready var _vow_list:                VBoxContainer = %VowOutcomeList
@@ -144,6 +152,7 @@ var _motion_final: Callable = Callable()
 var _compact_card := false
 var _compact_size := Vector2(600, 320)
 var _item_lines := 0
+var _card_width := 680.0
 
 
 # ─────────────────────────────────────────────────────────────
@@ -231,6 +240,11 @@ func _clear() -> void:
 	for child in _effects_rail.get_children():
 		child.queue_free()
 	_effects_rail.visible = false
+	_bond_section.visible = false
+	_bond_more.visible = false
+	for child in _bond_list.get_children():
+		_bond_list.remove_child(child)
+		child.queue_free()
 	# V2-VOW-002: reset template-based vow sections
 	_vow_section.visible = false
 	_vow_outcome_header.remove_theme_color_override("font_color")
@@ -337,6 +351,7 @@ func _render(data: Dictionary, actions: Dictionary) -> void:
 			_bark_rows.append(_bark_lbl)
 
 	_add_out_rows(data)
+	_build_bond_changes(data)
 
 	# V2-VOICE-001: staggered fade-in of arrival bark labels (0.3s each, 0.6s stagger).
 	if not _bark_rows.is_empty():
@@ -1025,6 +1040,36 @@ func _add_out_rows(data: Dictionary) -> void:
 			_add_actor_line(actor, true)
 
 
+## The fight card's changed pairs (D-115). No key, no section and no title.
+func _build_bond_changes(data: Dictionary) -> void:
+	var rows_v: Variant = data.get("bond_changes", null)
+	if not (rows_v is Array) or (rows_v as Array).is_empty():
+		return
+	_bond_title.text = StageWhyText.text("ui", "resolve_bonds_title")
+	for change_v in (rows_v as Array):
+		if change_v is Dictionary:
+			var row := BondChangeRowScene.instantiate() as BondChangeRow
+			_bond_list.add_child(row)
+			row.set_change(change_v)
+	var more := int(data.get("bond_changes_more", 0))
+	_bond_more.visible = more > 0
+	_bond_more.text = StageWhyText.text("ui", "bond_choice_close_more").replace("{n}", str(more))
+	_bond_section.visible = _bond_list.get_child_count() > 0
+	_apply_bond_sizes()
+
+
+## Bond row height, reason text and row gap as shares of the logical height; the reason wraps at the card body width (D-111 Q8).
+func _apply_bond_sizes() -> void:
+	var height := _logical_height()
+	var row_px := ShareSize.px({}, "bond_row", height, 0.0667, 48.0, 64.0)
+	var reason_px := int(ShareSize.px({}, "bond_reason_text", height, 0.0194, 14.0, 16.0))
+	var wrap_px := maxf(0.0, _card_width - BODY_SIDE_MARGINS - SCROLLBAR_ROOM)
+	_bond_list.add_theme_constant_override("separation", int(ShareSize.px({}, "bond_row_gap", height, 0.0111, 6.0, 12.0)))
+	for child in _bond_list.get_children():
+		if child is BondChangeRow:
+			(child as BondChangeRow).set_sizes(row_px, reason_px, wrap_px)
+
+
 func _logical_height() -> float:
 	var size_v: Variant = _layout.get("logical_size", Vector2(1280, 720))
 	return (size_v as Vector2).y if size_v is Vector2 else 720.0
@@ -1244,6 +1289,7 @@ func _apply_profile_size() -> void:
 	if _result_card == null or _body_viewport == null:
 		return
 	_apply_out_sizes()
+	_apply_bond_sizes()
 	var profile: StringName = _layout.get("profile", &"compact")
 	if _compact_card:
 		_set_result_card_size(_compact_size)
@@ -1274,6 +1320,7 @@ static func grow_for(lines: int, line_units: float, room: float) -> float:
 
 
 func _set_result_card_size(card_size: Vector2) -> void:
+	_card_width = card_size.x
 	_result_card.offset_left = -card_size.x * 0.5
 	_result_card.offset_top = -card_size.y * 0.5
 	_result_card.offset_right = card_size.x * 0.5

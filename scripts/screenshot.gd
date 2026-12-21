@@ -387,6 +387,12 @@ func _fixtures() -> Dictionary:
 		"resolve_forced_leave_marked": [_combat(6, recover), _forced_leave_card(true)],
 		"resolve_forced_leave_unmarked": [_combat(6, recover), _forced_leave_card(false)],
 		"resolve_fight_benched_echo": [_combat(6, recover), _fight_card_benched(), "skip_motion"],
+		# D3b-4: the Bonds section (friend rising, rival falling, floor row, cap row, "and 1 more"). Scroll step brings it into view.
+		"resolve_bond_changes": [_combat(6, recover), _fight_card_bonds(), "skip_motion", "wait:2", "scroll_bonds"],
+		"resolve_bond_changes_reduced": ["reduced:1", _combat(6, recover), _fight_card_bonds(), "skip_motion", "wait:2", "scroll_bonds"],
+		"resolve_bond_changes_end": [_combat(6, recover), _fight_card_bonds(), "skip_motion", "wait:2", "scroll_end"],
+		"resolve_bond_changes_reduced_end": ["reduced:1", _combat(6, recover), _fight_card_bonds(), "skip_motion", "wait:2", "scroll_end"],
+		"resolve_bond_changes_top": [_combat(6, recover), _fight_card_bonds(), "skip_motion", "wait:2", "scroll_top"],
 		"resolve_retreat_zero": [_combat(7, recover), _payout_retreat_zero()],
 		"carry_return_home": [_combat(6, recover), _return_home_modal({ "ase": 4, "ekwan": 2, "overcome": 1, "total": 3, "nothing_new": false })],
 		"carry_return_home_ase_only": [_combat(6, recover), _return_home_modal({ "ase": 4, "ekwan": 0, "overcome": 1, "total": 3, "nothing_new": false })],
@@ -1060,6 +1066,17 @@ func _run_step(harness: Node, step: String) -> void:
 		for node in harness.find_children("ScrollContainer", "ScrollContainer", true, false):
 			if (node as Control).is_visible_in_tree():
 				(node as ScrollContainer).scroll_vertical = 0
+	if parts[0] == "scroll_bonds":
+		# Scrolls the card body so the Bonds title is the top line.
+		for node in harness.find_children("ScrollContainer", "ScrollContainer", true, false):
+			var scroll := node as ScrollContainer
+			var title := harness.find_child("BondChangesTitle", true, false) as Control
+			if scroll.is_visible_in_tree() and title != null and scroll.is_ancestor_of(title):
+				scroll.scroll_vertical = int(title.global_position.y - scroll.global_position.y + scroll.scroll_vertical) - 28
+	if parts[0] == "scroll_end":
+		for node in harness.find_children("ScrollContainer", "ScrollContainer", true, false):
+			if (node as Control).is_visible_in_tree():
+				(node as ScrollContainer).scroll_vertical = 100000
 	if parts[0] == "skip_motion":
 		for node in harness.find_children("*", "Control", true, false):
 			if node.has_method("skip_motion"):
@@ -1185,6 +1202,13 @@ func _forced_leave_card(marked: bool) -> Dictionary:
 
 
 ## A won fight card where Kweku sat out: core appends his row after the fighters (no faction, no hp).
+func _fight_card_bonds() -> Dictionary:
+	var snap := _payout_midstage_win()
+	snap["data"]["bond_changes"] = ResolveBondUITests.sample_changes()
+	snap["data"]["bond_changes_more"] = 1
+	return snap
+
+
 func _fight_card_benched() -> Dictionary:
 	var snap := _payout_midstage_win()
 	snap["data"]["actors"].append({ "id": "e4", "name": "Kweku", "calling_origin": "x", "emotional_status": "uncertain", "out": true })

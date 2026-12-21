@@ -20,6 +20,13 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("resolve_bond_ui/pill_text_and_row_gap_follow_the_logical_height", Callable(ResolveBondUITests, "_t_sizes"))
 	runner.register_test("resolve_bond_ui/fight_card_out_row_has_a_token_aligned_with_the_fighter_rows", Callable(ResolveBondUITests, "_t_token"))
 	runner.register_test("resolve_bond_ui/the_out_line_names_out_for_the_screen_reader", Callable(ResolveBondUITests, "_t_accessible"))
+	runner.register_test("resolve_bond_ui/bond_rows_follow_the_snapshot_words_and_pair_line", Callable(ResolveBondUITests, "_t_bond_rows"))
+	runner.register_test("resolve_bond_ui/bond_rows_colour_by_bond_type_friend_rival_and_neutral", Callable(ResolveBondUITests, "_t_bond_colours"))
+	runner.register_test("resolve_bond_ui/the_more_line_shows_only_when_more_and_no_key_means_no_section", Callable(ResolveBondUITests, "_t_bond_more_and_absent"))
+	runner.register_test("resolve_bond_ui/bond_row_height_reason_text_and_gap_follow_the_logical_height", Callable(ResolveBondUITests, "_t_bond_sizes"))
+	runner.register_test("resolve_bond_ui/the_crossing_pulse_plays_once_for_a_crossed_row_only", Callable(ResolveBondUITests, "_t_bond_pulse"))
+	runner.register_test("resolve_bond_ui/reduced_motion_shows_an_ink_ring_and_no_tween", Callable(ResolveBondUITests, "_t_bond_reduced"))
+	runner.register_test("resolve_bond_ui/bond_row_accessible_name_reads_pair_from_to_and_reason", Callable(ResolveBondUITests, "_t_bond_a11y"))
 
 
 static func _mount(size: Vector2 = Vector2(1280, 720)) -> Array:
@@ -225,5 +232,234 @@ static func _t_token() -> Dictionary:
 			(line.get_node("%NameLabel") as Control).global_position.x, (fighter_row.get_node("%EchoNameLabel") as Control).global_position.x)
 		StageBondInterruptTests._eq(errs, "pill word still there", ((line.get_node("%OutPillLabel")) as Label).text, StageWhyText.text("ui", "pill_out"))
 		StageBondInterruptTests._eq(errs, "accessible name still has Out", line.accessibility_name.contains(StageWhyText.text("ui", "pill_out")), true)
+	(m[0] as Node).free()
+	return StageBondInterruptTests._res(errs)
+
+
+# ---- D3b-4: the Bonds section of the fight card (D-111, D-115) ----
+
+## Four changed pairs, every word from BondService: a friend rising, a rival falling, a floor row, a cap row.
+static func sample_changes() -> Array:
+	var rows: Array = []
+	var specs := [
+		["Sena", "Efua", 1, 2, "friend", true, ""],
+		["Kweku", "Yaw", -2, -3, "rival", true, ""],
+		["Efua", "Yaw", -4, -4, "rival", false, "floor"],
+		["Sena", "Kweku", 3, 3, "friend", false, "cap_up"],
+	]
+	for spec in specs:
+		var row := { "a_id": "id_%s" % spec[0], "b_id": "id_%s" % spec[1], "a_name": spec[0], "b_name": spec[1],
+			"tier_from": spec[2], "tier_to": spec[3], "tier_from_name": BondService.get_tier_name(spec[2]),
+			"tier_to_name": BondService.get_tier_name(spec[3]), "bond_type": spec[4], "crossed": spec[5] }
+		if spec[6] != "":
+			row["reason"] = "floor" if spec[6] == "floor" else "cap"
+			row["reason_text"] = BondService.REASON_WORDS[spec[6]]
+		rows.append(row)
+	return rows
+
+
+static func _fight(changes: Variant, more: int = 0) -> Dictionary:
+	var data := { "victory": true, "reason": "x", "rank": "B", "ase_awarded": 0, "reward_breakdown": [], "ledger_seen": true, "round_ended": 3,
+		"emotion_summary": [{ "echo_id": "Ama", "name": "Ama", "pre_emotional_status": "grounded", "post_emotional_status": "grounded", "direction": "steady" }],
+		"actors": [{ "id": "Ama", "name": "Ama", "faction": "echo", "hp": 5, "max_hp": 10, "calling_origin": "x", "emotional_status": "grounded" }] }
+	if changes != null:
+		data["bond_changes"] = changes
+	if more > 0:
+		data["bond_changes_more"] = more
+	return data
+
+
+static func _change_rows(screen: Node) -> Array:
+	return screen.get_node("%BondChangesList").get_children().filter(func(n: Node) -> bool: return n is BondChangeRow and not n.is_queued_for_deletion())
+
+
+static func _bar(row: BondChangeRow) -> Control:
+	return row.bond_row().tier_bar()
+
+
+static func _t_bond_rows() -> Dictionary:
+	var changes := sample_changes()
+	var m := _mount()
+	var screen: ResolveScreen = m[1]
+	screen.set_snapshot(_card(_fight(changes, 1)))
+	var errs: Array = []
+	var rows := _change_rows(screen)
+	StageBondInterruptTests._eq(errs, "four rows", rows.size(), 4)
+	StageBondInterruptTests._eq(errs, "section and title", [(screen.get_node("%BondChangesSection") as Control).visible, (screen.get_node("%BondChangesTitle") as Label).text],
+		[true, StageWhyText.text("ui", "resolve_bonds_title")])
+	for i in mini(rows.size(), changes.size()):
+		var row: BondChangeRow = rows[i]
+		var src: Dictionary = changes[i]
+		var br := row.bond_row()
+		StageBondInterruptTests._eq(errs, "pair line %d" % i, br.name_text(), "%s and %s" % [src["a_name"], src["b_name"]])
+		StageBondInterruptTests._eq(errs, "target word %d" % i, br.change_to_text(), src["tier_to_name"])
+		var want_from: String = "%s \u2192" % src["tier_from_name"] if src["tier_from"] != src["tier_to"] else ""
+		StageBondInterruptTests._eq(errs, "from word %d" % i, br.change_from_text(), want_from)
+		StageBondInterruptTests._eq(errs, "bar shows no second word %d" % i, (_bar(row).get("tier_name_label") as Label).visible, false)
+		StageBondInterruptTests._eq(errs, "reason %d" % i, row.reason_text(), str(src.get("reason_text", "")))
+		StageBondInterruptTests._eq(errs, "bar holds the target tier %d" % i, (_bar(row).get("_pending_tier")), src["tier_to"])
+	var texts: Array = []
+	_all_text(screen.get_node("%BondChangesSection"), texts)
+	for t: String in texts:
+		if t.to_lower().contains("home") or t.to_lower().contains("stage"):
+			errs.append("forbidden word in visible text: %s" % t)
+	(m[0] as Node).free()
+	return StageBondInterruptTests._res(errs)
+
+
+static func _t_bond_colours() -> Dictionary:
+	var rows_in := sample_changes()
+	var neutral: Dictionary = (rows_in[0] as Dictionary).duplicate()
+	neutral["bond_type"] = "neutral"
+	neutral["crossed"] = false
+	rows_in.append(neutral)
+	var m := _mount()
+	var screen: ResolveScreen = m[1]
+	screen.set_snapshot(_card(_fight(rows_in)))
+	var errs: Array = []
+	var seen := {}
+	var rows := _change_rows(screen)
+	for i in mini(rows.size(), rows_in.size()):
+		var type := str((rows_in[i] as Dictionary)["bond_type"])
+		var br := (rows[i] as BondChangeRow).bond_row()
+		var tag := (br.get_node("%BondNameTag") as Panel).get_theme_stylebox("panel") as StyleBoxFlat
+		StageBondInterruptTests._eq(errs, "tag colour %d (%s)" % [i, type], tag.bg_color, BondRow.tag_colour(type))
+		StageBondInterruptTests._eq(errs, "word colour %d (%s)" % [i, type], (br.get_node("%ChangeToLabel") as Label).get_theme_color("font_color"), BondRow.word_colour(type))
+		seen[type] = true
+	StageBondInterruptTests._eq(errs, "three states covered", seen.keys().size(), 3)
+	StageBondInterruptTests._eq(errs, "friend and rival differ", BondRow.tag_colour("friend") != BondRow.tag_colour("rival"), true)
+	StageBondInterruptTests._eq(errs, "neutral differs from both", [BondRow.tag_colour("neutral") != BondRow.tag_colour("friend"), BondRow.tag_colour("neutral") != BondRow.tag_colour("rival")], [true, true])
+	(m[0] as Node).free()
+	return StageBondInterruptTests._res(errs)
+
+
+static func _t_bond_more_and_absent() -> Dictionary:
+	var m := _mount()
+	var screen: ResolveScreen = m[1]
+	var more := screen.get_node("%BondChangesMoreLabel") as Label
+	var section := screen.get_node("%BondChangesSection") as Control
+	var errs: Array = []
+	screen.set_snapshot(_card(_fight(sample_changes(), 1)))
+	StageBondInterruptTests._eq(errs, "more line", [more.visible, more.text], [true, StageWhyText.text("ui", "bond_choice_close_more").replace("{n}", "1")])
+	screen.set_snapshot(_card(_fight(sample_changes())))
+	StageBondInterruptTests._eq(errs, "no key, no more line", [section.visible, more.visible], [true, false])
+	screen.set_snapshot(_card(_fight(null)))
+	StageBondInterruptTests._eq(errs, "key absent: no section, no rows", [section.visible, _change_rows(screen).size()], [false, 0])
+	screen.set_snapshot(_card(_fight([])))
+	StageBondInterruptTests._eq(errs, "empty list: no section", section.visible, false)
+	screen.set_snapshot(_card(_fight(sample_changes(), 3)))
+	StageBondInterruptTests._eq(errs, "more says three", more.text, StageWhyText.text("ui", "bond_choice_close_more").replace("{n}", "3"))
+	screen.set_snapshot(_card(_fight(null)))
+	StageBondInterruptTests._eq(errs, "stale section cleared on the next card", [section.visible, more.visible], [false, false])
+	(m[0] as Node).free()
+	return StageBondInterruptTests._res(errs)
+
+
+static func _t_bond_sizes() -> Dictionary:
+	var want := { 540.0: [48.0, 14, 6], 720.0: [48.0, 14, 8], 864.0: [58.0, 16, 10] }
+	var errs: Array = []
+	for h in want.keys():
+		var logical := Vector2(960, h) if h == 540.0 else Vector2(1280, h) if h == 720.0 else Vector2(1920, h)
+		var m := _mount(logical)
+		var screen: ResolveScreen = m[1]
+		screen.set_snapshot(_card(_fight(sample_changes())))
+		var rows := _change_rows(screen)
+		StageBondInterruptTests._eq(errs, "rows at %s" % str(logical), rows.size(), 4)
+		if rows.size() == 4:
+			var br := (rows[2] as BondChangeRow).bond_row()
+			StageBondInterruptTests._eq(errs, "row height at %s" % str(logical), br.custom_minimum_size.y, want[h][0])
+			var reason := (rows[2] as BondChangeRow).get_node("%ReasonLabel") as Label
+			StageBondInterruptTests._eq(errs, "reason px at %s" % str(logical), reason.get_theme_font_size("font_size"), want[h][1])
+			StageBondInterruptTests._eq(errs, "row gap at %s" % str(logical), (screen.get_node("%BondChangesList") as VBoxContainer).get_theme_constant("separation"), want[h][2])
+			StageBondInterruptTests._eq(errs, "reason wrap is authored, not zero", reason.custom_minimum_size.x > 0.0, true)
+		(m[0] as Node).free()
+	var m2 := _mount(Vector2(1920, 864))
+	var s2: ResolveScreen = m2[1]
+	s2.set_snapshot(_card(_fight(sample_changes())))
+	s2.set_layout({ "profile": &"standard", "logical_size": Vector2(960, 540), "safe_insets": Vector4.ZERO })
+	StageBondInterruptTests._eq(errs, "resize re-applies the gap", (s2.get_node("%BondChangesList") as VBoxContainer).get_theme_constant("separation"), 6)
+	StageBondInterruptTests._eq(errs, "resize re-applies the row height", ((_change_rows(s2)[0] as BondChangeRow).bond_row()).custom_minimum_size.y, 48.0)
+	(m2[0] as Node).free()
+	return StageBondInterruptTests._res(errs)
+
+
+static func _t_bond_pulse() -> Dictionary:
+	var m := _mount()
+	var screen: ResolveScreen = m[1]
+	screen.set_snapshot(_card(_fight(sample_changes())))
+	var errs: Array = []
+	var rows := _change_rows(screen)
+	var want_crossed := [true, true, false, false]
+	for i in mini(rows.size(), 4):
+		var bar := _bar(rows[i])
+		StageBondInterruptTests._eq(errs, "pulses played, row %d" % i, bar.get("pulses_played"), 1 if want_crossed[i] else 0)
+		StageBondInterruptTests._eq(errs, "pulsing now, row %d" % i, bar.call("is_pulsing"), want_crossed[i])
+		StageBondInterruptTests._eq(errs, "no ring when motion is on, row %d" % i, bar.call("ring_shown"), false)
+	var bar0 := _bar(rows[0])
+	bar0.call("clear_crossing")
+	StageBondInterruptTests._eq(errs, "tween gone after the pulse ends", bar0.call("is_pulsing"), false)
+	var active := bar0.find_child("Cell_P2", true, false) as Control
+	StageBondInterruptTests._eq(errs, "active step back to its resting scale", active.scale, Vector2(1.1, 1.1))
+	StageBondInterruptTests._eq(errs, "glow outline gone", active.has_theme_constant_override("outline_size"), false)
+	var seconds: Variant = (load("res://ui/components/BondTierBar.gd") as GDScript).get_script_constant_map().get("PULSE_SECONDS")
+	StageBondInterruptTests._eq(errs, "pulse lasts 0.6 s", seconds, 0.6)
+	(m[0] as Node).free()
+	return StageBondInterruptTests._res(errs)
+
+
+static func _lum(c: Color) -> float:
+	var f := func(v: float) -> float: return v / 12.92 if v <= 0.03928 else pow((v + 0.055) / 1.055, 2.4)
+	return 0.2126 * f.call(c.r) + 0.7152 * f.call(c.g) + 0.0722 * f.call(c.b)
+
+
+static func _contrast(a: Color, b: Color) -> float:
+	var hi := maxf(_lum(a), _lum(b))
+	var lo := minf(_lum(a), _lum(b))
+	return (hi + 0.05) / (lo + 0.05)
+
+
+static func _t_bond_reduced() -> Dictionary:
+	var before := StopMarkMotion.reduced
+	StopMarkMotion.reduced = true
+	var m := _mount()
+	var screen: ResolveScreen = m[1]
+	screen.set_snapshot(_card(_fight(sample_changes())))
+	var errs: Array = []
+	var rows := _change_rows(screen)
+	var want_crossed := [true, true, false, false]
+	for i in mini(rows.size(), 4):
+		var bar := _bar(rows[i])
+		StageBondInterruptTests._eq(errs, "ring, row %d" % i, bar.call("ring_shown"), want_crossed[i])
+		StageBondInterruptTests._eq(errs, "no tween, row %d" % i, [bar.call("is_pulsing"), bar.get("pulses_played")], [false, 0])
+	if rows.size() == 4:
+		var bar := _bar(rows[0])
+		var ring := (bar.find_child("Cell_P2", true, false) as Control).get_node("Ring") as Panel
+		var style := ring.get_theme_stylebox("panel") as StyleBoxFlat
+		var card := (screen.get_node("%ResultCard") as Panel).get_theme_stylebox("panel") as StyleBoxFlat
+		var parchment := card.bg_color if card != null else Color(0.95, 0.9, 0.82)
+		StageBondInterruptTests._eq(errs, "ring is a visible border, not a fill", [style.draw_center, style.border_width_left >= 2], [false, true])
+		StageBondInterruptTests._eq(errs, "ring ink holds 3:1 on parchment", _contrast(style.border_color, parchment) >= 3.0, true)
+		StageBondInterruptTests._eq(errs, "ring is not the gold glow", style.border_color != Color(0.831, 0.686, 0.216, 1.0), true)
+		StageBondInterruptTests._eq(errs, "the changed word is still shown", (rows[0] as BondChangeRow).bond_row().change_to_text(), BondService.get_tier_name(2))
+	StopMarkMotion.reduced = before
+	(m[0] as Node).free()
+	return StageBondInterruptTests._res(errs)
+
+
+static func _t_bond_a11y() -> Dictionary:
+	var changes := sample_changes()
+	var m := _mount()
+	var screen: ResolveScreen = m[1]
+	screen.set_snapshot(_card(_fight(changes)))
+	var errs: Array = []
+	var rows := _change_rows(screen)
+	if rows.size() == 4:
+		StageBondInterruptTests._eq(errs, "friend row", (rows[0] as BondChangeRow).accessibility_name, "Sena and Efua: %s to %s." % [BondService.get_tier_name(1), BondService.get_tier_name(2)])
+		StageBondInterruptTests._eq(errs, "rival row", (rows[1] as BondChangeRow).accessibility_name, "Kweku and Yaw: %s to %s." % [BondService.get_tier_name(-2), BondService.get_tier_name(-3)])
+		StageBondInterruptTests._eq(errs, "floor row ends with the reason", (rows[2] as BondChangeRow).accessibility_name,
+			"Efua and Yaw: still %s. %s" % [BondService.get_tier_name(-4), BondService.REASON_WORDS["floor"]])
+		StageBondInterruptTests._eq(errs, "cap row ends with the reason", (rows[3] as BondChangeRow).accessibility_name.ends_with(BondService.REASON_WORDS["cap_up"]), true)
+	else:
+		errs.append("fixture: expected four rows")
 	(m[0] as Node).free()
 	return StageBondInterruptTests._res(errs)
