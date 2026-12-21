@@ -92,6 +92,7 @@ static func register(runner) -> void:
 	runner.register_test("snapshot_purity/bank_interval_settle_rebuilds_emotion_status", func(): return test_purity_bank_interval_settle_rebuilds_emotion_status())
 	# V2-INFRA-003 Phase 5 Slice B — ResolveSnapshotBuilder's own purity guard.
 	runner.register_test("snapshot_purity/resolve_builder_double_build_is_stable", func(): return test_purity_resolve_builder_double_build_is_stable())
+	runner.register_test("snapshot_purity/out_marks_double_build_is_stable", func(): return test_purity_out_marks_double_build_is_stable())
 	runner.register_test("snapshot_purity/stop_short_and_mark_keys_are_copies", func(): return test_purity_stop_short_and_mark_keys_are_copies())
 
 
@@ -1177,6 +1178,26 @@ static func test_purity_dispatch_preserves_pending_return_notification_until_san
 # ---------------------------------------------------------------------------
 # V2-INFRA-003 Phase 5 Slice B — ResolveSnapshotBuilder double-build purity
 # ---------------------------------------------------------------------------
+
+static func test_purity_out_marks_double_build_is_stable() -> Dictionary:
+	var out_rows: Array = [{ "id": "e2", "name": "Ama", "calling_origin": "okofor", "emotional_status": "steady" }]
+	var before := JSON.stringify(out_rows, "", true)
+	var builds: Array = []
+	for i in 2:
+		var data: Dictionary = {}
+		ResolveSnapshotBuilder.add_actors(data, [{ "id": "e1", "name": "Kofi", "faction": "echo" }])
+		ResolveSnapshotBuilder.add_out_marks(data, out_rows)
+		ResolveSnapshotBuilder.add_forced_leave(data, true)
+		builds.append(JSON.stringify(data, "", true))
+	var mismatches: Array = []
+	if builds[0] != builds[1]:
+		mismatches.append("two builds differ")
+	if JSON.stringify(out_rows, "", true) != before:
+		mismatches.append("add_out_marks mutated its input rows")
+	if not (builds[0] as String).contains("\"out\":true"):
+		mismatches.append("the out row is missing")
+	return { "ok": mismatches.is_empty(), "error": " | ".join(mismatches) }
+
 
 ## The resolve builder is stronger than SanctumSnapshotBuilder: it takes NO FlowContext, so
 ## every input is a plain value the producer computed first. This probe pins the property the

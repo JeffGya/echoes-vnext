@@ -118,6 +118,11 @@ const _TESTS: Array = [
 	"c8_bench_survives_save",
 	"c8_partial_bench_keeps_the_path",
 	"c8_all_benched_forced_leave",
+	"d3b1_out_mark_only_on_the_benched_echo",
+	"d3b1_victory_card_adds_the_benched_echo_out_row",
+	"d3b1_no_bench_no_out_key",
+	"d3b1_thread_marked_read_from_the_segment",
+	"d3b1_out_and_thread_marked_double_build_stable",
 	"c8_all_benched_packs_match_player_leave",
 	"c8_all_benched_deterministic_double_run",
 	"c8_flag_off_changes_nothing",
@@ -2526,6 +2531,106 @@ static func _t_c8_all_benched_forced_leave() -> Dictionary:
 	_eq(errs, "turn_count unchanged", int(_map(rt)["turn_count"]), turn)
 	_eq(errs, "both benched until the path ends", _bench(rt), [_id(rt, 0), _id(rt, 1)])
 	_eq(errs, "one-shot fields cleared after publish", [rt.flow_ctx.pending_scout_return_ase, rt.flow_ctx.pending_scout_return_settle_outcome], [0, ""])
+	_eq(errs, "both Echoes out on the card", _out_ids(snap["data"]), [_id(rt, 0), _id(rt, 1)])
+	_eq(errs, "thread_marked read from the compromised segment", snap["data"].get("thread_marked"), true)
+	return _res(errs)
+
+
+static func _out_ids(card_data: Dictionary) -> Array:
+	var ids: Array = []
+	for a_v in card_data.get("actors", []):
+		if (a_v as Dictionary).has("out"):
+			ids.append(str((a_v as Dictionary)["id"]))
+	return ids
+
+
+## A 3-Echo path where Echo 0 is benched, then a player leave. Friend pair (0,1) and rival pairs (0,2), (1,2).
+static func _rt_out_mixed() -> FlowRuntime:
+	var rt := _rt_c5(3, [[0, 1, 50], [0, 2, -50], [1, 2, -50]])
+	_obey(rt)
+	_answer(rt, "abandon")
+	return rt
+
+
+## D-110: the leave card marks the benched Echo out; the others carry no `out` key; no `thread_marked` off the forced leave.
+static func _t_d3b1_out_mark_only_on_the_benched_echo() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_out_mixed()
+	_eq(errs, "fixture: Echo 0 benched", _bench(rt), [_id(rt, 0)])
+	StageBondInterruptScript.finish(_map(rt), rt.config_service)
+	(rt.config_service._balance["data"]["stages"] as Dictionary)["escape_base_threshold"] = 0
+	var data: Dictionary = rt._venture_controller().handle_return_home({}, 30).replacement_snapshot.get("data", {})
+	_eq(errs, "player leave card", str(data.get("run_type", "")), "scout_return")
+	_eq(errs, "three party rows", (data["actors"] as Array).size(), 3)
+	_eq(errs, "only the benched Echo is out", _out_ids(data), [_id(rt, 0)])
+	_eq(errs, "out is true", ((data["actors"] as Array)[0] as Dictionary).get("out"), true)
+	_eq(errs, "no thread_marked on a player leave", data.has("thread_marked"), false)
+	return _res(errs)
+
+
+## D-110: a fight gives a benched Echo no seat, so the fight card has no row for her (EncounterSetupService.gd:219-234;
+## the actors are projected from the fight actors). The builder adds a row with the party-preview fields plus `out`.
+static func _t_d3b1_victory_card_adds_the_benched_echo_out_row() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_out_mixed()
+	_eq(errs, "fixture: Echo 0 benched", _bench(rt), [_id(rt, 0)])
+	var ectx := _setup_fight(rt)
+	_eq(errs, "fixture: the fight has no actor for her", ectx.actors.any(func(a: Dictionary) -> bool: return str(a.get("id", "")) == _id(rt, 0)), false)
+	ectx.combat_result = { "victory": true }
+	var card: Dictionary = FlowEncounterState.build_final_snapshot(rt.flow_ctx, 6)["data"]
+	_eq(errs, "only the benched Echo is out", _out_ids(card), [_id(rt, 0)])
+	for a_v in card["actors"]:
+		var a: Dictionary = a_v
+		if str(a["id"]) == _id(rt, 0):
+			var keys: Array = a.keys()
+			keys.sort()
+			_eq(errs, "added row fields", keys, ["calling_origin", "emotional_status", "id", "name", "out"])
+		else:
+			_eq(errs, "fighter %s has no out key" % str(a["id"]), a.has("out"), false)
+	_eq(errs, "fighters unchanged: two echo rows with a faction", (card["actors"] as Array).filter(
+		func(a: Dictionary) -> bool: return str(a.get("faction", "")) == "echo").size(), 2)
+	_eq(errs, "survivor count unchanged (benched counts home)", int(card.get("echoes_survived", -1)), 3)
+	return _res(errs)
+
+
+static func _t_d3b1_no_bench_no_out_key() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt(3, [[0, 1, 50], [0, 2, -50]], {})
+	var ectx := _setup_fight(rt)
+	ectx.combat_result = { "victory": true }
+	var card: Dictionary = FlowEncounterState.build_final_snapshot(rt.flow_ctx, 6)["data"]
+	_eq(errs, "fight card: no out key", _out_ids(card), [])
+	var leave: Dictionary = VentureResolveSnapshotBuilder.build_scout_return_snapshot(rt.flow_ctx, 6)["data"]
+	_eq(errs, "leave card: no out key", _out_ids(leave), [])
+	_eq(errs, "leave card: no thread_marked", leave.has("thread_marked"), false)
+	return _res(errs)
+
+
+## D-110: `thread_marked` follows the stored segment. A replayed earlier path writes no segment, so it is false.
+static func _t_d3b1_thread_marked_read_from_the_segment() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_second_stop(2, 1)
+	rt.flow_ctx.save_data["realms"]["realm.01"]["current_stage_index"] = 1
+	rt.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": "abandon" })
+	var data: Dictionary = rt.flow_ctx.last_snapshot["data"]
+	var pr := PendingResultService.read(rt.flow_ctx.save_data)
+	_eq(errs, "forced leave card", str(data.get("run_type", "")), "all_benched")
+	_eq(errs, "fixture: no segment written for the skipped stage", (pr.get("thread_outcome", {}) as Dictionary).get("segment", {}), {})
+	_eq(errs, "thread_marked present and false", data.get("thread_marked", "absent"), false)
+	var rt2 := _rt_second_stop(2, 1)
+	rt2.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": "abandon" })
+	_eq(errs, "compromised segment: true", rt2.flow_ctx.last_snapshot["data"].get("thread_marked", "absent"), true)
+	return _res(errs)
+
+
+## The leave builder is pure: two builds of the forced-leave card are byte-equal, and the party stays unmarked.
+static func _t_d3b1_out_and_thread_marked_double_build_stable() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_second_stop(2, 1)
+	var a := JSON.stringify(VentureResolveSnapshotBuilder.build_scout_return_snapshot(rt.flow_ctx, 9, "all_benched", true), "", true)
+	var b := JSON.stringify(VentureResolveSnapshotBuilder.build_scout_return_snapshot(rt.flow_ctx, 9, "all_benched", true), "", true)
+	_eq(errs, "double build", a == b, true)
+	_eq(errs, "no mark leaked into the party", JSON.stringify(rt.flow_ctx.save_data["sanctum"]).contains("\"out\""), false)
 	return _res(errs)
 
 

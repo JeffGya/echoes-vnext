@@ -46,6 +46,7 @@ static func register(runner) -> void:
 	# 2 — combat end to end, across a real process-level quit
 	runner.register_test("pending_result/combat_result_survives_a_quit", func(): return _t_combat_survives_quit())
 	# D-116 — the standoff card is durable and resumes on the card
+	runner.register_test("pending_result/forced_leave_out_and_thread_marked_survive_a_quit", func(): return _t_forced_leave_survives_quit())
 	runner.register_test("pending_result/standoff_card_survives_a_quit", func(): return _t_standoff_survives_quit())
 	runner.register_test("pending_result/standoff_second_card_replays_both_buttons", func(): return _t_standoff_replay_second())
 	# 4 — idempotency of the capture
@@ -308,6 +309,32 @@ static func _t_withdrawal_survives_quit() -> Dictionary:
 	if not mismatches.is_empty():
 		return { "ok": false, "error": " | ".join(mismatches) }
 	return { "ok": true }
+
+
+## D-110: the forced-leave card keeps `actors[].out` and `thread_marked` through a save-file round trip and the
+## producer G replay (`PendingResultService.build_snapshot`). The fixture save is a test shape, so this is the file
+## round trip plus the replay, not a full boot; the boot routing is proved by the quit tests above.
+static func _t_forced_leave_survives_quit() -> Dictionary:
+	var rt := StageBondInterruptTests._rt_second_stop(2, 1)
+	rt.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": "abandon" })
+	var card := _data_of(rt.flow_ctx.last_snapshot)
+	var errs: Array = []
+	if StageBondInterruptTests._out_ids(card).size() != 2 or not (card.get("thread_marked", null) is bool and bool(card["thread_marked"])):
+		errs.append("fixture card lacks out marks or thread_marked")
+	var path := _fresh_save_path("forced_leave_quit")
+	if not SaveService.save_to_file(path, rt.flow_ctx.save_data, null, 0):
+		return { "ok": false, "error": "save refused" }
+	var ctx2 := FlowContext.new()
+	ctx2.save_data = SaveService.load_from_file(path, null, 0)["data"]
+	TestSaveHarness.remove_save_artifacts(path)
+	var replayed := _data_of(PendingResultService.build_snapshot(ctx2, 40))
+	if str(replayed.get("run_type", "")) != "all_benched":
+		errs.append("replayed run_type '%s'" % str(replayed.get("run_type", "")))
+	if StageBondInterruptTests._out_ids(replayed) != StageBondInterruptTests._out_ids(card):
+		errs.append("out ids after the round trip: %s, want %s" % [str(StageBondInterruptTests._out_ids(replayed)), str(StageBondInterruptTests._out_ids(card))])
+	if not (replayed.get("thread_marked", null) is bool and bool(replayed["thread_marked"])):
+		errs.append("thread_marked after the round trip: %s" % str(replayed.get("thread_marked", "absent")))
+	return { "ok": errs.is_empty(), "error": "; ".join(errs) }
 
 
 ## Pressing the card's cta.continue publishes a non-resolve snapshot, which consumes the result.

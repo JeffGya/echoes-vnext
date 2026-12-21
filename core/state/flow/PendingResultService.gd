@@ -577,6 +577,8 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 			_copy_array(stored.get("calmed_names", [])),
 			bool(stored.get("fight_returns", true))
 		)
+	if stored.has("thread_marked"):
+		ResolveSnapshotBuilder.add_forced_leave(data, bool(stored.get("thread_marked", false)))
 	if stored.has("pickup_result"):
 		ResolveSnapshotBuilder.add_pickup_result(data, _copy_dict(stored.get("pickup_result", {})))
 	if stored.has("role"):

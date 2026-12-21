@@ -394,7 +394,7 @@ func handle_return_home(_action: Dictionary, t: int) -> FlowActionOutcome:
 ## packs (D-104 to D-106, ANSWERS #87), the Sanctum tick runs and the leave card is built.
 ## `reasons`: [save reason, ledger reason, transition reason].
 func _finish_leave(stage: Dictionary, explore_map: Dictionary, directive: Dictionary, run_type: String, reasons: Array,
-		t: int) -> FlowActionOutcome:
+		t: int, thread_marked: bool = false) -> FlowActionOutcome:
 	explore_map["party_state"] = StageExploreModel.STATE_ESCAPED
 	stage["explore_map"] = explore_map
 	InventoryRules.clear_path_marks(stage)
@@ -411,7 +411,7 @@ func _finish_leave(stage: Dictionary, explore_map: Dictionary, directive: Dictio
 
 	_emotion_consequence_service().apply_sanctum_emotion_tick(t)
 	var _outcome := FlowActionOutcome.snapshot_outcome_no_refresh(
-		VentureResolveSnapshotBuilder.build_scout_return_snapshot(flow_ctx, t, run_type)
+		VentureResolveSnapshotBuilder.build_scout_return_snapshot(flow_ctx, t, run_type, thread_marked)
 	)
 	_outcome.transition_to = FlowStateIds.RESOLVE
 	_outcome.transition_reason = str(reasons[2])
@@ -534,12 +534,24 @@ func _all_benched_leave(stage: Dictionary, explore_map: Dictionary, info: Dictio
 	flow_ctx.bond_outcome = { "soft_defeat": (info.get("soft_defeat", {}) as Dictionary).duplicate(true) }
 	var thread_cfg := ConfigService.get_threads_cfg(config_service)
 	# contribute_segment writes the CURRENT stage's segment: a replayed earlier stage must not write it.
+	var thread_marked := false
 	if not thread_cfg.is_empty() and int(stage.get("index", -1)) == int(RealmService.get_active(flow_ctx).get("current_stage_index", -2)):
 		RealmService.contribute_segment(flow_ctx, NO_COMBAT_GRADE, thread_cfg, t)
+		thread_marked = _segment_compromised(int(stage.get("index", -1)))
 	logger.info(t, "stage.bond_interrupt.all_benched", "Every party Echo is benched: the party leaves the path", {
 		"stage_id": flow_ctx.stage_id, "benched": StageBondInterruptScript.benched_ids(explore_map).duplicate() })
 	return _finish_leave(stage, explore_map, directive_service.get_active_directive(), "all_benched",
-		["stage.bond_interrupt.all_benched", "all_benched_settle", "stage.bond_interrupt.all_benched"], t)
+		["stage.bond_interrupt.all_benched", "all_benched_settle", "stage.bond_interrupt.all_benched"], t, thread_marked)
+
+
+## True when the active realm's stored Thread segment for `stage_index` has `quality_tier` "compromised".
+func _segment_compromised(stage_index: int) -> bool:
+	var realm_v: Variant = flow_ctx.save_data.get("realms", {}).get(flow_ctx.realm_id, {})
+	var segs_v: Variant = (realm_v as Dictionary).get("realm_recovery_segments", []) if realm_v is Dictionary else []
+	for seg_v in (segs_v if segs_v is Array else []):
+		if seg_v is Dictionary and int((seg_v as Dictionary).get("stage_index", -1)) == stage_index:
+			return str((seg_v as Dictionary).get("quality_tier", "")) == "compromised"
+	return false
 
 
 ## The bond consequence of the choice, then the rescue cost. One bond budget per dispatch: any later bond write here

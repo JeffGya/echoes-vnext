@@ -2,6 +2,8 @@ class_name VentureResolveSnapshotBuilder
 
 extends RefCounted
 
+const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
+
 ## V2-INFRA-003 Phase 5 Slice E — the two venture-domain flow.resolve PRODUCERS, split out
 ## of core/realms/ActiveStageService.gd when that file passed the ~1,000-line guard.
 ## Pure file organisation: both functions are byte-for-byte the ones Slice B composed, with
@@ -82,8 +84,10 @@ static func build_standoff_snapshot(facts: Dictionary, t: int) -> Dictionary:
 ## The payout is whatever the caller left in pending_scout_return_ase/_intel_count BEFORE calling this;
 ## this producer only reads and clears neither.
 ## Pure: two calls with the same arguments return byte-identical payloads.
-## `run_type` "all_benched" marks the forced leave of an all-benched party (same blocks).
-static func build_scout_return_snapshot(flow_ctx_arg: FlowContext, t: int, run_type: String = "scout_return") -> Dictionary:
+## `run_type` "all_benched" marks the forced leave of an all-benched party (same blocks, plus `thread_marked`, which
+## the caller reads from the stored Thread segment). Benched Echoes get `actors[].out` (D-110).
+static func build_scout_return_snapshot(flow_ctx_arg: FlowContext, t: int, run_type: String = "scout_return",
+		thread_marked: bool = false) -> Dictionary:
 	var _ase   := flow_ctx_arg.pending_scout_return_ase
 	var _ekwan := flow_ctx_arg.pending_scout_return_ekwan
 	var _intel := flow_ctx_arg.pending_scout_return_intel_count
@@ -163,6 +167,10 @@ static func build_scout_return_snapshot(flow_ctx_arg: FlowContext, t: int, run_t
 		ResolveSnapshotBuilder.add_settle_outcome(_data, _settle)
 	ResolveSnapshotBuilder.add_items(_data, flow_ctx_arg.pending_scout_return_items)
 	ResolveSnapshotBuilder.add_actors(_data, actor_preview)
+	ResolveSnapshotBuilder.add_out_marks(_data, StageBondInterruptScript.benched_out_rows(
+		flow_ctx_arg.save_data, RealmService.selected_stage(flow_ctx_arg)))
+	if run_type == "all_benched":
+		ResolveSnapshotBuilder.add_forced_leave(_data, thread_marked)
 	ResolveSnapshotBuilder.add_victory_flag(_data, false)
 	ResolveSnapshotBuilder.add_grade_rank(_data, "")
 	# P1 CLOSE: additive fields for unified Resolve component.

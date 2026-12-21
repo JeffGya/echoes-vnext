@@ -231,6 +231,22 @@ static func benched_cards(save_data: Dictionary, stage: Dictionary) -> Array:
 	return out
 
 
+## The benched party Echoes as Resolve actor rows (D-110): the four fields of the party preview row. A Resolve
+## card builder marks them "out" with `ResolveSnapshotBuilder.add_out_marks`. Party order; [] for a stage with no bench.
+static func benched_out_rows(save_data: Dictionary, stage: Dictionary) -> Array:
+	var ids := benched_in_party(save_data, stage)
+	var rows: Array = []
+	if ids.is_empty():
+		return rows
+	for e_v in party_of(save_data):
+		if not ids.has(str((e_v as Dictionary).get("id", ""))):
+			continue
+		var actor := EchoActor.from_echo(e_v)
+		rows.append({ "id": str(actor.get("id", "")), "name": str(actor.get("name", "")),
+			"calling_origin": str(actor.get("calling_origin", "")), "emotional_status": EmotionStatusLean.status_of(actor) })
+	return rows
+
+
 static func _party_ids(save_data: Dictionary) -> Array:
 	var sanctum: Dictionary = save_data.get("sanctum", {}) if save_data.get("sanctum", {}) is Dictionary else {}
 	var ids_v: Variant = sanctum.get("active_party_ids", [])
