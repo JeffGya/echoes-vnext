@@ -48,6 +48,7 @@ static func register(runner) -> void:
 	# D-116 — the standoff card is durable and resumes on the card
 	runner.register_test("pending_result/forced_leave_out_and_thread_marked_survive_a_quit", func(): return _t_forced_leave_survives_quit())
 	runner.register_test("pending_result/fight_bond_changes_on_the_card_and_survive_a_quit", func(): return _t_bond_changes_survive_quit())
+	runner.register_test("pending_result/fight_rival_bond_changes_with_negative_tiers_survive_a_quit", func(): return _t_rival_bond_changes_survive_quit())
 	runner.register_test("pending_result/standoff_card_survives_a_quit", func(): return _t_standoff_survives_quit())
 	runner.register_test("pending_result/standoff_second_card_replays_both_buttons", func(): return _t_standoff_replay_second())
 	# 4 — idempotency of the capture
@@ -341,7 +342,20 @@ static func _t_forced_leave_survives_quit() -> Dictionary:
 ## D-111: a real fight card carries `bond_changes` (rows agree with the saved bonds), and the key survives a quit.
 ## Every pair starts at 9, one point under the first tier line, so a won fight's positive triggers cross it.
 static func _t_bond_changes_survive_quit() -> Dictionary:
-	var env: Dictionary = FlowFingerprintTests._setup_encounter(EncounterResolutionModes.COMBAT, "pr_bond_changes")
+	return _bond_changes_quit("pr_bond_changes", 9)
+
+
+## QA F8: the same fight with every pair on the rival side. A won fight lifts them, so a row that crosses runs from a negative
+## tier toward zero; the negative ints and the rival type must come back after the quit.
+static func _t_rival_bond_changes_survive_quit() -> Dictionary:
+	return _bond_changes_quit("pr_bond_changes_rival", RIVAL_START)
+
+
+const RIVAL_START := -31  # tier -2 and a rival (cuts 10, 30, ...; rival_max -30): a lift of the fight crosses toward the next tier
+
+
+static func _bond_changes_quit(save_name: String, start: int) -> Dictionary:
+	var env: Dictionary = FlowFingerprintTests._setup_encounter(EncounterResolutionModes.COMBAT, save_name)
 	if env.is_empty():
 		return { "ok": false, "error": "encounter setup failed" }
 	var runtime: FlowRuntime = env["runtime"]
@@ -360,7 +374,7 @@ static func _t_bond_changes_survive_quit() -> Dictionary:
 	var bonds: Array = []
 	for i in range(ids.size()):
 		for j in range(i + 1, ids.size()):
-			bonds = BondService.apply_pair_changes(bonds, [{ "a": ids[i], "b": ids[j], "delta": 9 }], {}, null, 0)
+			bonds = BondService.apply_pair_changes(bonds, [{ "a": ids[i], "b": ids[j], "delta": start }], {}, null, 0)
 	(runtime.get_save_data()["sanctum"] as Dictionary)["bonds"] = bonds
 	FlowFingerprintTests._drive_and_capture(runtime, ectx, 30)
 
@@ -379,8 +393,10 @@ static func _t_bond_changes_survive_quit() -> Dictionary:
 		var v: Dictionary = BondService.view(saved, cfg, str(r["a_id"]), str(r["b_id"]))
 		if int(r["tier_to"]) != int(v["tier"]) or str(r["tier_to_name"]) != str(v["tier_name"]) or str(r["bond_type"]) != str(v["type"]):
 			errs.append("row %s|%s disagrees with the saved bond" % [str(r["a_id"]), str(r["b_id"])])
-		if int(r["tier_from"]) != 0 or not bool(r["crossed"]):
+		if start > 0 and (int(r["tier_from"]) != 0 or not bool(r["crossed"])):
 			errs.append("row %s|%s should cross from tier 0" % [str(r["a_id"]), str(r["b_id"])])
+		if start < 0 and (int(r["tier_from"]) >= 0 or int(r["tier_to"]) > 0 or str(r["bond_type"]) == "friend"):
+			errs.append("rival row %s|%s: tier %d -> %d, type %s" % [str(r["a_id"]), str(r["b_id"]), int(r["tier_from"]), int(r["tier_to"]), str(r["bond_type"])])
 	var pr := PendingResultService.read(runtime.get_save_data())
 	if JSON.stringify((pr.get("resolve_data", {}) as Dictionary).get("bond_changes", null)) != JSON.stringify(rows_v):
 		errs.append("the durable resolve_data lacks the card's bond_changes")
@@ -389,8 +405,9 @@ static func _t_bond_changes_survive_quit() -> Dictionary:
 	var replayed := _data_of(rebooted.dispatch({ "type": "flow.continue" }))
 	if replayed.get("bond_changes", null) != rows_v:
 		errs.append("bond_changes after the quit: %s" % JSON.stringify(replayed.get("bond_changes", null)))
-	elif typeof(((replayed["bond_changes"] as Array)[0] as Dictionary)["tier_to"]) != TYPE_INT:
-		errs.append("tier_to is not an int after the quit")
+	elif typeof(((replayed["bond_changes"] as Array)[0] as Dictionary)["tier_to"]) != TYPE_INT \
+			or typeof(((replayed["bond_changes"] as Array)[0] as Dictionary)["tier_from"]) != TYPE_INT:
+		errs.append("tier_from or tier_to is not an int after the quit")
 	if replayed.has("bond_changes_more") != data.has("bond_changes_more") or int(replayed.get("bond_changes_more", 0)) != int(data.get("bond_changes_more", 0)):
 		errs.append("bond_changes_more after the quit differs")
 	return { "ok": errs.is_empty(), "error": " | ".join(errs) }
