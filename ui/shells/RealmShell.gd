@@ -186,6 +186,11 @@ func _update_echo_bar(snap: Dictionary) -> void:
 					party.append(a)
 				elif str(a.get("faction", "")) == "echo":
 					party.append(a)
+				elif bool(a.get("out", false)):
+					# A Resolve card's Out row (D-110) has no faction: the bar draws it as the Out card, after the fighters. The snapshot row stays as it is.
+					var out_card: Dictionary = a.duplicate()
+					out_card["benched"] = true
+					party.append(out_card)
 			party = _with_benched(party, data.get("benched", []))
 		"flow.stage", "flow.stage_map", "flow.stage_explore":
 			var preview: Variant = data.get("party_preview", [])

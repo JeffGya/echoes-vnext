@@ -16,6 +16,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("out_card_ui/pill_word_comes_from_the_label_map", Callable(EchoOutCardUITests, "_t_word"))
 	runner.register_test("out_card_ui/card_back_to_normal_when_no_longer_benched", Callable(EchoOutCardUITests, "_t_back"))
 	runner.register_test("out_card_ui/fight_bar_out_card_sits_in_its_own_seat", Callable(EchoOutCardUITests, "_t_fight_seats"))
+	runner.register_test("out_card_ui/resolve_card_out_rows_draw_out_cards_in_the_bar", Callable(EchoOutCardUITests, "_t_resolve_out_rows"))
 	runner.register_test("out_card_ui/fight_bar_unchanged_without_a_benched_list", Callable(EchoOutCardUITests, "_t_fight_unchanged"))
 	runner.register_test("out_card_ui/fight_out_card_has_no_token_no_turn_row", Callable(EchoOutCardUITests, "_t_no_token"))
 	runner.register_test("out_card_ui/fight_out_card_focus_and_tap_like_other_cards", Callable(EchoOutCardUITests, "_t_fight_focus"))
@@ -225,6 +226,35 @@ static func _layout_of(shell: Node) -> Array:
 	for c in _cards(shell):
 		out.append([(c as EchoCardItem).actor_id(), (c as Control).get_global_rect(), (c as EchoCardItem).theme_type_variation, (c as EchoCardItem).pill_kind])
 	return out
+
+
+## A Resolve card's rows with `out` (D-110) have no faction. The bar draws each as an Out card; the forced-leave card (every row Out) fills the bar.
+static func _t_resolve_out_rows() -> Dictionary:
+	for size in SIZES:
+		var forced := { "type": "flow.resolve", "data": { "run_type": "all_benched", "actors": [
+			{ "id": "o1", "name": "Ama", "calling_origin": "x", "emotional_status": "grounded", "out": true },
+			{ "id": "o2", "name": "Kofi", "calling_origin": "x", "emotional_status": "uncertain", "out": true },
+			{ "id": "o3", "name": "Esi", "calling_origin": "x", "emotional_status": "whole", "out": true }] } }
+		var m := _shell(size, forced, true)
+		var cards := _cards(m[1])
+		var ids: Array = cards.map(func(c: Node) -> String: return (c as EchoCardItem).actor_id())
+		if ids != ["o1", "o2", "o3"] or cards.any(func(c: Node) -> bool: return (c as EchoCardItem).pill_kind != "out"):
+			return StageStopUITests._fail(m, "at %s: forced-leave bar %s" % [str(size), str(ids)])
+		m[0].free()
+		var fight := { "type": "flow.resolve", "data": { "actors": [
+			{ "id": "a0", "name": "Ally 0", "faction": "echo", "hp": 10, "max_hp": 10, "emotional_status": "grounded" },
+			{ "id": "a1", "name": "Ally 1", "faction": "echo", "hp": 10, "max_hp": 10, "emotional_status": "grounded" },
+			{ "id": "foe", "name": "Foe", "faction": "enemy", "hp": 5, "max_hp": 5 },
+			{ "id": "o1", "name": "Efua", "calling_origin": "x", "emotional_status": "grounded", "out": true }] } }
+		var m2 := _shell(size, fight, true)
+		var cards2 := _cards(m2[1])
+		var ids2: Array = cards2.map(func(c: Node) -> String: return (c as EchoCardItem).actor_id())
+		if ids2 != ["a0", "a1", "o1"] or (cards2[2] as EchoCardItem).pill_kind != "out" or (cards2[0] as EchoCardItem).pill_kind == "out":
+			return StageStopUITests._fail(m2, "at %s: fight card bar %s" % [str(size), str(ids2)])
+		if bool(((fight["data"] as Dictionary)["actors"] as Array)[3].get("benched", false)):
+			return StageStopUITests._fail(m2, "the shell wrote into the snapshot row")
+		m2[0].free()
+	return { "ok": true, "error": "" }
 
 
 static func _t_fight_unchanged() -> Dictionary:
