@@ -173,6 +173,15 @@ const _TESTS: Array = [
 	"d4_bond_answer_only_on_the_answer",
 	"d4_answer_cost_equals_the_preview",
 	"d4_answer_names_reluctant_and_bond_change",
+	"d4_lines_rescue_both_genders",
+	"d4_lines_abandon_both_genders",
+	"d4_lines_no_friend_and_benched_friend",
+	"d4_lines_one_reluctant_echo_speaks",
+	"d4_lines_reluctant_strongest_friend",
+	"d4_lines_friend_is_read_before_the_answer",
+	"d4_lines_turn_back",
+	"d4_lines_reload_then_advance",
+	"d4_lines_all_benched_writes_none",
 ]
 
 const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
@@ -3525,7 +3534,9 @@ static func _t_d4_override_steps_back() -> Dictionary:
 	var answer := _answer_data(_answer(rt, "abandon"))
 	_eq(errs, "answer", [answer.get("choice"), answer.get("applied")], ["abandon", "rescue"])
 	_eq(errs, "steps back", [_map(rt)["party_pos"], answer.get("step")], [back, { "from": from, "to": back }])
-	_eq(errs, "fear is the real change", answer.get("turned_back"), { "echo_id": _id(rt, 1), "fear_delta": int(_emo(rt, 1)[1]) - fear })
+	var turned: Dictionary = (answer.get("turned_back", {}) as Dictionary).duplicate()
+	turned.erase("line")
+	_eq(errs, "fear is the real change", turned, { "echo_id": _id(rt, 1), "fear_delta": int(_emo(rt, 1)[1]) - fear })
 	_eq(errs, "and it rose", int(_emo(rt, 1)[1]) > fear, true)
 	_eq(errs, "cost shown", answer.has("cost"), true)
 	return _res(errs)
@@ -3606,4 +3617,144 @@ static func _t_d4_answer_names_reluctant_and_bond_change() -> Dictionary:
 	var left := _rt_c5(2, [[0, 1, 50]])
 	_obey(left)
 	_eq(errs, "apart", _answer_data(_answer(left, "abandon")).get("bond_change", {}).get("direction"), "apart")
+	return _res(errs)
+
+
+# ── D4-2: the lines spoken after the answer (D-145) ──────────────────────────
+# Literal line text on purpose: D5 changes the words and these rows together.
+
+static func _gender(rt: FlowRuntime, i: int, gender: String) -> void:
+	rt.flow_ctx.save_data["sanctum"]["roster"][i]["gender"] = gender
+
+
+static func _line(rt: FlowRuntime, i: int, text: String) -> Dictionary:
+	return { "echo_id": _id(rt, i), "line": text }
+
+
+## The snapshot's card_barks after the real handler answered.
+static func _spoken(rt: FlowRuntime, choice: String) -> Array:
+	return (_answer(rt, choice).replacement_snapshot.get("data", {}) as Dictionary).get("card_barks", [])
+
+
+static func _t_d4_lines_rescue_both_genders() -> Dictionary:
+	var errs: Array = []
+	for gender: String in ["female", "male"]:
+		var rt := _rt_c5(2, [[0, 1, 50]])
+		_gender(rt, 0, gender)
+		var want := [_line(rt, 0, "Okay. Okay. Thanks."), _line(rt, 1, "Easy. We have you.")]
+		_eq(errs, "%s: snapshot" % gender, _spoken(rt, "rescue"), want)
+		_eq(errs, "%s: saved" % gender, _map(rt).get("card_barks", []), want)
+	return _res(errs)
+
+
+## The pronoun follows the Echo left behind, not the speaker. That Echo is benched and still speaks.
+static func _t_d4_lines_abandon_both_genders() -> Dictionary:
+	var errs: Array = []
+	for row: Array in [["female", "male", "her"], ["male", "female", "him"]]:
+		var rt := _rt_c5(2, [[0, 1, 50]])
+		_gender(rt, 0, row[0])
+		_gender(rt, 1, row[1])
+		_obey(rt)
+		_eq(errs, "%s: lines" % row[0], _spoken(rt, "abandon"),
+			[_line(rt, 0, "Go on. I will catch up."), _line(rt, 1, "We should not leave %s." % row[2])])
+		_eq(errs, "%s: the speaker is benched" % row[0], StageBondInterruptScript.benched_ids(_map(rt)), [_id(rt, 0)])
+	return _res(errs)
+
+
+static func _t_d4_lines_no_friend_and_benched_friend() -> Dictionary:
+	var errs: Array = []
+	# The stop needs a friend; lower the pair to willing neutral after it fired.
+	var lone := _rt_c5(2, [[0, 1, 50]])
+	BondService.get_edge(lone.flow_ctx.save_data["sanctum"]["bonds"], _id(lone, 0), _id(lone, 1))["strength"] = 20
+	_eq(errs, "no friend: one row", _spoken(lone, "rescue"), [_line(lone, 0, "Okay. Okay. Thanks.")])
+	for choice: String in ["rescue", "abandon"]:
+		var rt := _rt(3, [[0, 1, 80], [0, 2, 50]], { 0: 30 })
+		_map(rt)[StageBondInterruptScript.BENCH_KEY] = [_id(rt, 1)]
+		_adv(rt)
+		rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+		_gender(rt, 0, "female")
+		_obey(rt)
+		var lines := _spoken(rt, choice)
+		_eq(errs, "%s: the next friend speaks" % choice, lines.map(func(l: Dictionary) -> String: return l["echo_id"]), [_id(rt, 0), _id(rt, 2)])
+	return _res(errs)
+
+
+static func _t_d4_lines_one_reluctant_echo_speaks() -> Dictionary:
+	var errs: Array = []
+	# [name, party size, extra pairs, index of the Echo that speaks]
+	for row: Array in [
+			["rival", 3, [[0, 2, -50]], 2],
+			["neutral", 3, [[0, 2, 0]], 2],
+			["two: lower strength", 4, [[0, 2, 0], [0, 3, -50]], 3],
+			["two: tie keeps party order", 4, [[0, 2, -50], [0, 3, -50]], 2]]:
+		var rt := _rt_c5(int(row[1]), [[0, 1, 50]] + (row[2] as Array))
+		_eq(errs, "%s: lines" % row[0], _spoken(rt, "rescue"),
+			[_line(rt, int(row[3]), "Fine. We go back."), _line(rt, 1, "Easy. We have you.")])
+	return _res(errs)
+
+
+## A strong friend whose own fear is at the refusal level is reluctant: it speaks once, and the next friend takes row 2.
+static func _t_d4_lines_reluctant_strongest_friend() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7([_STRONG, _MEDIUM], [], { 1: -1 })
+	_eq(errs, "fixture: first reluctant, second willing", _bands(rt).map(func(b: Array) -> bool: return b[1]), [true, false])
+	_eq(errs, "two speakers", _spoken(rt, "rescue"), [_line(rt, 1, "Fine. We go back."), _line(rt, 2, "Easy. We have you.")])
+	var alone := _rt_c7([_STRONG], [], { 1: -1 })
+	_eq(errs, "no other friend: one row", _spoken(alone, "rescue"), [_line(alone, 1, "Fine. We go back.")])
+	return _res(errs)
+
+
+## Keep going costs a friend pair 10, so a pair at 35 is no friend pair afterwards. The friend still speaks.
+static func _t_d4_lines_friend_is_read_before_the_answer() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(2, [[0, 1, 35]])
+	_gender(rt, 0, "female")
+	_obey(rt)
+	_eq(errs, "lines", _spoken(rt, "abandon"), [_line(rt, 0, "Go on. I will catch up."), _line(rt, 1, "We should not leave her.")])
+	_eq(errs, "fixture: no friend pair after", _str(rt, 0, 1) < 30, true)
+	return _res(errs)
+
+
+static func _t_d4_lines_turn_back() -> Dictionary:
+	var errs: Array = []
+	for row: Array in [["female", "her"], ["male", "him"]]:
+		var rt := _rt_c7([_MEDIUM])
+		_gender(rt, 0, row[0])
+		var data: Dictionary = _answer(rt, "abandon").replacement_snapshot["data"]
+		var turned: Dictionary = (data.get("bond_answer", {}) as Dictionary).get("turned_back", {})
+		_eq(errs, "%s: turn-back line" % row[0], [turned.get("echo_id"), turned.get("line")], [_id(rt, 1), "No. Not without %s." % row[1]])
+		_eq(errs, "%s: the rescue lines settle" % row[0], data.get("card_barks", []),
+			[_line(rt, 0, "Okay. Okay. Thanks."), _line(rt, 1, "Easy. We have you.")])
+		_eq(errs, "%s: the turn-back line is not saved" % row[0], JSON.stringify(rt.flow_ctx.save_data).contains("Not without"), false)
+	return _res(errs)
+
+
+static func _t_d4_lines_reload_then_advance() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(2, [[0, 1, 50]])
+	var want := _spoken(rt, "rescue")
+	_eq(errs, "fixture: two lines", want.size(), 2)
+	var path: String = TestSaveHarness.fresh_save_path("d4_lines.json")
+	if not SaveService.save_to_file(path, rt.flow_ctx.save_data, null, 0):
+		return { "ok": false, "error": "save refused" }
+	rt.flow_ctx.save_data = SaveService.load_from_file(path, null, 0)["data"]
+	TestSaveHarness.remove_save_artifacts(path)
+	StageExploreStateScript._reset_session_state(rt.flow_ctx, 5)
+	var data: Dictionary = StageExploreSnapshotBuilder.build(rt.flow_ctx, 6)["data"]
+	_eq(errs, "kept after a reload", data.get("card_barks", []), want)
+	_eq(errs, "no bond_answer", data.has("bond_answer"), false)
+	_eq(errs, "advance accepted", _adv(rt, 7), "advanced")
+	_eq(errs, "cleared", _map(rt).has("card_barks"), false)
+	return _res(errs)
+
+
+static func _t_d4_lines_all_benched_writes_none() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt(2, [[0, 1, 50]], { 0: 30 })
+	_map(rt)[StageBondInterruptScript.BENCH_KEY] = [_id(rt, 1)]
+	_adv(rt)
+	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+	_eq(errs, "no error", _answer(rt, "abandon").error_code, "")
+	_eq(errs, "fixture: all benched", StageBondInterruptScript.benched_ids(_map(rt)).size(), 2)
+	_eq(errs, "no card barks", _map(rt).has("card_barks"), false)
 	return _res(errs)

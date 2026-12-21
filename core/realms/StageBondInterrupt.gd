@@ -20,6 +20,15 @@ const OVERRIDE_PREFIX := "override:"
 const GAINS_KEY := "bond_rescue_gains"
 const BENCH_KEY := "benched_echo_ids"
 const DEFAULT_COOLDOWN := 3
+## Lines an Echo speaks after the answer (D-145). PLACEHOLDERS until D5 (ANSWERS #89). {them} is the distressed Echo.
+const ANSWER_LINES: Dictionary = {
+	"rescued": "Okay. Okay. Thanks.",
+	"friend_rescue": "Easy. We have you.",
+	"reluctant": "Fine. We go back.",
+	"left_behind": "Go on. I will catch up.",
+	"friend_abandon": "We should not leave {them}.",
+	"turn_back": "No. Not without {them}.",
+}
 const COST_BANDS: Array = ["light", "heavy", "severe"]
 ## Band by the stop record's cause (p1 group 6, ASSUMED mapping): fear only light, burn only heavy, both severe.
 const CAUSE_BAND: Dictionary = { "fear": 0, "damage": 1, "both": 2 }
@@ -170,6 +179,55 @@ static func answer_view(record: Dictionary, choice: String, info: Dictionary, bo
 		out["turned_back"] = { "echo_id": str(override.get("echo_id", "")), "fear_delta": int(info.get("fear_change", 0)) }
 	if not bond_change.is_empty():
 		out["bond_change"] = bond_change
+	return out
+
+
+## One `ANSWER_LINES` entry with {them} fitted to the distressed Echo. `party` is roster Echoes.
+static func spoken_line(key: String, distressed_id: String, party: Array) -> String:
+	var them := "her"
+	for e_v in party:
+		if str((e_v as Dictionary).get("id", "")) == distressed_id and ConversationService.uses_he(str((e_v as Dictionary).get("gender", ""))):
+			them = "him"
+	return str(ANSWER_LINES[key]).replace("{them}", them)
+
+
+## Who speaks after the answer: [{ echo_id, line }] for StageBarks. `info` is the outcome info and `bonds` the records
+## from BEFORE the answer. A forced Echo (lowest strength) speaks instead of the rescued one, and then not as the friend.
+## The friend is the strongest one not in `benched`. Ties keep party order.
+static func answer_lines(info: Dictionary, distressed_id: String, party: Array, bonds: Array, bond_cfg: Dictionary,
+		benched: Array) -> Array:
+	var rescue := str(info.get("situation", "")) == "distress_rescue"
+	var forced: Array = (info.get("rescuers", []) as Array) \
+		.filter(func(r: Dictionary) -> bool: return r["result"] == "forced") \
+		.map(func(r: Dictionary) -> String: return str(r["echo_id"]))
+	var reluctant := ""
+	var lowest := 0
+	for e_v in party:
+		var id := str((e_v as Dictionary).get("id", ""))
+		if not forced.has(id):
+			continue
+		var strength := int(BondService.view(bonds, bond_cfg, id, distressed_id)["strength"])
+		if reluctant.is_empty() or strength < lowest:
+			reluctant = id
+			lowest = strength
+	var friend := ""
+	var highest := 0
+	for e_v in party:
+		var id := str((e_v as Dictionary).get("id", ""))
+		if id == distressed_id or id == reluctant or benched.has(id):
+			continue
+		var pair: Dictionary = BondService.view(bonds, bond_cfg, id, distressed_id)
+		if str(pair["type"]) == "friend" and (friend.is_empty() or int(pair["strength"]) > highest):
+			friend = id
+			highest = int(pair["strength"])
+	var first := distressed_id
+	var first_key := "rescued" if rescue else "left_behind"
+	if not reluctant.is_empty():
+		first = reluctant
+		first_key = "reluctant"
+	var out: Array = [{ "echo_id": first, "line": spoken_line(first_key, distressed_id, party) }]
+	if not friend.is_empty():
+		out.append({ "echo_id": friend, "line": spoken_line("friend_rescue" if rescue else "friend_abandon", distressed_id, party) })
 	return out
 
 

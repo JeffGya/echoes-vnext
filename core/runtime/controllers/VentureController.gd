@@ -524,11 +524,18 @@ func handle_bond_interrupt_resolve(action: Dictionary, t: int) -> FlowActionOutc
 		"all_benched": bool(info.get("all_benched", false)) })
 	if bool(info.get("all_benched", false)):
 		return _all_benched_leave(stage, explore_map, info, t)
+	var distressed_id := str(record.get("echo_id", ""))
+	var party := StageBondInterruptScript.party_of(flow_ctx.save_data)
+	StageBarks.set_card_barks(explore_map, StageBondInterruptScript.answer_lines(info, distressed_id, party, bonds_before,
+		ConfigService.get_bond_cfg(config_service), StageBondInterruptScript.benched_ids(explore_map)), flow_ctx.save_data, config_service)
 	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.bond_interrupt.resolve")
 	var snap := StageExploreSnapshotBuilder.build(flow_ctx, t)
-	StageExploreSnapshotBuilder.add_bond_answer(snap, StageBondInterruptScript.answer_view(record, choice, info,
-		consequences.biggest_bond_change(bonds_before)))
+	var answer := StageBondInterruptScript.answer_view(record, choice, info, consequences.biggest_bond_change(bonds_before))
+	if answer.has("turned_back"):
+		# In bond_answer, not card_barks: it plays once, before the rescue lines.
+		(answer["turned_back"] as Dictionary)["line"] = StageBondInterruptScript.spoken_line("turn_back", distressed_id, party)
+	StageExploreSnapshotBuilder.add_bond_answer(snap, answer)
 	return FlowActionOutcome.snapshot_outcome(snap)
 
 
