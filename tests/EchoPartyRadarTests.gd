@@ -7,6 +7,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("echo_party/radar_party_average_includes_selected", Callable(EchoPartyRadarTests, "_test_party_average"))
 	runner.register_test("echo_party/radar_redundant_overlay_hidden_for_solo_party", Callable(EchoPartyRadarTests, "_test_redundant_overlay"))
 	runner.register_test("echo_party/radar_normalization_safe_with_zero_maxima", Callable(EchoPartyRadarTests, "_test_normalization_safety"))
+	runner.register_test("echo_party/left_behind_lines_in_order_cleared_and_hidden", Callable(EchoPartyRadarTests, "_test_left_behind_lines"))
+	runner.register_test("echo_party/left_behind_line_size_three_heights", Callable(EchoPartyRadarTests, "_test_left_behind_size"))
 
 
 static func _test_fixed_axis_maxima() -> Dictionary:
@@ -80,3 +82,45 @@ static func _make_echo(stats: Dictionary, in_party: bool) -> Dictionary:
 		"in_party": in_party,
 		"stats": stats,
 	}
+
+
+static func _left_behind_screen(size: Vector2i) -> Array:
+	var m := StageStopUITests._mount(load("res://ui/screens/sanctum/EchoPartyScreen.tscn") as PackedScene, size)
+	var screen := m[1] as Control
+	screen.call("set_layout", ResponsiveLayoutController.calculate_layout(Vector2(size)))
+	var lines := [{ "dir": "left", "text": "First test line." }, { "dir": "was", "text": "Second test line." }]
+	screen.call("set_snapshot", { "type": "flow.echo_party", "data": { "echoes": [
+		{ "id": "a", "name": "Ama", "stats": {}, "left_behind_lines": lines }, { "id": "b", "name": "Kofi", "stats": {} }] }, "actions": {} })
+	return m
+
+
+static func _test_left_behind_lines() -> Dictionary:
+	var m := _left_behind_screen(Vector2i(1280, 720))
+	var screen := m[1] as Control
+	var block := screen.get_node("%DetailLeftBehind") as LeftBehindLines
+	var both := ["First test line.", "Second test line."]
+	if not block.visible or block.shown_lines() != both:
+		return StageStopUITests._fail(m, "both lines, left then was: %s" % str(block.shown_lines()))
+	var xp_row := (screen.get_node("%DetailXPBar") as Control).get_parent()
+	var ascend := screen.get_node("%AscendButton") as Control
+	if block.get_index() <= ascend.get_index() or block.get_index() >= xp_row.get_index():
+		return StageStopUITests._fail(m, "the lines sit after the calling, standing and step rows and before the XP row")
+	screen.call("_on_echo_selected", "b")
+	if block.visible or not block.shown_lines().is_empty():
+		return StageStopUITests._fail(m, "an Echo with no lines must clear and hide the block")
+	screen.call("_on_echo_selected", "a")
+	if not block.visible or block.shown_lines() != both:
+		return StageStopUITests._fail(m, "the lines must come back")
+	m[0].free()
+	return { "ok": true }
+
+
+static func _test_left_behind_size() -> Dictionary:
+	for pair in [[Vector2i(960, 540), 14], [Vector2i(1280, 720), 16], [Vector2i(1536, 864), 18]]:
+		var m := _left_behind_screen(pair[0])
+		var label := (m[1] as Control).get_node("%DetailLeftBehind").get_child(0) as Label
+		var px := label.get_theme_font_size("font_size")
+		if px != pair[1]:
+			return StageStopUITests._fail(m, "at %s: line size %d, want %d" % [str(pair[0]), px, pair[1]])
+		m[0].free()
+	return { "ok": true }

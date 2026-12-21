@@ -8,6 +8,8 @@
 [ext_resource type="Script" path="res://ui/screens/sanctum/ContinuityFlameControl.gd" id="5_contflame"]
 [ext_resource type="Script" path="res://ui/screens/sanctum/ConstellationLines.gd" id="6_constlines"]
 [ext_resource type="PackedScene" path="res://ui/components/thread/ThreadString.tscn" id="9_threadstring"]
+[ext_resource type="PackedScene" path="res://ui/components/LeftBehindLines.tscn" id="9_lblines"]
+[ext_resource type="PackedScene" path="res://ui/components/LeftBehindChip.tscn" id="10_lbchip"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ase_tip"]
 content_margin_left = 6.0
@@ -653,6 +655,10 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
+[node name="DetailLeftBehind" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/OverviewPage" instance=ExtResource("9_lblines")]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="ProgressionHeaderRow" type="HBoxContainer" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/OverviewPage" unique_id=1552182964]
 layout_mode = 2
 theme_override_constants/separation = 8
@@ -1001,6 +1007,10 @@ theme_override_constants/margin_bottom = 0
 [node name="BondTierBar" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/BondsPage/BondsListPanel/BondsListMargin/BondsListStack/BondsList/BondEntryTemplate/BondEntryMargin/BondEntryRow/BondMeterWrap" unique_id=100100016 instance=ExtResource("4_bondtier")]
 layout_mode = 2
 size_flags_horizontal = 3
+
+[node name="LeftBehindChip" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/BondsPage/BondsListPanel/BondsListMargin/BondsListStack/BondsList/BondEntryTemplate/BondEntryMargin/BondEntryRow" instance=ExtResource("10_lbchip")]
+layout_mode = 2
+size_flags_horizontal = 0
 
 [node name="BondsFooter" type="Label" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/BondsPage" unique_id=100100017]
 layout_mode = 2

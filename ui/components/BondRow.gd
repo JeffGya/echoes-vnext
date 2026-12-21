@@ -1,11 +1,11 @@
 # res://ui/components/BondRow.gd
-# One bond row: the partner's name tag, a "Left behind" chip when the row says so, and the tier bar.
-# Used by the party screen (side by side) and the Echo popover (compact). Values only; structure is in BondRow.tscn.
+# One bond row: the partner's name tag and, when the row carries its word, the left-behind chip; the tier bar sits under them.
+# Used by the party screen, the Resolve card (BondChangeRow) and the Echo popover (compact). Values only; structure is in BondRow.tscn.
 class_name BondRow
 extends BoxContainer
 
-const _STACKED_TAG_SIZE := Vector2(112, 28)
-const _COMPACT_TAG_SIZE := Vector2(76, 28)
+const _TAG_MIN_WIDTH := 112.0
+const _COMPACT_TAG_MIN_WIDTH := 76.0
 const _COMPACT_SEPARATION := 4
 # Tier word colours from mockup v4: strained, neutral, warm. The word also carries the meaning, so hue is only a cue.
 const _WORD_STRAINED := Color(0.604, 0.298, 0.212, 1.0)
@@ -20,7 +20,7 @@ var _compact := false
 
 @onready var _tag: Panel = %BondNameTag
 @onready var _name_label: Label = %BondEchoNameLabel
-@onready var _left_behind: PanelContainer = %LeftBehindChip
+@onready var _left_behind: LeftBehindChip = %LeftBehindChip
 @onready var _bar: Control = %BondTierBar
 @onready var _divider: ColorRect = %Divider
 @onready var _compact_word: Label = %CompactTierLabel
@@ -49,12 +49,12 @@ static func tag_colour(bond_type: String) -> Color:
 	return _TAG_NEITHER
 
 
-## `entry` is one bond row of the snapshot: { name, tier, tier_name, bond_type, left_behind?, tier_from_name? }.
+## `entry` is one bond row of the snapshot: { name, tier, tier_name, bond_type, left_behind_word?, tier_from_name? }.
 ## `tier_from_name` (a changed pair on Resolve) swaps the bar's word for "from -> to", the target word bold; from equal to target shows the word alone.
 func set_entry(entry: Dictionary) -> void:
 	_name_label.text = str(entry.get("name", ""))
-	_fit_stacked_tag()
-	_left_behind.visible = bool(entry.get("left_behind", false))
+	_left_behind.set_word(str(entry.get("left_behind_word", "")))
+	_fit_tag()
 	var tier := int(entry.get("tier", 0))
 	var bond_type := str(entry.get("bond_type", ""))
 	var base := _tag.get_theme_stylebox("panel") as StyleBoxFlat
@@ -77,21 +77,16 @@ func set_entry(entry: Dictionary) -> void:
 		_change_to.text = tier_name()
 		_change_from.add_theme_color_override("font_color", word_colour(bond_type))
 		_change_to.add_theme_color_override("font_color", word_colour(bond_type))
-
-
-## Stacked: name above the bar, for a narrow host. Side by side: the party screen's layout.
-func set_stacked(stacked: bool) -> void:
-	vertical = stacked
-	_tag.custom_minimum_size = _STACKED_TAG_SIZE if stacked else Vector2.ZERO
-	_tag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if stacked else Control.SIZE_EXPAND_FILL
-	_fit_stacked_tag()
+	var spoken: Array[String] = [name_text(), tier_name()]
+	if _left_behind.visible:
+		spoken.append(_left_behind.word())
+	accessibility_name = ", ".join(spoken)
 
 
 ## Compact (the Echo popover, mockup v4): a divider on top, the name tag and the tier word on one line, a smaller bar under them.
-## Call it before set_entry. The party screen never calls it.
+## Call it before set_entry. The party screen and the Resolve card keep the full row.
 func set_compact(compact: bool) -> void:
 	_compact = compact
-	set_stacked(compact)
 	_divider.visible = compact
 	_compact_word.visible = compact
 	_bar.call("set_compact", compact)
@@ -99,14 +94,13 @@ func set_compact(compact: bool) -> void:
 		add_theme_constant_override("separation", _COMPACT_SEPARATION)
 	else:
 		remove_theme_constant_override("separation")
-	_fit_stacked_tag()
+	_fit_tag()
 
 
-## The stacked tag is a plain Panel, so it does not grow with its label: a long name widens it here (8 each side).
-func _fit_stacked_tag() -> void:
-	if vertical:
-		var floor_px := _COMPACT_TAG_SIZE.x if _compact else _STACKED_TAG_SIZE.x
-		_tag.custom_minimum_size.x = maxf(floor_px, _name_label.get_minimum_size().x + 16.0)
+## The tag is a plain Panel, so it does not grow with its label: a long name widens it here (8 each side).
+func _fit_tag() -> void:
+	var floor_px := _COMPACT_TAG_MIN_WIDTH if _compact else _TAG_MIN_WIDTH
+	_tag.custom_minimum_size.x = maxf(floor_px, _name_label.get_minimum_size().x + 16.0)
 
 
 func name_text() -> String:

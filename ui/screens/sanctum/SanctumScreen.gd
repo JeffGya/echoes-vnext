@@ -66,6 +66,7 @@ var _thread_window := Vector2i.ZERO
 # V2-PROG-010: earned rank benefits container
 @onready var _rank_benefits_container: HFlowContainer = %RankBenefitsContainer
 @onready var bonds_page: Control = %BondsPage
+@onready var detail_left_behind: LeftBehindLines = %DetailLeftBehind
 @onready var skills_page: Control = %SkillsPage
 @onready var bonds_empty_label: Label = %BondsEmptyLabel
 @onready var bonds_list: VBoxContainer = %BondsList
@@ -606,6 +607,8 @@ func _render_echo_detail(detail_roster: Array, featured_echo_id: String) -> void
 	detail_stat_max_health_value.text = str(int(stats.get("max_hp", 0)))
 	# V2-PROG-010: populate earned rank benefit glyphs (persistent, not part of emotional state)
 	_rebuild_rank_benefits(selected)
+	var lines_v: Variant = selected.get("left_behind_lines", [])
+	detail_left_behind.set_lines(lines_v if lines_v is Array else [])
 	_rebuild_bonds_page(selected)
 	_rebuild_skills_page(selected)
 	if bool(selected.get("in_party", false)):
@@ -688,6 +691,14 @@ func _rebuild_bonds_page(selected: Dictionary) -> void:
 			var tier_name := bar.find_child("TierNameLabel", true, false) as Label
 			if tier_name != null:
 				tier_name.visible = false
+
+		var chip := row.find_child("LeftBehindChip", true, false) as LeftBehindChip
+		var word := str(entry.get("left_behind_word", ""))
+		chip.set_word(word)
+		var spoken: Array[String] = [name_label.text, tier_label.text]
+		if not word.is_empty():
+			spoken.append(word)
+		row.accessibility_name = ", ".join(spoken)
 
 		bonds_list.add_child(row)
 

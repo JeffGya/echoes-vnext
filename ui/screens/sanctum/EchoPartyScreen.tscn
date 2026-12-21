@@ -4,6 +4,7 @@
 [ext_resource type="Script" uid="uid://bufxvuj0p7rrq" path="res://ui/components/RadarStatChart.gd" id="2_radar_chart"]
 [ext_resource type="PackedScene" path="res://ui/components/BondsSection.tscn" id="3_bonds_section"]
 [ext_resource type="PackedScene" path="res://ui/components/PartyPackButton.tscn" id="4_pack_button"]
+[ext_resource type="PackedScene" path="res://ui/components/LeftBehindLines.tscn" id="9_lblines"]
 
 [node name="EchoPartyScreen" type="Control" unique_id=521395711]
 layout_mode = 3
@@ -236,6 +237,10 @@ layout_mode = 2
 size_flags_horizontal = 4
 theme_type_variation = &"ButtonPrimary"
 text = "▲ Ascend to Rank 2"
+
+[node name="DetailLeftBehind" parent="RootVBox/ThreePanelRow/DetailContainer/DetailMargin/ScrollContainer/DetailPanel" instance=ExtResource("9_lblines")]
+unique_name_in_owner = true
+layout_mode = 2
 
 [node name="XPRow" type="HBoxContainer" parent="RootVBox/ThreePanelRow/DetailContainer/DetailMargin/ScrollContainer/DetailPanel" unique_id=2064258046]
 layout_mode = 2

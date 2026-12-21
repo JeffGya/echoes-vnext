@@ -32,6 +32,7 @@ const _RADAR_AXIS_MAX: float = 100.0
 @onready var detail_rank_label: Label = %DetailRank
 @onready var detail_grade_label: Label = %DetailGrade
 @onready var detail_level_label: Label = %DetailLevel
+@onready var detail_left_behind: LeftBehindLines = %DetailLeftBehind
 @onready var detail_xp_bar: ProgressBar = %DetailXPBar
 @onready var detail_xp_label: Label = %DetailXPLabel
 @onready var detail_archetype_label: Label = %DetailArchetype
@@ -355,6 +356,9 @@ func _render_detail(e: Dictionary) -> void:
 	ascend_button.visible = standing_up_eligible
 	if standing_up_eligible:
 		ascend_button.text = "▲ Rise to Standing %d" % (standing + 1)
+
+	var lines_v: Variant = e.get("left_behind_lines", [])
+	detail_left_behind.set_lines(lines_v if lines_v is Array else [])
 
 	var storyweight_in_step: int = int(e.get("storyweight_in_step", 0))
 	var storyweight_per_step: int = int(e.get("storyweight_per_step", 100))

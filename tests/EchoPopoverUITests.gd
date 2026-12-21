@@ -30,12 +30,16 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("echo_popover_ui/stacked_name_tag_holds_a_long_name", Callable(EchoPopoverUITests, "_t_long_tag"))
 	runner.register_test("echo_popover_ui/bond_colours_follow_the_side_not_the_tier", Callable(EchoPopoverUITests, "_t_side_colours"))
 	runner.register_test("echo_popover_ui/compact_rows_put_the_tier_word_beside_the_name_with_dividers_and_show_negative_bonds", Callable(EchoPopoverUITests, "_t_compact_rows"))
+	runner.register_test("echo_popover_ui/left_behind_chip_word_comes_from_the_row_not_the_scene", Callable(EchoPopoverUITests, "_t_chip_word"))
+	runner.register_test("echo_popover_ui/left_behind_chip_on_friend_rival_and_neutral_rows_with_accessible_names", Callable(EchoPopoverUITests, "_t_chip_sides"))
+	runner.register_test("echo_popover_ui/every_party_row_stacks_with_its_whole_name_tag_and_fits", Callable(EchoPopoverUITests, "_t_chip_fits"))
+	runner.register_test("echo_popover_ui/left_behind_chip_is_one_scene_for_bond_row_and_drawer_row", Callable(EchoPopoverUITests, "_t_chip_shared"))
 
 
 static func _bonds() -> Array:
 	return [
 		{ "echo_id": "p1", "name": "Kofi", "tier": -2, "tier_name": "Tense", "strength": -40, "bond_type": "rival" },
-		{ "echo_id": "p2", "name": "Ama", "tier": 3, "tier_name": "Trusted", "strength": 55, "bond_type": "friend", "left_behind": true },
+		{ "echo_id": "p2", "name": "Ama", "tier": 3, "tier_name": "Trusted", "strength": 55, "bond_type": "friend", "left_behind": true, "left_behind_word": BondService.left_behind_words()["chip"] },
 	]
 
 
@@ -384,7 +388,7 @@ static func _t_open() -> Dictionary:
 		return StageStopUITests._fail(m, "row count %d" % rows.size())
 	for i in rows.size():
 		if rows[i].name_text() != str(want[i]["name"]) or rows[i].tier_name() != str(want[i]["tier_name"]) \
-				or rows[i].left_behind_shown() != bool(want[i].get("left_behind", false)):
+				or rows[i].left_behind_shown() != want[i].has("left_behind_word"):
 			return StageStopUITests._fail(m, "row %d differs from the snapshot: %s %s %s" % [i, rows[i].name_text(), rows[i].tier_name(), str(rows[i].left_behind_shown())])
 	if m[0].gui_get_focus_owner() != pop.close_button():
 		return StageStopUITests._fail(m, "focus must move into the popover")
@@ -562,7 +566,7 @@ static func _t_party() -> Dictionary:
 	var section := screen.get_node("%BondsSection") as BondsSection
 	section.set_entries(_bonds())
 	var rows := section.rows()
-	var ok := rows.size() == 2 and rows[0].name_text() == "Kofi" and rows[1].tier_name() == "Trusted" and not section.empty_shown() and not rows[0].vertical
+	var ok := rows.size() == 2 and rows[0].name_text() == "Kofi" and rows[1].tier_name() == "Trusted" and not section.empty_shown() and rows[0].vertical
 	section.set_entries([])
 	ok = ok and section.empty_shown()
 	screen.queue_free()
@@ -671,3 +675,79 @@ static func _t_side_colours() -> Dictionary:
 			return StageStopUITests._fail(m, "row %d (tier %d, %s): tag ok %s, word ok %s" % [i, int(rows[i]["tier"]), side, str(ok_tag), str(ok_word)])
 		m[0].free()
 	return { "ok": true, "error": "" }
+
+
+static func _lb_rows(entries: Array) -> Array:
+	var m := StageStopUITests._mount(load("res://ui/components/BondsSection.tscn") as PackedScene, Vector2i(1280, 720))
+	(m[1] as BondsSection).set_entries(entries)
+	StageStopUITests._settle_layout(m[1])
+	return m
+
+
+static func _lb_entry(partner: String, bond_type: String, word: String) -> Dictionary:
+	var entry := { "echo_id": partner, "name": partner, "tier": 1, "tier_name": "Familiar", "bond_type": bond_type }
+	if not word.is_empty():
+		entry["left_behind"] = true
+		entry["left_behind_word"] = word
+	return entry
+
+
+static func _t_chip_word() -> Dictionary:
+	var chip := (load("res://ui/components/LeftBehindChip.tscn") as PackedScene).instantiate() as LeftBehindChip
+	var blank := chip.word() == "" and not chip.visible
+	chip.free()
+	if not blank:
+		return { "ok": false, "error": "the chip scene must hold no word and start hidden" }
+	var bare := { "echo_id": "b", "name": "Ama", "tier": 1, "tier_name": "Familiar", "bond_type": "friend", "left_behind": true }
+	var m := _lb_rows([_lb_entry("Kofi", "friend", "Test word"), bare, _lb_entry("Yaa", "friend", "")])
+	var rows := (m[1] as BondsSection).rows()
+	var got: Array = []
+	for row in rows:
+		var c := row.get_node("%LeftBehindChip") as LeftBehindChip
+		got.append([c.visible, c.word()])
+	if got != [[true, "Test word"], [false, ""], [false, ""]]:
+		return StageStopUITests._fail(m, "the chip shows the row's word and nothing without the key: %s" % str(got))
+	m[0].free()
+	return { "ok": true }
+
+
+static func _t_chip_sides() -> Dictionary:
+	var m := _lb_rows([_lb_entry("Kofi", "friend", "Test word"), _lb_entry("Ama", "rival", "Test word"), _lb_entry("Yaa", "neutral", "Test word"), _lb_entry("Efua", "rival", "")])
+	var got: Array = []
+	for row in (m[1] as BondsSection).rows():
+		got.append([row.left_behind_shown(), row.accessibility_name])
+	var want := [[true, "Kofi, Familiar, Test word"], [true, "Ama, Familiar, Test word"], [true, "Yaa, Familiar, Test word"], [false, "Efua, Familiar"]]
+	if got != want:
+		return StageStopUITests._fail(m, "chip on every side, and the accessible name: %s" % str(got))
+	m[0].free()
+	return { "ok": true }
+
+
+## The party detail panel is about 360 wide: no row, with or without the chip, may need more than the 326 tier bar, and the coloured tag must hold the whole name.
+static func _t_chip_fits() -> Dictionary:
+	var entries: Array = []
+	for word in ["Test word", ""]:
+		for side in ["friend", "rival", "neutral"]:
+			entries.append(_lb_entry("Emmanuel Agyapong", side, word))
+			entries.append(_lb_entry("Yaa", side, word))
+	var m := _lb_rows(entries)
+	for row in (m[1] as BondsSection).rows():
+		var tag := row.get_node("%BondNameTag") as Control
+		var label := row.get_node("%BondEchoNameLabel") as Label
+		var need := row.get_combined_minimum_size().x
+		if not row.vertical or need > 340.0 or tag.size.x < label.get_minimum_size().x or tag.size.y < 28.0:
+			return StageStopUITests._fail(m, "%s: vertical %s, min width %.0f (limit 340), tag %s for name %s" % [row.accessibility_name, str(row.vertical), need, str(tag.size), str(label.get_minimum_size())])
+	m[0].free()
+	return { "ok": true }
+
+
+static func _t_chip_shared() -> Dictionary:
+	var row := (load("res://ui/components/BondRow.tscn") as PackedScene).instantiate()
+	var sanctum := (load("res://ui/screens/sanctum/SanctumScreen.tscn") as PackedScene).instantiate()
+	var a := row.find_child("LeftBehindChip", true, false)
+	var b := sanctum.find_child("BondEntryTemplate", true, false).find_child("LeftBehindChip", true, false)
+	var want := "res://ui/components/LeftBehindChip.tscn"
+	var ok: bool = a != null and b != null and a.scene_file_path == want and b.scene_file_path == want
+	row.free()
+	sanctum.free()
+	return { "ok": ok, "error": "BondRow and the drawer row must instance LeftBehindChip.tscn" }

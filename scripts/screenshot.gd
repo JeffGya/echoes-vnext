@@ -83,7 +83,7 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 		return
 
 	# A fixture of flow.summon snapshots needs the Sanctum shell, which owns that screen.
-	var sanctum_fixture: bool = fixture_name.begins_with("summon_") or fixture_name.begins_with("invs_") or fixture_name.begins_with("weave_")
+	var sanctum_fixture: bool = fixture_name.begins_with("summon_") or fixture_name.begins_with("invs_") or fixture_name.begins_with("weave_") or fixture_name.begins_with("left_behind_")
 	var harness := (SanctumHarnessScene if sanctum_fixture else HarnessScene).instantiate()
 	root.add_child(harness)
 	var shell := harness.get_node("ContentLayer/SanctumShell" if sanctum_fixture else "ContentLayer/RealmShell") as Control
@@ -332,6 +332,12 @@ func _fixtures() -> Dictionary:
 		"bond_choice_mixed": [_mixed_snap(true)],
 		"bond_choice_longname": [_hurt_long_name_snap()],
 		"bond_choice_long": [BondChoiceBarUITests._long_names(_mixed_snap(true))],
+		# D3c: the left-behind chip and lines on the party screen and the Sanctum drawer. Names and bonds are test data.
+		"left_behind_party_base": [_left_behind_snap("flow.echo_party")],
+		"left_behind_party_bonds": [_left_behind_snap("flow.echo_party"), "lb_party_bonds", "wait:3", "lb_party_end"],
+		"left_behind_drawer_overview": [_left_behind_snap("flow.sanctum"), "lb_drawer:overview"],
+		"left_behind_drawer_bonds": [_left_behind_snap("flow.sanctum"), "lb_drawer:bonds"],
+		"left_behind_drawer_bonds_end": [_left_behind_snap("flow.sanctum"), "lb_drawer:bonds", "wait:3", "lb_drawer_end"],
 		"popover_two_bonds": [_bond_snap(), "popover:e0"],
 		"popover_no_bonds": [_bond_snap(), "popover:e2"],
 		# D0e-UI: the Out card on the path bar (second row benched) and in the fight bar (seat 1). Names are test data.
@@ -684,11 +690,29 @@ func _bond_snap() -> Dictionary:
 	rows[0]["bond_tags"] = { "friend": 1, "rival": 1 }
 	rows[0]["bonds"] = [
 		{ "echo_id": "e1", "name": "Kofi", "tier": -2, "tier_name": BondService.get_tier_name(-2), "strength": -40, "bond_type": "rival" },
-		{ "echo_id": "e2", "name": "Yaa", "tier": 3, "tier_name": BondService.get_tier_name(3), "strength": 55, "bond_type": "friend", "left_behind": true },
+		{ "echo_id": "e2", "name": "Yaa", "tier": 3, "tier_name": BondService.get_tier_name(3), "strength": 55, "bond_type": "friend", "left_behind": true, "left_behind_word": BondService.left_behind_words()["chip"] },
 	]
 	rows[1]["bond_tags"] = { "friend": 2 }
 	snap["data"]["bond_words"] = BondService.side_words()
 	return snap
+
+
+## One Echo with both lines and a friend, a rival and a neutral row (two marked), then one Echo with none.
+func _left_behind_snap(type: String) -> Dictionary:
+	var words := BondService.left_behind_words()
+	var rows: Array = []
+	for r in [["Kwabena Ofori-Atta", -2, "rival", true], ["Yaa", 1, "neutral", false], ["Emmanuel Agyapong", 3, "friend", true]]:
+		var row := { "echo_id": str(r[0]), "name": r[0], "tier": r[1], "tier_name": BondService.get_tier_name(r[1]), "strength": 0, "bond_type": r[2] }
+		if r[3]:
+			row["left_behind"] = true
+			row["left_behind_word"] = words["chip"]
+		rows.append(row)
+	var echo := { "id": "e0", "name": "Sena", "in_party": true, "calling": "okofor", "standing": 2, "step": 4, "emotional_status": "grounded",
+		"storyweight_to_next": 80, "storyweight_in_step": 120, "storyweight_per_step": 200, "hp_max": 100, "stats": {}, "bond_entries": rows,
+		"left_behind_lines": [{ "dir": "left", "text": words["left"] % "Efua, Kwabena Ofori-Atta, Emmanuel Agyapong and Yaa" }, { "dir": "was", "text": words["was"] }] }
+	var other := { "id": "e1", "name": "Efua", "emotional_status": "grounded", "stats": {}, "bond_entries": [] }
+	var key := "echoes" if type == "flow.echo_party" else "echo_detail_roster"
+	return { "type": type, "meta": { "t": 1 }, "data": { key: [echo, other] }, "actions": {} }
 
 
 ## Five Echoes (so the cards sit at their floor at 960): Efua has a friend and a rival, Yaa only Familiar and Wary ties.
@@ -973,6 +997,20 @@ func _find_nearest_row(board: Node, layer: PickupFindsLayer) -> int:
 ## A fixture step that is a String acts on the live scene. "focus_cause:N" focuses the Nth (i) button.
 func _run_step(harness: Node, step: String) -> void:
 	var parts := step.split(":")
+	if parts[0].begins_with("lb_"):
+		var on_party := parts[0].begins_with("lb_party")
+		var screen := harness.find_child("EchoPartyScreen" if on_party else "SanctumScreen", true, false)
+		if screen == null:
+			push_error("%s: the screen is not up" % step)
+		elif parts[0] == "lb_party_bonds":
+			(screen.get_node("%TabBonds") as Button).pressed.emit()
+		elif parts[0] == "lb_party_end":
+			((screen.get_node("%DetailPanel") as Control).get_parent() as ScrollContainer).scroll_vertical = 100000
+		elif parts[0] == "lb_drawer":
+			screen.call("open_echo_detail", "e0")
+			screen.call("_on_tab_selected", parts[1])
+		else:
+			(screen.get_node("%DetailPagesScroll") as ScrollContainer).scroll_vertical = 100000
 	if parts[0] == "popover":
 		var realm := harness.get_node("ContentLayer/RealmShell")
 		realm.call("_toggle_popover", realm.call("_card_for_id", parts[1]))

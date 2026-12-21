@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/components/LeftBehindChip.gd" id="1_chip"]
+
+[node name="LeftBehindChip" type="PanelContainer"]
+visible = false
+theme_type_variation = &"PayoutChip"
+script = ExtResource("1_chip")
+
+[node name="LeftBehindLabel" type="Label" parent="."]
+layout_mode = 2
+theme_type_variation = &"PayoutChipKey"
