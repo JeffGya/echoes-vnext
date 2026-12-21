@@ -41,6 +41,7 @@ const PacePresentation    := preload("res://ui/components/PacePresentation.gd")
 const PayoutCausePresentation := preload("res://ui/components/PayoutCausePresentation.gd")
 const CarriedHomePresentation := preload("res://ui/components/CarriedHomePresentation.gd")
 const StandoffPresentation := preload("res://ui/components/StandoffPresentation.gd")
+const ActorStatusLineScene := preload("res://ui/components/ActorStatusLine.tscn")
 
 # Seconds. Pacing from the approved motion mockup (stage-flow-motion.html, Direction E).
 @export var home_start_delay: float = 0.5
@@ -78,6 +79,9 @@ const ITEM_WIDTH_FALLBACK := 632.0
 @onready var _objective_line:    Label         = %ObjectiveLine
 @onready var _intel_line:        Label         = %IntelLine
 @onready var _home_note:         Label         = %HomeNoteLabel
+@onready var _marked_row:        HBoxContainer = %MarkedRow
+@onready var _marked_icon:       TextureRect   = %MarkedIcon
+@onready var _marked_line:       Label         = %MarkedLine
 @onready var _thread_line:       Label         = %ThreadLine
 @onready var _rank_chip:         PanelContainer = %RankChip
 @onready var _enemies_chip:      PanelContainer = %EnemiesChip
@@ -193,6 +197,8 @@ func _clear() -> void:
 	_home_count.visible = false
 	_emotion_header.text = "Echo Emotion"
 	_story_lines.visible = false
+	_marked_row.visible = false
+	_emotion_list.remove_theme_constant_override("separation")
 	for line in [_change_line, _objective_line, _intel_line, _thread_line, _home_note]:
 		line.visible = false
 	_ase_total.remove_theme_font_size_override("font_size")
@@ -238,7 +244,7 @@ func _clear() -> void:
 func _render(data: Dictionary, actions: Dictionary) -> void:
 	# V2-ECONOMY-001: scout_return path — partial Ase, no rank/vow/next_stage
 	var run_type := str(data.get("run_type", ""))
-	if run_type == "scout_return":
+	if run_type == "scout_return" or run_type == "all_benched":
 		_render_scout_return(data, actions)
 		return
 	if run_type == "standoff":
@@ -329,6 +335,8 @@ func _render(data: Dictionary, actions: Dictionary) -> void:
 			_bark_lbl.modulate.a = 0.0  # starts invisible for stagger animation
 			_emotion_list.add_child(_bark_lbl)
 			_bark_rows.append(_bark_lbl)
+
+	_add_out_rows(data)
 
 	# V2-VOICE-001: staggered fade-in of arrival bark labels (0.3s each, 0.6s stagger).
 	if not _bark_rows.is_empty():
@@ -696,7 +704,8 @@ func _build_midstage(data: Dictionary) -> void:
 	_thread_line.visible = data.get("thread_whole", false) == true
 	var lines: Array = [_change_line, _objective_line, _intel_line, _thread_line].filter(func(l: Label) -> bool: return l.visible)
 	_story_lines.visible = not lines.is_empty()
-	var nodes: Array = _echo_rows() + lines
+	var out_rows: Array = _emotion_list.get_children().filter(func(n: Node) -> bool: return n is ActorStatusLine)
+	var nodes: Array = _echo_rows() + out_rows + lines
 	if nodes.is_empty() or StopMarkMotion.reduced or not is_inside_tree():
 		return
 	_motion_final = func() -> void:
@@ -977,21 +986,16 @@ func _render_scout_return(data: Dictionary, actions: Dictionary) -> void:
 	_outcome_line.text = settle_text
 	_outcome_line.visible = not settle_text.is_empty()
 
-	# Actor preview — show name + emotional state (no pre/post arc on scout return)
-	var actors_v: Variant = data.get("actors", [])
-	var actors: Array = actors_v if actors_v is Array else []
-	for actor_v in actors:
-		if not actor_v is Dictionary:
-			continue
-		var actor: Dictionary = actor_v
-		var nm := str(actor.get("name", ""))
-		var es := str(actor.get("emotional_status", ""))
-		var lbl := Label.new()
-		lbl.text = "%s — [%s]" % [nm, EmotionPresentation.display_name(es)] if es != "" else nm
-		if es != "":
-			lbl.theme_type_variation = EmotionPresentation.text_theme(es)
-		lbl.add_theme_font_size_override("font_size", 14)
-		_emotion_list.add_child(lbl)
+	# Actor preview: name and emotional state on every row; no arc on a scout return.
+	for actor in _actor_rows(data):
+		_add_actor_line(actor)
+
+	if str(data.get("run_type", "")) == "all_benched":
+		_change_line.text = CarriedHomePresentation.ALL_BENCHED_LINE
+		_change_line.visible = true
+		_marked_line.text = CarriedHomePresentation.THREAD_MARKED_LINE
+		_marked_row.visible = data.get("thread_marked", false) == true
+		_story_lines.visible = true
 
 	if actions.has("cta.continue"):
 		var act_v: Variant = actions["cta.continue"]
@@ -999,6 +1003,49 @@ func _render_scout_return(data: Dictionary, actions: Dictionary) -> void:
 			_sanctum_action = act_v
 			_sanctum_button.text    = str(act_v.get("label", "Return to Sanctum"))
 			_sanctum_button.visible = true
+
+
+func _actor_rows(data: Dictionary) -> Array:
+	var rows_v: Variant = data.get("actors", [])
+	var rows: Array = []
+	if rows_v is Array:
+		for row_v in (rows_v as Array):
+			if row_v is Dictionary:
+				rows.append(row_v)
+	return rows
+
+
+func _add_actor_line(actor: Dictionary) -> void:
+	var line := ActorStatusLineScene.instantiate() as ActorStatusLine
+	_emotion_list.add_child(line)
+	line.set_actor(str(actor.get("name", "")), str(actor.get("emotional_status", "")), actor.get("out", false) == true)
+	_apply_out_sizes()
+
+
+## A fight gives a benched Echo no seat, so core appends her row (D-110, D-112): read `out`, never `faction`.
+func _add_out_rows(data: Dictionary) -> void:
+	for actor in _actor_rows(data):
+		if actor.get("out", false) == true:
+			_add_actor_line(actor)
+
+
+func _logical_height() -> float:
+	var size_v: Variant = _layout.get("logical_size", Vector2(1280, 720))
+	return (size_v as Vector2).y if size_v is Vector2 else 720.0
+
+
+## Out pill text, row gap and the marked-Thread icon as shares of the logical height (D-111 Q8: literals, no config).
+func _apply_out_sizes() -> void:
+	var height := _logical_height()
+	var has_out := false
+	for child in _emotion_list.get_children():
+		if child is ActorStatusLine:
+			(child as ActorStatusLine).set_pill_text_px(int(ShareSize.px({}, "out_pill_text", height, 0.0194, 14.0, 14.0)))
+			has_out = has_out or (child as ActorStatusLine).is_out()
+	if has_out:
+		_emotion_list.add_theme_constant_override("separation", int(ShareSize.px({}, "out_row_gap", height, 0.0111, 6.0, 12.0)))
+	var icon := ShareSize.px({}, "marked_icon", height, 0.0389, 24.0, 32.0)
+	_marked_icon.custom_minimum_size = Vector2(icon, icon)
 
 
 # ─────────────────────────────────────────────────────────────
@@ -1199,6 +1246,7 @@ func _item_line_count() -> int:
 func _apply_profile_size() -> void:
 	if _result_card == null or _body_viewport == null:
 		return
+	_apply_out_sizes()
 	var profile: StringName = _layout.get("profile", &"compact")
 	if _compact_card:
 		_set_result_card_size(_compact_size)

@@ -24,6 +24,10 @@ const SETTLE_LINES: Dictionary = {
 	"nothing_new": "Nothing was gathered since the last time.",
 }
 
+## Forced-leave card lines. PLACEHOLDERS: agent-written, not approved by Jeff (D-111 Q5). Copy review is D5.
+const ALL_BENCHED_LINE := "Nobody could fight. The party pulled back."
+const THREAD_MARKED_LINE := "This stretch of the Thread is marked."
+
 const RETREAT_TITLE := "Pulled back"
 const RETREAT_BODY := "Withdrawing. Back to the path."
 const RETREAT_NO_REENTER := "It's not smart to re-enter this quickly."

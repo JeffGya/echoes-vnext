@@ -383,6 +383,10 @@ func _fixtures() -> Dictionary:
 		"resolve_pickup_many": [_combat(6, recover), "real_resolve:eight", "skip_motion", "wait:4", "scroll_top"],
 		"resolve_pickup_reduced": ["reduced:1", _combat(6, recover), "real_resolve:gathered", "wait:4", "scroll_top"],
 		"resolve_defeat_consolation": [_combat(7, recover), _payout_defeat()],
+		# D3b-2: the forced-leave card (all_benched) with and without a marked Thread, and a fight card with one benched Echo.
+		"resolve_forced_leave_marked": [_combat(6, recover), _forced_leave_card(true)],
+		"resolve_forced_leave_unmarked": [_combat(6, recover), _forced_leave_card(false)],
+		"resolve_fight_benched_echo": [_combat(6, recover), _fight_card_benched(), "skip_motion"],
 		"resolve_retreat_zero": [_combat(7, recover), _payout_retreat_zero()],
 		"carry_return_home": [_combat(6, recover), _return_home_modal({ "ase": 4, "ekwan": 2, "overcome": 1, "total": 3, "nothing_new": false })],
 		"carry_return_home_ase_only": [_combat(6, recover), _return_home_modal({ "ase": 4, "ekwan": 0, "overcome": 1, "total": 3, "nothing_new": false })],
@@ -1164,6 +1168,27 @@ func _payout_retreat_zero() -> Dictionary:
 	data["intel_count"] = 0
 	data["actors"] = _actors()
 	return _payout_snap(data)
+
+
+## The forced-leave card as core builds it: run_type all_benched, every party row `out`, `thread_marked`, no rank.
+func _forced_leave_card(marked: bool) -> Dictionary:
+	var data := _payout_data(false, "", "", [_row("Nothing overcome yet", 0, "nothing_overcome_yet")], true)
+	data["run_type"] = "all_benched"
+	data["intel_count"] = 1
+	data["thread_marked"] = marked
+	data["actors"] = [
+		{ "id": "e1", "name": "Sena", "calling_origin": "x", "emotional_status": "grounded", "out": true },
+		{ "id": "e2", "name": "Efua", "calling_origin": "x", "emotional_status": "uncertain", "out": true },
+		{ "id": "e3", "name": "Kweku", "calling_origin": "x", "emotional_status": "uncertain", "out": true },
+	]
+	return _payout_snap(data)
+
+
+## A won fight card where Kweku sat out: core appends his row after the fighters (no faction, no hp).
+func _fight_card_benched() -> Dictionary:
+	var snap := _payout_midstage_win()
+	snap["data"]["actors"].append({ "id": "e4", "name": "Kweku", "calling_origin": "x", "emotional_status": "uncertain", "out": true })
+	return snap
 
 
 ## The standoff card, built by the real producer so the fixture follows the contract.
