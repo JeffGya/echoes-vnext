@@ -4,6 +4,9 @@
 class_name BondChangeRow
 extends VBoxContainer
 
+## Gap between the pair line and its tier bar (mockup v4 s4: the bar sits close under the line; D-119).
+const _PAIR_TO_BAR_GAP := 2
+
 @onready var _row: BondRow = %BondRow
 @onready var _reason: Label = %ReasonLabel
 
@@ -13,6 +16,7 @@ func set_change(change: Dictionary) -> void:
 	var names := { "a": str(change.get("a_name", "")), "b": str(change.get("b_name", "")),
 		"from": str(change.get("tier_from_name", "")), "to": str(change.get("tier_to_name", "")) }
 	_row.set_stacked(true)
+	_row.add_theme_constant_override("separation", _PAIR_TO_BAR_GAP)
 	_row.set_entry({ "name": _fill(StageWhyText.text("ui", "resolve_bond_pair"), names), "tier": int(change.get("tier_to", 0)),
 		"tier_name": names["to"], "tier_from_name": names["from"], "bond_type": str(change.get("bond_type", "")) })
 	var reason := str(change.get("reason_text", ""))
