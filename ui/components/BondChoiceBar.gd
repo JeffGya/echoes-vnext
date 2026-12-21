@@ -22,6 +22,7 @@ var _focus_pending := false
 var _slide := 0.0
 var _base_position := Vector2.ZERO
 var _enter: Tween
+var _fade: Tween
 var _last_place: Array = []
 var _placing := false
 # The stopped Echo's bonds as [name, tier word] in the order the snapshot gives, and her name: the line is fitted from them.
@@ -83,6 +84,7 @@ func present(interrupt: Dictionary, preview: Array, rescue_label: String, abando
 	_choices.primary_button().accessibility_name = ", ".join(PackedStringArray([abandon_label] + spoken[1]))
 	accessibility_name = ". ".join(PackedStringArray([who, cause, line].filter(func(t: String) -> bool: return not t.is_empty())))
 	if not _shown:
+		finish_fade()
 		_shown = true
 		_answered = false
 		visible = true
@@ -118,6 +120,28 @@ func dismiss() -> void:
 	var owner_node := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 	if owner_node != null and is_ancestor_of(owner_node):
 		owner_node.release_focus()
+
+
+## The answer was given: the bar is gone for input and focus at once, and fades from view over `seconds`.
+func fade_out(seconds: float) -> void:
+	if not _shown:
+		return
+	dismiss()
+	_choices.set_enabled(false)
+	visible = true
+	_fade = create_tween()
+	_fade.tween_property(self, "modulate:a", 0.0, seconds)
+	_fade.tween_callback(finish_fade)
+
+
+## Ends a running fade-out: the bar is hidden.
+func finish_fade() -> void:
+	if _fade == null:
+		return
+	_fade.kill()
+	_fade = null
+	visible = false
+	modulate.a = 1.0
 
 
 func is_shown() -> bool:

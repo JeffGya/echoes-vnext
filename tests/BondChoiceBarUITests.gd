@@ -4,6 +4,7 @@ class_name BondChoiceBarUITests
 ## V2-BOND-004 D2: the choice bar for a bond stop (D-07, D-11, D-13, D-42, D-51, D-58 C, D-59, D-89, D-91). Names are test strings only.
 ## The lead-in and the tier words come from data/ui/stage_why_text.json and the snapshot; the button words come from the cta slots.
 
+const BondAnswerTests := preload("res://tests/BondAnswerUITests.gd")
 const RealmShellScene := preload("res://ui/shells/RealmShell.tscn")
 const StageScene := preload("res://ui/screens/venture/StageExploreScreen.tscn")
 const SIZES: Array[Vector2] = [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]
@@ -18,6 +19,7 @@ const GAP := [42.0, 60.0, 96.0]
 
 static func register(runner: CoreTestRunner) -> void:
 	var t := BondChoiceBarUITests
+	BondAnswerTests.register(runner)
 	runner.register_test("bond_choice_ui/structure_and_sizes_three_sizes", Callable(t, "_t_structure"))
 	runner.register_test("bond_choice_ui/absent_without_an_interrupt_and_leaves_when_it_clears", Callable(t, "_t_absent"))
 	runner.register_test("bond_choice_ui/nothing_moves_when_the_bar_shows", Callable(t, "_t_nothing_moves"))
@@ -534,10 +536,8 @@ static func _t_dispatch() -> Dictionary:
 		if (after.get("data", {}) as Dictionary).has("bond_interrupt") or str(after.get("type", "")) != FlowStateIds.STAGE_EXPLORE:
 			return StageStopUITests._fail(m, "%s: the answered snapshot has no stop" % choice)
 		shell.set_snapshot(after)
-		# Go back moves the party (D-141), so the screen plays a short walk. Finish it before reading the screen.
-		var walk := screen.get("_travel_tween") as Tween
-		if walk != null and walk.is_valid():
-			walk.custom_step(100.0)
+		# The moment after the answer (D4-3) is finished before the screen is read.
+		screen.finish_bond_answer()
 		# The walk hides the mark with a short fade. Finish that too.
 		for card: Node in StageStopUITests._cards(shell) + [shell.get_node("%PartyCard")]:
 			var fade := (card.get("_motion") as StopMarkMotion).get("_fade") as Tween

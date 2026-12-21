@@ -1,0 +1,54 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/components/RisingChip.gd" id="1_chip"]
+[ext_resource type="Texture2D" path="res://assets/ui/path_icons/icon_coin.svg" id="2_coin"]
+[ext_resource type="Texture2D" path="res://assets/ui/path_icons/icon_arrow.svg" id="3_arrow"]
+
+[node name="RisingChip" type="PanelContainer"]
+visible = false
+mouse_filter = 2
+theme_type_variation = &"BondChoiceBarPanel"
+script = ExtResource("1_chip")
+
+[node name="ChipRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="ChipIcon" type="TextureRect" parent="ChipRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("2_coin")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ChipArrow" type="Control" parent="ChipRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+
+[node name="ArrowArt" type="TextureRect" parent="ChipRow/ChipArrow"]
+self_modulate = Color(0.23921569, 0.15686275, 0.09019608, 1)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+rotation = -1.5707964
+pivot_offset = Vector2(7, 7)
+mouse_filter = 2
+texture = ExtResource("3_arrow")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ChipLabel" type="Label" parent="ChipRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BondChoiceCost"

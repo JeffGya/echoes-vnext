@@ -72,6 +72,10 @@ func set_cross_alpha(alpha: float, index: int) -> void:
 		queue_redraw()
 
 
+func spent() -> int:
+	return _spent
+
+
 ## Set how many leading diamonds are dimmed (steps already consumed this turn).
 func set_spent(spent: int) -> void:
 	_spent = clampi(spent, 0, _budget)

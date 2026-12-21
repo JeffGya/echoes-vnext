@@ -94,6 +94,9 @@ var _full_name := ""
 var _fitting := false
 var bond_words: Dictionary = {}
 var _drop_held := false
+# How much of the Out drop shows, 0..1. Below 1 only while the drop is animated.
+var _drop_share := 1.0
+var _drop_tween: Tween
 ## A card of the path screen takes focus, so Enter opens its details.
 var opens_details := false:
 	set(value):
@@ -401,7 +404,7 @@ func set_out_px(text_px: int, icon_px: float, drop_px: float) -> void:
 ## The parent container puts every card at the top of its row. The Out card sits lower, same size, so the
 ## drop is written after each sort. Writing the same value again does nothing, so this cannot loop.
 func _hold_out_drop() -> void:
-	var want := out_drop_px if pill_kind == "out" else 0.0
+	var want := out_drop_px * _drop_share if pill_kind == "out" else 0.0
 	if want == 0.0 and not _drop_held:
 		return
 	_drop_held = want != 0.0
@@ -471,6 +474,25 @@ func stop_motion() -> void:
 	stop_pulse()
 	_motion.stop()
 	settle_feedback()
+	_kill(_drop_tween)
+	_set_drop(1.0)
+
+
+## The Out look, with the card sliding down to its drop over `seconds` (mockup v4). Reduced motion: at once.
+func play_out_drop(seconds: float) -> void:
+	_kill(_drop_tween)
+	if StopMarkMotion.reduced or seconds <= 0.0:
+		set_pill("out")
+		return
+	_drop_share = 0.0
+	set_pill("out")
+	_drop_tween = create_tween()
+	_drop_tween.tween_method(_set_drop, 0.0, 1.0, seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _set_drop(share: float) -> void:
+	_drop_share = share
+	_hold_out_drop()
 
 
 ## An effect is about to fire: the card keeps the word it had, and the health from before when `hp_before` is given

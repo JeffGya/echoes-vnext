@@ -45,6 +45,8 @@ var _scene_by_flow_type: Dictionary = {}
 @onready var _feedback_layer: Control = %FeedbackLayer
 @onready var _card_bark_layer: BarkPopupLayer = %CardBarkLayer
 @onready var _popover: EchoPopover = %EchoPopover
+@onready var _coin_chip: RisingChip = %CoinChip
+@onready var _fear_chip: RisingChip = %FearChip
 
 # The last stop mark: the snapshot's travel_why for the popover's Why section, and the card that holds the glyph.
 var _stop_why: Dictionary = {}
@@ -68,6 +70,12 @@ var _dismissed_barks: Dictionary = {}
 var _party_rows: Dictionary = {}
 var _popover_card: EchoCardItem = null
 var _popover_has_why := false
+# The moment after a bond stop answer (D4-3): which barks show ("hold" none, "turn" the turn-back line, "" all), the card
+# that waits for its Out look, and the card that still shows the health from before.
+var _bark_gate := ""
+var _answer_out_card: EchoCardItem = null
+var _answer_hit_card: EchoCardItem = null
+var _answer_hp_before := 0
 var _placing_frame := false
 var _frame_dirty := false
 
@@ -103,17 +111,25 @@ func _sync_chrome_layer_visibility() -> void:
 		_popover_layer.visible = is_visible_in_tree()
 	if not is_visible_in_tree():
 		_popover.hide_now()
+		_end_bond_answer()
 
 func set_snapshot(snap: Dictionary) -> void:
+	# A running moment ends on the cards it began on. Still chips (reduced motion) stay on a refresh of the path.
+	_finish_screen_answer()
+	_settle_answer(str(snap.get("type", "")) != "flow.stage_explore")
 	_update_echo_bar(snap)
-	# The screen first: on a travel snapshot it announces the walk, and the mark waits for its beat.
+	# The barks before the screen: an answer's beats hide and place around them, some in the screen's own call.
+	_update_card_barks(snap)
+	# The screen next: on a travel snapshot it announces the walk, and the mark waits for its beat.
 	_show_overlay_for_type(str(snap.get("type", "")), snap)
 	_update_stop_mark(snap)
-	_update_card_barks(snap)
+	_sync_card_barks()  # again, over the cards as the mark left them
 	_inventory_panels.set_snapshot(snap)
 	_on_inventory_state_changed()
 
 func set_layout(layout: Dictionary) -> void:
+	if not _layout.is_empty() and layout.get("logical_size") != _layout.get("logical_size"):
+		_end_bond_answer()
 	_layout = layout.duplicate(true)
 	_apply_shell_layout()
 	_apply_glyph_sizes()
@@ -202,6 +218,7 @@ func _update_echo_bar(snap: Dictionary) -> void:
 	# kind and position when the id is empty); new ones are added, gone ones removed.
 	var pres_v: Variant = data.get("presentation", {})
 	var pres: Dictionary = pres_v if pres_v is Dictionary else {}
+	_pres = pres
 	var words_v: Variant = data.get("bond_words", {})
 	var bond_words: Dictionary = words_v if words_v is Dictionary else {}
 	_burn_by_echo = _sum_burns(data.get("hazard_damage", []) if _bar_is_stage else [])
@@ -624,7 +641,18 @@ func _update_card_barks(snap: Dictionary) -> void:
 		if echo_id.is_empty() or line.is_empty() or card == null:
 			continue
 		_card_barks.append({ "key": echo_id, "line": line, "anchor": card, "clip": _echo_bar_scroll })
+	# The turn-back line (one time, in bond_answer) stays until a settled line of the same Echo takes its place (mockup v4).
+	var turned := _turned_back(data.get("bond_answer", {}) if str(snap.get("type", "")) == "flow.stage_explore" else {})
+	var turned_id := str(turned.get("echo_id", ""))
+	if _card_for_id(turned_id) != null and not str(turned.get("line", "")).is_empty():
+		_card_barks.append({ "key": turned_id, "line": str(turned["line"]), "anchor": _card_for_id(turned_id), "clip": _echo_bar_scroll,
+			"turn": true })
 	_sync_card_barks()
+
+
+static func _turned_back(answer: Variant) -> Dictionary:
+	var v: Variant = (answer as Dictionary).get("turned_back", {}) if answer is Dictionary else {}
+	return v if v is Dictionary else {}
 
 
 func _card_for_id(echo_id: String) -> EchoCardItem:
@@ -638,7 +666,15 @@ func _card_for_id(echo_id: String) -> EchoCardItem:
 func _sync_card_barks() -> void:
 	var size_v: Variant = _layout.get("logical_size", Vector2.ZERO)
 	var logical: Vector2 = size_v if size_v is Vector2 and (size_v as Vector2).x > 0.0 and (size_v as Vector2).y > 0.0 else get_viewport_rect().size
-	var live: Array = _card_barks.filter(func(e: Dictionary) -> bool: return not _dismissed_barks.has("%s|%s" % [e["key"], e["line"]]))
+	var live: Array = []
+	var settled: Array = _card_barks.filter(func(e: Dictionary) -> bool: return not e.get("turn", false)) \
+		.map(func(e: Dictionary) -> String: return str(e["key"]))
+	for e: Dictionary in _card_barks:
+		var turn: bool = e.get("turn", false)
+		if _bark_gate == "hold" or (_bark_gate == "turn" and not turn) or (_bark_gate == "" and turn and settled.has(e["key"])) \
+				or _dismissed_barks.has("%s|%s" % [e["key"], e["line"]]):
+			continue
+		live.append(e)
 	var fade := StopMarkMotion.pres(_pres, "reduced_motion_fade_seconds", 0.15) if StopMarkMotion.reduced else 0.15
 	_card_bark_layer.sync_card_barks(live, BarkPopupLayer.card_sizes(_pres, logical), _safe_rect, StopMarkMotion.reduced, fade)
 
@@ -658,6 +694,7 @@ func _focus_advance() -> void:
 
 ## The next Advance has started: the old mark goes dim and a popover that shows its Why closes. A new snapshot redraws both.
 func _on_advance_started() -> void:
+	_settle_answer(true)
 	for e: Dictionary in _card_barks:
 		_dismissed_barks["%s|%s" % [e["key"], e["line"]]] = true
 	_sync_card_barks()
@@ -726,6 +763,160 @@ func _on_hazard_effect_fired() -> void:
 						EchoCardItem.reaction_delay(_pres, order), _pres, height, EchoCardItem.side_for(order), str(burn["key"]), top.size.x)
 					used += 1
 			order += 1
+
+
+# ─────────────────────────────────────────────────────────────
+# After a bond stop answer (D4-3): the card side of the moment. The screen owns the times (bond_answer_beat).
+# ─────────────────────────────────────────────────────────────
+
+func _on_bond_answer_beat(beat: StringName, answer: Dictionary) -> void:
+	var rescue := str(answer.get("applied", "")) == "rescue"
+	match beat:
+		&"start":
+			_start_answer_cards(answer, rescue)
+		&"turn_back":
+			_bark_gate = "turn"
+			_sync_card_barks()
+		&"fear":
+			_show_fear_chip(answer)
+		&"out":
+			if _answer_out_card != null:
+				_answer_out_card.play_out_drop(StopMarkMotion.pres(_pres, "bond_answer_out_seconds", 0.3))
+				_answer_out_card = null
+		&"settle":
+			_bark_gate = ""
+			_sync_card_barks()
+			# A settled line can be taller than the turn-back line: the still tag moves above it.
+			if StopMarkMotion.reduced and _fear_chip.visible:
+				_show_fear_chip(answer)
+			if rescue:
+				_play_answer_costs(answer)
+		&"end":
+			_settle_answer(false)
+			_sync_card_barks()
+		&"gone":
+			_settle_answer(true)
+
+
+## The snapshot already shows the end values: the rescued Echo keeps the old health and the Echo left behind keeps its
+## plain look until their beats.
+func _start_answer_cards(answer: Dictionary, rescue: bool) -> void:
+	_bark_gate = "hold"
+	_coin_chip.stop()
+	_fear_chip.stop()
+	if not rescue:
+		_answer_out_card = _card_for_id(str(answer.get("echo_id", "")))
+		if _answer_out_card != null:
+			_answer_out_card.set_pill("")
+	else:
+		var cost: Dictionary = answer.get("cost", {})
+		var card := _card_for_id(str(cost.get("damage_echo_id", "")))
+		var damage := int(cost.get("damage", 0))
+		if card != null and damage > 0:
+			var row: Dictionary = _party_rows.get(card.slot_key, {})
+			_answer_hit_card = card
+			_answer_hp_before = mini(int(row.get("hp", 0)) + damage, int(row.get("max_hp", 0)))
+			card.hold_before(_answer_hp_before)
+	_sync_card_barks()
+
+
+func _play_answer_costs(answer: Dictionary) -> void:
+	var cost: Dictionary = answer.get("cost", {})
+	if cost.is_empty():
+		return
+	var height := _logical_height()
+	var card := _answer_hit_card
+	if card != null and is_instance_valid(card):
+		card.settle_feedback()
+		card.play_hp_drop(_answer_hp_before, 0)
+		card.play_hit(0)
+		if not StopMarkMotion.reduced:
+			var index := card.get_index()
+			var top := card.get_global_rect()
+			# The first card sends its number right, away from the party card and its coin chip.
+			(_feedback_layer.get_child(0) as FloatingNumber).play(int(cost.get("damage", 0)),
+				Vector2(top.get_center().x, top.position.y) - _feedback_layer.get_global_rect().position, EchoCardItem.reaction_delay(_pres, 0),
+				_pres, height, 1.0 if index == 0 else EchoCardItem.side_for(index), "bond|%s" % card.actor_id(), top.size.x)
+	var ase := int(cost.get("ase", 0))
+	var size_px := _coin_chip.fill(coin_text(ase, int(cost.get("ekwan", 0))), ase > 0, false, _pres, height)
+	var party := _party_card.get_global_rect()
+	# Left of the first Echo card and its bubble, so it meets neither the bubble nor the damage number.
+	var limit := party.end.x + size_px.x
+	for child in _echo_bar.get_children():
+		if child is EchoCardItem:
+			var first := child as EchoCardItem
+			limit = first.get_global_rect().position.x
+			var bubble := _card_bark_layer.card_bark_rect(first.actor_id())
+			if bubble.has_area():
+				limit = minf(limit, bubble.position.x)
+			break
+	var x := maxf(minf(party.get_center().x - size_px.x * 0.5, limit - ShareSize.px(_pres, "card_bark_gap", height, 0.0056, 4.0, 8.0) - size_px.x), _safe_rect.position.x)
+	_show_chip(_coin_chip, Vector2(x, party.position.y - size_px.y - 4.0))
+
+
+## Above the Echo that turned back and above its bubble, so it covers neither the bubble nor a damage number.
+func _show_fear_chip(answer: Dictionary) -> void:
+	var id := str(_turned_back(answer).get("echo_id", ""))
+	var card := _card_for_id(id)
+	if card == null:
+		return
+	var size_px := _fear_chip.fill(StageWhyText.text("ui", "answer_fear"), true, true, _pres, _logical_height())
+	var rect := card.get_global_rect()
+	var bubble := _card_bark_layer.card_bark_rect(id)
+	var top := minf(rect.position.y, bubble.position.y) if bubble.has_area() else rect.position.y
+	var x := clampf(rect.get_center().x - size_px.x * 0.5, _safe_rect.position.x, _safe_rect.end.x - size_px.x)
+	_show_chip(_fear_chip, Vector2(x, top - size_px.y - 4.0))
+
+
+func _show_chip(chip: RisingChip, global_at: Vector2) -> void:
+	var at := global_at - (chip.get_parent() as Control).get_global_rect().position
+	if StopMarkMotion.reduced:
+		chip.place_still(at)
+	else:
+		chip.rise(at)
+
+
+## "−25  −3 Ekwan": a part of 0 is left out; both 0 reads "no coin" (mockup v4). The coin icon stands for Ase.
+static func coin_text(ase: int, ekwan: int) -> String:
+	var parts := PackedStringArray()
+	if ase > 0:
+		parts.append(FloatingNumber.MINUS + str(ase))
+	if ekwan > 0:
+		parts.append("%s%d %s" % [FloatingNumber.MINUS, ekwan, StageWhyText.text("ui", "answer_cost_ekwan")])
+	return "  ".join(parts) if not parts.is_empty() else StageWhyText.text("ui", "answer_cost_none")
+
+
+## The end state on the cards. `clear_chips` also removes the still chips of reduced motion.
+func _settle_answer(clear_chips: bool) -> void:
+	_bark_gate = ""
+	if _answer_out_card != null and is_instance_valid(_answer_out_card):
+		_answer_out_card.set_pill("out")
+	_answer_out_card = null
+	if _answer_hit_card != null and is_instance_valid(_answer_hit_card):
+		_answer_hit_card.stop_motion()
+		(_feedback_layer.get_child(0) as FloatingNumber).stop()
+	for card in _echo_bar.get_children():
+		if card is EchoCardItem and (card as EchoCardItem).pill_kind == "out":
+			(card as EchoCardItem).stop_motion()
+	_answer_hit_card = null
+	if clear_chips or not StopMarkMotion.reduced:
+		_coin_chip.stop()
+		_fear_chip.stop()
+
+
+func _finish_screen_answer() -> void:
+	if _active_overlay != null and _active_overlay.has_method("finish_bond_answer"):
+		_active_overlay.call("finish_bond_answer", false)
+
+
+## Resize or hide: the moment ends now and every chip goes.
+func _end_bond_answer() -> void:
+	if not is_node_ready():
+		return
+	if _active_overlay != null and _active_overlay.has_method("finish_bond_answer"):
+		_active_overlay.call("finish_bond_answer")
+	_settle_answer(true)
+	_sync_card_barks()
 
 
 func _stop_motion_off() -> void:
@@ -869,6 +1060,8 @@ func _show_overlay_for_type(snap_type: String, snap: Dictionary) -> void:
 		_active_overlay.connect("stop_beat", _on_stop_beat)
 	if _active_overlay != null and _active_overlay.has_signal("hazard_noticed"):
 		_active_overlay.connect("hazard_noticed", _on_hazard_noticed)
+	if _active_overlay != null and _active_overlay.has_signal("bond_answer_beat"):
+		_active_overlay.connect("bond_answer_beat", _on_bond_answer_beat)
 	if _active_overlay != null and _active_overlay.has_signal("hazard_effect_planned"):
 		_active_overlay.connect("hazard_effect_planned", _on_hazard_effect_planned)
 	if _active_overlay != null and _active_overlay.has_signal("hazard_effect_fired"):

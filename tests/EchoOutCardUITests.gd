@@ -347,6 +347,8 @@ static func _t_abandon_refresh() -> Dictionary:
 	if str(snap.get("type", "")) != FlowStateIds.STAGE_EXPLORE or rows.size() != 3 or not bool(rows[0].get("benched", false)) or str(rows[0].get("id", "")) != benched_id:
 		return { "ok": false, "error": "the runtime's last_snapshot must hold the bench key right after the abandon: %s" % str(rows.map(func(r: Dictionary) -> bool: return r.has("benched"))) }
 	var m := _shell(Vector2(1280, 720), snap)
+	# The Out look arrives in the moment after the answer (D4-3): end it before reading the card.
+	((m[1] as RealmShell).get("_active_overlay") as StageExploreScreen).finish_bond_answer()
 	var out := _card(m[1], benched_id)
 	var ok: bool = out != null and out.pill_kind == "out" and (out.get_node("%OutPill") as Control).visible
 	m[0].free()

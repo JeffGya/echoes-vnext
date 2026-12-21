@@ -34,11 +34,14 @@ extends SceneTree
 
 const InventoryUIFixtures := preload("res://tests/fixtures/InventoryUIFixtures.gd")
 const PickupRealBoard := preload("res://tests/fixtures/PickupRealBoard.gd")
+const BondAnswerUITests := preload("res://tests/BondAnswerUITests.gd")
 const HarnessScene := preload("res://scripts/screenshot_harness.tscn")
 const SanctumHarnessScene := preload("res://scripts/screenshot_harness_sanctum.tscn")
 const AppRootScene := preload("res://ui/Approot.tscn")
 const SETTLE_FRAMES := 45
 ## The real runtime of a bond fixture: real_bond:before builds it (the stop waits), real_bond:rescue and real_bond:abandon answer through the real handler.
+## before_walk adds a Go back cell so the party steps back; before_turn is a stop where Keep going is overridden. "answer@0.9" shows the
+## moment exactly 0.9 s after the answer: every tween and the token are stepped by hand, then held.
 ## The trigger flag is turned on inside that runtime only; data/balance.json stays off.
 var _bond_rt: FlowRuntime = null
 
@@ -127,12 +130,23 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 					push_error("real_resolve:frozen: the chooser did not freeze, so this still is NOT a frozen card")
 				shell.call("set_snapshot", res_snap)
 		elif snap is String and (snap as String).begins_with("real_bond:"):
-			var bond_step := (snap as String).substr(10)
-			if bond_step == "before" or _bond_rt == null:
+			var bond_parts: PackedStringArray = (snap as String).substr(10).split("@")
+			var bond_step := bond_parts[0]
+			if bond_step == "before_walk":
+				_bond_rt = BondAnswerUITests._rt_walk(4)
+			elif bond_step == "before_turn":
+				_bond_rt = BondAnswerUITests._rt_turn()
+			elif bond_step == "before" or _bond_rt == null:
 				_bond_rt = BondChoiceBarUITests._rt_met(4)
-			if bond_step != "before":
+			if bond_step in ["before_walk", "before_turn"]:
+				# Something in the packs, so the rescue has a coin cost to show.
+				StageBondInterruptTests._stage(_bond_rt)["earnings"] = [EarningsService.make_row("found:shot", EarningsService.SOURCE_FOUND, "money", 60, 20)]
+				_bond_rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(_bond_rt.flow_ctx, 1)
+			if not bond_step.begins_with("before"):
 				_bond_rt.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": bond_step })
 			shell.call("set_snapshot", _bond_rt.flow_ctx.last_snapshot)
+			if bond_parts.size() > 1:
+				_hold_at(harness, float(bond_parts[1]))
 		elif snap is String and (snap as String).begins_with("wait:"):
 			for _w in range(int((snap as String).substr(5))):
 				await process_frame
@@ -166,6 +180,25 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 	harness.queue_free()
 	StopMarkMotion.reduced = false
 	await process_frame
+
+
+## Runs a simulated clock for `seconds` in the frame the snapshot arrived, so no real frame has moved anything yet. Every tween is
+## paused and stepped; a tween a beat creates joins on the next step. The token walk is not a tween, so it is stepped too.
+func _hold_at(harness: Node, seconds: float) -> void:
+	var token := harness.find_child("PartyTokenLayer", true, false)
+	token.set_process(false)
+	var t := 0.0
+	while t < seconds - 0.0001:
+		var d := minf(1.0 / 60.0, seconds - t)
+		for tween: Tween in get_processed_tweens():
+			if tween.is_valid():
+				tween.pause()
+				tween.custom_step(d)
+		(token.get("_pstate") as RefCounted).call("advance", d)
+		t += d
+	for tween: Tween in get_processed_tweens():
+		tween.pause()
+	(token as Node2D).queue_redraw()
 
 
 ## The real AppRoot over a real path board, driven through its own buttons. A step that cannot run pushes an error, so a wrong still is never silent.
@@ -347,9 +380,21 @@ func _fixtures() -> Dictionary:
 		# D2: the bond stop's choice bar and waiting mark, from the real runtime (flag on in the fixture runtime only).
 		"bond_choice": ["real_bond:before"],
 		"bond_choice_reduced": ["reduced:1", "real_bond:before"],
-		"bond_choice_rescued": ["real_bond:before", "real_bond:rescue"],
-		"bond_choice_abandoned": ["real_bond:before", "real_bond:abandon"],
+		"bond_choice_rescued": ["real_bond:before", "wait:40", "real_bond:rescue@2.6"],
+		"bond_choice_abandoned": ["real_bond:before", "wait:40", "real_bond:abandon@2.0"],
+		# D4-3: the moment after the answer, held at an exact time.
+		"bond_answer_rescue_040": ["real_bond:before_walk", "wait:40", "real_bond:rescue@0.4"],
+		"bond_answer_rescue_090": ["real_bond:before_walk", "wait:40", "real_bond:rescue@0.9"],
+		"bond_answer_rescue_settled": ["real_bond:before_walk", "wait:40", "real_bond:rescue@2.6"],
+		"bond_answer_turnback_line": ["real_bond:before_turn", "wait:40", "real_bond:abandon@0.25"],
+		"bond_answer_turnback_fear": ["real_bond:before_turn", "wait:40", "real_bond:abandon@0.8"],
+		"bond_answer_abandon_settled": ["real_bond:before", "wait:40", "real_bond:abandon@2.0"],
+		"bond_answer_rescue_reduced": ["reduced:1", "real_bond:before_walk", "wait:40", "real_bond:rescue@0.1"],
 		# D-96: the party card's popover with the Why section, and the stopped Echo's popover (Bonds), while the stop waits.
+		# Real time, for a recording (see ECHOES_CLIP_EXTRA below).
+		"bond_answer_play_rescue": ["real_bond:before_walk", "wait:45", "real_bond:rescue"],
+		"bond_answer_play_turnback": ["real_bond:before_turn", "wait:45", "real_bond:abandon"],
+		"bond_answer_play_abandon": ["real_bond:before", "wait:45", "real_bond:abandon"],
 		"bond_choice_why": ["real_bond:before", "popover_party"],
 		"bond_choice_echo_popover": ["real_bond:before", "popover:echo_0001"],
 		"combat_pace_full":    [_combat(3, _with(recover, "pace_state", "full"))],
