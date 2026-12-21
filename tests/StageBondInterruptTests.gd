@@ -156,6 +156,10 @@ const _TESTS: Array = [
 	"d2_costs_deterministic_pure_and_no_rng",
 	"d2_tending_flag_follows_the_rescue",
 	"d2_tending_flag_pure_and_no_rng",
+	"d3c1_only_an_abandon_writes_the_mark",
+	"d3c1_nothing_clears_the_mark",
+	"d3c1_no_new_key_without_a_mark",
+	"d3c1_mark_and_lines_survive_save_and_load_then_show",
 ]
 
 const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
@@ -1342,7 +1346,7 @@ static func _t_c5_abandon_by_type_and_witnesses() -> Dictionary:
 	_eq(errs, "friend witness -5 / +4", _emo(rt, 1), [55, 24])
 	_eq(errs, "other witnesses -1 / +1", [_emo(rt, 2), _emo(rt, 3)], [[59, 21], [59, 21]])
 	_eq(errs, "marks on every pair with the abandoned Echo", [_edge_of(rt, 0, 1)["marks"], _edge_of(rt, 0, 2)["marks"], _edge_of(rt, 0, 3)["marks"]],
-		[["left_behind"], ["left_behind"], ["left_behind"]])
+		[[BondService.left_behind_mark(_id(rt, 0))], [BondService.left_behind_mark(_id(rt, 0))], [BondService.left_behind_mark(_id(rt, 0))]])
 	_eq(errs, "no mark between the others", _edge_of(rt, 1, 2).get("marks", []), [])
 	_eq(errs, "no gains key on abandon", _map(rt).has(StageBondInterruptScript.GAINS_KEY), false)
 	return _res(errs)
@@ -1359,14 +1363,17 @@ static func _t_c5_left_behind_mark_survives_save() -> Dictionary:
 	var loaded: Dictionary = SaveService.load_from_file(path, null, 0)["data"]
 	TestSaveHarness.remove_save_artifacts(path)
 	var edge := BondService.get_edge(loaded["sanctum"]["bonds"], _id(rt, 0), _id(rt, 1))
-	_eq(errs, "mark after reload", edge.get("marks", []), ["left_behind"])
+	_eq(errs, "mark after reload", edge.get("marks", []), [BondService.left_behind_mark(_id(rt, 0))])
 	# Later bond writes leave the mark alone: a rescue, a combat-style change, a vow break.
 	var bonds: Array = loaded["sanctum"]["bonds"]
 	var cfg := ConfigService.get_bond_cfg(rt.config_service)
 	BondService.apply_pair_changes(bonds, [{ "a": _id(rt, 0), "b": _id(rt, 1), "delta": 20, "reason": "x", "event_key": "combat.triggers" }], cfg)
 	BondService.apply_pair_changes(bonds, BondService.resolve("vow_break", { "bond_delta": -30 }, bonds, cfg)["pair_changes"], cfg)
-	BondService.apply_marks(bonds, [{ "a": _id(rt, 1), "b": _id(rt, 0), "mark": "left_behind" }])
-	_eq(errs, "mark kept once", BondService.get_edge(bonds, _id(rt, 0), _id(rt, 1))["marks"], ["left_behind"])
+	var mark_key: String = BondService.left_behind_mark(_id(rt, 0))
+	var stamp_before: Variant = BondService.get_edge(bonds, _id(rt, 0), _id(rt, 1))["mark_t"][mark_key]
+	BondService.apply_marks(bonds, [{ "a": _id(rt, 1), "b": _id(rt, 0), "mark": mark_key }], 99)
+	_eq(errs, "mark kept once", BondService.get_edge(bonds, _id(rt, 0), _id(rt, 1))["marks"], [mark_key])
+	_eq(errs, "stamp written once, not moved", [BondService.get_edge(bonds, _id(rt, 0), _id(rt, 1))["mark_t"][mark_key], stamp_before != 99], [stamp_before, true])
 	return _res(errs)
 
 
@@ -1847,7 +1854,7 @@ static func _t_c7_weak_obeys() -> Dictionary:
 	_stage(rt)["earnings"] = [EarningsService.make_row("found:c7", EarningsService.SOURCE_FOUND, "money", 156, 18)]
 	_eq(errs, "no error", _answer(rt, "abandon").error_code, "")
 	_eq(errs, "abandon: friend -10", _str(rt, 0, 1), 25)
-	_eq(errs, "left_behind mark", _edge_of(rt, 0, 1)["marks"], ["left_behind"])
+	_eq(errs, "left_behind mark", _edge_of(rt, 0, 1)["marks"], [BondService.left_behind_mark(_id(rt, 0))])
 	_eq(errs, "no override spent", _override_keys(rt), {})
 	_eq(errs, "no cost", [_packs(rt), _map(rt).has(StageBondInterruptScript.TENDING_KEY)], [[156, 18], false])
 	var info: Dictionary = _answer_info(_rt_c7([_WEAK]), "abandon")["info"]
@@ -1921,7 +1928,7 @@ static func _t_c7_reluctant_medium_does_not_override() -> Dictionary:
 	_eq(errs, "fixture: reluctant, band medium or strong", [bool(bands[0][1]), str(bands[0][0]) in ["medium", "strong"]], [true, true])
 	_eq(errs, "stop is for Echo 0", _pending(rt).get("echo_id", ""), _id(rt, 0))
 	_answer(rt, "abandon")
-	_eq(errs, "abandon went through", [_str(rt, 0, 1), _edge_of(rt, 0, 1)["marks"]], [85, ["left_behind"]])
+	_eq(errs, "abandon went through", [_str(rt, 0, 1), _edge_of(rt, 0, 1)["marks"]], [85, [BondService.left_behind_mark(_id(rt, 0))]])
 	_eq(errs, "no override spent", _override_keys(rt), {})
 	return _res(errs)
 
@@ -1959,7 +1966,7 @@ static func _t_c7_ceiling_one_per_echo_per_path() -> Dictionary:
 			_eq(errs, "third: keys", _override_keys(rt), { "override:" + _id(rt, 1): 1, "override:" + _id(rt, 3): 1 })
 		else:
 			_eq(errs, "two: abandon goes through (70, -2 obeyer price at stop 1, -10)", [info["situation"], info.has("override"), _str(rt, 1, 2), _edge_of(rt, 1, 2)["marks"]],
-				["distress_abandon", false, 58, ["left_behind"]])
+				["distress_abandon", false, 58, [BondService.left_behind_mark(_id(rt, 2))]])
 			_map(rt)["party_state"] = StageExploreModel.STATE_ESCAPED
 			StageExploreStateScript._reset_session_state(rt.flow_ctx, 40)
 			_eq(errs, "two: ceiling reset by a return home", _override_keys(rt), {})
@@ -2749,7 +2756,7 @@ static func _t_d0e_key_on_exactly_the_benched_echo_after_abandon() -> Dictionary
 			_eq(errs, "value is true", row["benched"], true)
 		else:
 			var kept: Dictionary = row.duplicate()
-			kept.erase("bond_tags")  # the abandon itself adds the left_behind bond mark
+			kept.erase("bond_tags")  # the abandon itself adds the directed left-behind mark
 			kept.erase("bonds")
 			_eq(errs, "row %d is the old row apart from bond fields" % i, JSON.stringify(kept), JSON.stringify(plain[i]))
 	return _res(errs)
@@ -3258,4 +3265,92 @@ static func _t_d3b5_rounding_difference_example() -> Dictionary:
 	_eq(errs, "memo before the find", _memo_of(_preview(rt)["rows"])["params"]["lost_ase"], 5)
 	(_stage(rt)["earnings"] as Array).append(EarningsService.make_row("found:later", EarningsService.SOURCE_FOUND, "money", 10, 0))
 	_eq(errs, "memo after a 10 Ase find equals the bar", _memo_of(_preview(rt)["rows"])["params"]["lost_ase"], 5)
+	return _res(errs)
+
+
+# ── D3c-1: the directed left-behind mark and what reads it ──────────────────
+
+static func _lb_marks(rt: FlowRuntime) -> Array:
+	return _all_marks(rt).filter(func(m: Variant) -> bool: return str(m).begins_with(BondService.MARK_LEFT_BEHIND_PREFIX))
+
+
+static func _t_d3c1_only_an_abandon_writes_the_mark() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(2, [[0, 1, 50]])
+	_answer(rt, "rescue")
+	_eq(errs, "rescue writes none", _lb_marks(rt), [])
+	var ov := _rt_c7([_STRONG])
+	_answer(ov, "abandon")
+	_eq(errs, "override writes break_away, no left_behind", [_lb_marks(ov), _all_marks(ov).size()], [[], 1])
+	var soft := _rt_second_stop(2, 1)
+	var before: Array = _lb_marks(soft)
+	soft.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": "abandon" })
+	_eq(errs, "soft defeat adds none (the stop had no candidate)", [before.size(), _lb_marks(soft)], [1, before])
+	var sd: Dictionary = BondService.resolve("soft_defeat", { "party_ids": [_id(soft, 0), _id(soft, 1)] }, [], ConfigService.get_bond_cfg(soft.config_service))
+	_eq(errs, "soft defeat outcome has no mark", sd["marks_add"], [])
+	var ab := _rt_c5(2, [[0, 1, 50]])
+	_obey(ab)
+	_answer(ab, "abandon")
+	_eq(errs, "abandon writes one directed mark", _lb_marks(ab), [BondService.left_behind_mark(_id(ab, 0))])
+	return _res(errs)
+
+
+static func _t_d3c1_nothing_clears_the_mark() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(2, [[0, 1, 50]])
+	_obey(rt)
+	_answer(rt, "abandon")
+	var want: Array = [BondService.left_behind_mark(_id(rt, 0))]
+	var stamp: Variant = _edge_of(rt, 0, 1)["mark_t"].duplicate()
+	_map(rt)["party_state"] = StageExploreModel.STATE_ESCAPED
+	StageExploreStateScript._reset_session_state(rt.flow_ctx, 40)
+	_eq(errs, "return home keeps it", _edge_of(rt, 0, 1)["marks"], want)
+	FlowSanctumState.new().enter(rt.flow_ctx, 41)
+	_eq(errs, "Sanctum entry keeps it", _edge_of(rt, 0, 1)["marks"], want)
+	FlowEchoPartyState.build_snapshot(rt.flow_ctx, 42)
+	var cfg := ConfigService.get_bond_cfg(rt.config_service)
+	BondService.apply_pair_changes(rt.flow_ctx.save_data["sanctum"]["bonds"], [{ "a": _id(rt, 0), "b": _id(rt, 1), "delta": 30, "reason": "x", "event_key": "combat.triggers" }], cfg)
+	_eq(errs, "a later bond change keeps it", _edge_of(rt, 0, 1)["marks"], want)
+	_eq(errs, "and its stamp", _edge_of(rt, 0, 1)["mark_t"], stamp)
+	return _res(errs)
+
+
+## Every snapshot of a game with no mark carries none of the new keys.
+static func _t_d3c1_no_new_key_without_a_mark() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(2, [[0, 1, 50]])
+	var shots: Array = [
+		JSON.stringify(FlowEchoPartyState.build_snapshot(rt.flow_ctx, 3)),
+		JSON.stringify(SanctumSnapshotBuilder.build(rt.flow_ctx, 3)),
+		JSON.stringify(StageExploreSnapshotBuilder.build(rt.flow_ctx, 3)),
+	]
+	for i in shots.size():
+		_eq(errs, "snapshot %d has no left_behind text" % i, (shots[i] as String).contains("left_behind"), false)
+	_eq(errs, "no stamp key on the pair record", _edge_of(rt, 0, 1).has("mark_t"), false)
+	return _res(errs)
+
+
+static func _t_d3c1_mark_and_lines_survive_save_and_load_then_show() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(3, [[0, 1, 50], [0, 2, 20]])
+	_obey(rt)
+	_answer(rt, "abandon")
+	var path: String = TestSaveHarness.fresh_save_path("d3c1_left_behind.json")
+	if not SaveService.save_to_file(path, rt.flow_ctx.save_data, null, 0):
+		return { "ok": false, "error": "save refused" }
+	var loaded: Dictionary = SaveService.load_from_file(path, null, 0)["data"]
+	TestSaveHarness.remove_save_artifacts(path)
+	rt.flow_ctx.save_data = loaded
+	var name0: String = str(loaded["sanctum"]["roster"][0]["name"])
+	var party: Array = FlowEchoPartyState.build_snapshot(rt.flow_ctx, 3)["data"]["echoes"]
+	var detail: Array = SanctumSnapshotBuilder.build(rt.flow_ctx, 3)["data"]["echo_detail_roster"]
+	for source: Array in [["party", party], ["drawer", detail]]:
+		var list: Array = source[1]
+		_eq(errs, "%s: abandoned Echo has the was line" % source[0], list[0].get("left_behind_lines", []), [{ "dir": "was", "text": BondService.left_behind_words()["was"] }])
+		for i in [1, 2]:
+			_eq(errs, "%s: stayer %d names the abandoned Echo" % [source[0], i], list[i].get("left_behind_lines", []),
+				[{ "dir": "left", "text": BondService.left_behind_words()["left"] % name0 }])
+	# The unmet pair (0, 2) shows, with the chip on both rows.
+	_eq(errs, "unmet pair row on the stayer", party[2]["bond_entries"].filter(func(r: Dictionary) -> bool: return r["echo_id"] == _id(rt, 0) and r.get("left_behind", false)).size(), 1)
+	_eq(errs, "unmet pair row on the abandoned Echo", party[0]["bond_entries"].filter(func(r: Dictionary) -> bool: return r["echo_id"] == _id(rt, 2) and r.get("left_behind", false)).size(), 1)
 	return _res(errs)

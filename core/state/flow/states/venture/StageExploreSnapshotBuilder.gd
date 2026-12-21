@@ -524,11 +524,6 @@ static func _add_bond_fields(row: Dictionary, bonds: Array, roster: Array, bond_
 	if partners.is_empty():
 		return
 	var rows: Array = BondService.entries_for(id, partners, roster, bonds, bond_cfg)
-	for r_v in rows:
-		var r: Dictionary = r_v
-		var marks_v: Variant = BondService.get_edge(bonds, id, str(r.get("echo_id", ""))).get("marks", [])
-		if marks_v is Array and BondService.MARK_LEFT_BEHIND in (marks_v as Array):
-			r["left_behind"] = true
 	var tags := BondService.side_counts(rows)
 	if not tags.is_empty():
 		row["bond_tags"] = tags

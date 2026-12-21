@@ -949,3 +949,12 @@
 **A:** As one bond system. It tracks the bonds between Echoes and supplies outcomes, data and information to every caller. It is the same system in the Sanctum, on the path and in combat. A caller names a situation and gets an outcome it can act on (for example, the stage asks who is connected, and the rite asks what the fallout of an action is). No caller keeps its own bond rules, thresholds or effect tables. All existing callers move to it, not only new ones. Jeff: "an overarching system that keeps track of the bonds between echoes and supplies outcome, data, information for callers that they can act upon."
 **Source:** Jeff, 2026-12-11 (V2-BOND-004 design round; decisions.md D-02)
 **Date:** 2026-12-11
+
+## #95 — Agents never run test suites; the main chat runs them (2026-12-21)
+
+**Q:** Who runs the test suites?
+**A:** The main chat runs every suite. A subagent never runs a suite, not even a short named one. A subagent builds the change and its tests, and reads code. It may not start Godot for tests. The main chat runs the suites, reads the raw output, and sends the result back if the agent needs it. This replaces the earlier "agents may run named suites under 2 minutes" practice. Jeff: "You should be running all suites. Agents are not allowed to run suites."
+**Source:** Jeff, 2026-12-21 (V2-BOND-004 D3c-1)
+**Date:** 2026-12-21
+
+---

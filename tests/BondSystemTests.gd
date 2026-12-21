@@ -53,6 +53,12 @@ const _TESTS: Array = [
 	"join_seed_hidden_until_deployed",
 	"met_partners_without_a_party",
 	"legacy_met_reads_legacy",
+	"left_behind_mark_is_directed",
+	"unmet_pair_shows_after_abandon",
+	"mark_stamp_orders_names_most_recent_first",
+	"lines_for_stayer_for_abandoned_and_for_both",
+	"lines_name_four_then_and_n_more",
+	"rows_carry_word_only_when_marked",
 ]
 
 
@@ -1388,4 +1394,136 @@ static func _t_legacy_met_reads_legacy() -> Dictionary:
 	var before: String = JSON.stringify(bonds)
 	BondService.record_met(bonds, [["a", "b"], ["a", "d"]], "deployed", 9)
 	_eq(errs, "a legacy meeting is not rewritten", JSON.stringify(bonds), before)
+	return _res(errs)
+
+
+# ── left behind (V2-BOND-004 D3c-1) ─────────────────────────────────────────
+
+static func _mark(bonds: Array, stayer: String, abandoned: String, t: int) -> Array:
+	return BondService.apply_marks(bonds, [{ "a": stayer, "b": abandoned, "mark": BondService.left_behind_mark(abandoned) }], t)
+
+
+static func _lines_text(bonds: Array, id: String, roster: Array) -> Array:
+	return BondService.left_behind_lines(bonds, id, roster).map(func(l: Dictionary) -> String: return str(l["dir"]) + "|" + str(l["text"]))
+
+
+## The roster x1..x7 plus the stayer `s`; every x is abandoned by `s` in order, stamp 10 * (k + 1).
+static func _many(count: int) -> Array:
+	var bonds: Array = []
+	for k in range(count):
+		_mark(bonds, "s", "x%d" % (k + 1), 10 * (k + 1))
+	return bonds
+
+
+static func _many_roster() -> Array:
+	var roster: Array = [{ "id": "s", "name": "Sade" }]
+	for k in range(1, 8):
+		roster.append({ "id": "x%d" % k, "name": "N%d" % k })
+	return roster
+
+
+static func _t_left_behind_mark_is_directed() -> Dictionary:
+	var errs: Array = []
+	var cfg: Dictionary = ConfigService.get_bond_cfg(_cs())
+	var out: Dictionary = BondService.resolve("distress_abandon", {
+		"record": { "echo_id": "z", "candidates": [{ "echo_id": "a" }, { "echo_id": "b" }] },
+		"party": [{ "id": "a" }, { "id": "b" }, { "id": "z" }],
+	}, [], cfg)
+	var marks: Array = out["marks_add"]
+	_eq(errs, "one mark per stayer", marks.size(), 2)
+	for m_v in marks:
+		var m: Dictionary = m_v
+		_eq(errs, "mark names the abandoned Echo", m["mark"], "left_behind:z")
+		_eq(errs, "b is the abandoned Echo", m["b"], "z")
+	_eq(errs, "mark text", BondService.left_behind_mark("q"), BondService.MARK_LEFT_BEHIND_PREFIX + "q")
+	return _res(errs)
+
+
+static func _t_unmet_pair_shows_after_abandon() -> Dictionary:
+	var errs: Array = []
+	# friend, rival and neutral pairs of `a`, positive and negative strengths; none of them has met.
+	var bonds: Array = []
+	for row_v: Variant in [["a", "f", 80], ["a", "r", -80], ["a", "n", 5], ["a", "m", -5]]:
+		var row: Array = row_v
+		bonds = BondService.apply_pair_changes(bonds, [{ "a": str(row[0]), "b": str(row[1]), "delta": int(row[2]) }], { "thresholds": { "rival_max": -30, "friend_min": 30 } }, null, 0)
+	_eq(errs, "hidden before", BondService.shown_partners(bonds, "a"), [])
+	_mark(bonds, "a", "f", 3)
+	_mark(bonds, "r", "a", 4)
+	_mark(bonds, "a", "n", 5)
+	_eq(errs, "shown after (either direction), bonds order", BondService.shown_partners(bonds, "a"), ["f", "r", "n"])
+	_eq(errs, "m stays hidden", "m" in BondService.shown_partners(bonds, "a"), false)
+	_eq(errs, "met partners unchanged", BondService.met_partners(bonds, "a"), [])
+	_eq(errs, "the abandoned Echo sees the pair too", BondService.shown_partners(bonds, "f"), ["a"])
+	var cfg: Dictionary = ConfigService.get_bond_cfg(_cs())
+	var rows: Array = BondService.entries_for("a", BondService.shown_partners(bonds, "a"), [], bonds, cfg)
+	_eq(errs, "side counts include the pairs", BondService.side_counts(rows), { "friend": 1, "rival": 1 })
+	# A never-met pair with no record yet gets one from the mark.
+	var fresh: Array = _mark([], "a", "q", 1)
+	_eq(errs, "no record before: shown", BondService.shown_partners(fresh, "a"), ["q"])
+	return _res(errs)
+
+
+static func _t_mark_stamp_orders_names_most_recent_first() -> Dictionary:
+	var errs: Array = []
+	var roster: Array = _many_roster()
+	var bonds: Array = []
+	_mark(bonds, "s", "x1", 10)
+	_mark(bonds, "s", "x2", 20)
+	_eq(errs, "stamp stored", BondService.get_edge(bonds, "s", "x2")["mark_t"], { "left_behind:x2": 20 })
+	_eq(errs, "later abandon first", _lines_text(bonds, "s", roster), ["left|Left N2 and N1 behind on a path."])
+	# Equal stamps: the order of the bonds array.
+	var tie: Array = []
+	_mark(tie, "s", "x3", 7)
+	_mark(tie, "s", "x1", 7)
+	_mark(tie, "s", "x2", 7)
+	_eq(errs, "tie keeps array order", _lines_text(tie, "s", roster), ["left|Left N3, N1 and N2 behind on a path."])
+	# A second write of the same mark does not move the stamp.
+	_mark(bonds, "s", "x1", 99)
+	_eq(errs, "stamp not moved", _lines_text(bonds, "s", roster), ["left|Left N2 and N1 behind on a path."])
+	return _res(errs)
+
+
+static func _t_lines_for_stayer_for_abandoned_and_for_both() -> Dictionary:
+	var errs: Array = []
+	var roster: Array = [{ "id": "a", "name": "Ada" }, { "id": "b", "name": "Bo" }, { "id": "c", "name": "" }, { "id": "d", "name": "Di" }]
+	var bonds: Array = []
+	_mark(bonds, "a", "b", 1)  # a stays, b is left behind
+	_mark(bonds, "b", "c", 2)  # b stays, c is left behind
+	_eq(errs, "stayer", _lines_text(bonds, "a", roster), ["left|Left Bo behind on a path."])
+	_eq(errs, "abandoned: one line, no names", _lines_text(bonds, "c", roster), ["was|Was left behind on a path."])
+	_eq(errs, "both: left first, was second", _lines_text(bonds, "b", roster), ["left|Left Unknown Echo behind on a path.", "was|Was left behind on a path."])
+	_eq(errs, "no mark, no lines", BondService.left_behind_lines(bonds, "d", roster), [])
+	_eq(errs, "no bonds, no lines", BondService.left_behind_lines([], "a", roster), [])
+	# A lone abandoned Echo in two pairs still gets ONE line.
+	_mark(bonds, "d", "c", 3)
+	_eq(errs, "abandoned twice, one line", _lines_text(bonds, "c", roster), ["was|Was left behind on a path."])
+	return _res(errs)
+
+
+static func _t_lines_name_four_then_and_n_more() -> Dictionary:
+	var errs: Array = []
+	var roster: Array = _many_roster()
+	_eq(errs, "four names", _lines_text(_many(4), "s", roster), ["left|Left N4, N3, N2 and N1 behind on a path."])
+	_eq(errs, "five: four and 1 more", _lines_text(_many(5), "s", roster), ["left|Left N5, N4, N3, N2 and 1 more behind on a path."])
+	_eq(errs, "six: four and 2 more", _lines_text(_many(6), "s", roster), ["left|Left N6, N5, N4, N3 and 2 more behind on a path."])
+	_eq(errs, "one name", _lines_text(_many(1), "s", roster), ["left|Left N1 behind on a path."])
+	return _res(errs)
+
+
+static func _t_rows_carry_word_only_when_marked() -> Dictionary:
+	var errs: Array = []
+	var cfg: Dictionary = ConfigService.get_bond_cfg(_cs())
+	var bonds: Array = _bonds()
+	var plain: Array = BondService.entries_for("a", ["b", "c", "d", "e"], [], bonds, cfg)
+	for r_v in plain:
+		_eq(errs, "no key on unmarked row", [(r_v as Dictionary).has("left_behind"), (r_v as Dictionary).has("left_behind_word")], [false, false])
+	_mark(bonds, "a", "c", 5)
+	for pair: Array in [["a", "c"], ["c", "a"]]:
+		var rows: Array = BondService.entries_for(pair[0], BondService.shown_partners(bonds, pair[0]), [], bonds, cfg)
+		for r_v in rows:
+			var r: Dictionary = r_v
+			if r["echo_id"] == pair[1]:
+				_eq(errs, "%s row marked, word from the service" % pair[0], [r.get("left_behind"), r.get("left_behind_word")], [true, BondService.left_behind_words()["chip"]])
+			else:
+				_eq(errs, "%s other rows unmarked" % pair[0], r.has("left_behind") or r.has("left_behind_word"), false)
 	return _res(errs)

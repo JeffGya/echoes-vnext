@@ -112,7 +112,7 @@ func apply_bond_interrupt(record: Dictionary, choice: String, explore_map: Dicti
 				echo_ref.get("resilience_traits", []) as Array,
 				MaturityExpressionService.get_expression_band_for_echo(echo_ref, band_by_standing))
 	bonds = BondService.apply_pair_changes(bonds, out["pair_changes"], cfg, logger, t, budget)
-	bonds = BondService.apply_marks(bonds, out["marks_add"])
+	bonds = BondService.apply_marks(bonds, out["marks_add"], t)
 	sanctum["bonds"] = bonds
 
 	var gains_after: Dictionary = (out["info"] as Dictionary).get("gains_after", {})

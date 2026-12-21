@@ -63,7 +63,8 @@ const SPLIT_STRENGTH_ZERO: float = 15.0
 const SPLIT_STRENGTH_SPAN: float = 75.0
 const SPLIT_P_OFFSET: float = 0.25
 const SPLIT_P_SPAN: float = 0.5
-const MARK_LEFT_BEHIND: String = "left_behind"
+## `left_behind:<echo_id>` on the pair of the stayer and the abandoned Echo. The id names the ABANDONED Echo.
+const MARK_LEFT_BEHIND_PREFIX: String = "left_behind:"
 ## `break_away:<echo_id>` on the pair of the overriding Echo and the rescued Echo. The id names the Echo who acted,
 ## because a pair mark has no direction. BOND-003 reads it; nothing here removes an Echo from the party (D-03).
 const MARK_BREAK_AWAY_PREFIX: String = "break_away:"
@@ -138,6 +139,24 @@ static func side_words() -> Dictionary:
 	return SIDE_WORDS.duplicate(true)
 
 
+## Words for the "Left behind" display. PLACEHOLDERS, agent-written (ANSWERS #89): Jeff approves the copy at D5.
+## `more` carries the meaning of `bond_choice_close_more` in data/ui/stage_why_text.json; core may not read ui data.
+const LEFT_BEHIND_WORDS: Dictionary = {
+	"chip": "Left behind",
+	"was": "Was left behind on a path.",
+	"left": "Left %s behind on a path.",
+	"and": " and ",
+	"more": "and %d more",
+}
+## The most names one "Left X behind" line shows before "and N more".
+const LEFT_BEHIND_MAX_NAMES: int = 4
+
+
+## A copy of LEFT_BEHIND_WORDS: { chip, was, left, and, more }.
+static func left_behind_words() -> Dictionary:
+	return LEFT_BEHIND_WORDS.duplicate(true)
+
+
 ## Why a pair's change was held back on the Resolve card (D-111). PLACEHOLDERS, agent-written (ANSWERS #89): Jeff approves the copy at D5.
 const REASON_WORDS: Dictionary = {
 	"cap_up": "They got a lot closer today. One trip can only do so much.",
@@ -208,36 +227,103 @@ static func is_rival_archetype_pair(arch_a: String, arch_b: String, rival_pairs:
 
 
 ## Rows for one Echo against the given partners, sorted by tier ascending.
-## Row: { echo_id, name, tier, tier_name, strength, bond_type }.
+## Row: { echo_id, name, tier, tier_name, strength, bond_type, left_behind?, left_behind_word? }.
+## The two left_behind keys exist only when the pair carries a left-behind mark, in either direction.
 static func entries_for(actor_id: String, partner_ids: Array, roster: Array, bonds: Array, cfg: Dictionary) -> Array:
 	if actor_id.is_empty() or partner_ids.is_empty():
 		return []
-	var name_by_id: Dictionary = {}
-	for r_v in roster:
-		if not (r_v is Dictionary):
-			continue
-		var r: Dictionary = r_v
-		name_by_id[str(r.get("id", ""))] = str(r.get("name", ""))
+	var name_by_id: Dictionary = _name_by_id(roster)
 
 	var entries: Array = []
 	for partner_id_v in partner_ids:
 		var partner_id: String = str(partner_id_v)
 		var v: Dictionary = view(bonds, cfg, actor_id, partner_id)
-		var partner_name := str(name_by_id.get(partner_id, "")).strip_edges()
-		if partner_name.is_empty():
-			partner_name = "Unknown Echo"
-		entries.append({
+		var row: Dictionary = {
 			"echo_id": partner_id,
-			"name": partner_name,
+			"name": _display_name(name_by_id, partner_id),
 			"tier": v["tier"],
 			"tier_name": v["tier_name"],
 			"strength": v["strength"],
 			"bond_type": v["type"],
-		})
+		}
+		if _has_left_behind(get_edge(bonds, actor_id, partner_id)):
+			row["left_behind"] = true
+			row["left_behind_word"] = str(LEFT_BEHIND_WORDS["chip"])
+		entries.append(row)
 	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a.get("tier", 0)) < int(b.get("tier", 0))
 	)
 	return entries
+
+
+static func _name_by_id(roster: Array) -> Dictionary:
+	var name_by_id: Dictionary = {}
+	for r_v in roster:
+		if r_v is Dictionary:
+			name_by_id[str((r_v as Dictionary).get("id", ""))] = str((r_v as Dictionary).get("name", ""))
+	return name_by_id
+
+
+## A missing or blank roster name reads "Unknown Echo" (player-facing; Jeff approves the copy, D-108).
+static func _display_name(name_by_id: Dictionary, echo_id: String) -> String:
+	var n := str(name_by_id.get(echo_id, "")).strip_edges()
+	return n if not n.is_empty() else "Unknown Echo"
+
+
+static func _has_left_behind(edge: Dictionary) -> bool:
+	var marks_v: Variant = edge.get("marks", [])
+	for m_v in (marks_v if marks_v is Array else []):
+		if str(m_v).begins_with(MARK_LEFT_BEHIND_PREFIX):
+			return true
+	return false
+
+
+## Lines for the Base tab and the Overview tab: [{ dir: "left"|"was", text }], `left` first.
+## `left`: one line naming every partner this Echo left behind, most recent first, at most LEFT_BEHIND_MAX_NAMES names,
+## then "and N more". `was`: one line, no names, when this Echo is the abandoned one in any pair.
+## Order by the mark stamp (`mark_t`), newest first; equal stamps keep the order of `bonds`.
+static func left_behind_lines(bonds: Array, echo_id: String, roster: Array) -> Array:
+	var name_by_id: Dictionary = _name_by_id(roster)
+	var own_mark: String = left_behind_mark(echo_id)
+	var left: Array = []
+	var was := false
+	for i in range(bonds.size()):
+		if not (bonds[i] is Dictionary):
+			continue
+		var edge: Dictionary = bonds[i]
+		var a := str(edge.get("actor_a", ""))
+		var b := str(edge.get("actor_b", ""))
+		if a != echo_id and b != echo_id:
+			continue
+		var partner := b if a == echo_id else a
+		var marks_v: Variant = edge.get("marks", [])
+		var marks: Array = marks_v if marks_v is Array else []
+		if own_mark in marks:
+			was = true
+		var partner_mark: String = left_behind_mark(partner)
+		if partner_mark in marks:
+			var stamps_v: Variant = edge.get("mark_t", {})
+			var stamps: Dictionary = stamps_v if stamps_v is Dictionary else {}
+			left.append({ "name": _display_name(name_by_id, partner), "t": int(stamps[partner_mark]), "i": i })
+	left.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
+		return int(x["i"]) < int(y["i"]) if int(x["t"]) == int(y["t"]) else int(x["t"]) > int(y["t"])
+	)
+	var out: Array = []
+	if not left.is_empty():
+		var shown: Array = []
+		for k in range(mini(left.size(), LEFT_BEHIND_MAX_NAMES)):
+			shown.append(str(left[k]["name"]))
+		var names: String
+		if left.size() > LEFT_BEHIND_MAX_NAMES:
+			names = ", ".join(shown) + " " + str(LEFT_BEHIND_WORDS["more"]) % (left.size() - LEFT_BEHIND_MAX_NAMES)
+		elif shown.size() == 1:
+			names = shown[0]
+		else:
+			names = ", ".join(shown.slice(0, shown.size() - 1)) + str(LEFT_BEHIND_WORDS["and"]) + str(shown[shown.size() - 1])
+		out.append({ "dir": "left", "text": str(LEFT_BEHIND_WORDS["left"]) % names })
+	if was:
+		out.append({ "dir": "was", "text": str(LEFT_BEHIND_WORDS["was"]) })
+	return out
 
 
 # ---------------------------------------------------------------------------
@@ -1003,7 +1089,7 @@ static func _add_override_price(out: Dictionary, rec: Dictionary, party: Array, 
 
 
 ## The Keeper chose Keep going (D-26, D-31). For each candidate still in `party`: the pair with the abandoned Echo moves by
-## the abandon value for its type (read before any change), gets the `left_behind` mark, and the candidate takes the
+## the abandon value for its type (read before any change), gets the directed left-behind mark, and the candidate takes the
 ## friend or other witness pair. The abandoned Echo takes abandoned_morale / abandoned_fear.
 static func _resolve_distress_abandon(inputs: Dictionary, bonds: Array, cfg: Dictionary) -> Dictionary:
 	var out: Dictionary = new_outcome("bond.abandon")
@@ -1020,7 +1106,7 @@ static func _resolve_distress_abandon(inputs: Dictionary, bonds: Array, cfg: Dic
 		var delta := int(ab[type])
 		if delta != 0:
 			(out["pair_changes"] as Array).append(_pair_change(id, abandoned_id, delta, "abandon_" + type, "bond.abandon"))
-		(out["marks_add"] as Array).append({ "a": id, "b": abandoned_id, "mark": MARK_LEFT_BEHIND })
+		(out["marks_add"] as Array).append({ "a": id, "b": abandoned_id, "mark": left_behind_mark(abandoned_id) })
 		marked.append(canonical_pair(id, abandoned_id))
 		var side := "friend" if type == "friend" else "other"
 		(out["emotion_deltas"] as Array).append({ "echo_id": id, "morale": int(ab["witness_%s_morale" % side]),
@@ -1076,6 +1162,10 @@ static func override_pick(rec: Dictionary, party: Array, bonds: Array, cfg: Dict
 
 static func break_away_mark(echo_id: String) -> String:
 	return MARK_BREAK_AWAY_PREFIX + echo_id
+
+
+static func left_behind_mark(echo_id: String) -> String:
+	return MARK_LEFT_BEHIND_PREFIX + echo_id
 
 
 ## Stop record candidates whose Echo is in `party`, in record order.
@@ -1225,8 +1315,9 @@ static func apply_pair_changes(bonds: Array, pair_changes: Array, cfg: Dictionar
 
 
 ## Adds each { a, b, mark } once to its canonical pair; a missing pair gets a strength-0 record. Nothing here
-## removes a mark: a mark stays until a repair clears it (D-31). Returns `bonds`.
-static func apply_marks(bonds: Array, marks_add: Array) -> Array:
+## removes a mark: a mark stays until a repair clears it (D-31). A new mark gets its stamp `mark_t[mark] = t` once;
+## the stamp only orders names, most recent first. Returns `bonds`.
+static func apply_marks(bonds: Array, marks_add: Array, t: int) -> Array:
 	for m_v in marks_add:
 		if not (m_v is Dictionary):
 			continue
@@ -1237,8 +1328,13 @@ static func apply_marks(bonds: Array, marks_add: Array) -> Array:
 			edge = new_pair_record(pair[0], pair[1])
 			bonds.append(edge)
 		var marks: Array = edge.get("marks", []) if edge.get("marks", []) is Array else []
-		if not (str(m.get("mark", "")) in marks):
-			marks.append(str(m.get("mark", "")))
+		var mark := str(m.get("mark", ""))
+		if not (mark in marks):
+			marks.append(mark)
+			var stamps_v: Variant = edge.get("mark_t", {})
+			var stamps: Dictionary = stamps_v if stamps_v is Dictionary else {}
+			stamps[mark] = t
+			edge["mark_t"] = stamps
 		edge["marks"] = marks
 	return bonds
 
@@ -1272,7 +1368,7 @@ static func met_partners(bonds: Array, actor_id: String) -> Array:
 	return _partners_where(bonds, actor_id, false)
 
 
-## Partners the party screen shows: met, or changed by an event in VISIBLE_EVENT_KEYS. In bonds order.
+## Partners the party screen shows: met, changed by an event in VISIBLE_EVENT_KEYS, or carrying a left-behind mark. In bonds order.
 static func shown_partners(bonds: Array, actor_id: String) -> Array:
 	return _partners_where(bonds, actor_id, true)
 
@@ -1281,7 +1377,7 @@ static func _partners_where(bonds: Array, actor_id: String, or_visible_event: bo
 	var result: Array = []
 	for edge_v in get_bonds_for_actor(bonds, actor_id):
 		var edge: Dictionary = edge_v
-		if not has_met(edge) and not (or_visible_event and _has_visible_event(edge)):
+		if not has_met(edge) and not (or_visible_event and (_has_visible_event(edge) or _has_left_behind(edge))):
 			continue
 		result.append(str(edge.get("actor_b", "")) if str(edge.get("actor_a", "")) == actor_id else str(edge.get("actor_a", "")))
 	return result

@@ -77,7 +77,7 @@ static func _build_echo_detail_roster(
 		var storyweight_per_step := int(thresholds[next_idx]) - int(thresholds[level_idx]) if storyweight_to_next > 0 else 0
 		var bark_v: Variant = echo.get("_sanctum_bark", {})
 		var bark: Dictionary = bark_v if bark_v is Dictionary else {}
-		out.append({
+		var detail: Dictionary = {
 			"id": str(echo.get("id", "")),
 			"name": str(echo.get("name", "")),
 			"archetype_birth": str(echo.get("archetype_birth", "")),
@@ -120,7 +120,11 @@ static func _build_echo_detail_roster(
 				rank, int(cfg_data.get("maturity_expression", {}).get("rank_strength_scale", {}).get("max_rank", 9))),
 			# V2-PROG-010: earned rank benefits — persistent glyphs on Echo detail card
 			"rank_benefits":    _build_rank_benefits(echo, cfg_data),
-	})
+		}
+		var lines: Array = BondService.left_behind_lines(bonds, str(echo.get("id", "")), roster)
+		if not lines.is_empty():
+			detail["left_behind_lines"] = lines
+		out.append(detail)
 	return out
 
 

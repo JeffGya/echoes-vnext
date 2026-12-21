@@ -1267,8 +1267,7 @@ static func _t_bond_rows_equal_party_screen_rows() -> Dictionary:
 		if got.size() != want.size():
 			return { "ok": false, "error": "%s row count %d vs party screen %d" % [str(p["id"]), got.size(), want.size()] }
 		for i in range(got.size()):
-			var g: Dictionary = (got[i] as Dictionary).duplicate()
-			g.erase("left_behind")
+			var g: Dictionary = got[i]
 			if g != want[i]:
 				return { "ok": false, "error": "%s row %d differs: %s vs %s" % [str(p["id"]), i, str(g), str(want[i])] }
 			checked += 1
@@ -1281,7 +1280,7 @@ static func _t_bond_rows_left_behind_flag() -> Dictionary:
 	var rt := _bond_runtime("bf_left")
 	_set_real_bonds(rt)
 	var sanctum: Dictionary = rt.flow_ctx.save_data["sanctum"]
-	sanctum["bonds"] = BondService.apply_marks(sanctum["bonds"], [{ "a": "p0", "b": "p2", "mark": BondService.MARK_LEFT_BEHIND }])
+	sanctum["bonds"] = BondService.apply_marks(sanctum["bonds"], [{ "a": "p0", "b": "p2", "mark": BondService.left_behind_mark("p2") }], 7)
 	for row_v in _preview(rt)[0]["bonds"]:
 		var row: Dictionary = row_v
 		var want := str(row["echo_id"]) == "p2"
@@ -1290,6 +1289,8 @@ static func _t_bond_rows_left_behind_flag() -> Dictionary:
 	var p2_rows: Array = _preview(rt)[2]["bonds"]
 	if not bool((p2_rows[0] as Dictionary).get("left_behind", false)):
 		return { "ok": false, "error": "the mark must show from either side of the pair" }
+	if str((p2_rows[0] as Dictionary).get("left_behind_word", "")) != str(BondService.left_behind_words()["chip"]):
+		return { "ok": false, "error": "the chip word must come from BondService" }
 	return { "ok": true }
 
 
