@@ -367,6 +367,7 @@ func _fixtures() -> Dictionary:
 		"resolve_stage_end": [_combat(6, recover), _payout_stage_end(false), "skip_motion"],
 		"resolve_stage_end_first_view": [_combat(6, recover), _payout_stage_end(false), "freeze_motion"],
 		"resolve_stage_earlier_death": [_combat(6, recover), _payout_stage_earlier_death(), "skip_motion"],
+		"resolve_stage_rescue_lost": [_combat(6, recover), _payout_rescue_lost(), "skip_motion", "focus_cause:4"],
 		"resolve_stage_home_lost": [_combat(6, recover), _payout_stage_end(true), "skip_motion"],
 		"resolve_stage_home_all": [_combat(6, recover), _payout_stage_all_home(), "skip_motion"],
 		"resolve_midstage_win_no_rows": [_combat(6, recover), _payout_midstage_win(), "skip_motion"],
@@ -1146,6 +1147,12 @@ func _payout_stage_end(seen: bool) -> Dictionary:
 	snap["data"]["stage_payout_ase"] = 16
 	snap["data"]["stage_payout_ekwan"] = 4
 	snap["actions"]["cta.next_stage"] = { "type": "flow.complete_stage", "slot": "cta.next_stage", "label": "Continue" }
+	return snap
+
+
+func _payout_rescue_lost() -> Dictionary:
+	var snap := _payout_stage_end(false)
+	snap["data"]["stage_payout_rows"].append(_row("Lost on rescue", 0, "rescue_lost", { "lost_ase": 5, "lost_ekwan": 2 }))
 	return snap
 
 

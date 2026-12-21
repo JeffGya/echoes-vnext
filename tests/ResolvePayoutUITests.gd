@@ -13,6 +13,7 @@ const MARK_SEEN := { "type": "resolve.ledger.mark_seen" }
 static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("payout_ui/fight_card_rows_and_total", Callable(ResolvePayoutUITests, "_t_fight_card"))
 	runner.register_test("payout_ui/stage_end_card_group_total_and_ekwan_line", Callable(ResolvePayoutUITests, "_t_stage_end"))
+	runner.register_test("payout_ui/rescue_lost_memo_row", Callable(ResolvePayoutUITests, "_t_rescue_lost_row"))
 	runner.register_test("payout_ui/mid_stage_card_has_no_stage_group_or_ekwan", Callable(ResolvePayoutUITests, "_t_mid_stage"))
 	runner.register_test("payout_ui/defeat_consolation_rows_net_into_one", Callable(ResolvePayoutUITests, "_t_consolation_net"))
 	runner.register_test("payout_ui/replay_absent_and_zero_echoes_row", Callable(ResolvePayoutUITests, "_t_replay_and_bonus"))
@@ -159,6 +160,45 @@ static func _t_fight_card() -> Dictionary:
 		return _fail(m, "totals %s / %s" % [_label(screen, "%AseTotalLabel").text, _label(screen, "%TotalValue").text])
 	if screen.get_node("%StageGroup").visible:
 		return _fail(m, "stage group visible on a fight card")
+	return _pass(m)
+
+
+static func _t_rescue_lost_row() -> Dictionary:
+	var m := _mount()
+	var screen: ResolveScreen = m[1]
+	var settled := _row("Settled when you left", 0, "settled_on_leave", { "settled_ase": 12, "settled_ekwan": 2 })
+	var lost := _row("Lost on rescue", 0, "rescue_lost", { "lost_ase": 5, "lost_ekwan": 2 })
+	var base := _row("Base objectives", 40, "objectives_overcome", { "overcome": 2, "total": 3 })
+	screen.set_snapshot(_snap([], { "ledger_seen": true, "stage_payout_rows": [base, settled, lost],
+		"stage_payout_ase": 40, "stage_payout_ekwan": 6 }))
+	var rows := _rows_in(screen, "%StageSection")
+	if rows.size() != 3 or rows[1].cause != "settled_on_leave" or rows[2].cause != "rescue_lost":
+		return _fail(m, "rows do not keep settled then rescue_lost: %s" % str(_names(rows)))
+	var memo: RewardEntryItem = rows[2]
+	if memo.entry_label.text != "Lost on rescue" or memo.delta_label.text != "+0 Ase" or not memo.cause_button.visible:
+		return _fail(m, "memo shows %s / %s" % [memo.entry_label.text, memo.delta_label.text])
+	if memo.note_label.text != "Lost 5 Ase and 2 Ekwan." or not memo.note_label.visible:
+		return _fail(m, "note: %s" % memo.note_label.text)
+	if memo.delta_label.get_theme_color("font_color") != memo.color_zero or memo.entry_label.get_theme_color("font_color") != memo.color_zero:
+		return _fail(m, "memo row is not neutral")
+	var tip := PayoutCausePresentation.tooltip("rescue_lost", { "lost_ase": 5, "lost_ekwan": 2 }, "stage")
+	if tip != "Some of what the party carried was given up for the rescue. Lost 5 Ase and 2 Ekwan. This changes no total.":
+		return _fail(m, "tooltip: %s" % tip)
+	if memo.accessibility_name != "Lost on rescue. Lost 5 Ase and 2 Ekwan. This changes no total.":
+		return _fail(m, "accessible name: %s" % memo.accessibility_name)
+	if (rows[1] as RewardEntryItem).accessibility_name != "":
+		return _fail(m, "settled row gained an accessible name")
+	if _label(screen, "%TotalValue").text != "= 40 Ase" or _label(screen, "%AseTotalLabel").text != "+40 Ase":
+		return _fail(m, "memo moved a total")
+	if "earned" in tip.to_lower() or " paid" in tip.to_lower() or "Lost 0" in tip:
+		return _fail(m, "word rule")
+	if PayoutCausePresentation.rescue_lost_line({ "lost_ase": 0, "lost_ekwan": 3 }) != "Lost 3 Ekwan.":
+		return _fail(m, "zero clause not dropped")
+	screen.set_snapshot(_snap([], { "ledger_seen": true, "stage_payout_rows": [base, settled],
+		"stage_payout_ase": 40, "stage_payout_ekwan": 6 }))
+	for r in _rows_in(screen, "%StageSection"):
+		if r.cause == "rescue_lost":
+			return _fail(m, "memo row shown without its cause")
 	return _pass(m)
 
 
@@ -909,6 +949,8 @@ static func _t_surface_words() -> Dictionary:
 	texts.append(CarriedStrings.retreat_denied_line(10, 4))
 	texts.append(PayoutCausePresentation.tooltip("settled_on_leave"))
 	texts.append(PayoutCausePresentation.row_name("settled_on_leave", ""))
+	texts.append(PayoutCausePresentation.tooltip("rescue_lost", { "lost_ase": 5, "lost_ekwan": 2 }, "stage"))
+	texts.append(PayoutCausePresentation.row_name("rescue_lost", ""))
 	var hit := _first_banned(texts)
 	if not hit.is_empty():
 		return { "ok": false, "error": "string tables: " + hit }

@@ -39,6 +39,7 @@ func setup(entry: Dictionary, row_scope: String = PayoutCausePresentation.SCOPE_
 	entry_label.text = PayoutCausePresentation.row_name(cause, str(entry.get("label", "")))
 	note_label.text = PayoutCausePresentation.row_note(cause, params)
 	note_label.visible = not note_label.text.is_empty()
+	accessibility_name = PayoutCausePresentation.row_spoken(cause, entry_label.text, params)
 	if delta >= 0:
 		delta_label.text = "+%d Ase" % delta
 		delta_label.add_theme_color_override("font_color", color_zero if delta == 0 else color_positive)
