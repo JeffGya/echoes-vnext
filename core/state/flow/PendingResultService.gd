@@ -518,8 +518,15 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 		# Live value: the stored copy may predate the player's first look at a ledger.
 		ResolveSnapshotBuilder.add_ledger_seen(data, SaveSchema.ledger_seen(flow_ctx.save_data))
 	if stored.has("stage_payout_rows"):
+		var payout_rows: Array = _copy_array(stored.get("stage_payout_rows", []))
+		for row_v in payout_rows:  # a save file read gives floats; the live memo row holds ints
+			if row_v is Dictionary and str((row_v as Dictionary).get("cause", "")) == "rescue_lost":
+				var memo: Dictionary = (row_v as Dictionary).get("params", {})
+				memo["lost_ase"] = int(memo.get("lost_ase", 0))
+				memo["lost_ekwan"] = int(memo.get("lost_ekwan", 0))
+				(row_v as Dictionary)["delta"] = int((row_v as Dictionary).get("delta", 0))
 		ResolveSnapshotBuilder.add_stage_payout(
-			data, _copy_array(stored.get("stage_payout_rows", [])),
+			data, payout_rows,
 			int(stored.get("stage_payout_ase", 0)), int(stored.get("stage_payout_ekwan", 0)))
 	if stored.has("ekwan_awarded"):
 		ResolveSnapshotBuilder.add_ekwan(data, int(stored.get("ekwan_awarded", 0)))

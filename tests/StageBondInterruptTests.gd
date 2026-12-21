@@ -123,6 +123,13 @@ const _TESTS: Array = [
 	"d3b1_no_bench_no_out_key",
 	"d3b1_thread_marked_read_from_the_segment",
 	"d3b1_out_and_thread_marked_double_build_stable",
+	"d3b5_memo_row_equals_the_bar_number",
+	"d3b5_memo_equals_the_bar_at_other_scales",
+	"d3b5_memo_row_changes_no_total",
+	"d3b5_no_memo_without_a_loss_or_on_abandon",
+	"d3b5_override_rescue_carries_the_memo",
+	"d3b5_memo_survives_a_quit",
+	"d3b5_rounding_difference_example",
 	"c8_all_benched_packs_match_player_leave",
 	"c8_all_benched_deterministic_double_run",
 	"c8_flag_off_changes_nothing",
@@ -3073,3 +3080,138 @@ static func _t_d2_tending_flag_pure_and_no_rng() -> Dictionary:
 		_eq(errs, "tending lines name %s" % bad, near.contains(bad), false)
 	return _res(errs)
 
+
+# ── D3b-5: the "Lost on rescue" memo row on the payout rows (D-111 Q4) ──────
+
+static func _memo_of(rows: Array) -> Dictionary:
+	for r_v in rows:
+		if (r_v as Dictionary).get("cause", "") == "rescue_lost":
+			return r_v
+	return {}
+
+
+static func _preview(rt: FlowRuntime) -> Dictionary:
+	return StageSettlementService.new(rt.flow_ctx, rt.config_service, null, null).preview()
+
+
+## The memo holds the bar's numbers (D-109) at several realm scales, replay factors and pack sizes.
+static func _t_d3b5_memo_row_equals_the_bar_number() -> Dictionary:
+	var errs: Array = []
+	for packs: Array in [[100, 40], [180, 70], [60, 25]]:
+		for runs: int in [0, 1, 2]:
+			var rt := _rt_c6(int(packs[0]), int(packs[1]), "damage")
+			rt.flow_ctx.save_data["realms"]["realm.01"]["run_count"] = runs
+			var bar: Dictionary = _costs(rt)["rescue"]
+			var info: Dictionary = _answer_info(rt, "rescue")["info"]
+			var memo := _memo_of(_preview(rt)["rows"])
+			var tag := "packs %s run %d" % [str(packs), runs]
+			_eq(errs, tag + ": a memo row exists", memo.is_empty(), false)
+			_eq(errs, tag + ": zero delta, ase currency", [memo.get("delta"), memo.get("currency"), memo.get("label")], [0, "ase", "Lost on rescue"])
+			_eq(errs, tag + ": memo equals the bar", [memo["params"]["lost_ase"], memo["params"]["lost_ekwan"]], [bar["ase"], bar["ekwan"]])
+			_eq(errs, tag + ": memo equals the card", [memo["params"]["lost_ase"], memo["params"]["lost_ekwan"]], [info["cost"]["ase_lost"], info["cost"]["ekwan_lost"]])
+	return _res(errs)
+
+
+## The row is information only: totals and every other row match a twin run that took the same loss with no memo.
+## The pure formula, over scales the test realm cannot reach: memo from `stage_payout_rows` equals `cost_preview`.
+static func _t_d3b5_memo_equals_the_bar_at_other_scales() -> Dictionary:
+	var errs: Array = []
+	for scale: float in [1.0, 1.25, 1.5, 2.0]:
+		for replay: float in [1.0, 0.7, 0.35]:
+			var rt := _rt_c6(100, 40, "damage")
+			var record := _pending(rt).duplicate(true)
+			var bar: Dictionary = StageBondInterruptScript.cost_preview(record, rt.flow_ctx.save_data, _stage(rt), rt.config_service, scale, replay)["rescue"]
+			_answer(rt, "rescue")
+			var plan := _plan_of(rt)
+			var rows: Dictionary = EconomyService.stage_payout_rows(plan["base"], scale, replay, plan["counts"], plan["ekwan_base"],
+				plan["echo_home"], 0, 0, plan["sources"], plan["rescue_lost"])
+			var memo := _memo_of(rows["breakdown"])
+			var tag := "scale %s replay %s" % [str(scale), str(replay)]
+			_eq(errs, tag, [memo.get("params", {}).get("lost_ase", -1), memo.get("params", {}).get("lost_ekwan", -1)], [bar["ase"], bar["ekwan"]])
+	return _res(errs)
+
+
+static func _t_d3b5_memo_row_changes_no_total() -> Dictionary:
+	var errs: Array = []
+	for runs: int in [0, 1]:
+		var rt := _rt_c6(100, 40, "damage")
+		rt.flow_ctx.save_data["realms"]["realm.01"]["run_count"] = runs
+		_answer(rt, "rescue")
+		var p := _preview(rt)
+		var plan := _plan_of(rt)
+		var without: Dictionary = EconomyService.stage_payout_rows(plan["base"], plan["realm_scale"], plan["replay_factor"], plan["counts"],
+			plan["ekwan_base"], plan["echo_home"], plan["settled_ase"], plan["settled_ekwan"], plan["sources"])
+		_eq(errs, "run %d: totals" % runs, [p["ase"], p["ekwan"]], [without["ase"], without["ekwan"]])
+		var rows_with: Array = (p["rows"] as Array).filter(func(r: Dictionary) -> bool: return r["cause"] != "rescue_lost")
+		_eq(errs, "run %d: other rows unchanged" % runs, rows_with, without["breakdown"])
+		_eq(errs, "run %d: sum of deltas is the Ase total" % runs, (p["rows"] as Array).reduce(func(a: int, r: Dictionary) -> int: return a + int(r["delta"]), 0), p["ase"])
+		var paid := EconomyService.new(rt.flow_ctx.save_data).settle_stage_complete(plan["base"], plan["realm_scale"], plan["replay_factor"],
+			StructuredLogger.new(), 9, plan["counts"], plan["ekwan_base"], plan["echo_home"], 0, 0, plan["sources"], plan["rescue_lost"])
+		_eq(errs, "run %d: paid totals equal the preview" % runs, [paid["ase_awarded"], paid["ekwan_awarded"]], [p["ase"], p["ekwan"]])
+	return _res(errs)
+
+
+static func _plan_of(rt: FlowRuntime) -> Dictionary:
+	var realm_model: Dictionary = RealmService.get_active(rt.flow_ctx)
+	var svc := StageSettlementService.new(rt.flow_ctx, rt.config_service, null, null)
+	return svc._plan(realm_model, RealmService.stage_by_index(realm_model, 0), 0, null, 0)
+
+
+static func _t_d3b5_no_memo_without_a_loss_or_on_abandon() -> Dictionary:
+	var errs: Array = []
+	var empty := _rt_c6(0, 0, "damage")
+	_answer(empty, "rescue")
+	_eq(errs, "empty pack: no loss row", (_stage(empty)["earnings"] as Array).size(), 0)
+	_eq(errs, "empty pack: no memo", _memo_of(_preview(empty).get("rows", [])).is_empty(), true)
+	var ab := _rt_c8(3)
+	_stage(ab)["earnings"] = [EarningsService.make_row("found:d3b5", EarningsService.SOURCE_FOUND, "money", 100, 40)]
+	_answer(ab, "abandon")
+	_eq(errs, "abandon: pack untouched", _packs(ab), [100, 40])
+	_eq(errs, "abandon: no memo", _memo_of(_preview(ab).get("rows", [])).is_empty(), true)
+	var fresh := _rt_c6(100, 40, "damage")
+	_eq(errs, "stop pending, nothing answered: no memo", _memo_of(_preview(fresh).get("rows", [])).is_empty(), true)
+	return _res(errs)
+
+
+## FINDING: an override turns Go back into a full rescue, so the pack share IS lost and the memo row appears.
+static func _t_d3b5_override_rescue_carries_the_memo() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7([_MEDIUM])
+	_stage(rt)["earnings"] = [EarningsService.make_row("found:c7", EarningsService.SOURCE_FOUND, "money", 156, 18)]
+	_answer(rt, "abandon")
+	var memo := _memo_of(_preview(rt)["rows"])
+	_eq(errs, "memo present after an override", memo.is_empty(), false)
+	_eq(errs, "memo equals the lost base units at scale 1", memo["params"]["lost_ase"] > 0, true)
+	return _res(errs)
+
+
+## The memo rides inside `stage_payout_rows`; a JSON round trip turns ints into floats and the restore casts them back.
+static func _t_d3b5_memo_survives_a_quit() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(100, 40, "damage")
+	_answer(rt, "rescue")
+	var p := _preview(rt)
+	var data := { "stage_payout_rows": p["rows"], "stage_payout_ase": p["ase"], "stage_payout_ekwan": p["ekwan"] }
+	var back: Variant = JSON.parse_string(JSON.stringify({ "resolve_data": data, "run_type": "" }))
+	rt.flow_ctx.save_data["flow"] = { "pending_result": back }
+	var restored: Dictionary = PendingResultService.build_snapshot(rt.flow_ctx, 11)["data"]
+	var memo := _memo_of(restored["stage_payout_rows"])
+	_eq(errs, "memo restored", memo.is_empty(), false)
+	_eq(errs, "memo equals the live row", memo, _memo_of(p["rows"]))
+	_eq(errs, "ints, not floats", [typeof(memo["delta"]), typeof(memo["params"]["lost_ase"]), typeof(memo["params"]["lost_ekwan"])], [TYPE_INT, TYPE_INT, TYPE_INT])
+	return _res(errs)
+
+
+## The bar rounds the pack held at the stop; the memo rounds the pack held when the card is built. Base loss 15, k = 0.35:
+## held 100 gives 35 - 30 = 5 on the bar. A 10 Ase fight won after the rescue gives held 110: 39 - 33 = 6 on the memo.
+static func _t_d3b5_rounding_difference_example() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(100, 0, "damage")
+	rt.flow_ctx.save_data["realms"]["realm.01"]["run_count"] = 1
+	var bar: Dictionary = _costs(rt)["rescue"]
+	_answer(rt, "rescue")
+	_eq(errs, "bar", bar["ase"], 5)
+	_eq(errs, "memo before the fight", _memo_of(_preview(rt)["rows"])["params"]["lost_ase"], 5)
+	(_stage(rt)["earnings"] as Array).append(EarningsService.make_row("found:later", EarningsService.SOURCE_FOUND, "money", 10, 0))
+	_eq(errs, "memo after a 10 Ase find", _memo_of(_preview(rt)["rows"])["params"]["lost_ase"], 6)
+	return _res(errs)

@@ -129,7 +129,7 @@ func settle(stage_cleared: bool, t: int) -> Dictionary:
 	var payout: Dictionary = econ.settle_stage_complete(
 		base, plan["realm_scale"], plan["replay_factor"], logger, t,
 		plan["counts"], plan["ekwan_base"], plan["echo_home"],
-		plan["settled_ase"], plan["settled_ekwan"], plan["sources"]
+		plan["settled_ase"], plan["settled_ekwan"], plan["sources"], plan["rescue_lost"]
 	)
 	flow_ctx.request_save("stage.reward")
 
@@ -223,7 +223,7 @@ func preview() -> Dictionary:
 	var plan := _plan(realm_model, stage_ref, stage_index, null, 0)
 	var rows := EconomyService.stage_payout_rows(
 		plan["base"], plan["realm_scale"], plan["replay_factor"], plan["counts"],
-		plan["ekwan_base"], plan["echo_home"], plan["settled_ase"], plan["settled_ekwan"], plan["sources"])
+		plan["ekwan_base"], plan["echo_home"], plan["settled_ase"], plan["settled_ekwan"], plan["sources"], plan["rescue_lost"])
 	var out := { "rows": rows["breakdown"], "ase": rows["ase"], "ekwan": rows["ekwan"] }
 	var open_rows: Array = EarningsService.open_item_rows(stage_ref).duplicate(true)
 	if not open_rows.is_empty():
@@ -270,6 +270,7 @@ func _plan(realm_model: Dictionary, stage_ref: Dictionary, stage_index: int,
 		"settled_ase":    maxi(0, int(stage_ref.get("settled_ase", 0))),
 		"settled_ekwan":  maxi(0, int(stage_ref.get("settled_ekwan", 0))),
 		"sources":        packs["sources"],
+		"rescue_lost":    EarningsService.rescue_lost(stage_ref),
 	}
 
 

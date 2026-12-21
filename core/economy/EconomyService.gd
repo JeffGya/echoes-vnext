@@ -184,10 +184,11 @@ func settle_stage_complete(
 	echo_home: Dictionary = {},
 	settled_ase: int = 0,
 	settled_ekwan: int = 0,
-	sources: Dictionary = {}
+	sources: Dictionary = {},
+	rescue_lost: Dictionary = {}
 ) -> Dictionary:
 	var rows := stage_payout_rows(base_reward, realm_scale, replay_factor, objective_counts, ekwan_base,
-		echo_home, settled_ase, settled_ekwan, sources)
+		echo_home, settled_ase, settled_ekwan, sources, rescue_lost)
 	var total: int = rows["ase"]
 	var breakdown: Array = rows["breakdown"]
 
@@ -218,6 +219,9 @@ func settle_stage_complete(
 ## `objective_counts` still counts every completed one. `settled_ase`, `settled_ekwan`: what the leave
 ## already paid. They change no total; a zero-delta `settled_on_leave` memo row shows them, only when
 ## either is above 0.
+## `rescue_lost` = `EarningsService.rescue_lost()` (base units). A non-zero value adds a zero-delta `rescue_lost` memo
+## row after the settled row: params `lost_ase`, `lost_ekwan` in the scaled units of the choice bar (`cost_preview`'s
+## formula, k = realm_scale x replay_factor). The rescue already lowered `base_reward` and `ekwan_base`; no total moves.
 ## `sources` = `EarningsService.plan().sources`. It splits the base row by source: objectives, fights
 ## (`encounters_overcome`) and found Ase (`found_banked`). A part shows when it has an open row; the
 ## objectives row also shows when no part does. Each part is rounded alone, the LAST part shown takes the
@@ -226,7 +230,7 @@ func settle_stage_complete(
 static func stage_payout_rows(base_reward: int, realm_scale: float, replay_factor: float,
 		objective_counts: Dictionary = {}, ekwan_base: int = 0,
 		echo_home: Dictionary = {}, settled_ase: int = 0, settled_ekwan: int = 0,
-		sources: Dictionary = {}) -> Dictionary:
+		sources: Dictionary = {}, rescue_lost: Dictionary = {}) -> Dictionary:
 	var scaled := float(base_reward) * realm_scale
 	var base_row := RewardCalc.round_payout(scaled)
 	var objective_ase := RewardCalc.round_payout(scaled * replay_factor)
@@ -247,12 +251,25 @@ static func stage_payout_rows(base_reward: int, realm_scale: float, replay_facto
 	if settled_ase > 0 or settled_ekwan > 0:
 		breakdown.append(_row("Settled when you left", 0, "settled_on_leave",
 			{ "settled_ase": settled_ase, "settled_ekwan": settled_ekwan }))
+	var memo := _rescue_memo(base_reward, ekwan_base, realm_scale * replay_factor, rescue_lost)
+	if not memo.is_empty():
+		breakdown.append(_row("Lost on rescue", 0, "rescue_lost", memo))
 	var ekwan_gross := RewardCalc.round_payout(float(ekwan_base) * realm_scale * replay_factor)
 	return {
 		"breakdown": breakdown,
 		"ase": objective_ase + stipend,
 		"ekwan": ekwan_gross,
 	}
+
+
+## The scaled loss of the rescues, { lost_ase, lost_ekwan }, or {} when both are 0. Held = open base now plus the loss.
+static func _rescue_memo(base_open: int, ekwan_open: int, k: float, rescue_lost: Dictionary) -> Dictionary:
+	var out := {}
+	for pair in [["lost_ase", base_open, int(rescue_lost.get("ase", 0))], ["lost_ekwan", ekwan_open, int(rescue_lost.get("ekwan", 0))]]:
+		var open: int = maxi(0, pair[1])
+		var lost: int = maxi(0, pair[2])
+		out[pair[0]] = maxi(0, RewardCalc.round_payout(float(open + lost) * k) - RewardCalc.round_payout(float(open) * k))
+	return {} if int(out["lost_ase"]) <= 0 and int(out["lost_ekwan"]) <= 0 else out
 
 
 ## The rows that add up to `base_row`, one per source (see `stage_payout_rows`).

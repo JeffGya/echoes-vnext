@@ -202,6 +202,18 @@ static func lose_pack_share(stage: Dictionary, id: String, kind: String, ase_sha
 	return out
 
 
+## Base units the rescues took from the open packs: { ase, ekwan }, both >= 0. Reads the open `loss` rows of kind
+## "rescue" only. A settled or lost row is not open, so it adds nothing. Pure.
+static func rescue_lost(stage: Dictionary) -> Dictionary:
+	var out := { "ase": 0, "ekwan": 0 }
+	for r_v in unsettled(rows_of(stage)):
+		var r: Dictionary = r_v
+		if str(r.get("source", "")) == SOURCE_LOSS and str(r.get("kind", "")) == "rescue":
+			out["ase"] = int(out["ase"]) - int(r.get("ase", 0))
+			out["ekwan"] = int(out["ekwan"]) - int(r.get("ekwan", 0))
+	return out
+
+
 # ---------------------------------------------------------------------------
 # Fight and found rows
 # ---------------------------------------------------------------------------
