@@ -18,6 +18,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("resolve_bond_ui/fight_card_shows_the_benched_echo_as_an_out_row_not_a_survivor", Callable(ResolveBondUITests, "_t_fight_card"))
 	runner.register_test("resolve_bond_ui/no_out_key_means_no_pill_and_the_scout_card_is_unchanged", Callable(ResolveBondUITests, "_t_no_out"))
 	runner.register_test("resolve_bond_ui/pill_text_and_row_gap_follow_the_logical_height", Callable(ResolveBondUITests, "_t_sizes"))
+	runner.register_test("resolve_bond_ui/fight_card_out_row_has_a_token_aligned_with_the_fighter_rows", Callable(ResolveBondUITests, "_t_token"))
 	runner.register_test("resolve_bond_ui/the_out_line_names_out_for_the_screen_reader", Callable(ResolveBondUITests, "_t_accessible"))
 
 
@@ -122,7 +123,7 @@ static func _t_fight_card() -> Dictionary:
 	if outs.size() == 1:
 		StageBondInterruptTests._eq(errs, "her name", ((outs[0] as ActorStatusLine).get_node("%NameLabel") as Label).text.begins_with(benched_name), true)
 	StageBondInterruptTests._eq(errs, "survivor value is core's number, not edited", (screen.get_node("%EchoesAliveValue") as Label).text, str(int(data["echoes_survived"])))
-	var token_rows := screen.get_node("%EmotionList").get_children().filter(func(n: Node) -> bool: return n.has_node("%TokenLabel") and not n.is_queued_for_deletion())
+	var token_rows := screen.get_node("%EmotionList").get_children().filter(func(n: Node) -> bool: return n.has_node("TokenCircle") and not n.is_queued_for_deletion())
 	StageBondInterruptTests._eq(errs, "emotion rows only for fighters", token_rows.size(), (data["emotion_summary"] as Array).size())
 	StageBondInterruptTests._eq(errs, "banner is the fight banner", (screen.get_node("%BannerLabel") as Label).text, "VICTORY")
 	(m[0] as Node).free()
@@ -184,5 +185,45 @@ static func _t_accessible() -> Dictionary:
 	StageBondInterruptTests._eq(errs, "benched line says Out", (lines[0] as ActorStatusLine).accessibility_name.contains(StageWhyText.text("ui", "pill_out")), true)
 	StageBondInterruptTests._eq(errs, "other line does not", (lines[1] as ActorStatusLine).accessibility_name.contains(StageWhyText.text("ui", "pill_out")), false)
 	StageBondInterruptTests._eq(errs, "pill holds a word, not colour alone", ((lines[0] as ActorStatusLine).get_node("%OutPillLabel") as Label).text.is_empty(), false)
+	(m[0] as Node).free()
+	return StageBondInterruptTests._res(errs)
+
+
+## Rows are sorted by hand: the viewport does not update, so layout would not run in a synchronous test.
+static func _sort(node: Node) -> void:
+	for child in node.get_children():
+		_sort(child)
+	if node is Container:
+		(node as Container).notification(Container.NOTIFICATION_SORT_CHILDREN)
+
+
+static func _t_token() -> Dictionary:
+	var fighters: Array = []
+	for n in ["Ama", "Kofi"]:
+		fighters.append({ "id": n, "name": n, "faction": "echo", "hp": 5, "max_hp": 10, "calling_origin": "x", "emotional_status": "grounded" })
+	var data := { "victory": true, "reason": "x", "rank": "B", "ase_awarded": 0, "reward_breakdown": [], "ledger_seen": true, "round_ended": 3,
+		"emotion_summary": [
+			{ "echo_id": "Ama", "name": "Ama", "pre_emotional_status": "grounded", "post_emotional_status": "grounded", "direction": "steady" },
+			{ "echo_id": "Kofi", "name": "Kofi", "pre_emotional_status": "grounded", "post_emotional_status": "grounded", "direction": "steady" }],
+		"actors": fighters + [{ "id": "k", "name": "Kweku", "calling_origin": "x", "emotional_status": "uncertain", "out": true }] }
+	var m := _mount()
+	var screen: ResolveScreen = m[1]
+	screen.set_snapshot(_card(data))
+	_sort(screen.get_node("%EmotionList"))
+	var errs: Array = []
+	var outs := _out_lines(screen)
+	StageBondInterruptTests._eq(errs, "one Out row", outs.size(), 1)
+	if outs.size() == 1:
+		var line := outs[0] as ActorStatusLine
+		var token := line.get_node("%Token") as EchoToken
+		StageBondInterruptTests._eq(errs, "token shown with the first letter", [line.has_token(), (token.get_node("TokenLabel") as Label).text], [true, "K"])
+		StageBondInterruptTests._eq(errs, "token side 22", token.custom_minimum_size, Vector2(22, 22))
+		var fighter_row := screen.get_node("%EmotionList").get_child(0) as Control
+		var fighter_token := fighter_row.get_node("TokenCircle") as Control
+		StageBondInterruptTests._eq(errs, "left edges match", [token.global_position.x, token.size.x], [fighter_token.global_position.x, fighter_token.size.x])
+		StageBondInterruptTests._eq(errs, "text starts at the same x as the fighter name",
+			(line.get_node("%NameLabel") as Control).global_position.x, (fighter_row.get_node("%EchoNameLabel") as Control).global_position.x)
+		StageBondInterruptTests._eq(errs, "pill word still there", ((line.get_node("%OutPillLabel")) as Label).text, StageWhyText.text("ui", "pill_out"))
+		StageBondInterruptTests._eq(errs, "accessible name still has Out", line.accessibility_name.contains(StageWhyText.text("ui", "pill_out")), true)
 	(m[0] as Node).free()
 	return StageBondInterruptTests._res(errs)

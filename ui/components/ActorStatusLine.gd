@@ -5,6 +5,7 @@ extends HBoxContainer
 
 const EmotionPresentation := preload("res://ui/components/EmotionPresentation.gd")
 
+@onready var _token: EchoToken = %Token
 @onready var _name_label: Label = %NameLabel
 @onready var _out_pill: PanelContainer = %OutPill
 @onready var _out_pill_label: Label = %OutPillLabel
@@ -28,3 +29,17 @@ func set_pill_text_px(px: int) -> void:
 
 func is_out() -> bool:
 	return _out_pill.visible
+
+
+## The round name token before the text, so the row lines up with the emotion rows.
+func show_token(tint: Color) -> void:
+	_token.set_echo(_name_label.text.get_slice(" — ", 0), tint)
+	_token.visible = true
+
+
+func set_token_px(px: float) -> void:
+	_token.set_side_px(px)
+
+
+func has_token() -> bool:
+	return _token.visible

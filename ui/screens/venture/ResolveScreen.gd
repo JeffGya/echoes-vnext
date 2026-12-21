@@ -446,16 +446,10 @@ func _render_situation_result(data: Dictionary, actions: Dictionary) -> void:
 
 func _populate_emotion_row_extras(row: Node, entry: Dictionary) -> void:
 	# Token: first letter of name, colored by direction
-	var token_label_node: Node = row.get_node_or_null("%TokenLabel")
-	if token_label_node is Label:
-		var name_str := str(entry.get("name", ""))
-		(token_label_node as Label).text = name_str.left(1).to_upper() if not name_str.is_empty() else "?"
-	var token_circle: Node = row.get_node_or_null("TokenCircle")
-	if token_circle is PanelContainer:
-		(token_circle as PanelContainer).self_modulate = _token_color_for_direction(
-			str(entry.get("direction", "")),
-			str(entry.get("tag", ""))
-		)
+	var token_node: Node = row.get_node_or_null("TokenCircle")
+	if token_node is EchoToken:
+		(token_node as EchoToken).set_echo(str(entry.get("name", "")),
+			_token_color_for_direction(str(entry.get("direction", "")), str(entry.get("tag", ""))))
 
 	# Direction cue label
 	var dir_node: Node = row.get_node_or_null("%DirectionCueLabel")
@@ -1015,10 +1009,12 @@ func _actor_rows(data: Dictionary) -> Array:
 	return rows
 
 
-func _add_actor_line(actor: Dictionary) -> void:
+func _add_actor_line(actor: Dictionary, show_token: bool = false) -> void:
 	var line := ActorStatusLineScene.instantiate() as ActorStatusLine
 	_emotion_list.add_child(line)
 	line.set_actor(str(actor.get("name", "")), str(actor.get("emotional_status", "")), actor.get("out", false) == true)
+	if show_token:
+		line.show_token(_token_color_for_direction("", ""))
 	_apply_out_sizes()
 
 
@@ -1026,7 +1022,7 @@ func _add_actor_line(actor: Dictionary) -> void:
 func _add_out_rows(data: Dictionary) -> void:
 	for actor in _actor_rows(data):
 		if actor.get("out", false) == true:
-			_add_actor_line(actor)
+			_add_actor_line(actor, true)
 
 
 func _logical_height() -> float:
@@ -1041,6 +1037,7 @@ func _apply_out_sizes() -> void:
 	for child in _emotion_list.get_children():
 		if child is ActorStatusLine:
 			(child as ActorStatusLine).set_pill_text_px(int(ShareSize.px({}, "out_pill_text", height, 0.0194, 14.0, 14.0)))
+			(child as ActorStatusLine).set_token_px(ShareSize.px({}, "out_token", height, 0.0306, 22.0, 22.0))
 			has_out = has_out or (child as ActorStatusLine).is_out()
 	if has_out:
 		_emotion_list.add_theme_constant_override("separation", int(ShareSize.px({}, "out_row_gap", height, 0.0111, 6.0, 12.0)))

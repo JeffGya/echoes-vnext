@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/components/EchoToken.gd" id="1_token"]
+
+[node name="EchoToken" type="PanelContainer"]
+custom_minimum_size = Vector2(22, 22)
+script = ExtResource("1_token")
+
+[node name="TokenLabel" type="Label" parent="."]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+horizontal_alignment = 1
+vertical_alignment = 1

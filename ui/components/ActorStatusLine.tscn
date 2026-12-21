@@ -1,10 +1,17 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://ui/components/ActorStatusLine.gd" id="1_line"]
+[ext_resource type="PackedScene" path="res://ui/components/EchoToken.tscn" id="2_token"]
 
 [node name="ActorStatusLine" type="HBoxContainer"]
 theme_override_constants/separation = 8
 script = ExtResource("1_line")
+
+[node name="Token" parent="." instance=ExtResource("2_token")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
 
 [node name="NameLabel" type="Label" parent="."]
 unique_name_in_owner = true
