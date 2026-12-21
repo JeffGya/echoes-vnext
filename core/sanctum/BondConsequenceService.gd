@@ -148,6 +148,14 @@ func bonds_copy() -> Array:
 	return (bonds_v as Array).duplicate(true) if bonds_v is Array else []
 
 
+## The one pair that moved most since `before` (from `bonds_copy`), or {} (D-143). Read only.
+func biggest_bond_change(before: Array) -> Dictionary:
+	var sanctum_v: Variant = flow_ctx.save_data.get("sanctum", {})
+	var roster_v: Variant = (sanctum_v as Dictionary).get("roster", []) if sanctum_v is Dictionary else []
+	return BondCardChanges.biggest_change(before, bonds_copy(), roster_v if roster_v is Array else [],
+		ConfigService.get_bond_cfg(config_service))
+
+
 ## The Resolve card Bonds rows (D-111) for the change since `before` (from `bonds_copy`): { rows, more }. Read only.
 func card_bond_changes(before: Array) -> Dictionary:
 	var now: Array = bonds_copy()

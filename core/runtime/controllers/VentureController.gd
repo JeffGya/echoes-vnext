@@ -514,6 +514,8 @@ func handle_bond_interrupt_resolve(action: Dictionary, t: int) -> FlowActionOutc
 	var explore_map: Dictionary = stage["explore_map"]
 	var record: Dictionary = (explore_map[StageBondInterruptScript.PENDING_KEY] as Dictionary).duplicate(true)
 	StageBondInterruptScript.finish(explore_map, config_service)
+	var consequences := BondConsequenceService.new(flow_ctx, config_service, logger)
+	var bonds_before := consequences.bonds_copy()
 	var outcome := _bond_interrupt_outcome(record, choice, stage, explore_map, t)
 	var info: Dictionary = outcome["info"]
 	var override: Dictionary = info.get("override", {})
@@ -524,7 +526,10 @@ func handle_bond_interrupt_resolve(action: Dictionary, t: int) -> FlowActionOutc
 		return _all_benched_leave(stage, explore_map, info, t)
 	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.bond_interrupt.resolve")
-	return FlowActionOutcome.snapshot_outcome(StageExploreSnapshotBuilder.build(flow_ctx, t))
+	var snap := StageExploreSnapshotBuilder.build(flow_ctx, t)
+	StageExploreSnapshotBuilder.add_bond_answer(snap, StageBondInterruptScript.answer_view(record, choice, info,
+		consequences.biggest_bond_change(bonds_before)))
+	return FlowActionOutcome.snapshot_outcome(snap)
 
 
 ## Every party Echo is benched (D-27, D-35): a forced early leave with no escape roll, counted as a soft defeat. The
@@ -569,11 +574,17 @@ func _bond_interrupt_outcome(record: Dictionary, choice: String, stage: Dictiona
 		var fx := ActiveStageService.get_payout_factors(flow_ctx, config_service)
 		shown = StageBondInterruptScript.cost_preview(record, flow_ctx.save_data, stage, config_service,
 			float(fx["realm_scale"]), float(fx["replay_factor"]))["rescue"]
+	# Read around the call, so the reported fear change is the one that really happened (resilience, clamps).
+	var turner: Dictionary = SanctumService.find_roster_echo(flow_ctx.save_data, str(override.get("echo_id", ""))) if not override.is_empty() else {}
+	var fear_before := int((turner.get("emotion", {}) as Dictionary).get("fear_current", 0))
 	var outcome := BondConsequenceService.new(flow_ctx, config_service, logger).apply_bond_interrupt(record, applied, explore_map,
 		bond_budget, t, override)
+	if not turner.is_empty():
+		(outcome["info"] as Dictionary)["fear_change"] = int((turner.get("emotion", {}) as Dictionary).get("fear_current", 0)) - fear_before
 	if not cost_plan.is_empty():
 		(outcome["info"] as Dictionary)["cost"] = StageBondInterruptScript.apply_rescue_cost(cost_plan, record, stage, explore_map,
 			flow_ctx.save_data, ConfigService.get_rewards_cfg(config_service), logger, t, shown)
+		(outcome["info"] as Dictionary)["step"] = StageBondInterruptScript.step_back(explore_map, record, logger, t)
 	if not override.is_empty():
 		var price: Dictionary = (outcome["info"] as Dictionary).get("override", {})
 		logger.info(t, "stage.bond_interrupt.override", "An Echo acted against Keep going", {

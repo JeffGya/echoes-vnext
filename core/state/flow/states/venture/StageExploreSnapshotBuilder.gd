@@ -514,6 +514,14 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 	return snap
 
 
+## Puts the one-time `data.bond_answer` on the snapshot that answers a bond stop, and only on that one:
+## { choice, applied, echo_id, step: { from, to } | {}, reluctant_ids, cost? (rescue): { ase, ekwan, damage,
+## damage_echo_id, tending }, turned_back? (override): { echo_id, fear_delta }, bond_change?: { a_id, b_id, a_name,
+## b_name, direction } }. Never saved, so no rebuild carries it (`StageBondInterrupt.answer_view`).
+static func add_bond_answer(snap: Dictionary, answer: Dictionary) -> void:
+	(snap["data"] as Dictionary)["bond_answer"] = answer
+
+
 ## The waiting bond stop: { echo_id, name, cause, candidates: [{ echo_id, name, band, reluctant }] } in party order; {} when none.
 ## Adds `bond_tags` and `bonds` to one party_preview row, each only when non-empty.
 ## Rows come from BondService.entries_for over shown_partners: the call the party screen makes.

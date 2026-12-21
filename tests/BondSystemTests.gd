@@ -59,6 +59,9 @@ const _TESTS: Array = [
 	"lines_for_stayer_for_abandoned_and_for_both",
 	"lines_name_four_then_and_n_more",
 	"rows_carry_word_only_when_marked",
+	"biggest_change_directions_by_pair_type",
+	"biggest_change_tie_order",
+	"biggest_change_skips_capped_and_unnamed",
 ]
 
 
@@ -1527,4 +1530,59 @@ static func _t_rows_carry_word_only_when_marked() -> Dictionary:
 				_eq(errs, "%s row marked, word from the service" % pair[0], [r.get("left_behind"), r.get("left_behind_word")], [true, BondService.left_behind_words()["chip"]])
 			else:
 				_eq(errs, "%s other rows unmarked" % pair[0], r.has("left_behind") or r.has("left_behind_word"), false)
+	return _res(errs)
+
+
+# ── D-143: the one pair that changed most ────────────────────────────────────
+
+static func _pairs(rows: Array) -> Array:
+	var out: Array = []
+	for row: Array in rows:
+		var edge: Dictionary = BondService.new_pair_record(str(row[0]), str(row[1]))
+		edge["strength"] = int(row[2])
+		out.append(edge)
+	return out
+
+
+const _NAMED: Array = [{ "id": "a", "name": "Ama" }, { "id": "b", "name": "Baako" }, { "id": "c", "name": "Cudjoe" },
+	{ "id": "d", "name": "Dede" }, { "id": "s", "name": "" }]
+
+
+static func _biggest(before: Array, after: Array) -> Dictionary:
+	return BondCardChanges.biggest_change(_pairs(before), _pairs(after), _NAMED, ConfigService.get_bond_cfg(_cs()))
+
+
+static func _t_biggest_change_directions_by_pair_type() -> Dictionary:
+	var errs: Array = []
+	for start: int in [50, 0, -50]:
+		for step: int in [8, -8]:
+			_eq(errs, "from %d by %d" % [start, step], _biggest([["a", "b", start]], [["a", "b", start + step]]),
+				{ "a_id": "a", "b_id": "b", "a_name": "Ama", "b_name": "Baako", "direction": "closer" if step > 0 else "apart" })
+	_eq(errs, "a new pair", _biggest([], [["a", "b", 3]]).get("direction"), "closer")
+	_eq(errs, "no change", _biggest([["a", "b", 20]], [["a", "b", 20]]), {})
+	_eq(errs, "the larger absolute change wins", _biggest([["a", "b", 50], ["a", "c", 0]], [["a", "b", 53], ["a", "c", -10]]).get("b_id"), "c")
+	return _res(errs)
+
+
+static func _t_biggest_change_tie_order() -> Dictionary:
+	var errs: Array = []
+	_eq(errs, "a changed tier first", _biggest([["a", "b", 40], ["a", "c", 8]], [["a", "b", 43], ["a", "c", 11]]).get("b_id"), "c")
+	_eq(errs, "then the larger absolute strength", _biggest([["a", "b", 0], ["a", "c", -40]], [["a", "b", 3], ["a", "c", -43]]).get("b_id"), "c")
+	_eq(errs, "then array order", _biggest([["a", "b", 40], ["a", "d", 40]], [["a", "b", 43], ["a", "d", 43]]).get("b_id"), "b")
+	_eq(errs, "array order reversed", _biggest([["a", "d", 40], ["a", "b", 40]], [["a", "d", 43], ["a", "b", 43]]).get("b_id"), "d")
+	return _res(errs)
+
+
+static func _t_biggest_change_skips_capped_and_unnamed() -> Dictionary:
+	var errs: Array = []
+	var cfg := ConfigService.get_bond_cfg(_cs())
+	var before := _pairs([["a", "b", -60], ["a", "c", 40]])
+	var change := [{ "a": "a", "b": "b", "delta": -10, "reason": "x", "event_key": "bond.abandon" }]
+	var floored := BondService.apply_pair_changes(before.duplicate(true), change, cfg)
+	_eq(errs, "floor: the change is 0", BondCardChanges.biggest_change(before, floored, _NAMED, cfg), {})
+	change = [{ "a": "a", "b": "c", "delta": 8, "reason": "x", "event_key": "bond.rescue" }]
+	var capped := BondService.apply_pair_changes(before.duplicate(true), change, cfg, null, 0, { "a|c": 25 })
+	_eq(errs, "cap: the change is 0", BondCardChanges.biggest_change(before, capped, _NAMED, cfg), {})
+	_eq(errs, "outside the roster or unnamed", _biggest([], [["a", "spirit", 30], ["a", "s", 30], ["a", "b", 2]]).get("b_id"), "b")
+	_eq(errs, "only unnamed", _biggest([], [["a", "s", 30]]), {})
 	return _res(errs)

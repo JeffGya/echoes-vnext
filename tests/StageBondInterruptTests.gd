@@ -160,6 +160,19 @@ const _TESTS: Array = [
 	"d3c1_nothing_clears_the_mark",
 	"d3c1_no_new_key_without_a_mark",
 	"d3c1_mark_and_lines_survive_save_and_load_then_show",
+	"d4_cell_before_the_present_cell",
+	"d4_step_back_after_a_walk",
+	"d4_step_back_one_cell_walk",
+	"d4_step_back_stays_after_a_slip",
+	"d4_step_back_stays_on_a_blocked_target",
+	"d4_step_back_stays_with_a_held_popup",
+	"d4_abandon_moves_nobody",
+	"d4_override_steps_back",
+	"d4_advance_after_the_tending_one_has_no_backward_heading",
+	"d4_reload_keeps_the_cell_and_drops_the_answer",
+	"d4_bond_answer_only_on_the_answer",
+	"d4_answer_cost_equals_the_preview",
+	"d4_answer_names_reluctant_and_bond_change",
 ]
 
 const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
@@ -3353,4 +3366,244 @@ static func _t_d3c1_mark_and_lines_survive_save_and_load_then_show() -> Dictiona
 	# The unmet pair (0, 2) shows, with the chip on both rows.
 	_eq(errs, "unmet pair row on the stayer", party[2]["bond_entries"].filter(func(r: Dictionary) -> bool: return r["echo_id"] == _id(rt, 0) and r.get("left_behind", false)).size(), 1)
 	_eq(errs, "unmet pair row on the abandoned Echo", party[0]["bond_entries"].filter(func(r: Dictionary) -> bool: return r["echo_id"] == _id(rt, 2) and r.get("left_behind", false)).size(), 1)
+	return _res(errs)
+
+
+# ── D4-1: Go back moves one cell (D-141) and the one-time answer result ───────
+
+## A runtime stopped for Echo 0 by a walk along row 5 that ends on a hidden burn at (`col`, 5).
+static func _rt_burn(col: int) -> FlowRuntime:
+	var rt := _rt(2, [[0, 1, 50]], { 0: 30 }, true, TraversalModelTests._corridor_terrain(30, 11, 5), [], _cell(0, 5),
+		"directive.seek_signs")
+	(rt.config_service._balance["data"]["stages"]["hazards"]["look"] as Dictionary)["max_notice_share"] = 0.0
+	var em := _map(rt)
+	em["hidden_hazards"] = [StageHazardTrapTests._hz("haz.0", "burning", col, 5)]
+	em["known_hazards"] = []
+	_adv(rt)
+	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+	return rt
+
+
+static func _cell(col: int, row: int) -> Dictionary:
+	return { "col": col, "row": row }
+
+
+static func _answer_data(outcome: FlowActionOutcome) -> Dictionary:
+	return (outcome.replacement_snapshot.get("data", {}) as Dictionary).get("bond_answer", {})
+
+
+## Everything the step must not write.
+static func _untouched(rt: FlowRuntime) -> String:
+	var em := _map(rt)
+	return JSON.stringify([em["turn_count"], em["explored_cells"], em.get("hidden_hazards", []), em.get("known_hazards", []), em["situations"]])
+
+
+static func _t_d4_cell_before_the_present_cell() -> Dictionary:
+	var errs: Array = []
+	var origin := _cell(0, 5)
+	_eq(errs, "no walk", StageBondInterruptScript.cell_before({ "last_traveled_path": [], "last_traveled_origin": origin }), {})
+	_eq(errs, "one cell reads the origin", StageBondInterruptScript.cell_before(
+		{ "last_traveled_path": [_cell(1, 5)], "last_traveled_origin": origin }), origin)
+	_eq(errs, "longer walk reads the entry before the last", StageBondInterruptScript.cell_before(
+		{ "last_traveled_path": [_cell(1, 5), _cell(2, 5), _cell(3, 5)], "last_traveled_origin": origin }), _cell(2, 5))
+	_eq(errs, "no walk: the party stays", StageBondInterruptScript.step_back_refusal({}, { "back": {} }), "no_walk")
+	return _res(errs)
+
+
+static func _t_d4_step_back_after_a_walk() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_burn(3)
+	var em := _map(rt)
+	_eq(errs, "fixture: walk ends on the burn", em["last_traveled_path"], [_cell(1, 5), _cell(2, 5), _cell(3, 5)])
+	_eq(errs, "fixture: note", em["travel_why"].get("hazard_note", ""), "burned")
+	_eq(errs, "record holds the cell", _pending(rt).get("back", {}), _cell(2, 5))
+	var kept := _untouched(rt)
+	var other_hurt := int(em["stage_damage"].get(_id(rt, 1), 0))
+	var answer := _answer_data(_answer(rt, "rescue"))
+	em = _map(rt)
+	_eq(errs, "one cell back", em["party_pos"], _cell(2, 5))
+	_eq(errs, "answer step", answer.get("step", {}), { "from": _cell(3, 5), "to": _cell(2, 5) })
+	_eq(errs, "no turn, fog, hazard or situation write", _untouched(rt), kept)
+	_eq(errs, "no second burn", int(em["stage_damage"].get(_id(rt, 1), 0)), other_hurt)
+	_eq(errs, "walk fields emptied", [em["last_traveled_path"], em["last_traveled_origin"], em["hazard_beats"], em["hazard_damage"], em["last_stop"]],
+		[[], {}, [], [], {}])
+	_eq(errs, "no pending popup", em.get("pending_situation_id", ""), "")
+	return _res(errs)
+
+
+static func _t_d4_step_back_one_cell_walk() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_burn(1)
+	_eq(errs, "fixture: one-cell walk", _map(rt)["last_traveled_path"], [_cell(1, 5)])
+	var answer := _answer_data(_answer(rt, "rescue"))
+	_eq(errs, "back to the origin", [_map(rt)["party_pos"], answer.get("step", {})], [_cell(0, 5), { "from": _cell(1, 5), "to": _cell(0, 5) }])
+	return _res(errs)
+
+
+## After a slip the entry before the slip cell is the unstable cell itself: the party stays.
+static func _t_d4_step_back_stays_after_a_slip() -> Dictionary:
+	var errs: Array = []
+	var cells: Array = [[14, 6]]
+	for c in 30:
+		cells.append([c, 5])
+	var terrain := { "bounds": { "w": 30, "h": 11 }, "plateaus": [{ "col": 0, "row": 0, "w": 30, "h": 11, "cells": cells }], "bridges": [], "islands": [] }
+	var rt := _rt(2, [[0, 1, 50]], { 0: 30 }, true, terrain, [], _cell(12, 5), "directive.seek_signs")
+	(rt.config_service._balance["data"]["stages"]["hazards"]["look"] as Dictionary)["max_notice_share"] = 0.0
+	var em := _map(rt)
+	var explored: Dictionary = {}
+	for cell: Array in cells:
+		if int(cell[0]) <= 16:
+			explored["%d,%d" % [cell[0], cell[1]]] = true
+	em["explored_cells"] = explored
+	em["hidden_hazards"] = [StageHazardTrapTests._hz("haz.0", "unstable", 14, 5)]
+	em["known_hazards"] = []
+	_adv(rt, 1)
+	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+	_eq(errs, "fixture: slip", _map(rt)["last_traveled_path"], [_cell(13, 5), _cell(14, 5), _cell(14, 6)])
+	_eq(errs, "reason", StageBondInterruptScript.step_back_refusal(_map(rt), _pending(rt)), "hazard")
+	var answer := _answer_data(_answer(rt, "rescue"))
+	_eq(errs, "stays", [_map(rt)["party_pos"], answer.get("step"), answer.get("applied")], [_cell(14, 6), {}, "rescue"])
+	return _res(errs)
+
+
+static func _t_d4_step_back_stays_on_a_blocked_target() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_burn(3)
+	var em := _map(rt)
+	var record := _pending(rt).duplicate(true)
+	record["back"] = _cell(2, 5)
+	var refusal := func(situations: Array, hazards: Array, back: Dictionary) -> String:
+		var probe := em.duplicate(true)
+		probe["situations"] = situations
+		probe["known_hazards"] = hazards
+		record["back"] = back
+		return StageBondInterruptScript.step_back_refusal(probe, record)
+	var sit := { "id": "s", "pos": _cell(2, 5), "resolved": false, "passed": false, "revealed": false }
+	_eq(errs, "open situation, hidden or not", refusal.call([sit], [], _cell(2, 5)), "situation")
+	_eq(errs, "passed situation", refusal.call([sit.merged({ "passed": true }, true)], [], _cell(2, 5)), "")
+	_eq(errs, "resolved situation", refusal.call([sit.merged({ "resolved": true }, true)], [], _cell(2, 5)), "")
+	_eq(errs, "known hazard", refusal.call([], [{ "id": "h", "type": "binding", "col": 2, "row": 5 }], _cell(2, 5)), "hazard")
+	_eq(errs, "not walkable", refusal.call([], [], _cell(3, 4)), "blocked")
+	_eq(errs, "not adjacent", refusal.call([], [], _cell(1, 5)), "blocked")
+	# Through the handler: a refused target leaves the party and says so.
+	(_map(rt)[StageBondInterruptScript.PENDING_KEY] as Dictionary)["back"] = _cell(1, 5)
+	var answer := _answer_data(_answer(rt, "rescue"))
+	_eq(errs, "handler stays", [_map(rt)["party_pos"], answer.get("step")], [_cell(3, 5), {}])
+	_eq(errs, "a stay keeps the walk fields", _map(rt)["last_traveled_path"].size(), 3)
+	return _res(errs)
+
+
+static func _t_d4_step_back_stays_with_a_held_popup() -> Dictionary:
+	var errs: Array = []
+	var sit: Dictionary = SituationModel.make("sit.npc", SituationModel.TYPE_NPC, 2, 5, 901, false)
+	sit["revealed"] = true
+	var rt := _rt_stopped([sit], TraversalModelTests._corridor_terrain(30, 11, 5))
+	_eq(errs, "fixture: popup held", _pending(rt).get("deferred_situation_id", ""), "sit.npc")
+	var answer := _answer_data(_answer(rt, "rescue"))
+	var em := _map(rt)
+	_eq(errs, "stays on the situation", [em["party_pos"], answer.get("step"), em["pending_situation_id"]], [_cell(2, 5), {}, "sit.npc"])
+	return _res(errs)
+
+
+static func _t_d4_abandon_moves_nobody() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_burn(3)
+	_obey(rt)
+	var answer := _answer_data(_answer(rt, "abandon"))
+	_eq(errs, "no step", [_map(rt)["party_pos"], answer.get("step")], [_cell(3, 5), {}])
+	_eq(errs, "answer", [answer.get("choice"), answer.get("applied"), answer.get("echo_id")], ["abandon", "abandon", _id(rt, 0)])
+	_eq(errs, "no rescue keys", [answer.has("cost"), answer.has("turned_back")], [false, false])
+	return _res(errs)
+
+
+static func _t_d4_override_steps_back() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7([_MEDIUM])
+	var back: Dictionary = _pending(rt).get("back", {})
+	var from: Dictionary = (_map(rt)["party_pos"] as Dictionary).duplicate()
+	var fear: int = _emo(rt, 1)[1]
+	var answer := _answer_data(_answer(rt, "abandon"))
+	_eq(errs, "answer", [answer.get("choice"), answer.get("applied")], ["abandon", "rescue"])
+	_eq(errs, "steps back", [_map(rt)["party_pos"], answer.get("step")], [back, { "from": from, "to": back }])
+	_eq(errs, "fear is the real change", answer.get("turned_back"), { "echo_id": _id(rt, 1), "fear_delta": int(_emo(rt, 1)[1]) - fear })
+	_eq(errs, "and it rose", int(_emo(rt, 1)[1]) > fear, true)
+	_eq(errs, "cost shown", answer.has("cost"), true)
+	return _res(errs)
+
+
+static func _t_d4_advance_after_the_tending_one_has_no_backward_heading() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_burn(3)
+	_answer(rt, "rescue")
+	_eq(errs, "no heading after the step", ActiveStageService.stage_party_heading(_map(rt)), {})
+	_eq(errs, "tending", [_adv(rt, 6), _map(rt)["last_traveled_path"], _map(rt)["party_pos"]], ["advanced", [], _cell(2, 5)])
+	_eq(errs, "no heading after tending", ActiveStageService.stage_party_heading(_map(rt)), {})
+	_adv(rt, 7)
+	var path: Array = _map(rt)["last_traveled_path"]
+	_eq(errs, "next walk goes forward again", path[0] if not path.is_empty() else {}, _cell(3, 5))
+	return _res(errs)
+
+
+## A reload while the stop waits erases the walk fields: the record still knows the cell.
+static func _t_d4_reload_keeps_the_cell_and_drops_the_answer() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_burn(3)
+	StageExploreStateScript._reset_session_state(rt.flow_ctx, 3)
+	_eq(errs, "fixture: walk fields erased", _map(rt)["last_traveled_path"], [])
+	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 4)
+	_answer(rt, "rescue")
+	_eq(errs, "steps back after a re-entry", _map(rt)["party_pos"], _cell(2, 5))
+	var path: String = TestSaveHarness.fresh_save_path("d4_step_back.json")
+	if not SaveService.save_to_file(path, rt.flow_ctx.save_data, null, 0):
+		return { "ok": false, "error": "save refused" }
+	rt.flow_ctx.save_data = SaveService.load_from_file(path, null, 0)["data"]
+	TestSaveHarness.remove_save_artifacts(path)
+	StageExploreStateScript._reset_session_state(rt.flow_ctx, 5)
+	var data: Dictionary = StageExploreSnapshotBuilder.build(rt.flow_ctx, 6)["data"]
+	_eq(errs, "saved cell", [int(data["party_pos"]["col"]), int(data["party_pos"]["row"])], [2, 5])
+	_eq(errs, "no bond_answer after a reload", data.has("bond_answer"), false)
+	return _res(errs)
+
+
+static func _t_d4_bond_answer_only_on_the_answer() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_burn(3)
+	_eq(errs, "normal Advance: no key", (rt.flow_ctx.last_snapshot["data"] as Dictionary).has("bond_answer"), false)
+	var snap: Dictionary = _answer(rt, "rescue").replacement_snapshot
+	var keys: Array = (snap["data"] as Dictionary).keys()
+	_eq(errs, "answer: key present", keys.has("bond_answer"), true)
+	keys.erase("bond_answer")
+	var again: Dictionary = StageExploreSnapshotBuilder.build(rt.flow_ctx, 9)["data"]
+	_eq(errs, "second build: same keys without it", again.keys(), keys)
+	_eq(errs, "never saved", JSON.stringify(rt.flow_ctx.save_data).contains("bond_answer"), false)
+	return _res(errs)
+
+
+static func _t_d4_answer_cost_equals_the_preview() -> Dictionary:
+	var errs: Array = []
+	for run_count: int in [0, 1]:
+		var rt := _rt_c6(156, 18, "damage")
+		rt.flow_ctx.save_data["realms"]["realm.01"]["run_count"] = run_count
+		var shown: Dictionary = StageExploreSnapshotBuilder.build(rt.flow_ctx, 2)["data"]["bond_interrupt"]["costs"]["rescue"]
+		var cost: Dictionary = _answer_data(_answer(rt, "rescue")).get("cost", {})
+		_eq(errs, "run %d: numbers" % run_count, [cost.get("ase"), cost.get("ekwan"), cost.get("damage"), cost.get("tending")],
+			[shown["ase"], shown["ekwan"], shown["damage"], shown["tending"]])
+		_eq(errs, "run %d: who took the damage" % run_count, cost.get("damage_echo_id"), _id(rt, 0))
+		_eq(errs, "run %d: a real loss" % run_count, int(cost.get("ase", 0)) > 0 and int(cost.get("damage", 0)) > 0, true)
+	return _res(errs)
+
+
+static func _t_d4_answer_names_reluctant_and_bond_change() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(3, [[0, 1, 50], [0, 2, -50]])
+	var names: Array = (rt.flow_ctx.save_data["sanctum"]["roster"] as Array).map(func(e: Dictionary) -> String: return str(e["name"]))
+	var before: int = _str(rt, 0, 1)
+	var answer := _answer_data(_answer(rt, "rescue"))
+	_eq(errs, "reluctant", answer.get("reluctant_ids"), [_id(rt, 2)])
+	_eq(errs, "fixture: friend gain beats the forced drop", _str(rt, 0, 1) - before > 3, true)
+	_eq(errs, "closer", answer.get("bond_change"),
+		{ "a_id": _id(rt, 0), "b_id": _id(rt, 1), "a_name": names[0], "b_name": names[1], "direction": "closer" })
+	var left := _rt_c5(2, [[0, 1, 50]])
+	_obey(left)
+	_eq(errs, "apart", _answer_data(_answer(left, "abandon")).get("bond_change", {}).get("direction"), "apart")
 	return _res(errs)

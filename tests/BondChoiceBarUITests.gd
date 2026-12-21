@@ -534,14 +534,23 @@ static func _t_dispatch() -> Dictionary:
 		if (after.get("data", {}) as Dictionary).has("bond_interrupt") or str(after.get("type", "")) != FlowStateIds.STAGE_EXPLORE:
 			return StageStopUITests._fail(m, "%s: the answered snapshot has no stop" % choice)
 		shell.set_snapshot(after)
+		# Go back moves the party (D-141), so the screen plays a short walk. Finish it before reading the screen.
+		var walk := screen.get("_travel_tween") as Tween
+		if walk != null and walk.is_valid():
+			walk.custom_step(100.0)
+		# The walk hides the mark with a short fade. Finish that too.
+		for card: Node in StageStopUITests._cards(shell) + [shell.get_node("%PartyCard")]:
+			var fade := (card.get("_motion") as StopMarkMotion).get("_fade") as Tween
+			if fade != null and fade.is_valid():
+				fade.custom_step(100.0)
 		var benched := StageBondInterruptTests._bench(rt)
 		var out := shell.call("_card_for_id", str(bond["echo_id"])) as EchoCardItem
 		var ok_cards: bool = (out != null and out.pill_kind == "out") if choice == "abandon" else (benched.is_empty() and out != null and out.pill_kind != "out")
 		if bar.is_shown() or not ok_cards or (screen.get_node("%ReturnButton") as Button).disabled or (screen.get_node("%AdvanceButton") as Button).disabled:
 			return StageStopUITests._fail(m, "%s: after the answer the bar is gone, Advance and Sanctum work, and the card is %s" % [choice, "Out" if choice == "abandon" else "normal"])
-		# Mockup v4 rescued and abandoned: data.stop still names the Echo until the next Advance, but no card shows the mark.
+		# Mockup v4 rescued and abandoned: no card shows the mark. data.stop names the Echo only while the party stays on the stop cell.
 		var holders := StageStopUITests._cards(shell).filter(func(c: Node) -> bool: return (c as EchoCardItem).has_stop_glyph())
-		if not holders.is_empty() or (shell.get_node("%PartyCard") as EchoCardItem).has_stop_glyph() or str((after["data"]["stop"] as Dictionary).get("echo_id", "")).is_empty():
+		if not holders.is_empty() or (shell.get_node("%PartyCard") as EchoCardItem).has_stop_glyph() or str((after["data"]["stop"] as Dictionary).get("echo_id", "")).is_empty() != (choice == "rescue"):
 			return StageStopUITests._fail(m, "%s: the answered stop shows no glyph on any card (data.stop %s)" % [choice, str(after["data"]["stop"])])
 		var adv := screen.get_node("%AdvanceButton") as Button
 		var rest := choice == "rescue"

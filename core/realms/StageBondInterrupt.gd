@@ -3,7 +3,7 @@ extends RefCounted
 ## Saved keys exist only while they mean something, so a path with no distress saves the same map as before:
 ##   explore_map.bond_rescue_gains        { "a|b": rescue gain so far on this path } (gain limit, C5), written by a rescue
 ##   explore_map.pending_bond_interrupt  { echo_id, cause, candidates: [{ echo_id, band, reluctant }], col, row, turn,
-##                                         deferred_situation_id }
+##                                         deferred_situation_id, back: { col, row } | {} (the Go back cell, D-141) }
 ##   explore_map.bond_interrupt_cooldown  walking Advances left before a new bond stop may fire (erased at 0)
 ##   explore_map.bond_tending_advances    Advances left that take no step after a rescue (erased at 0)
 ##   explore_map.benched_echo_ids         Echoes abandoned on this path (C8; D-26, D-41): no fight seat until the path ends
@@ -78,6 +78,8 @@ static func after_walk(explore_map: Dictionary, save_data: Dictionary, config_se
 		"echo_id": echo_id, "cause": cause, "candidates": candidates,
 		"col": int(pos.get("col", 0)), "row": int(pos.get("row", 0)), "turn": int(explore_map.get("turn_count", 0)),
 		"deferred_situation_id": str(explore_map.get("pending_situation_id", "")),
+		# Saved here because a re-entry erases the walk fields while the stop still waits.
+		"back": cell_before(explore_map),
 	}
 	explore_map["pending_situation_id"] = ""
 	seen[GUARD_PREFIX + echo_id] = true
@@ -86,6 +88,89 @@ static func after_walk(explore_map: Dictionary, save_data: Dictionary, config_se
 	logger.info(t, "stage.bond_interrupt.stop", "A distressed Echo holds the party", {
 		"echo_id": echo_id, "cause": cause, "turn": record["turn"], "deferred_situation_id": record["deferred_situation_id"] })
 	return record
+
+
+## The cell the party stood on just before its present cell in the walk just made; {} when no step was walked.
+## `last_traveled_path` holds destinations only, so a one-cell walk reads `last_traveled_origin`.
+static func cell_before(explore_map: Dictionary) -> Dictionary:
+	var path_v: Variant = explore_map.get("last_traveled_path", [])
+	var path: Array = path_v if path_v is Array else []
+	if path.is_empty():
+		return {}
+	var cell_v: Variant = path[path.size() - 2] if path.size() > 1 else explore_map.get("last_traveled_origin", {})
+	if not (cell_v is Dictionary) or (cell_v as Dictionary).is_empty():
+		return {}
+	return { "col": int((cell_v as Dictionary).get("col", 0)), "row": int((cell_v as Dictionary).get("row", 0)) }
+
+
+## Why Go back cannot move the party onto `record.back`, or "". Call it after `finish`.
+## "held_popup": a popup the stop held back belongs to the present cell, so the party stays with it.
+static func step_back_refusal(explore_map: Dictionary, record: Dictionary) -> String:
+	var to_v: Variant = record.get("back", {})
+	var to: Dictionary = to_v if to_v is Dictionary else {}
+	if to.is_empty():
+		return "no_walk"
+	if not str(explore_map.get("pending_situation_id", "")).is_empty():
+		return "held_popup"
+	var cell := ActiveStageService.stage_integer_cell(to)
+	var bounds := { "w": int(explore_map.get("width", 0)), "h": int(explore_map.get("height", 0)) }
+	if not StageTerrain.is_legal_edge(ActiveStageService.stage_integer_cell(explore_map.get("party_pos", {})), cell,
+			ActiveStageService.explore_walkable(explore_map), bounds):
+		return "blocked"
+	for h_v in explore_map.get("known_hazards", []):
+		if ActiveStageService.stage_integer_cell(h_v) == cell:
+			return "hazard"
+	for s_v in explore_map.get("situations", []):
+		var s: Dictionary = s_v
+		if not bool(s.get("resolved", false)) and not bool(s.get("passed", false)) \
+				and ActiveStageService.stage_integer_cell(s.get("pos", {})) == cell:
+			return "situation"
+	return ""
+
+
+## Go back (D-141): the party moves one cell back, or stays. Returns { from, to }, or {} when it stayed.
+## It runs no entry effect. The walk fields are emptied: they describe the cell the party left, and a stored
+## backward step would turn the heading of the next target choice away from the goal.
+static func step_back(explore_map: Dictionary, record: Dictionary, logger: StructuredLogger, t: int) -> Dictionary:
+	var reason := step_back_refusal(explore_map, record)
+	if not reason.is_empty():
+		logger.info(t, "stage.bond_interrupt.step_back_stayed", "The party did not move back", { "reason_key": reason })
+		return {}
+	var from := ActiveStageService.stage_integer_cell(explore_map.get("party_pos", {}))
+	var to := ActiveStageService.stage_integer_cell(record["back"])
+	explore_map["party_pos"] = to.duplicate()
+	explore_map["last_traveled_path"] = []
+	explore_map["last_traveled_origin"] = {}
+	explore_map["hazard_beats"] = []
+	explore_map["hazard_damage"] = []
+	explore_map["travel_bark"] = {}
+	explore_map["travel_snippet"] = ""
+	explore_map["last_stop"] = {}
+	explore_map["travel_why"] = {}
+	logger.info(t, "stage.bond_interrupt.step_back", "The party moved one cell back", { "from": from, "to": to })
+	return { "from": from, "to": to }
+
+
+## The one-time answer result for the snapshot (`data.bond_answer`): ids, numbers and names, never saved.
+## `info` is the handler's outcome info; `bond_change` is a `BondCardChanges.biggest_change` result.
+static func answer_view(record: Dictionary, choice: String, info: Dictionary, bond_change: Dictionary) -> Dictionary:
+	var override: Dictionary = info.get("override", {})
+	var out := {
+		"choice": choice, "applied": "rescue" if choice == "rescue" or not override.is_empty() else "abandon",
+		"echo_id": str(record.get("echo_id", "")), "step": (info.get("step", {}) as Dictionary).duplicate(true),
+		"reluctant_ids": (info.get("rescuers", []) as Array) \
+			.filter(func(r: Dictionary) -> bool: return r["result"] == "forced") \
+			.map(func(r: Dictionary) -> String: return str(r["echo_id"])),
+	}
+	if info.has("cost"):
+		var cost: Dictionary = info["cost"]
+		out["cost"] = { "ase": cost["ase_lost"], "ekwan": cost["ekwan_lost"], "damage": cost["damage"],
+			"damage_echo_id": cost["damage_echo_id"], "tending": cost["tending"] }
+	if not override.is_empty():
+		out["turned_back"] = { "echo_id": str(override.get("echo_id", "")), "fear_delta": int(info.get("fear_change", 0)) }
+	if not bond_change.is_empty():
+		out["bond_change"] = bond_change
+	return out
 
 
 ## Ends the pending stop: gives back a deferred popup whose situation is still open, then starts the cooldown.

@@ -12,12 +12,7 @@ const MAX_ROWS: int = 4
 ## Strongest absolute change first, ties keep the order of the `bonds` array. A pair with an Echo that is not in the
 ## roster (a guide spirit, an ally) or has no name gets no row (D-111, Jeff). `more` counts the rows past MAX_ROWS.
 static func rows_between(before: Array, after: Array, roster: Array, cfg: Dictionary) -> Dictionary:
-	var names: Dictionary = {}
-	for r_v in roster:
-		if r_v is Dictionary:
-			var nm := str((r_v as Dictionary).get("name", "")).strip_edges()
-			if not nm.is_empty():
-				names[str((r_v as Dictionary).get("id", ""))] = nm
+	var names := _names(roster)
 	var found: Array = []
 	for edge_v in after:
 		if not (edge_v is Dictionary):
@@ -57,6 +52,44 @@ static func rows_between(before: Array, after: Array, roster: Array, cfg: Dictio
 		rows.append(f["row"])
 	var more: int = maxi(0, rows.size() - MAX_ROWS)
 	return { "rows": rows.slice(0, MAX_ROWS), "more": more }
+
+
+## The ONE pair whose strength changed most between two bond arrays: { a_id, b_id, a_name, b_name, direction:
+## "closer"|"apart" }, or {} when no strength changed (D-143). Order: largest absolute net change, then a changed tier,
+## then the larger absolute strength after, then `after` order. Roster Echoes with a name only.
+static func biggest_change(before: Array, after: Array, roster: Array, cfg: Dictionary) -> Dictionary:
+	var names := _names(roster)
+	var best: Dictionary = {}
+	var best_rank: Array = []
+	for edge_v in after:
+		if not (edge_v is Dictionary):
+			continue
+		var a_id := str((edge_v as Dictionary).get("actor_a", ""))
+		var b_id := str((edge_v as Dictionary).get("actor_b", ""))
+		if not names.has(a_id) or not names.has(b_id):
+			continue
+		var from_view: Dictionary = BondService.view(before, cfg, a_id, b_id)
+		var to_view: Dictionary = BondService.view(after, cfg, a_id, b_id)
+		var net := int(to_view["strength"]) - int(from_view["strength"])
+		if net == 0:
+			continue
+		var rank: Array = [absi(net), 1 if int(from_view["tier"]) != int(to_view["tier"]) else 0, absi(int(to_view["strength"]))]
+		# Strictly greater only, so the earlier pair keeps a full tie.
+		if best_rank.is_empty() or rank > best_rank:
+			best_rank = rank
+			best = { "a_id": a_id, "b_id": b_id, "a_name": str(names[a_id]), "b_name": str(names[b_id]),
+				"direction": "closer" if net > 0 else "apart" }
+	return best
+
+
+static func _names(roster: Array) -> Dictionary:
+	var names: Dictionary = {}
+	for r_v in roster:
+		if r_v is Dictionary:
+			var nm := str((r_v as Dictionary).get("name", "")).strip_edges()
+			if not nm.is_empty():
+				names[str((r_v as Dictionary).get("id", ""))] = nm
+	return names
 
 
 ## The events `after_events` holds past `before_events`. The ring drops its oldest events, so the old list may
