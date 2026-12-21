@@ -12,7 +12,8 @@ const _PAIR_TO_BAR_GAP := 2
 
 
 ## `change` is one entry of the Resolve card's bond_changes[]. Call after the row is in the tree (the pulse needs it).
-func set_change(change: Dictionary) -> void:
+## `replay` is true when the same card is drawn again: the crossed step shows the static ring and does not pulse a second time.
+func set_change(change: Dictionary, replay: bool = false) -> void:
 	var names := { "a": str(change.get("a_name", "")), "b": str(change.get("b_name", "")),
 		"from": str(change.get("tier_from_name", "")), "to": str(change.get("tier_to_name", "")) }
 	_row.set_stacked(true)
@@ -25,7 +26,7 @@ func set_change(change: Dictionary) -> void:
 	var key := "resolve_bond_a11y" if names["from"] != names["to"] else "resolve_bond_a11y_same"
 	accessibility_name = _fill(StageWhyText.text("ui", key), names) + (" " + reason if reason != "" else "")
 	if change.get("crossed", false) == true:
-		_row.tier_bar().call("mark_crossing", StopMarkMotion.reduced)
+		_row.tier_bar().call("mark_crossing", StopMarkMotion.reduced or replay)
 
 
 ## Row height is a minimum for the pair line and the bar; the reason text and the wrap width are px from the screen's profile.

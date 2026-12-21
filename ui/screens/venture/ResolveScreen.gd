@@ -145,6 +145,7 @@ var _ledger_open := false
 # the mark_seen dispatch, and that re-render must keep the ledger as the player left it.
 var _result_key: int = 0
 var _has_result_key := false
+var _same_result := false  ## the card being drawn is the one already shown (a re-render); no second pulse
 var _motion: Tween = null
 var _awaiting_seen := false
 var _motion_final: Callable = Callable()
@@ -167,6 +168,7 @@ func set_snapshot(snap: Dictionary) -> void:
 	var same_result := _has_result_key and key == _result_key
 	_has_result_key = true
 	_result_key = key
+	_same_result = same_result
 	_clear()
 	_render(data, snap.get("actions", {}))
 	_present_items(data, same_result)
@@ -1050,7 +1052,7 @@ func _build_bond_changes(data: Dictionary) -> void:
 		if change_v is Dictionary:
 			var row := BondChangeRowScene.instantiate() as BondChangeRow
 			_bond_list.add_child(row)
-			row.set_change(change_v)
+			row.set_change(change_v, _same_result)
 	var more := int(data.get("bond_changes_more", 0))
 	_bond_more.visible = more > 0
 	_bond_more.text = StageWhyText.text("ui", "bond_choice_close_more").replace("{n}", str(more))

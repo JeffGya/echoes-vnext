@@ -403,6 +403,13 @@ static func _t_bond_pulse() -> Dictionary:
 	StageBondInterruptTests._eq(errs, "glow outline gone", active.has_theme_constant_override("outline_size"), false)
 	var seconds: Variant = (load("res://ui/components/BondTierBar.gd") as GDScript).get_script_constant_map().get("PULSE_SECONDS")
 	StageBondInterruptTests._eq(errs, "pulse lasts 0.6 s", seconds, 0.6)
+	# The same card drawn again (a re-render) shows the ring and does not pulse a second time (QA F6).
+	screen.set_snapshot(_card(_fight(sample_changes())))
+	var again := _change_rows(screen)
+	for i in mini(again.size(), 4):
+		var bar2 := _bar(again[i])
+		StageBondInterruptTests._eq(errs, "re-render: no pulse, row %d" % i, [bar2.get("pulses_played"), bar2.call("is_pulsing")], [0, false])
+		StageBondInterruptTests._eq(errs, "re-render: ring on the crossed rows only, row %d" % i, bar2.call("ring_shown"), want_crossed[i])
 	(m[0] as Node).free()
 	return StageBondInterruptTests._res(errs)
 

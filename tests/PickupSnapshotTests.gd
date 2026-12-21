@@ -41,6 +41,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("pickup_snapshot/numbers_stay_ints_after_a_json_round_trip", Callable(PickupSnapshotTests, "_t_json_ints"))
 	runner.register_test("pickup_snapshot/selected_is_valid_only_for_the_record", Callable(PickupSnapshotTests, "_t_selected"))
 	runner.register_test("pickup_snapshot/board_actors_come_from_the_durable_result_after_a_reload", Callable(PickupSnapshotTests, "_t_pending_board"))
+	runner.register_test("pickup_snapshot/out_rows_never_reach_the_board", Callable(PickupSnapshotTests, "_t_out_rows_skip_the_board"))
 	runner.register_test("pickup_snapshot/tried_find_and_pack_slot_fields", Callable(PickupSnapshotTests, "_t_tried_and_slots"))
 	runner.register_test("pickup_snapshot/find_and_pack_rows_carry_the_001a_stack_limit", Callable(PickupSnapshotTests, "_t_stack_limit"))
 	runner.register_test("pickup_snapshot/chooser_standing_return_to_and_tick", Callable(PickupSnapshotTests, "_t_standing_meta"))
@@ -775,6 +776,28 @@ static func _capture_pending(ctx: FlowContext) -> String:
 		"echoes_survived": 4, "objective_state": {}, "actors": [{ "id": "e0", "name": "Echo 0", "hp": 6, "max_hp": 10,
 		"grid_pos": { "col": 2, "row": 3 }, "bark_line": "old" }] } }
 	return PendingResultService.capture_or_consume(ctx, snap, 9)
+
+
+## An Out row (D-110) is a Resolve-card row, not a board actor: neither the durable result nor a held Resolve snapshot may put it on the board.
+static func _t_out_rows_skip_the_board() -> Dictionary:
+	var m: Array = []
+	var ctx: FlowContext = _event("C1")["ctx"]
+	if _capture_pending(ctx) != "captured":
+		return { "ok": false, "error": "test setup: the pending result was not captured" }
+	var out_row := { "id": "k1", "name": "Kweku", "calling_origin": "x", "emotional_status": "uncertain", "out": true }
+	var stored: Dictionary = PendingResultService.read(ctx.save_data)["resolve_data"]
+	(stored["actors"] as Array).append(out_row.duplicate())
+	_json_trip(ctx)
+	ctx.last_snapshot = {}
+	var ids: Array = (_build(ctx)["data"]["actors"] as Array).map(func(a: Variant) -> String: return str((a as Dictionary)["id"]))
+	if ids != ["e0"]:
+		m.append("durable path: board actors %s, want [e0]" % str(ids))
+	(PendingResultService.read(ctx.save_data)["resolve_data"] as Dictionary).erase("actors")
+	ctx.last_snapshot = { "type": FlowStateIds.RESOLVE, "data": { "actors": [{ "id": "e9" }, out_row.duplicate()] } }
+	ids = (_build(ctx)["data"]["actors"] as Array).map(func(a: Variant) -> String: return str((a as Dictionary)["id"]))
+	if ids != ["e9"]:
+		m.append("held path: board actors %s, want [e9]" % str(ids))
+	return _result(m)
 
 
 static func _t_pending_board() -> Dictionary:
