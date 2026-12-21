@@ -577,6 +577,13 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 			_copy_array(stored.get("calmed_names", [])),
 			bool(stored.get("fight_returns", true))
 		)
+	if stored.has("bond_changes"):
+		var bond_rows: Array = _copy_array(stored.get("bond_changes", []))
+		for row_v in bond_rows:  # a save file read gives floats; the live card holds ints
+			if row_v is Dictionary:
+				(row_v as Dictionary)["tier_from"] = int((row_v as Dictionary).get("tier_from", 0))
+				(row_v as Dictionary)["tier_to"] = int((row_v as Dictionary).get("tier_to", 0))
+		ResolveSnapshotBuilder.add_bond_changes(data, bond_rows, int(stored.get("bond_changes_more", 0)))
 	if stored.has("thread_marked"):
 		ResolveSnapshotBuilder.add_forced_leave(data, bool(stored.get("thread_marked", false)))
 	if stored.has("pickup_result"):

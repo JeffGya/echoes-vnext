@@ -141,6 +141,21 @@ func apply_soft_defeat(budget: Dictionary, t: int) -> Dictionary:
 	return { "pair_changes": (out["pair_changes"] as Array).duplicate(true) }
 
 
+## A deep copy of the saved pair bonds, taken before a bond call so `card_bond_changes` can compare. Read only.
+func bonds_copy() -> Array:
+	var sanctum_v: Variant = flow_ctx.save_data.get("sanctum", {})
+	var bonds_v: Variant = (sanctum_v as Dictionary).get("bonds", []) if sanctum_v is Dictionary else []
+	return (bonds_v as Array).duplicate(true) if bonds_v is Array else []
+
+
+## The Resolve card Bonds rows (D-111) for the change since `before` (from `bonds_copy`): { rows, more }. Read only.
+func card_bond_changes(before: Array) -> Dictionary:
+	var now: Array = bonds_copy()
+	var sanctum_v: Variant = flow_ctx.save_data.get("sanctum", {})
+	var roster_v: Variant = (sanctum_v as Dictionary).get("roster", []) if sanctum_v is Dictionary else []
+	return BondCardChanges.rows_between(before, now, roster_v if roster_v is Array else [], ConfigService.get_bond_cfg(config_service))
+
+
 # BOND-002: Fires all bond score deltas after a combat encounter ends.
 # Must be called BEFORE encounter_ctx is nulled (reads ectx.actors + echo_action_logs).
 #

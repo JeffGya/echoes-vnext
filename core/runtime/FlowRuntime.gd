@@ -1865,8 +1865,14 @@ func _end_round(t: int) -> void:
 		flow_ctx.bond_outcome = {}
 		if _arr_victory and not flow_ctx.realm_id.is_empty():
 			var _d84_bond := _bond_consequence_service()
+			var _d84_bonds_before: Array = _d84_bond.bonds_copy()
+			var _d84_triggers: Dictionary = _d84_bond.apply_combat_bond_triggers(t, "win")
+			# D-111: the Bonds rows of the card, read from the pairs and events the call just wrote. Patched onto the
+			# card after the trigger call, so the bark order above is unchanged; the other two calls write no pair bond.
+			var _d84_changes: Dictionary = _d84_bond.card_bond_changes(_d84_bonds_before)
+			ResolveSnapshotBuilder.add_bond_changes(final_snap["data"], _d84_changes["rows"], int(_d84_changes["more"]))
 			flow_ctx.bond_outcome = {
-				"triggers":  _d84_bond.apply_combat_bond_triggers(t, "win"),
+				"triggers":  _d84_triggers,
 				"aftermath": _d84_bond.apply_bond_aftermath_modifiers(t, "win"),
 				"rivals":    _d84_bond.seed_rival_stage_incidents(t),
 			}

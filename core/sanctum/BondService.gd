@@ -138,6 +138,14 @@ static func side_words() -> Dictionary:
 	return SIDE_WORDS.duplicate(true)
 
 
+## Why a pair's change was held back on the Resolve card (D-111). PLACEHOLDERS, agent-written (ANSWERS #89): Jeff approves the copy at D5.
+const REASON_WORDS: Dictionary = {
+	"cap_up": "They got a lot closer today. One trip can only do so much.",
+	"cap_down": "They fell out badly today. One trip can only do so much.",
+	"floor": "It was already as bad as it gets between them.",
+}
+
+
 ## { friend: n, rival: n } over entries_for rows (by their bond_type); a key only when n > 0.
 static func side_counts(rows: Array) -> Dictionary:
 	var out: Dictionary = {}

@@ -139,6 +139,16 @@ static func add_out_marks(data: Dictionary, out_rows: Array) -> void:
 			actors.append(added)
 
 
+## 6d — This fight's pair changes (D-111), rows from `BondCardChanges.rows_between`. Keys exist ONLY when non-empty:
+## `bond_changes`, and `bond_changes_more` (rows left out of the cap) only when above 0. Fight victory card, producer A.
+static func add_bond_changes(data: Dictionary, rows: Array, more: int) -> void:
+	if rows.is_empty():
+		return
+	data["bond_changes"] = rows.duplicate(true)
+	if more > 0:
+		data["bond_changes_more"] = more
+
+
 ## 6c — The forced-leave card only (`run_type` "all_benched"): whether this stretch of the Thread is marked, read
 ## from the stored segment (`quality_tier == "compromised"`), never from the run type.
 static func add_forced_leave(data: Dictionary, thread_marked: bool) -> void:
