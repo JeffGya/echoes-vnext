@@ -2,20 +2,10 @@
 
 [ext_resource type="Script" path="res://ui/components/EchoPopover.gd" id="1_pop"]
 [ext_resource type="Script" path="res://ui/screens/combat/BarkTail.gd" id="2_tail"]
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_bg"]
-bg_color = Color(0.8509804, 0.79607844, 0.6901961, 1)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_fill"]
-bg_color = Color(0.7882353, 0.6509804, 0.41960785, 1)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
+[ext_resource type="StyleBox" path="res://ui/components/EchoCardDarkHpBack.tres" id="3_hpback"]
+[ext_resource type="StyleBox" path="res://ui/components/EchoCardHpFill.tres" id="4_hpfill"]
+[ext_resource type="FontFile" uid="uid://blbbegiykfr3v" path="res://assets/fonts/MadimiOne-Regular.ttf" id="5_hpfont"]
+[ext_resource type="Script" path="res://ui/components/KeyboardScroll.gd" id="6_kbscroll"]
 
 [node name="EchoPopover" type="Control"]
 visible = false
@@ -95,9 +85,10 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 22)
 layout_mode = 2
 mouse_filter = 2
-theme_override_styles/background = SubResource("StyleBoxFlat_hp_bg")
-theme_override_styles/fill = SubResource("StyleBoxFlat_hp_fill")
+theme_override_styles/background = ExtResource("3_hpback")
+theme_override_styles/fill = ExtResource("4_hpfill")
 value = 100.0
+fill_mode = 1
 show_percentage = false
 
 [node name="HpLabel" type="Label" parent="Frame/Column/HpBar"]
@@ -106,6 +97,7 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+theme_override_fonts/font = ExtResource("5_hpfont")
 theme_override_font_sizes/font_size = 14
 text = "HP 128/128"
 horizontal_alignment = 1
@@ -115,6 +107,14 @@ vertical_alignment = 1
 unique_name_in_owner = true
 layout_mode = 2
 horizontal_scroll_mode = 0
+theme_type_variation = &"KeyboardScroll"
+focus_neighbor_left = NodePath(".")
+focus_neighbor_right = NodePath(".")
+focus_neighbor_bottom = NodePath(".")
+focus_neighbor_top = NodePath("../Header/CloseButton")
+focus_next = NodePath("../Header/CloseButton")
+focus_previous = NodePath("../Header/CloseButton")
+script = ExtResource("6_kbscroll")
 
 [node name="Sections" type="VBoxContainer" parent="Frame/Column/Scroll"]
 unique_name_in_owner = true

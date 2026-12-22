@@ -1,0 +1,76 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/components/RiteFalloutBox.gd" id="1_box"]
+[ext_resource type="PackedScene" path="res://ui/components/InitialsBox.tscn" id="2_initials"]
+[ext_resource type="PackedScene" path="res://ui/components/RiteFalloutRow.tscn" id="3_row"]
+
+[node name="RiteFalloutBox" type="PanelContainer"]
+theme_type_variation = &"RiteFalloutBox"
+accessibility_live = 1
+script = ExtResource("1_box")
+
+[node name="Column" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TitleRow" type="HFlowContainer" parent="Column"]
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 0
+
+[node name="FalloutTitle" type="Label" parent="Column/TitleRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"EchoPopoverTitle"
+uppercase = true
+
+[node name="FalloutTitleNote" type="Label" parent="Column/TitleRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"RiteFalloutText"
+
+[node name="ChosenRow" type="HBoxContainer" parent="Column"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ChosenInitials" parent="Column/ChosenRow" instance=ExtResource("2_initials")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ChosenName" type="Label" parent="Column/ChosenRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_type_variation = &"RiteFalloutName"
+autowrap_mode = 3
+
+[node name="FalloutHeading" type="Label" parent="Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"EchoPopoverTitle"
+uppercase = true
+autowrap_mode = 3
+
+[node name="FalloutRows" type="VBoxContainer" parent="Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="RowTemplate" parent="Column/FalloutRows" instance=ExtResource("3_row")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="FalloutMore" type="Label" parent="Column"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"RiteFalloutText"
+autowrap_mode = 3
+
+[node name="FalloutNote" type="Label" parent="Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"RiteFalloutItalic"
+autowrap_mode = 3

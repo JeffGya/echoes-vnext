@@ -70,6 +70,31 @@ func _run() -> void:
 	quit(0)
 
 
+## _weave("invitation") with data.fallout_preview as WeavingRiteService builds it for the chosen Echo, Efua.
+func _rite_preview(others: Array) -> Dictionary:
+	var cs: ConfigService = WeavingRiteTests._loaded_cfg()
+	cs._balance["data"]["weaving_rite"]["max_candidates"] = others.size() + 1
+	var save: Dictionary = WeavingRiteTests._make_save("courage")
+	var chosen: Dictionary = WeavingRiteTests._make_echo("echo.1", "vanguard", 80, 5)
+	chosen["name"] = "Efua"
+	var roster: Array = [chosen]
+	var bonds: Array = []
+	for i in others.size():
+		var id := "echo.%d" % (i + 2)
+		var echo: Dictionary = WeavingRiteTests._make_echo(id, "protector", 65, 10)
+		echo["name"] = others[i][0]
+		roster.append(echo)
+		bonds.append(WeavingRiteTests._bond(id, others[i][1]))
+	save["sanctum"]["roster"] = roster
+	save["sanctum"]["bonds"] = bonds
+	var snap := _weave("invitation", true, true)
+	var data: Dictionary = snap["data"]
+	data["selected_echo"] = { "id": "echo.1", "name": "Efua", "standing": 2, "calling_origin": "uncalled" }
+	data["echo_candidates"] = roster.map(func(e: Dictionary) -> Dictionary: return { "id": e["id"], "name": e["name"], "calling": "okofor" })
+	data["fallout_preview"] = { "echo.1": WeavingRiteService.preview_non_chosen(WeavingRiteTests._thread(save), "echo.1", save, cs) }
+	return snap
+
+
 func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, profile: String = "") -> void:
 	if fixture_name.begins_with("debugmenu_"):
 		await _render_debug_menu(fixture_name, snapshots, out_dir)
@@ -86,7 +111,7 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 		return
 
 	# A fixture of flow.summon snapshots needs the Sanctum shell, which owns that screen.
-	var sanctum_fixture: bool = fixture_name.begins_with("summon_") or fixture_name.begins_with("invs_") or fixture_name.begins_with("weave_") or fixture_name.begins_with("left_behind_")
+	var sanctum_fixture: bool = fixture_name.begins_with("summon_") or fixture_name.begins_with("invs_") or fixture_name.begins_with("weave_") or fixture_name.begins_with("left_behind_") or fixture_name.begins_with("rite_")
 	var harness := (SanctumHarnessScene if sanctum_fixture else HarnessScene).instantiate()
 	root.add_child(harness)
 	var shell := harness.get_node("ContentLayer/SanctumShell" if sanctum_fixture else "ContentLayer/RealmShell") as Control
@@ -631,6 +656,10 @@ func _fixtures() -> Dictionary:
 		"weave_select_thread":   [_weave_sanctum(), _weave("select", false, true)],
 		"weave_invitation":      [_weave_sanctum(), _weave("invitation", true, true)],
 		"weave_sanctum_threads": [_weave_sanctum_threads()],
+		# The rite preview (D-162), from the real producer. rows: [name, bond strength with the chosen Echo].
+		"rite_preview":          [_weave_sanctum(), _rite_preview([["Sena", 60], ["Kweku", -40]])],
+		"rite_preview_long":     [_weave_sanctum(), _rite_preview([["Adutwumwaa Acheampong", 60], ["Kwabena Ofori-Atta", -40], ["Akosua Frimpomaa", 20], ["Emmanuel Agyapong", -80], ["Ewurabena Boadu", 50]])],
+		"rite_preview_none":     [_weave_sanctum(), _weave("invitation", true, true)],
 		"summon_price_short":    [_summon({ "ase_balance": 100, "batch_affordable_max": 0, "summon_disabled": true, "ase_short_by": 45 })],
 	}
 	for n in ["copy_result_block"]:
@@ -766,7 +795,7 @@ func _left_behind_snap(type: String) -> Dictionary:
 		rows.append(row)
 	var echo := { "id": "e0", "name": "Sena", "in_party": true, "calling": "okofor", "standing": 2, "step": 4, "emotional_status": "grounded",
 		"storyweight_to_next": 80, "storyweight_in_step": 120, "storyweight_per_step": 200, "hp_max": 100, "stats": {}, "bond_entries": rows,
-		"left_behind_lines": [{ "dir": "left", "text": words["left"] % "Efua, Kwabena Ofori-Atta, Emmanuel Agyapong and Yaa" }, { "dir": "was", "text": words["was"] }] }
+		"left_behind_lines": [{ "dir": "left", "text": words["left"] % "Efua, Kwabena Ofori-Atta, Emmanuel Agyapong and Yaa" }, { "dir": "was", "text": str(words["was"]).replace("{them}", BondService.them_word("e0", [{ "id": "e0" }])) }] }
 	var other := { "id": "e1", "name": "Efua", "emotional_status": "grounded", "stats": {}, "bond_entries": [] }
 	var key := "echoes" if type == "flow.echo_party" else "echo_detail_roster"
 	return { "type": type, "meta": { "t": 1 }, "data": { key: [echo, other] }, "actions": {} }
@@ -807,7 +836,7 @@ func _out_path_snap() -> Dictionary:
 
 func _out_fight_snap() -> Dictionary:
 	var snap := _combat(1, {})
-	snap["data"]["benched"] = [{ "id": "e9", "name": "Efua", "hp": 20, "max_hp": 30, "calling_origin": "x", "seat": 1 }]
+	snap["data"]["benched"] = [{ "id": "e9", "name": "Efua", "hp": 20, "max_hp": 30, "calling_origin": "x", "seat": 1, "emotional_status": "uncertain" }]
 	return snap
 
 
@@ -1296,9 +1325,9 @@ func _forced_leave_card(marked: bool) -> Dictionary:
 	data["intel_count"] = 1
 	data["thread_marked"] = marked
 	data["actors"] = [
-		{ "id": "e1", "name": "Sena", "calling_origin": "x", "emotional_status": "grounded", "out": true },
-		{ "id": "e2", "name": "Efua", "calling_origin": "x", "emotional_status": "uncertain", "out": true },
-		{ "id": "e3", "name": "Kweku", "calling_origin": "x", "emotional_status": "uncertain", "out": true },
+		{ "id": "e1", "name": "Sena", "calling_origin": "x", "emotional_status": "grounded", "out": true, "hp": 24, "current_hp": 24, "max_hp": 40 },
+		{ "id": "e2", "name": "Efua", "calling_origin": "x", "emotional_status": "uncertain", "out": true, "hp": 9, "current_hp": 9, "max_hp": 30 },
+		{ "id": "e3", "name": "Kweku", "calling_origin": "x", "emotional_status": "uncertain", "out": true, "hp": 1, "current_hp": 1, "max_hp": 28 },
 	]
 	return _payout_snap(data)
 

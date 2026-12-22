@@ -2,6 +2,8 @@
 
 [ext_resource type="Script" path="res://ui/screens/sanctum/WeavingRiteScreen.gd" id="1_weave"]
 [ext_resource type="PackedScene" path="res://ui/components/thread/ThreadString.tscn" id="2_thread_string"]
+[ext_resource type="PackedScene" path="res://ui/components/RiteFalloutBox.tscn" id="3_fallout"]
+[ext_resource type="Script" path="res://ui/components/KeyboardScroll.gd" id="4_kbscroll"]
 
 [node name="WeavingRiteScreen" type="Control"]
 layout_mode = 3
@@ -60,14 +62,19 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Invitation"
 
-[node name="ContentScroll" type="ScrollContainer" parent="RootPanel/RootMargin/MainVBox"]
+[node name="BodyRow" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 16
+
+[node name="ContentScroll" type="ScrollContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="ContentArea" type="GridContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll"]
+[node name="ContentArea" type="GridContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -75,361 +82,387 @@ size_flags_vertical = 3
 columns = 1
 theme_override_constants/separation = 10
 
-[node name="EchoPanel" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea"]
+[node name="EchoPanel" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
-[node name="EchoPanelTitle" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel"]
+[node name="EchoPanelTitle" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
 text = "Choose an Echo"
+autowrap_mode = 3
 
-[node name="EchoPickerSection" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel"]
+[node name="EchoPickerSection" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="EchoPickerRow1" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
+[node name="EchoPickerRow1" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="EchoPickerLabel1" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow1"]
+[node name="EchoPickerLabel1" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow1"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Echo"
+autowrap_mode = 3
 
-[node name="EchoPickerButton1" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow1"]
+[node name="EchoPickerButton1" type="Button" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow1"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(120, 48)
 layout_mode = 2
 text = "Choose"
 
-[node name="EchoPickerRow2" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
+[node name="EchoPickerRow2" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="EchoPickerLabel2" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow2"]
+[node name="EchoPickerLabel2" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow2"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Echo"
+autowrap_mode = 3
 
-[node name="EchoPickerButton2" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow2"]
+[node name="EchoPickerButton2" type="Button" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow2"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(120, 48)
 layout_mode = 2
 text = "Choose"
 
-[node name="EchoPickerRow3" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
+[node name="EchoPickerRow3" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="EchoPickerLabel3" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow3"]
+[node name="EchoPickerLabel3" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow3"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Echo"
+autowrap_mode = 3
 
-[node name="EchoPickerButton3" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow3"]
+[node name="EchoPickerButton3" type="Button" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow3"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(120, 48)
 layout_mode = 2
 text = "Choose"
 
-[node name="EchoPickerRow4" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
+[node name="EchoPickerRow4" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="EchoPickerLabel4" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow4"]
+[node name="EchoPickerLabel4" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow4"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Echo"
+autowrap_mode = 3
 
-[node name="EchoPickerButton4" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow4"]
+[node name="EchoPickerButton4" type="Button" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow4"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(120, 48)
 layout_mode = 2
 text = "Choose"
 
-[node name="EchoPickerRow5" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
+[node name="EchoPickerRow5" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="EchoPickerLabel5" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow5"]
+[node name="EchoPickerLabel5" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow5"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Echo"
+autowrap_mode = 3
 
-[node name="EchoPickerButton5" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow5"]
+[node name="EchoPickerButton5" type="Button" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow5"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(120, 48)
 layout_mode = 2
 text = "Choose"
 
-[node name="EchoPickerRow6" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
+[node name="EchoPickerRow6" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/EchoPickerSection"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="EchoPickerLabel6" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow6"]
+[node name="EchoPickerLabel6" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow6"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Echo"
+autowrap_mode = 3
 
-[node name="EchoPickerButton6" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow6"]
+[node name="EchoPickerButton6" type="Button" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/EchoPickerSection/EchoPickerRow6"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(120, 48)
 layout_mode = 2
 text = "Choose"
 
-[node name="CandidateList" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel"]
+[node name="CandidateList" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="CandidateRow1" type="PanelContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList"]
+[node name="CandidateRow1" type="PanelContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="CandidateMargin1" type="MarginContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow1"]
+[node name="CandidateMargin1" type="MarginContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow1"]
 layout_mode = 2
 theme_override_constants/margin_left = 12
 theme_override_constants/margin_top = 10
 theme_override_constants/margin_right = 12
 theme_override_constants/margin_bottom = 10
 
-[node name="CandidateVBox1" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow1/CandidateMargin1"]
+[node name="CandidateVBox1" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow1/CandidateMargin1"]
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="CandidateName1" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow1/CandidateMargin1/CandidateVBox1"]
+[node name="CandidateName1" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow1/CandidateMargin1/CandidateVBox1"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Echo"
+autowrap_mode = 3
 
-[node name="CandidateFit1" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow1/CandidateMargin1/CandidateVBox1"]
+[node name="CandidateFit1" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow1/CandidateMargin1/CandidateVBox1"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Fit"
+autowrap_mode = 3
 
-[node name="CandidateReadiness1" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow1/CandidateMargin1/CandidateVBox1"]
+[node name="CandidateReadiness1" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow1/CandidateMargin1/CandidateVBox1"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Readiness"
+autowrap_mode = 3
 
-[node name="CandidateStrain1" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow1/CandidateMargin1/CandidateVBox1"]
+[node name="CandidateStrain1" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow1/CandidateMargin1/CandidateVBox1"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Strain"
+autowrap_mode = 3
 
-[node name="CandidateSelectButton1" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow1/CandidateMargin1/CandidateVBox1"]
+[node name="CandidateSelectButton1" type="Button" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow1/CandidateMargin1/CandidateVBox1"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(48, 48)
 layout_mode = 2
 text = "Select Echo"
 
-[node name="CandidateRow2" type="PanelContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList"]
+[node name="CandidateRow2" type="PanelContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="CandidateMargin2" type="MarginContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow2"]
+[node name="CandidateMargin2" type="MarginContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow2"]
 layout_mode = 2
 theme_override_constants/margin_left = 12
 theme_override_constants/margin_top = 10
 theme_override_constants/margin_right = 12
 theme_override_constants/margin_bottom = 10
 
-[node name="CandidateVBox2" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow2/CandidateMargin2"]
+[node name="CandidateVBox2" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow2/CandidateMargin2"]
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="CandidateName2" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow2/CandidateMargin2/CandidateVBox2"]
+[node name="CandidateName2" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow2/CandidateMargin2/CandidateVBox2"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Echo"
 
-[node name="CandidateFit2" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow2/CandidateMargin2/CandidateVBox2"]
+[node name="CandidateFit2" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow2/CandidateMargin2/CandidateVBox2"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Fit"
 
-[node name="CandidateReadiness2" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow2/CandidateMargin2/CandidateVBox2"]
+[node name="CandidateReadiness2" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow2/CandidateMargin2/CandidateVBox2"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Readiness"
 
-[node name="CandidateStrain2" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow2/CandidateMargin2/CandidateVBox2"]
+[node name="CandidateStrain2" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow2/CandidateMargin2/CandidateVBox2"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Strain"
 
-[node name="CandidateSelectButton2" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow2/CandidateMargin2/CandidateVBox2"]
+[node name="CandidateSelectButton2" type="Button" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow2/CandidateMargin2/CandidateVBox2"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(48, 48)
 layout_mode = 2
 text = "Select Echo"
 
-[node name="CandidateRow3" type="PanelContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList"]
+[node name="CandidateRow3" type="PanelContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="CandidateMargin3" type="MarginContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow3"]
+[node name="CandidateMargin3" type="MarginContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow3"]
 layout_mode = 2
 theme_override_constants/margin_left = 12
 theme_override_constants/margin_top = 10
 theme_override_constants/margin_right = 12
 theme_override_constants/margin_bottom = 10
 
-[node name="CandidateVBox3" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow3/CandidateMargin3"]
+[node name="CandidateVBox3" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow3/CandidateMargin3"]
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="CandidateName3" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow3/CandidateMargin3/CandidateVBox3"]
+[node name="CandidateName3" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow3/CandidateMargin3/CandidateVBox3"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Echo"
 
-[node name="CandidateFit3" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow3/CandidateMargin3/CandidateVBox3"]
+[node name="CandidateFit3" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow3/CandidateMargin3/CandidateVBox3"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Fit"
 
-[node name="CandidateReadiness3" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow3/CandidateMargin3/CandidateVBox3"]
+[node name="CandidateReadiness3" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow3/CandidateMargin3/CandidateVBox3"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Readiness"
 
-[node name="CandidateStrain3" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow3/CandidateMargin3/CandidateVBox3"]
+[node name="CandidateStrain3" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow3/CandidateMargin3/CandidateVBox3"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Strain"
 
-[node name="CandidateSelectButton3" type="Button" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow3/CandidateMargin3/CandidateVBox3"]
+[node name="CandidateSelectButton3" type="Button" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel/CandidateList/CandidateRow3/CandidateMargin3/CandidateVBox3"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(48, 48)
 layout_mode = 2
 text = "Select Echo"
 
-[node name="EmptyCandidateLabel" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel"]
+[node name="EmptyCandidateLabel" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 text = ""
+autowrap_mode = 3
 
-[node name="EmptyThreadLabel" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/EchoPanel"]
+[node name="EmptyThreadLabel" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/EchoPanel"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 text = "No Threads are currently in reserve."
+autowrap_mode = 3
 
-[node name="ResolutionPanel" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea"]
+[node name="ResolutionPanel" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
-[node name="OutcomeLabel" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ResolutionPanel"]
+[node name="OutcomeLabel" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/ResolutionPanel"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "Outcome"
 
-[node name="AftermathLinesVBox" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ResolutionPanel"]
+[node name="AftermathLinesVBox" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/ResolutionPanel"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="AftermathLine1" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ResolutionPanel/AftermathLinesVBox"]
+[node name="AftermathLine1" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/ResolutionPanel/AftermathLinesVBox"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 3
 
-[node name="AftermathLine2" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ResolutionPanel/AftermathLinesVBox"]
+[node name="AftermathLine2" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/ResolutionPanel/AftermathLinesVBox"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 3
 
-[node name="AftermathLine3" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ResolutionPanel/AftermathLinesVBox"]
+[node name="AftermathLine3" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/ResolutionPanel/AftermathLinesVBox"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 3
 
-[node name="AftermathLine4" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ResolutionPanel/AftermathLinesVBox"]
+[node name="AftermathLine4" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/ResolutionPanel/AftermathLinesVBox"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 3
 
-[node name="NonChosenTitle" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ResolutionPanel"]
+[node name="NonChosenTitle" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/ResolutionPanel"]
 layout_mode = 2
 text = "Resonance Fallout"
 
-[node name="NonChosenVBox" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ResolutionPanel"]
+[node name="NonChosenVBox" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/ResolutionPanel"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="NonChosenLine1" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ResolutionPanel/NonChosenVBox"]
+[node name="NonChosenLine1" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/ResolutionPanel/NonChosenVBox"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 3
 
-[node name="NonChosenLine2" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ResolutionPanel/NonChosenVBox"]
+[node name="NonChosenLine2" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/ResolutionPanel/NonChosenVBox"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 3
 
-[node name="NonChosenLine3" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ResolutionPanel/NonChosenVBox"]
+[node name="NonChosenLine3" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/ResolutionPanel/NonChosenVBox"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 3
 
-[node name="NonChosenLine4" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ResolutionPanel/NonChosenVBox"]
+[node name="NonChosenLine4" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/ResolutionPanel/NonChosenVBox"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 3
 
-[node name="RiteBarkLabel" type="Label" parent="RootPanel/RootMargin/MainVBox/ContentScroll/ContentArea/ResolutionPanel"]
+[node name="RiteBarkLabel" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/ResolutionPanel"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 theme_override_colors/font_color = Color(0.55, 0.55, 0.55, 1)
 theme_override_font_sizes/font_size = 12
 autowrap_mode = 3
+
+[node name="FalloutScroll" type="ScrollContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+horizontal_scroll_mode = 0
+theme_type_variation = &"KeyboardScroll"
+script = ExtResource("4_kbscroll")
+
+[node name="FalloutBox" parent="RootPanel/RootMargin/MainVBox/BodyRow/FalloutScroll" instance=ExtResource("3_fallout")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="ActionBar" type="HBoxContainer" parent="RootPanel/RootMargin/MainVBox"]
 layout_mode = 2

@@ -34,6 +34,9 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("echo_popover_ui/left_behind_chip_on_friend_rival_and_neutral_rows_with_accessible_names", Callable(EchoPopoverUITests, "_t_chip_sides"))
 	runner.register_test("echo_popover_ui/every_party_row_stacks_with_its_whole_name_tag_and_fits", Callable(EchoPopoverUITests, "_t_chip_fits"))
 	runner.register_test("echo_popover_ui/left_behind_chip_is_one_scene_for_bond_row_and_drawer_row", Callable(EchoPopoverUITests, "_t_chip_shared"))
+	runner.register_test("echo_popover_ui/health_bar_is_the_card_grey_bar_and_its_text_is_readable", Callable(EchoPopoverUITests, "_t_grey_bar"))
+	runner.register_test("echo_popover_ui/list_takes_focus_and_scrolls_by_keyboard_only_when_there_is_more", Callable(EchoPopoverUITests, "_t_keyboard_scroll"))
+	runner.register_test("echo_popover_ui/drawer_bonds_tab_fits_the_page_three_sizes", Callable(EchoPopoverUITests, "_t_drawer_fits"))
 
 
 static func _bonds() -> Array:
@@ -781,3 +784,122 @@ static func _t_chip_shared() -> Dictionary:
 	row.free()
 	sanctum.free()
 	return { "ok": ok, "error": "BondRow and the drawer row must instance LeftBehindChip.tscn" }
+
+
+## D-162: the popover bar is the card's grey bar, and "HP n/m" reads on the filled and the empty part.
+static func _t_grey_bar() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _snap())
+	var shell := m[1] as RealmShell
+	var card := _card(shell, "e0")
+	card.card_pressed.emit("e0")
+	var bar := _pop(shell).get_node("%HpBar") as ProgressBar
+	var label := _pop(shell).get_node("%HpLabel") as Label
+	var back := (bar.get_theme_stylebox("background") as StyleBoxFlat).bg_color
+	var fill := (bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color
+	var card_fill := (card.hp_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color
+	var want_back := (load("res://ui/components/EchoCardDarkHpBack.tres") as StyleBoxFlat).bg_color
+	if back != want_back or fill != card_fill or bar.fill_mode != card.hp_bar.fill_mode or label.get_theme_font("font") != card.hp_label.get_theme_font("font"):
+		return StageStopUITests._fail(m, "the popover bar must look as the card bar: back %s fill %s" % [str(back), str(fill)])
+	var ink := label.get_theme_color("font_color")
+	var filled := back.lerp(Color(fill, 1.0), fill.a)
+	if back.a < 1.0 or ResolveBondUITests._contrast(ink, back) < 4.5 or ResolveBondUITests._contrast(ink, filled) < 4.5:
+		return StageStopUITests._fail(m, "health text contrast %.2f on empty, %.2f on filled" % [ResolveBondUITests._contrast(ink, back), ResolveBondUITests._contrast(ink, filled)])
+	m[0].free()
+	return { "ok": true }
+
+
+static func _send(vp: Viewport, code: Key) -> void:
+	vp.push_input(_key(code, true))
+	vp.push_input(_key(code, false))
+
+
+static func _t_keyboard_scroll() -> Dictionary:
+	var snap := _snap()
+	var many: Array = []
+	for i in range(30):
+		many.append({ "echo_id": "p%d" % i, "name": "Partner %d" % i, "tier": 3, "tier_name": "Trusted", "strength": 55, "bond_type": "friend" })
+	(snap["data"]["party_preview"] as Array)[0]["bonds"] = many
+	var m := _shell(Vector2(1280, 720), snap)
+	var shell := m[1] as RealmShell
+	var vp := m[0] as Viewport
+	var pop := _pop(shell)
+	var close := pop.close_button()
+	_card(shell, "e0").card_pressed.emit("e0")
+	StageStopUITests._settle_layout(shell)
+	pop.callv("_place", pop.get("_last_place"))
+	StageStopUITests._settle_layout(shell)
+	var scroll := pop.get_node("%Scroll") as KeyboardScroll
+	if not scroll.can_scroll() or scroll.focus_mode != Control.FOCUS_ALL:
+		return StageStopUITests._fail(m, "a list with more below must take focus: max %s page %s" % [str(scroll.get_v_scroll_bar().max_value), str(scroll.get_v_scroll_bar().page)])
+	var ring := scroll.get_theme_stylebox("focus") as StyleBoxFlat
+	if scroll.draw_focus_border or ring == null or ring.border_width_left < 2 or ring.border_color.a < 1.0 or ring.get_minimum_size() != Vector2.ZERO:
+		return StageStopUITests._fail(m, "the ring is visible, takes no room, and is off until the list has focus")
+	if vp.gui_get_focus_owner() != close or close.get_node(close.focus_next) != scroll:
+		return StageStopUITests._fail(m, "focus starts on close, and Tab goes to the list")
+	_send(vp, KEY_TAB)
+	if vp.gui_get_focus_owner() != scroll:
+		return StageStopUITests._fail(m, "Tab must reach the list")
+	if not scroll.draw_focus_border:
+		return StageStopUITests._fail(m, "the focused list needs a visible ring")
+	_send(vp, KEY_DOWN)
+	var line := scroll.scroll_vertical
+	_send(vp, KEY_PAGEDOWN)
+	var paged := scroll.scroll_vertical
+	_send(vp, KEY_UP)
+	var up := scroll.scroll_vertical
+	_send(vp, KEY_PAGEUP)
+	if line <= 0 or paged - line <= line or up >= paged or scroll.scroll_vertical >= up or vp.gui_get_focus_owner() != scroll:
+		return StageStopUITests._fail(m, "arrows and pages must scroll: %d %d %d %d" % [line, paged, up, scroll.scroll_vertical])
+	_send(vp, KEY_TAB)
+	if vp.gui_get_focus_owner() != close or scroll.draw_focus_border:
+		return StageStopUITests._fail(m, "Tab returns to close: no trap, and no ring left behind")
+	_send(vp, KEY_TAB)
+	_send(vp, KEY_ESCAPE)
+	if pop.is_open():
+		return StageStopUITests._fail(m, "Escape closes from the list")
+	m[0].free()
+	var short := _shell(Vector2(1280, 720), _snap({}))
+	var short_shell := short[1] as RealmShell
+	_card(short_shell, "e0").card_pressed.emit("e0")
+	StageStopUITests._settle_layout(short_shell)
+	var small := _pop(short_shell).get_node("%Scroll") as KeyboardScroll
+	if small.focus_mode != Control.FOCUS_NONE or _pop(short_shell).close_button().focus_next != NodePath("."):
+		return StageStopUITests._fail(short, "with nothing to scroll the list takes no focus: max %s page %s" % [str(small.get_v_scroll_bar().max_value), str(small.get_v_scroll_bar().page)])
+	short[0].free()
+	return { "ok": true }
+
+
+## D-162: nothing on the Sanctum drawer's Bonds tab is wider than the page, with the scroll bar shown.
+static func _t_drawer_fits() -> Dictionary:
+	var rows: Array = []
+	for r in [["Kwabena Ofori-Atta", -2, "rival", true], ["Yaa", 1, "neutral", false], ["Philomena Acheampong", 3, "friend", true]]:
+		var row := { "echo_id": str(r[0]), "name": r[0], "tier": r[1], "tier_name": BondService.get_tier_name(r[1]), "strength": 0, "bond_type": r[2] }
+		if r[3]:
+			row["left_behind_word"] = BondService.left_behind_words()["chip"]
+		rows.append(row)
+	var echo := { "id": "e0", "name": "Sena", "emotional_status": "grounded", "stats": {}, "bond_entries": rows }
+	var snap := { "type": "flow.sanctum", "meta": { "t": 1 }, "data": { "echo_detail_roster": [echo] }, "actions": {} }
+	for size: Vector2 in [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]:
+		var m := StageStopUITests._mount(load("res://ui/screens/sanctum/SanctumScreen.tscn"), Vector2i(size))
+		var screen := m[1] as SanctumScreen
+		screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		screen.set_layout({ "profile": &"standard", "logical_size": size, "safe_insets": Vector4.ZERO })
+		screen.set_snapshot(snap)
+		screen.open_echo_detail("e0")
+		screen.call("_on_tab_selected", "bonds")
+		StageStopUITests._settle_layout(screen)
+		var scroll := screen.get_node("%DetailPagesScroll") as ScrollContainer
+		var page := screen.get_node("%BondsPage") as Control
+		var room := scroll.size.x - scroll.get_v_scroll_bar().get_combined_minimum_size().x
+		if not page.is_visible_in_tree() or page.get_combined_minimum_size().x > room + 0.5:
+			return StageStopUITests._fail(m, "at %s: the Bonds page needs %s, the page has %s" % [str(size), str(page.get_combined_minimum_size().x), str(room)])
+		var view := scroll.get_global_rect()
+		for c: Node in page.find_children("*", "Control", true, false):
+			var control := c as Control
+			if not control.is_visible_in_tree():
+				continue
+			var rect := control.get_global_rect()
+			if rect.position.x < view.position.x - 0.5 or rect.end.x > view.position.x + room + 0.5:
+				return StageStopUITests._fail(m, "at %s: %s is cut: %s in %s" % [str(size), control.name, str(rect), str(view)])
+		m[0].free()
+	return { "ok": true }

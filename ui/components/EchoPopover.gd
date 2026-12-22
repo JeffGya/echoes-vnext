@@ -15,7 +15,7 @@ const _TAIL_INSET := 16.0
 @onready var _initials: Label = %InitialsLabel
 @onready var _hp_bar: ProgressBar = %HpBar
 @onready var _hp_label: Label = %HpLabel
-@onready var _scroll: ScrollContainer = %Scroll
+@onready var _scroll: KeyboardScroll = %Scroll
 @onready var _sections: VBoxContainer = %Sections
 @onready var _close: Button = %CloseButton
 @onready var _tail: Control = %Tail
@@ -30,6 +30,16 @@ var _settling := false
 
 func _ready() -> void:
 	_close.pressed.connect(close)
+	_scroll.scrollable_changed.connect(_link_focus)
+	_link_focus()
+
+
+## Tab and Down reach the list only while it can scroll; else focus stays on the close button.
+func _link_focus() -> void:
+	var to := _close.get_path_to(_scroll) if _scroll.can_scroll() else NodePath(".")
+	_close.focus_next = to
+	_close.focus_previous = to
+	_close.focus_neighbor_bottom = to
 
 
 ## Starts a fresh content: the header from `header` ({ name, hp, max_hp, status, initials }) and no sections.

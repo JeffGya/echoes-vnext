@@ -176,6 +176,9 @@ func sync_card_barks(entries: Array, sizes: Dictionary, bounds: Rect2, reduced: 
 		if not _card_popups.has(key):
 			_make_card(key, str(e["line"]), reduced, fade_seconds)
 		_card_popups[key]["anchor"] = e["anchor"]
+		var speaker := e["anchor"] as EchoCardItem
+		if speaker != null:
+			card_bark_button(key).accessibility_name = "%s: %s" % [speaker.display_name(), str(e["line"])]
 		_card_popups[key]["clip"] = e.get("clip")
 		_size_card(key)
 	_place_cards()

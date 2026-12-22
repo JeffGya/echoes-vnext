@@ -354,7 +354,8 @@ func set_pill(kind: String) -> void:
 		_help_pill_name_label.text = _help_pill_label.text
 	theme_type_variation = &"EchoCardOut" if out else &""
 	_portrait.color = _out_portrait_color() if out else _portrait_rest
-	hp_bar.modulate.a = _OUT_HP_ALPHA if out else 1.0
+	# self_modulate dims the bar only: the health text stays full ink, so it keeps its contrast (D-162).
+	hp_bar.self_modulate.a = _OUT_HP_ALPHA if out else 1.0
 	if out:
 		_out_pill_label.text = StageWhyText.text("ui", "pill_out")
 	accessibility_name = _out_accessible_name()

@@ -812,6 +812,10 @@ func _play_answer_costs(answer: Dictionary) -> void:
 	var height := _logical_height()
 	var ase := int(cost.get("ase", 0))
 	var size_px := _coin_chip.fill(coin_text(ase, int(cost.get("ekwan", 0))), ase > 0, false, _pres, height)
+	if ase > 0:
+		# The coin icon is silent, so the spoken cost names the currency (D-162).
+		var coin := FloatingNumber.MINUS + str(ase)
+		_coin_chip.set_spoken(coin_text(ase, int(cost.get("ekwan", 0))).replace(coin, "-%d Ase" % ase))
 	var party := _party_card.get_global_rect()
 	# Left of the first Echo card and its bubble, so it does not cover them.
 	var limit := party.end.x + size_px.x

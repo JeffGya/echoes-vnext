@@ -51,4 +51,5 @@ stretch_mode = 5
 [node name="ChipLabel" type="Label" parent="ChipRow"]
 unique_name_in_owner = true
 layout_mode = 2
+accessibility_live = 1
 theme_type_variation = &"BondChoiceCost"

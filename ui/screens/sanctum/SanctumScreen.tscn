@@ -931,9 +931,9 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_bond_list")
 
 [node name="BondsListMargin" type="MarginContainer" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/BondsPage/BondsListPanel" unique_id=100100004]
 layout_mode = 2
-theme_override_constants/margin_left = 14
+theme_override_constants/margin_left = 0
 theme_override_constants/margin_top = 14
-theme_override_constants/margin_right = 14
+theme_override_constants/margin_right = 0
 theme_override_constants/margin_bottom = 14
 
 [node name="BondsListStack" type="VBoxContainer" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/BondsPage/BondsListPanel/BondsListMargin" unique_id=100100005]
@@ -962,9 +962,9 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_bond_row")
 
 [node name="BondEntryMargin" type="MarginContainer" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/BondsPage/BondsListPanel/BondsListMargin/BondsListStack/BondsList/BondEntryTemplate" unique_id=100100009]
 layout_mode = 2
-theme_override_constants/margin_left = 18
+theme_override_constants/margin_left = 8
 theme_override_constants/margin_top = 18
-theme_override_constants/margin_right = 18
+theme_override_constants/margin_right = 8
 theme_override_constants/margin_bottom = 18
 
 [node name="BondEntryRow" type="VBoxContainer" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/BondsPage/BondsListPanel/BondsListMargin/BondsListStack/BondsList/BondEntryTemplate/BondEntryMargin" unique_id=100100010]

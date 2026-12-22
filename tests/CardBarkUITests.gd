@@ -29,6 +29,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("card_bark_ui/card_at_the_screen_edge_keeps_the_bubble_inside", Callable(CardBarkUITests, "_t_edge"))
 	runner.register_test("card_bark_ui/leaving_the_stage_snapshot_removes_the_bubbles", Callable(CardBarkUITests, "_t_leave_stage"))
 	runner.register_test("combat_ui/party_bark_path_unchanged_by_card_barks", Callable(CardBarkUITests, "_t_party_path"))
+	runner.register_test("card_bark_ui/bubble_is_spoken_as_name_then_line", Callable(CardBarkUITests, "_t_spoken_name"))
 
 
 static func _snap(count: int, barks: Array) -> Dictionary:
@@ -480,3 +481,12 @@ static func _t_party_path() -> Dictionary:
 
 static func _near(a: float, b: float) -> bool:
 	return absf(a - b) < 0.002
+
+
+static func _t_spoken_name() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _snap(2, [{ "echo_id": "e1", "line": LINE_A }]))
+	var said := _layer(m[1]).card_bark_button("e1").accessibility_name
+	if said != "Echo 1: " + LINE_A:
+		return StageStopUITests._fail(m, "the bubble is spoken as name and line, got '%s'" % said)
+	m[0].free()
+	return { "ok": true }

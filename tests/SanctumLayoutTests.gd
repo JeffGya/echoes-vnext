@@ -1470,7 +1470,8 @@ static func widest_name(label: Label) -> String:
 		out.append(best)
 	return " ".join(out)
 
-## A name that leaves room keeps the chip on its line; the widest name NameBank can build moves the chip under it. Neither widens the 326 card.
+## A name that leaves room keeps the chip on its line. The widest NameBank name moves the chip under it, except at 1920, where the
+## wider row holds both. The chip never passes the end of its row, and the card never widens past the drawer.
 static func _t_drawer_chip_beside_name() -> Dictionary:
 	var m0 := StageStopUITests._mount(SanctumScreenScene, Vector2i(1280, 720))
 	var real := widest_name((m0[1] as Control).get_node("%BondEntryTemplate").find_child("BondEchoNameLabel", true, false) as Label)
@@ -1485,10 +1486,12 @@ static func _t_drawer_chip_beside_name() -> Dictionary:
 			var name_label := row.find_child("BondEchoNameLabel", true, false) as Control
 			var chip := row.find_child("LeftBehindChip", true, false) as Control
 			var beside: bool = chip.position.x > name_label.position.x + name_label.size.x and chip.position.y < name_label.size.y
-			if beside != case[1] or row.get_combined_minimum_size().x > 364.0 or chip.position.x + chip.size.x > 328.0:
-				return StageStopUITests._fail(m, "%s at %s: chip beside the name is %s; name %s, chip %s" % [case[0], str(size), str(beside), str(name_label.get_rect()), str(chip.get_rect())])
+			var want: bool = case[1] or size.x == 1920
+			var room := (chip.get_parent() as Control).size.x
+			if beside != want or row.get_combined_minimum_size().x > 364.0 or chip.position.x + chip.size.x > room + 0.5:
+				return StageStopUITests._fail(m, "%s at %s: chip beside the name is %s; name %s, chip %s, row width %.0f" % [case[0], str(size), str(beside), str(name_label.get_rect()), str(chip.get_rect()), room])
 			var plain := (m[1] as Control).get_node("%BondsList").get_child(2) as Control
-			if case[1] and not is_equal_approx(row.size.y, plain.size.y):
+			if want and not is_equal_approx(row.size.y, plain.size.y):
 				return StageStopUITests._fail(m, "a marked card is as high as an unmarked one: %.0f and %.0f" % [row.size.y, plain.size.y])
 			m[0].free()
 	return { "ok": true }

@@ -29,6 +29,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("resolve_bond_ui/bond_row_accessible_name_reads_pair_from_to_and_reason", Callable(ResolveBondUITests, "_t_bond_a11y"))
 	runner.register_test("resolve_bond_ui/status_and_bond_colours_hold_wcag_contrast", Callable(ResolveBondUITests, "_t_text_contrast"))
 	runner.register_test("resolve_bond_ui/echo_row_has_no_status_colour", Callable(ResolveBondUITests, "_t_row_ink"))
+	runner.register_test("resolve_bond_ui/card_body_takes_focus_and_scrolls_by_keyboard_only_when_there_is_more", Callable(ResolveBondUITests, "_t_keyboard_scroll"))
 
 
 static func _mount(size: Vector2 = Vector2(1280, 720)) -> Array:
@@ -512,3 +513,52 @@ static func _t_bond_a11y() -> Dictionary:
 		errs.append("fixture: expected four rows")
 	(m[0] as Node).free()
 	return StageBondInterruptTests._res(errs)
+
+
+## D-162: the card body is reachable by keyboard when it has more below, and not otherwise.
+static func _t_keyboard_scroll() -> Dictionary:
+	var data := _forced_leave_data()
+	var short_m := _mount()
+	(short_m[1] as ResolveScreen).set_snapshot(_card(data))
+	ThreadStringUITests._force_layout(short_m[1])
+	# No frame runs here, so a wrapped line keeps the height it had at width 1: measure it again at its real width.
+	for label: Label in (short_m[1] as Node).find_children("*", "Label", true, false):
+		label.update_minimum_size()
+	ThreadStringUITests._force_layout(short_m[1])
+	var short_scroll := (short_m[1] as Node).get_node("%ScrollContainer") as KeyboardScroll
+	if short_scroll.can_scroll() or short_scroll.focus_mode != Control.FOCUS_NONE:
+		return _fail(short_m, "a short card body takes no focus: max %s page %s" % [str(short_scroll.get_v_scroll_bar().max_value), str(short_scroll.get_v_scroll_bar().page)])
+	short_m[0].free()
+	var long := data.duplicate(true)
+	var actors: Array = long["actors"]
+	for i in range(30):
+		var row: Dictionary = (actors[0] as Dictionary).duplicate()
+		row["id"] = "extra%d" % i
+		actors.append(row)
+	var m := _mount()
+	var screen := m[1] as ResolveScreen
+	screen.set_snapshot(_card(long))
+	screen.skip_motion()
+	ThreadStringUITests._force_layout(screen)
+	var vp := m[0] as Viewport
+	var scroll := screen.get_node("%ScrollContainer") as KeyboardScroll
+	if not scroll.can_scroll() or scroll.focus_mode != Control.FOCUS_ALL:
+		return _fail(m, "a long card body takes focus: max %s page %s" % [str(scroll.get_v_scroll_bar().max_value), str(scroll.get_v_scroll_bar().page)])
+	(screen.get_node("%EarningsSummary") as Button).grab_focus()
+	if scroll.draw_focus_border:
+		return _fail(m, "focus on a child of the body draws no ring round the body")
+	scroll.grab_focus()
+	if not scroll.draw_focus_border or not (scroll.get_theme_stylebox("focus") is StyleBoxFlat):
+		return _fail(m, "the focused body needs a visible ring")
+	var moved: Array = []
+	for code: Key in [KEY_DOWN, KEY_PAGEDOWN, KEY_UP, KEY_PAGEUP]:
+		vp.push_input(EchoPopoverUITests._key(code, true))
+		vp.push_input(EchoPopoverUITests._key(code, false))
+		moved.append(scroll.scroll_vertical)
+	if moved[0] <= 0 or moved[1] <= moved[0] or moved[2] >= moved[1] or moved[3] >= moved[2]:
+		return _fail(m, "arrows and pages must scroll: %s" % str(moved))
+	var next := scroll.find_next_valid_focus()
+	if next == null or next == scroll:
+		return _fail(m, "Tab must leave the body")
+	m[0].free()
+	return { "ok": true }

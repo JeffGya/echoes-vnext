@@ -56,7 +56,6 @@ const _TILE_VISUAL_RIGHT := 64.0
 const _TILE_VISUAL_BOTTOM := 32.0
 const _CONTENT_EDGE := 16.0
 const _CHROME_SEPARATION := 12.0
-const _PAUSE_ICON := preload("res://assets/ui/path_icons/icon_pause.svg")
 const _BOTTOM_HUD_HEIGHT := 100.0
 const _TOP_HUD_HEIGHT := 56.0
 const _TOP_HUD_SEPARATION := 12.0
@@ -245,6 +244,7 @@ var _cam_focus := Vector2.ZERO
 @onready var _party_state_label:  Label          = %PartyStateLabel
 @onready var _stage_complete_btn: Button         = %StageCompleteButton
 @onready var _advance_btn:        Button         = %AdvanceButton
+@onready var _advance_icon:       ButtonPairIcon = %AdvancePairIcon
 @onready var _return_btn:         Button         = %ReturnButton
 @onready var _bar_slot:           Control        = %BarSlot
 @onready var _begin_btn:          Button         = %BeginButton
@@ -317,6 +317,8 @@ var _board_span_px: Vector2 = Vector2(1280.0, 640.0)
 var _party_cell: Vector2i = Vector2i(-1, -1)
 # situation_id → cell, for the revealed situations of the latest explore snapshot.
 var _situation_cells: Dictionary = {}
+# Keeps the icon's room on the button; %AdvancePairIcon draws the pause beside the word.
+const _BLANK_ICON := preload("res://ui/components/ButtonPairIconBlank.tres")
 @onready var _advance_text: String = _advance_btn.text
 var _last_bark_anchor: Vector2 = Vector2.INF
 
@@ -1044,9 +1046,10 @@ func _logical_height() -> float:
 ## rescue the next Advance is the tending one (data.tending, D-43): it reads "Rest here" with the pause icon. The action is the same.
 func _show_advance_state(waiting: bool, tending: bool) -> void:
 	_advance_btn.theme_type_variation = &"PathAdvanceWaiting" if waiting else (&"PathAdvanceRest" if tending else &"RealmModalPrimaryButton")
-	_advance_btn.icon = _PAUSE_ICON if waiting or tending else null
+	_advance_btn.icon = _BLANK_ICON if waiting or tending else null
 	_advance_btn.text = StageWhyText.text("ui", "advance_waiting") if waiting \
 		else (StageWhyText.text("ui", "advance_rest_here") if tending else _advance_text)
+	_advance_icon.follow()
 
 
 func _on_bond_answered(choice: String) -> void:

@@ -31,7 +31,7 @@ static func register(runner: CoreTestRunner) -> void:
 			"realm_block_no_ids", "realm_block_bead_size",
 			"fit_count", "fit_height_branches", "fit_relayout", "fit_weave_unchanged", "pin_centred_on_rope",
 			"weave_rope_in_right_lane_outside_card", "weave_pin_top_share_and_floor_cap", "weave_rope_runs_past_bottom", "weave_rope_scrolls_out_of_top",
-			"weave_tag_outside_card", "sanctum_rope_lane_same_x_as_weave",
+			"weave_tag_outside_card", "weave_fallout_follows_echo", "weave_fallout_fits", "sanctum_rope_lane_same_x_as_weave",
 			"keeper_intro_thread_on_rope", "keeper_intro_lane_by_step", "keeper_intro_unknown_virtue_no_bead",
 			"approved_copy", "no_working_marks_in_ui"]:
 		runner.register_test("thread_string_ui/" + n, Callable(script, "_t_" + n))
@@ -778,6 +778,123 @@ static func _rite_snap(echo_id := "", thread_id := "", held := [], loose := [], 
 				"selected_echo": echo, "echo_candidates": candidates, "invitation_lines": ["[WORKING] one"] if phase == "invitation" else [] },
 		"actions": { "cta.begin_rite": { "type": "weave.begin_rite", "label": "Begin Rite", "disabled": phase != "invitation" } },
 	}
+
+
+# ---- The rite preview (D-162) ----
+
+## data.fallout_preview[id] in the producer's shape, with the producer's words.
+static func _preview(names: Array, more: int) -> Dictionary:
+	var words := BondService.rite_fallout_words()
+	var rows: Array = []
+	for i in names.size():
+		var effect: String = "unsettled" if i == 1 else "strain"
+		rows.append({ "echo_id": "o%d" % i, "name": names[i], "tier": 1, "tier_name": ["Trusted", "Rival", "Familiar", "Friendly"][i % 4],
+				"bond_type": ["friend", "rival", "neutral", "friend"][i % 4], "effect": effect, "effect_text": words[effect] })
+	var out := { "title": words["title"], "title_note": words["title_note"], "heading": words["heading"], "note": words["note"], "rows": rows, "more": more }
+	if more > 0:
+		out["more_text"] = str(words["more"]) % more
+	return out
+
+
+static func _fallout_snap(echo_id: String, echo_name: String, previews: Dictionary, count := 3) -> Dictionary:
+	var held: Array = [_entry(1, "courage", "clean", "", "id.a")]
+	var snap := _rite_snap(echo_id, "id.a", held, [], count)
+	snap["data"]["selected_echo"]["name"] = echo_name
+	snap["data"]["fallout_preview"] = previews
+	return snap
+
+
+static func _t_weave_fallout_follows_echo() -> Dictionary:
+	var made := _make_weave_screen(Vector2i(1280, 720))
+	if made.is_empty():
+		return { "ok": false, "error": "fixture host missing" }
+	var screen: Control = made[1]
+	var previews := { "echo.secret.0": _preview(["Sena", "Kofi"], 0), "echo.secret.1": _preview(["Yaa"], 2) }
+	var column := screen.find_child("FalloutScroll", true, false) as KeyboardScroll
+	var box := screen.find_child("FalloutBox", true, false) as RiteFalloutBox
+	var m: Array = []
+	for pick in [["echo.secret.0", "Efua"], ["echo.secret.1", "Ama"]]:
+		var want: Dictionary = previews[pick[0]]
+		screen.call("set_snapshot", _fallout_snap(pick[0], pick[1], previews))
+		var rows := box.rows()
+		if not column.visible or rows.size() != (want["rows"] as Array).size() or box.accessibility_live != 1:
+			m.append("%s: shown %s, %d rows, live %d" % [pick[1], column.visible, rows.size(), box.accessibility_live])
+			break
+		var said: Array = [want["title"], want["title_note"], pick[1], want["heading"], want["note"], want.get("more_text", "")]
+		for i in rows.size():
+			var row: Dictionary = want["rows"][i]
+			var line := rows[i] as RiteFalloutRow
+			var tier := line.find_child("RowTier", true, false) as Label
+			said.append_array([row["name"], row["tier_name"], row["effect_text"]])
+			if line.spoken() != "%s, %s, %s" % [row["name"], row["tier_name"], row["effect_text"]] \
+					or (line.find_child("RowInitials", true, false) as InitialsBox).initials() != str(row["name"]).substr(0, 2).to_upper() \
+					or not tier.get_theme_color("font_color").is_equal_approx(BondRow.word_colour(row["bond_type"])):
+				m.append("%s row %d: %s" % [pick[1], i, line.spoken()])
+		for text: String in said:
+			if text != "" and not box.accessibility_name.contains(text):
+				m.append("%s: the accessible name lacks '%s'" % [pick[1], text])
+		if (box.find_child("ChosenName", true, false) as Label).text != pick[1] or (box.find_child("FalloutMore", true, false) as Label).visible != want.has("more_text"):
+			m.append("%s: heading or more line" % pick[1])
+	var style := box.get_theme_stylebox("panel") as StyleBoxFlat
+	if style == null or style.border_width_left < 1 or style.border_color.a < 1.0:
+		m.append("the box needs a solid border")
+	var aftermath := _fallout_snap("echo.secret.0", "Efua", previews)
+	aftermath["data"]["phase"] = "aftermath"
+	for case in [["no data for this Echo", _fallout_snap("echo.secret.2", "Yaw", previews)], ["no key", _rite_snap("echo.secret.0", "id.a")], ["after the rite began", aftermath]]:
+		screen.call("set_snapshot", _fallout_snap("echo.secret.0", "Efua", previews))
+		screen.call("set_snapshot", case[1])
+		_force_layout(screen)
+		var left := screen.find_child("ContentScroll", true, false) as Control
+		if column.visible or not is_equal_approx(left.size.x, (left.get_parent() as Control).size.x):
+			m.append("%s: no box and no empty space (shown %s, width %.0f)" % [case[0], column.visible, left.size.x])
+	made[0].free()
+	return _done(m)
+
+
+static func _t_weave_fallout_fits() -> Dictionary:
+	var m: Array = []
+	for window: Vector2i in [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		var made := _make_weave_screen(window)
+		if made.is_empty():
+			return { "ok": false, "error": "fixture host missing" }
+		var screen: Control = made[1]
+		var long := SanctumLayoutTests.widest_name(screen.find_child("EchoPickerLabel1", true, false) as Label)
+		var snap := _fallout_snap("echo.secret.0", long, { "echo.secret.0": _preview([long, "Kwabena Ofori-Atta", "Emmanuel Agyapong", "Akosua Frimpomaa"], 3) }, 6)
+		for c: Dictionary in snap["data"]["echo_candidates"]:
+			c["name"] = long
+		screen.call("set_snapshot", snap)
+		_force_layout(screen)
+		var tag := "%s: " % str(window)
+		var card := (screen.find_child("RootPanel", true, false) as Control).get_global_rect()
+		var lane := (screen.find_child("ThreadLane", true, false) as Control).get_global_rect()
+		var column := screen.find_child("FalloutScroll", true, false) as KeyboardScroll
+		var box := screen.find_child("FalloutBox", true, false) as RiteFalloutBox
+		var area := column.get_global_rect()
+		var body := (column.get_parent() as Control).size.x
+		if card.end.x > lane.position.x + 0.5 or card.position.y < 0.0 or card.end.y > window.y:
+			m.append(tag + "the card leaves its place: %s, lane at %.0f" % [str(card), lane.position.x])
+		for name in ["BackButton", "BeginRiteButton"]:
+			var button := screen.find_child(name, true, false) as Control
+			if not button.is_visible_in_tree() or not card.grow(0.5).encloses(button.get_global_rect()):
+				m.append(tag + "%s is not in the card: %s" % [name, str(button.get_global_rect())])
+		if area.size.x < 240.0 or area.size.x > 560.0 or area.size.x > body * 0.5 + 0.5 or not card.grow(0.5).encloses(area):
+			m.append(tag + "column %s in a body %.0f wide" % [str(area), body])
+		for label: Label in box.find_children("*", "Label", true, false) + box.rows().map(func(r: Node) -> Array: return r.find_children("*", "Label", true, false)).reduce(func(a: Array, b: Array) -> Array: return a + b, []):
+			if not label.is_visible_in_tree():
+				continue
+			var rect := label.get_global_rect()
+			if label.get_theme_font_size("font_size") < 14 or rect.position.x < area.position.x - 0.5 or rect.end.x > area.end.x + 0.5 \
+					or label.get_visible_line_count() < label.get_line_count():
+				m.append(tag + "'%s' is small or cut: %s in %s" % [label.text, str(rect), str(area)])
+		if box.size.y > column.size.y + 0.5 and column.focus_mode != Control.FOCUS_ALL:
+			m.append(tag + "a box taller than its column must scroll by keyboard")
+		for i in 6:
+			var picker := screen.find_child("EchoPickerLabel%d" % (i + 1), true, false) as Label
+			for word in picker.text.split(" "):
+				if picker.size.x < picker.get_theme_font("font").get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, picker.get_theme_font_size("font_size")).x:
+					m.append(tag + "picker %d breaks the word %s in %.0f" % [i + 1, word, picker.size.x])
+		made[0].free()
+	return _done(m)
 
 
 static func _picker_buttons(screen: Node) -> Array:

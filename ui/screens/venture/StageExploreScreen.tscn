@@ -17,6 +17,8 @@
 
 [ext_resource type="Shader" path="res://ui/shared/hazard_face_mask.gdshader" id="13_face_mask"]
 [ext_resource type="PackedScene" path="res://ui/components/BondChoiceBar.tscn" id="14_choicebar"]
+[ext_resource type="Script" path="res://ui/components/ButtonPairIcon.gd" id="15_pairicon"]
+[ext_resource type="Texture2D" path="res://assets/ui/path_icons/icon_pause.svg" id="16_pause"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_face_mask"]
 shader = ExtResource("13_face_mask")
@@ -527,6 +529,16 @@ layout_mode = 2
 theme_type_variation = &"RealmModalPrimaryButton"
 text = "Advance →"
 
+[node name="AdvancePairIcon" type="TextureRect" parent="BottomHudRegion/ActionBar/AdvanceButton"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+mouse_filter = 2
+texture = ExtResource("16_pause")
+expand_mode = 1
+stretch_mode = 5
+script = ExtResource("15_pairicon")
+
 [node name="BeginButton" type="Button" parent="BottomHudRegion/ActionBar" unique_id=174936907]
 unique_name_in_owner = true
 visible = false
@@ -586,6 +598,7 @@ vertical_alignment = 1
 unique_name_in_owner = true
 visible = false
 modulate = Color(1, 1, 1, 0)
+accessibility_live = 1
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5

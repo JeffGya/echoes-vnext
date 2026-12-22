@@ -15,6 +15,7 @@ bg_color = Color(0.17254902, 0.18039216, 0.21176471, 1)
 [node name="BondChoiceBar" type="PanelContainer"]
 visible = false
 theme_type_variation = &"BondChoiceBarPanel"
+accessibility_live = 1
 script = ExtResource("1_bar")
 
 [node name="Row" type="HBoxContainer" parent="."]
@@ -53,7 +54,7 @@ vertical_alignment = 1
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
-theme_override_constants/separation = -3
+theme_override_constants/separation = -4
 
 [node name="NameLabel" type="Label" parent="Row/Who/TextColumn"]
 unique_name_in_owner = true

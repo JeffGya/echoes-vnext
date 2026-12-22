@@ -1,5 +1,6 @@
 [gd_scene load_steps=5 format=3 uid="uid://resolve_screen_001"]
 
+[ext_resource type="Script" path="res://ui/components/KeyboardScroll.gd" id="97_kbscroll"]
 [ext_resource type="Script" path="res://ui/screens/venture/ResolveScreen.gd" id="1_resolve"]
 [ext_resource type="PackedScene" path="res://ui/components/EffectChip.tscn" id="3_effectchip"]
 [ext_resource type="Script" path="res://ui/components/SafeAreaContainer.gd" id="4_safe"]
@@ -166,6 +167,8 @@ clip_contents = true
 [node name="ScrollContainer" type="ScrollContainer" parent="SafeFrame/CenterContainer/ResultCard/CardMargin/CardLayout/BodyViewport"]
 unique_name_in_owner = true
 follow_focus = true
+theme_type_variation = &"KeyboardScroll"
+script = ExtResource("97_kbscroll")
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0

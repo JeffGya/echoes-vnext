@@ -26,11 +26,17 @@ func fill(text: String, show_icon: bool, show_arrow: bool, p: Dictionary, logica
 	_arrow.custom_minimum_size = Vector2(icon, icon)
 	(_arrow.get_child(0) as Control).pivot_offset = Vector2(icon, icon) * 0.5
 	_label.text = text
+	_label.accessibility_name = ""
 	_label.add_theme_font_size_override("font_size", int(ShareSize.px(p, "bond_answer_chip_text", logical_height, 0.0208, 14.0, 20.0)))
 	reset_size()
 	_rise = ShareSize.px(p, "bond_answer_rise", logical_height, 0.0611, 33.0, 66.0)
 	size = get_combined_minimum_size()
 	return size
+
+
+## What a screen reader says instead of the shown text. Only the label carries it, so it is spoken once.
+func set_spoken(spoken: String) -> void:
+	_label.accessibility_name = "" if spoken == _label.text else spoken
 
 
 func place_still(at: Vector2) -> void:

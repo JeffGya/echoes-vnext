@@ -85,6 +85,9 @@ func present(interrupt: Dictionary, preview: Array, rescue_label: String, abando
 	var spoken := _fill_costs(costs_v if costs_v is Dictionary else {})
 	_choices.secondary_button().accessibility_name = ", ".join(PackedStringArray([rescue_label] + spoken[0]))
 	_choices.primary_button().accessibility_name = ", ".join(PackedStringArray([abandon_label] + spoken[1]))
+	var who_why := " ".join(PackedStringArray([who + ".", cause])).strip_edges()
+	_choices.secondary_button().accessibility_description = who_why
+	_choices.primary_button().accessibility_description = who_why
 	_refit()
 	accessibility_name = ". ".join(PackedStringArray([who, cause, line].filter(func(t: String) -> bool: return not t.is_empty())))
 	if not _shown:
@@ -174,7 +177,9 @@ func _fill_costs(costs: Dictionary) -> Array:
 	var back: Array = []
 	var keep: Array = []
 	var ase := int(rescue.get("ase", 0))
-	back.append(_cost(_cost_coin, ase > 0, "-%d" % ase))
+	_cost(_cost_coin, ase > 0, "-%d" % ase)
+	# The coin icon is silent, so the spoken cost names the currency (D-162).
+	back.append("-%d Ase" % ase if ase > 0 else "")
 	var ekwan := int(rescue.get("ekwan", 0))
 	_cost_ekwan.visible = ekwan > 0
 	_cost_ekwan.text = "-%d %s" % [ekwan, StageWhyText.text("ui", "answer_cost_ekwan")]
