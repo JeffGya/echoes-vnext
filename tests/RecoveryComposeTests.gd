@@ -1,6 +1,7 @@
 # res://tests/RecoveryComposeTests.gd
 # V2-BOND-004 B1 (D-23, D-68): the recovery slot keeps one entry per source. Real writers, real
 # data/balance.json, fixtures from BondCharTests (a friend pair, one Echo KO'd in a won fight).
+# The card/back tests below go through FlowRuntime and use each neighbour suite's harness.
 
 class_name RecoveryComposeTests
 extends RefCounted
@@ -16,6 +17,16 @@ const _TESTS: Array = [
 	"legacy_slot_composes",
 	"save_round_trip_and_repair_guard",
 	"expiry_per_source",
+	"return_home_card_is_withdrawal_once",
+	"replayed_return_card_is_withdrawal",
+	"back_before_fight_applies_nothing",
+	"back_before_fight_keeps_run_source",
+	"lost_fight_card_is_defeat",
+	"back_in_running_fight_is_defeat",
+	"all_benched_card_is_defeat",
+	"failed_charge_card_is_defeat",
+	"fallback_card_is_defeat",
+	"back_after_failed_retreat_is_defeat",
 ]
 
 const _T: int = 11
@@ -327,4 +338,250 @@ static func _t_expiry_per_source() -> Dictionary:
 	_tick(cs, echo)
 	BondCharTests._eq(errs, "shared survival gone after 2", _keys(echo), ["run.outcome"])
 	BondCharTests._eqn(errs, "run only", BondCharTests._mod(echo), [1.5, 1.0, 1])
+	return BondCharTests._res(errs)
+
+
+# ── which run modifier a move to the Sanctum writes ─────────────────────────
+
+static func _party(rt: FlowRuntime) -> Array:
+	var sanctum: Dictionary = rt.flow_ctx.save_data["sanctum"]
+	return (sanctum["roster"] as Array).filter(func(e: Dictionary) -> bool: return (sanctum["active_party_ids"] as Array).has(str(e["id"])))
+
+
+static func _run_entry(echo: Dictionary) -> Dictionary:
+	return ((echo.get("recovery_modifiers", {}) as Dictionary).get("sources", {}) as Dictionary).get("run.outcome", {})
+
+
+## Puts every party Echo away from base, so that a Sanctum tick would move it. Returns the values.
+static func _unsettle(rt: FlowRuntime) -> Array:
+	for echo: Dictionary in _party(rt):
+		var emo: Dictionary = echo["emotion"]
+		emo["morale_current"] = int(emo["morale_base"]) - 10
+		emo["fear_current"] = int(emo.get("fear_base", 0)) + 10
+	return _emotions(rt)
+
+
+static func _emotions(rt: FlowRuntime) -> Array:
+	return _party(rt).map(func(e: Dictionary) -> Array: return [int(e["emotion"]["morale_current"]), int(e["emotion"]["fear_current"])])
+
+
+static func _check_outcome(errs: Array, rt: FlowRuntime, outcome: String) -> void:
+	var rec := _rec(rt.config_service)
+	var morale := 1.0
+	var fear := 1.0
+	if outcome == "defeat":
+		fear = float(rec["modifier_defeat_fear_mul"])
+	else:
+		morale = float(rec["modifier_survived_morale_mul"])
+	var party := _party(rt)
+	if party.is_empty():
+		errs.append("setup: empty party")
+	for echo: Dictionary in party:
+		var id := str(echo["id"])
+		if not InstitutionService.find_institution_for_echo(id, rt.flow_ctx.save_data).is_empty():
+			errs.append("setup: %s has an institution, which changes the ticks" % id)
+		var entry := _run_entry(echo)
+		if entry.is_empty():
+			errs.append("%s has no run.outcome source" % id)
+			continue
+		BondCharTests._eqn(errs, "%s %s" % [id, outcome], [entry["morale_mul"], entry["fear_mul"], entry["ticks"]],
+			[morale, fear, int(rec["modifier_ticks_duration"])])
+
+
+## Dispatches the published action in `slot`. It must be flow.go_state to the Sanctum and must arrive.
+static func _press(errs: Array, rt: FlowRuntime, slot: String) -> void:
+	var action: Dictionary = (rt.flow_ctx.last_snapshot.get("actions", {}) as Dictionary).get(slot, {})
+	if str(action.get("type", "")) != "flow.go_state" or str(action.get("to", "")) != FlowStateIds.SANCTUM:
+		errs.append("setup: %s is not a move to the Sanctum: %s" % [slot, str(action)])
+		return
+	rt.dispatch(action)
+	BondCharTests._eq(errs, "state after " + slot, str(rt.flow_ctx.last_snapshot.get("type", "")), FlowStateIds.SANCTUM)
+
+
+static func _run_writes(rt: FlowRuntime) -> int:
+	return rt.logger.get_logs().filter(func(e: Dictionary) -> bool:
+		return str(e["type"]) == "emotion.recovery.modifier.composed" and str(e["data"].get("source", "")) == "run.outcome").size()
+
+
+static func _t_return_home_card_is_withdrawal_once() -> Dictionary:
+	var env := PendingResultTests._drive_withdrawal("rc_home")
+	if not bool(env.get("ok", false)):
+		return env
+	var errs: Array = []
+	var rt: FlowRuntime = env["runtime"]
+	var before := _unsettle(rt)
+	BondCharTests._eq(errs, "no run write before Continue", _run_writes(rt), 0)
+	_press(errs, rt, "cta.continue")
+	_check_outcome(errs, rt, "withdrawal")
+	BondCharTests._eq(errs, "one run write per party Echo", _run_writes(rt), _party(rt).size())
+	BondCharTests._eq(errs, "no second Sanctum tick", _emotions(rt), before)
+	return BondCharTests._res(errs)
+
+
+static func _t_replayed_return_card_is_withdrawal() -> Dictionary:
+	var env := PendingResultTests._drive_withdrawal("rc_replay")
+	if not bool(env.get("ok", false)):
+		return env
+	var errs: Array = []
+	var rt := PendingResultTests._reboot(str(env["save_path"]))
+	rt.dispatch({ "type": "flow.continue" })
+	BondCharTests._eq(errs, "replayed card", str(rt.flow_ctx.last_snapshot.get("data", {}).get("run_type", "")), "scout_return")
+	_press(errs, rt, "cta.continue")
+	_check_outcome(errs, rt, "withdrawal")
+	# The card is consumed: a second relaunch goes to the Sanctum and writes nothing.
+	var again := PendingResultTests._reboot(str(env["save_path"]))
+	again.dispatch({ "type": "flow.continue" })
+	BondCharTests._eq(errs, "state after the second relaunch", str(again.flow_ctx.last_snapshot.get("type", "")), FlowStateIds.SANCTUM)
+	BondCharTests._eq(errs, "run writes after the second relaunch", _run_writes(again), 0)
+	return BondCharTests._res(errs)
+
+
+## A real encounter entered by the real flow machine, before combat.init. {} if the setup failed.
+static func _enter_fight(tag: String) -> FlowRuntime:
+	var env := FlowFingerprintTests._setup_encounter(EncounterResolutionModes.COMBAT, tag)
+	if env.is_empty():
+		return null
+	var rt: FlowRuntime = env["runtime"]
+	rt.flow_ctx.encounter_ctx = null
+	rt.flow_ctx.encounter_machine = null
+	rt.flow_machine.transition(FlowStateIds.ENCOUNTER, rt.flow_ctx, rt.logger, 1, "test")
+	var ectx := rt.flow_ctx.encounter_ctx
+	if ectx == null or not ectx.combat_state.is_empty() or str(rt.flow_ctx.last_snapshot.get("type", "")) != FlowStateIds.ENCOUNTER:
+		return null
+	return rt
+
+
+static func _t_back_before_fight_applies_nothing() -> Dictionary:
+	var rt := _enter_fight("rc_back")
+	if rt == null:
+		return { "ok": false, "error": "setup: no pre-combat encounter" }
+	var errs: Array = []
+	var before := _unsettle(rt)
+	if _party(rt).is_empty():
+		errs.append("setup: empty party")
+	_press(errs, rt, "nav.back")
+	for echo: Dictionary in _party(rt):
+		BondCharTests._eq(errs, "%s run source" % echo["id"], _run_entry(echo), {})
+	BondCharTests._eq(errs, "emotion unchanged", _emotions(rt), before)
+	BondCharTests._eq(errs, "encounter cleared", rt.flow_ctx.encounter_ctx == null, true)
+	return BondCharTests._res(errs)
+
+
+static func _t_back_before_fight_keeps_run_source() -> Dictionary:
+	var rt := _enter_fight("rc_keep")
+	if rt == null:
+		return { "ok": false, "error": "setup: no pre-combat encounter" }
+	var errs: Array = []
+	var echo: Dictionary = _party(rt)[0]
+	EmotionRecoveryService.compose_modifier(echo, "run.outcome", 1.5, 1.0, 2, _lg(), _T)
+	var before := _slot(echo)
+	_press(errs, rt, "nav.back")
+	BondCharTests._eq(errs, "slot unchanged", _slot(_party(rt)[0]), before)
+	return BondCharTests._res(errs)
+
+
+static func _t_lost_fight_card_is_defeat() -> Dictionary:
+	var rt := _enter_fight("rc_lost")
+	if rt == null:
+		return { "ok": false, "error": "setup: no pre-combat encounter" }
+	var errs: Array = []
+	var ectx := rt.flow_ctx.encounter_ctx
+	rt.dispatch({ "type": "combat.init" })
+	# The real KO state, set directly: melee damage can be 0, so a played defeat is not certain.
+	for actor: Dictionary in ectx.actors:
+		if str(actor.get("faction", "")) == "echo":
+			actor["current_hp"] = 0
+			actor["is_dead"] = true
+	rt.dispatch({ "type": "combat.confirm_round" })
+	for _i in range(ectx.actors.size()):
+		if str(rt.flow_ctx.last_snapshot.get("type", "")) == FlowStateIds.RESOLVE:
+			break
+		rt.dispatch({ "type": "combat.next_actor" })
+	if PendingResultService.classify(rt.flow_ctx.last_snapshot) != PendingResultService.OUTCOME_DEFEAT:
+		var data: Dictionary = rt.flow_ctx.last_snapshot.get("data", {})
+		return { "ok": false, "error": "setup: no defeat card: type=%s run_type=%s victory=%s reason=%s" % [
+			str(rt.flow_ctx.last_snapshot.get("type", "")), str(data.get("run_type", "")),
+			str(data.get("victory", "")), str(ectx.combat_result.get("reason", ""))] }
+	_press(errs, rt, "cta.continue")
+	_check_outcome(errs, rt, "defeat")
+	return BondCharTests._res(errs)
+
+
+static func _t_back_in_running_fight_is_defeat() -> Dictionary:
+	var rt := _enter_fight("rc_running")
+	if rt == null:
+		return { "ok": false, "error": "setup: no pre-combat encounter" }
+	rt.dispatch({ "type": "combat.init" })
+	if rt.flow_ctx.encounter_ctx.combat_state.is_empty():
+		return { "ok": false, "error": "setup: combat.init made no combat state" }
+	var errs: Array = []
+	_press(errs, rt, "nav.back")
+	_check_outcome(errs, rt, "defeat")
+	return BondCharTests._res(errs)
+
+
+static func _t_all_benched_card_is_defeat() -> Dictionary:
+	var rt := StageBondInterruptTests._rt_second_stop(2, 1)
+	rt.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": "abandon" })
+	if str(rt.flow_ctx.last_snapshot.get("data", {}).get("run_type", "")) != "all_benched":
+		return { "ok": false, "error": "setup: no all_benched card" }
+	var errs: Array = []
+	_press(errs, rt, "cta.continue")
+	_check_outcome(errs, rt, "defeat")
+	return BondCharTests._res(errs)
+
+
+static func _t_failed_charge_card_is_defeat() -> Dictionary:
+	var env := Stage004SeamTests._boot_env("rc_charge")
+	if env.is_empty():
+		return { "ok": false, "error": "setup: realm not created" }
+	var rt: FlowRuntime = env["runtime"]
+	for echo: Dictionary in _party(rt):
+		EmotionService.init_echo(echo, _lg(), _T)
+	var stage: Dictionary = RealmService.selected_stage(rt.flow_ctx)
+	var explore_map: Dictionary = stage.get("explore_map", {})
+	var situations: Array = explore_map.get("situations", [])
+	situations.append({ "id": "sit_rc_charge", "resolved": false, "revealed": true, "is_objective": true, "objective_index": 0 })
+	explore_map["situations"] = situations
+	stage["explore_map"] = explore_map
+	RealmService.write_stage_back(rt.flow_ctx, stage)
+	rt._apply_action_outcome(rt._contact_controller().apply_contact_outcome(
+		{ "id": "sit_rc_charge", "role": "charge", "outcome": "failed" }, stage, explore_map, _T), _T)
+	if str(rt.flow_ctx.last_snapshot.get("data", {}).get("run_type", "")) != "contact_result":
+		return { "ok": false, "error": "setup: no contact_result card" }
+	var errs: Array = []
+	_press(errs, rt, "cta.continue")
+	_check_outcome(errs, rt, "defeat")
+	return BondCharTests._res(errs)
+
+
+static func _t_fallback_card_is_defeat() -> Dictionary:
+	var rt := _enter_fight("rc_fallback")
+	if rt == null:
+		return { "ok": false, "error": "setup: no pre-combat encounter" }
+	# Resolve entered with no result: nothing builds a card, so FlowResolveState makes the fallback.
+	rt.dispatch({ "type": "encounter.complete" })
+	var data: Dictionary = rt.flow_ctx.last_snapshot.get("data", {})
+	if str(rt.flow_ctx.last_snapshot.get("type", "")) != FlowStateIds.RESOLVE or data.has("encounter_id") \
+			or data.has("run_type") or PendingResultService.has_pending(rt.flow_ctx.save_data):
+		return { "ok": false, "error": "setup: not the fallback card: %s" % str(rt.flow_ctx.last_snapshot) }
+	var errs: Array = []
+	_press(errs, rt, "cta.continue")
+	_check_outcome(errs, rt, "defeat")
+	return BondCharTests._res(errs)
+
+
+static func _t_back_after_failed_retreat_is_defeat() -> Dictionary:
+	var rt := _enter_fight("rc_retreat_fail")
+	if rt == null:
+		return { "ok": false, "error": "setup: no pre-combat encounter" }
+	rt.flow_ctx.save_data["economy"]["ase"] = RetreatService.get_ase_cost(rt.config_service)
+	RetreatTests.force_chance(rt.flow_ctx, 0)
+	rt.dispatch({ "type": "encounter.retreat" })
+	var ectx := rt.flow_ctx.encounter_ctx
+	if ectx == null or ectx.combat_state.is_empty():
+		return { "ok": false, "error": "setup: the failed retreat did not start the fight" }
+	var errs: Array = []
+	_press(errs, rt, "nav.back")
+	_check_outcome(errs, rt, "defeat")
 	return BondCharTests._res(errs)

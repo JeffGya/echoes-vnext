@@ -221,18 +221,20 @@ func dispatch(action: Dictionary) -> Dictionary:
 				var to_state := str(action.get("to", ""))
 				to_state = _gate_state_for_keeper_intro(to_state)
 				if to_state == FlowStateIds.SANCTUM:
-					# V2-SANCTUM-001: defeat path — apply emotion modifiers + vow release on RESOLVE→SANCTUM.
+					# V2-SANCTUM-001: from RESOLVE or ENCOUNTER — emotion modifier (none before a fight starts) + vow release.
 					var _from_id: String = str(flow_machine._current_state_id)
 					if _from_id == FlowStateIds.RESOLVE or _from_id == FlowStateIds.ENCOUNTER:
-						# V2-COMBAT-001: defeat path — null ctx so re-entry initialises a fresh encounter.
-						# FIX (P4 review bug 2): the defeat RESOLVE→SANCTUM path skipped ally-field
+						var _modifier := _sanctum_return_modifier()
+						# V2-COMBAT-001: null ctx so re-entry initialises a fresh encounter.
+						# FIX (P4 review bug 2): this path skipped ally-field
 						# teardown entirely — clear before nulling ctx, mirroring the encounter.complete
 						# and _handle_complete_stage call sites, so a stale combat_intro_reason/offer
 						# never leaks onto the next unrelated encounter.
 						_recruitment_consequence_service().clear_ally_fields_if_present(t)
 						flow_ctx.encounter_ctx     = null
 						flow_ctx.encounter_machine = null
-						_emotion_consequence_service().apply_run_emotion_modifiers("defeat", t)
+						if not _modifier.is_empty():
+							_emotion_consequence_service().apply_run_emotion_modifiers(_modifier, t)
 						_vow_consequence_service().check_vow_release_condition(t)
 					else:
 						_emotion_consequence_service().apply_sanctum_emotion_tick(t)
@@ -911,7 +913,7 @@ func _apply_victory_return_to_explore(t: int) -> void:
 			_vow_consequence_service().check_vow_discovery(t)
 			# FIX (Codex review bug 1): this non-final-objective victory path nulled the
 			# encounter without clearing the encounter-scoped ally/intro fields, unlike the
-			# other teardown paths (defeat go_state→SANCTUM, retreat, encounter.complete,
+			# other teardown paths (flow.go_state→SANCTUM, retreat, encounter.complete,
 			# _handle_complete_stage). That left ally_consumed_in_encounter=true (and a stale
 			# combat_intro_reason) on explore_map, so a SECOND temporary ally earned later in
 			# the same multi-objective stage was seen as already-consumed and never joined the
@@ -974,6 +976,15 @@ func _handle_new_game(t: int) -> void:
 
 	# IMPORTANT: no transition has occurred yet when this runs, so refresh snapshot after mutation
 	flow_machine.refresh_snapshot(flow_ctx, logger, t)
+
+## Run modifier for flow.go_state from RESOLVE or ENCOUNTER to the Sanctum; "" for a fight not yet started.
+## Call it before encounter_ctx is cleared.
+func _sanctum_return_modifier() -> String:
+	if flow_ctx.encounter_ctx != null and flow_ctx.encounter_ctx.combat_state.is_empty():
+		return ""
+	if PendingResultService.classify(flow_ctx.last_snapshot) == PendingResultService.OUTCOME_WITHDRAWAL:
+		return "withdrawal"
+	return "defeat"
 
 ## V2-INFRA-003 Phase 4 Slice 9: _setup_keeper_intro_trial_encounter moved to
 ## KeeperIntroService.setup_trial_encounter() (see that file's header for the full "why" — this
@@ -1348,7 +1359,7 @@ func _handle_encounter_retreat(_action: Dictionary, t: int) -> void:
 		# Clear encounter context — no emotion drift on retreat.
 		# FIX (P4 review bug 2): retreat-success also skipped ally-field teardown — clear
 		# before nulling ctx, mirroring the encounter.complete / _handle_complete_stage /
-		# defeat go_state→SANCTUM call sites.
+		# flow.go_state→SANCTUM call sites.
 		_recruitment_consequence_service().clear_ally_fields_if_present(t)
 		flow_ctx.encounter_ctx    = null
 		flow_ctx.encounter_machine = null
