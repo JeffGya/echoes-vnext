@@ -383,6 +383,12 @@ static func _t_bond_notice_is_clear_of_the_path_hud_three_sizes() -> Dictionary:
 		_notice(m).size.y = 0.0
 		var screen := m[2] as StageExploreScreen
 		var rect := _notice(m).get_global_rect()
+		# The HUD sizes itself late: the notice follows it, with no new snapshot or layout.
+		var hud := screen.get_node("HudStrip") as Control
+		hud.offset_bottom += 20.0
+		if not is_equal_approx(_notice(m).get_global_rect().position.y, rect.position.y + 20.0):
+			errs.append("%s: the notice did not follow the HUD, %s" % [str(size), str(_notice(m).get_global_rect())])
+		hud.offset_bottom -= 20.0
 		var label := _notice(m).get_node("%NoticeLabel") as Label
 		var tag := "%s: notice %s" % [str(size), str(rect)]
 		if not Rect2(Vector2.ZERO, size).encloses(rect) or absf(rect.get_center().x - size.x * 0.5) > 1.0 \

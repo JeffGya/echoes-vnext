@@ -33,6 +33,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("bond_choice_ui/focus_keyboard_sanctum_and_advance_disabled", Callable(t, "_t_focus"))
 	runner.register_test("bond_choice_ui/waiting_ring_on_the_holder_static_when_reduced", Callable(t, "_t_waiting"))
 	runner.register_test("bond_choice_ui/hold_longer_than_the_cap_keeps_the_bar", Callable(t, "_t_hold_cap"))
+	runner.register_test("bond_choice_ui/second_snapshot_during_the_walk_keeps_the_stop_for_the_arrival", Callable(t, "_t_refresh_during_walk"))
 	runner.register_test("bond_choice_ui/reload_shows_the_bar_again_with_the_guard_armed", Callable(t, "_t_reload"))
 	runner.register_test("bond_choice_ui/real_dispatch_rescue_and_abandon_through_the_shell", Callable(t, "_t_dispatch"))
 	runner.register_test("bond_choice_ui/cause_and_costs_on_the_buttons_from_the_snapshot", Callable(t, "_t_costs"))
@@ -450,6 +451,64 @@ static func _t_waiting() -> Dictionary:
 	StopMarkMotion.reduced = false
 	m[0].free()
 	return { "ok": still, "error": "reduced motion: a static full ring and no tween" }
+
+
+## A travel snapshot of `bond` or of a held contact popup, then the same snapshot again (a bank timer, a pack move) before the walk ends.
+static func _walk_then_refresh(bond: bool) -> Array:
+	var m := StageHazardCueTests._parked()
+	var data := StageHazardUITests._data([])
+	var snap := _snap(bond)
+	for k: String in ["party_preview", "stop", "travel_why"]:
+		data[k] = snap["data"][k]
+	if bond:
+		data["bond_interrupt"] = snap["data"]["bond_interrupt"]
+	else:
+		data["contact_pending"] = { "id": "c0" }
+	data["turn_count"] = 1
+	data["party_pos"] = { "col": 2, "row": 1 }
+	data["traveled_path"] = StageHazardCueTests.PATH
+	var travel := { "type": "flow.stage_explore", "data": data, "actions": snap["actions"] }
+	var popups: Array = []
+	(m[1] as StageExploreScreen).modal_requested.connect(func(id: StringName, _p: Dictionary) -> void: popups.append(id))
+	(m[1] as StageExploreScreen).set_snapshot(travel)
+	# Two steps walked: the refresh must not clear them.
+	((m[1] as Node).get_node("%StepProgressBar") as Control).call("set_spent", 2)
+	(m[1] as StageExploreScreen).set_snapshot(travel.duplicate(true))
+	return [m, popups]
+
+
+static func _t_refresh_during_walk() -> Dictionary:
+	for choice: String in ["rescue", "abandon"]:
+		var m: Array = _walk_then_refresh(true)[0]
+		var screen := m[1] as StageExploreScreen
+		var bar := _bar(screen)
+		if bar.is_shown():
+			return StageStopUITests._fail(m, "the bar must wait for the party to arrive")
+		var spent := int((screen.get_node("%StepProgressBar") as Control).call("spent"))
+		if spent != 2:
+			return StageStopUITests._fail(m, "the walked steps stay spent, got %d" % spent)
+		(screen.get("_travel_tween") as Tween).custom_step(60.0)
+		if not bar.is_shown():
+			return StageStopUITests._fail(m, "the bar must be there when the walk ends")
+		var got: Array = []
+		screen.action_requested.connect(func(a: Dictionary) -> void: got.append(a))
+		var c := bar.choices()
+		c.guard_seconds = 0.0
+		(c.secondary_button() if choice == "rescue" else c.primary_button()).pressed.emit()
+		if got != [{ "type": "stage.bond_interrupt.resolve", "choice": choice }]:
+			return StageStopUITests._fail(m, "%s: want one answer, got %s" % [choice, str(got)])
+		m[0].free()
+	var held := _walk_then_refresh(false)
+	var m2: Array = held[0]
+	var popups: Array = held[1]
+	var advance := (m2[1] as Node).get_node("%AdvanceButton") as Button
+	if not popups.is_empty() or not advance.disabled:
+		return StageStopUITests._fail(m2, "mid-walk: no popup and no Advance, got %s" % str(popups))
+	((m2[1] as Node).get("_travel_tween") as Tween).custom_step(60.0)
+	if popups != [&"realm.contact"] or advance.disabled:
+		return StageStopUITests._fail(m2, "on arrival: the held popup once, and Advance as the snapshot says; got %s" % str(popups))
+	m2[0].free()
+	return { "ok": true }
 
 
 static func _t_hold_cap() -> Dictionary:

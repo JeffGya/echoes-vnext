@@ -131,6 +131,8 @@ var _last_played_snippet: String = ""
 # Baseline step budget for this turn (the diamonds the bar draws).
 var _step_budget: int = 0
 var _advance_pending: bool = false
+# From a travel snapshot until the walk gives input back: a later snapshot must not enable Advance in the middle of it.
+var _walk_holds_advance := false
 # Type of the currently-pending situation, used to gate the pre-combat transition beat.
 var _pending_sit_type: String = ""
 # Ambush hand-off (D-98): the id the screen already engaged, the banner delay, and the input lock.
@@ -168,7 +170,6 @@ var _answer_tending := false
 var _answer_open_overlay := true
 # A press that began while the moment ran finishes it and sends nothing.
 var _swallow_advance := false
-# The reduced-motion bond line stays on the label until the next Advance.
 var _tend_tween: Tween
 
 # ─── Board repaint guard ──────────────────────────────────────────────────────
@@ -360,6 +361,8 @@ func _ready() -> void:
 	_choice_bar.answered.connect(_on_bond_answered)
 	_action_bar.item_rect_changed.connect(_place_choice_bar)
 	_bar_slot.item_rect_changed.connect(_place_choice_bar)
+	for neighbour: Control in [_hud_strip, _pack_hud, _directive_badge]:
+		neighbour.item_rect_changed.connect(_replace_bond_notice)
 	_pack_hud.set_on_dark(true)
 	_pack_hud.toggle_requested.connect(func() -> void:
 		if not _ambush_locked:
@@ -390,9 +393,8 @@ func set_layout(layout: Dictionary) -> void:
 		var min_zoom := _min_zoom_for_span(_board_span_px)
 		camera.configure_zoom_range(min_zoom, _ZOOM_MAX, clampf(camera.zoom.x, min_zoom, _ZOOM_MAX))
 		camera.reclamp()
-	# Last, and only on a ready screen: a layout can arrive before the nodes, and the refit above must still run.
-	if _bond_notice != null and _bond_notice.visible:
-		_place_bond_notice()
+	# Last: a layout can arrive before the nodes, and the refit above must still run.
+	_replace_bond_notice()
 
 
 # The bark bubble is screen-space, so it follows the token only if it is re-anchored when the token
@@ -635,6 +637,7 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 		_cut_effects()
 		_stop_plan = _build_stop_plan(data)
 		travel_started.emit()
+		_walk_holds_advance = true
 
 		# An Advance locks the camera on the party. The lock stays after the walk, until the player
 		# taps away.
@@ -745,8 +748,9 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 		# _maybe_play_travel_snippet so it still presents here — not just during travel —
 		# while the exactly-once guard skips lingering/unchanged text on later rebuilds.
 		_maybe_play_travel_snippet(str(data.get("travel_snippet", "")))
-		# A popup or an ambush that comes with the answer waits for the ready beat.
-		if new_answer and (_explore_requests_modal(data, actions) or not _ambush_to_handle(data, actions).is_empty()):
+		# A snapshot in the middle of a walk replaces what the walk's end will show. A popup or an ambush that comes with
+		# the answer waits for the ready beat.
+		if _is_travelling() or (new_answer and (_explore_requests_modal(data, actions) or not _ambush_to_handle(data, actions).is_empty())):
 			_pending_overlay_data = data
 			_pending_overlay_actions = actions
 		else:
@@ -765,7 +769,9 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 	_step_budget = int(data.get("step_budget", 0))
 	if _step_budget > 0:
 		_step_budget_row.visible = true
-		_step_progress_bar.call("set_budget", _step_budget, _step_counts(data)[2])
+		# set_budget clears the spent steps and shows the crosses: a walk in progress keeps its row.
+		if is_travel or not _is_travelling():
+			_step_progress_bar.call("set_budget", _step_budget, _step_counts(data)[2])
 		if is_travel and float(_stop_plan.get("cross_at", -1.0)) >= 0.0:
 			_step_progress_bar.call("hide_crosses")
 	else:
@@ -788,7 +794,7 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 	var adv: Dictionary  = adv_v if adv_v is Dictionary else {}
 	_advance_allowed = not bool(adv.get("disabled", false))
 	_ambush_locked = not _ambush_to_handle(data, actions).is_empty()
-	_advance_btn.disabled = not _advance_allowed or is_travel or _ambush_locked
+	_advance_btn.disabled = not _advance_allowed or is_travel or _ambush_locked or (_walk_holds_advance and _is_travelling())
 	_return_btn.disabled = _ambush_locked or bond_pending
 	_answer_tending = bool(data.get("tending", false))
 	# During the answer's moment the button reads Advance; "Rest here" arrives with the ready beat (mockup v4).
@@ -910,6 +916,12 @@ func _show_bond_line() -> void:
 	var tone: String = str({ "closer": "positive", "apart": "negative" }.get(direction, "neutral"))
 	_bond_notice.show_line(line, tone, StopMarkMotion.reduced, _presentation)
 	_place_bond_notice()
+
+
+## Its neighbours size themselves late, so it follows them. A screen that is not ready has no notice yet.
+func _replace_bond_notice() -> void:
+	if _bond_notice != null and _bond_notice.visible:
+		_place_bond_notice()
 
 
 func _place_bond_notice() -> void:
@@ -2707,6 +2719,7 @@ func _play_cross_beat() -> void:
 
 
 func _on_input_ready() -> void:
+	_walk_holds_advance = false
 	_advance_btn.disabled = not _advance_allowed or _ambush_locked
 	if _advance_btn.visible and not _advance_btn.disabled and get_viewport().gui_get_focus_owner() == null:
 		_advance_btn.grab_focus()
