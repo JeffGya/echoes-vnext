@@ -1171,7 +1171,7 @@ static func _t_no_second_stop_after_resolve() -> Dictionary:
 static func _t_dispatch_count_and_action_listed() -> Dictionary:
 	var errs: Array = []
 	var labels: Array = FlowTransactionTests._dispatch_action_labels()
-	_eq(errs, "count", [labels.size(), FlowTransactionTests.EXPECTED_ACTION_COUNT], [96, 96])
+	_eq(errs, "count", [labels.size(), FlowTransactionTests.EXPECTED_ACTION_COUNT], [98, 98])
 	_eq(errs, "listed once", labels.count("stage.bond_interrupt.resolve"), 1)
 	return _res(errs)
 

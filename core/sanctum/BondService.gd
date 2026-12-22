@@ -500,6 +500,17 @@ static func pull_from_parts(parts: Dictionary, cfg: Dictionary) -> float:
 	return pull
 
 
+## The lowest friend strength whose bond term alone reaches the override band, so the friend is willing whatever
+## the lean, emotion and Judgment terms read. Read by the debug command `bond set ... close`.
+static func sure_override_strength(cfg: Dictionary) -> int:
+	var edges: Dictionary = _pull_cfg(cfg)
+	var weight: float = float((edges["weights"] as Dictionary)["bond"])
+	if weight <= 0.0:
+		return 100
+	var needed: int = int(ceil(float(edges["weak"]) / weight * 100.0 - PULL_EDGE_EPSILON))
+	return clampi(maxi(needed, int(_thresholds(cfg).get("friend_min", DEFAULT_FRIEND_MIN))), 0, 100)
+
+
 ## Band of a pull value. The weak edge is exclusive and the strong edge is inclusive.
 static func pull_band(pull: float, cfg: Dictionary) -> String:
 	var edges: Dictionary = _pull_cfg(cfg)

@@ -1043,7 +1043,7 @@ static func _t_spoken() -> Dictionary:
 			return StageStopUITests._fail(m, "each button says who and why: '%s'" % button.accessibility_description)
 	if not bar.choices().secondary_button().accessibility_name.contains("-6 Ase"):
 		return StageStopUITests._fail(m, "the cost is spoken with Ase: '%s'" % bar.choices().secondary_button().accessibility_name)
-	var bond_line := screen.get_node("%TravelSnippetLabel") as Label
+	var bond_line := screen.get_node("%BondNotice").get_node("%NoticeLabel") as Label
 	var chip := (m[1] as RealmShell).get_node("%CoinChip") as RisingChip
 	var chip_label := chip.get_node("ChipRow/ChipLabel") as Label
 	# 1 = polite (DisplayServer.AccessibilityLiveMode).

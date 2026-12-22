@@ -1,0 +1,24 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/components/PathNotice.gd" id="1_notice"]
+
+[node name="PathNotice" type="PanelContainer"]
+visible = false
+mouse_filter = 2
+theme_type_variation = &"SanctumNoticeNeutral"
+script = ExtResource("1_notice")
+
+[node name="NoticeMargin" type="MarginContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="NoticeLabel" type="Label" parent="NoticeMargin"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+accessibility_live = 1
+theme_type_variation = &"SanctumNoticeBody"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3

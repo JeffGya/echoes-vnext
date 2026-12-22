@@ -9,7 +9,7 @@ const SIZE := Vector2(1280, 720)
 static func register(runner: CoreTestRunner) -> void:
 	var t := load("res://tests/BondAnswerUITests.gd") as GDScript
 	for name: String in ["rescue_order_and_times", "slip_keeps_the_cell_and_the_steps", "turn_back_line_then_rescue", "no_fear_tag_without_fear",
-			"abandon_order_and_times", "coin_text_leaves_out_zero_parts", "bond_line_both_directions_and_none", "plays_once_and_a_refresh_ends_it",
+			"abandon_order_and_times", "coin_text_leaves_out_zero_parts", "bond_line_both_directions_and_none", "bond_notice_is_not_the_anansi_line_and_looks_by_direction", "bond_notice_is_clear_of_the_path_hud_three_sizes", "plays_once_and_a_refresh_ends_it",
 			"early_press_ends_it_and_sends_nothing", "a_hidden_moment_opens_no_popup", "reduced_motion_is_still", "resize_hide_and_free_end_it", "no_overlap_at_three_sizes"]:
 		runner.register_test("bond_choice_ui/answer_" + name, Callable(t, "_t_" + name))
 
@@ -113,6 +113,14 @@ static func _cell_pos(m: Array, cell: Dictionary) -> Vector2:
 
 static func _snippet(m: Array) -> Label:
 	return (m[2] as StageExploreScreen).get_node("%TravelSnippetLabel")
+
+
+static func _notice(m: Array) -> PathNotice:
+	return (m[2] as StageExploreScreen).get_node("%BondNotice")
+
+
+static func _notice_text(m: Array) -> String:
+	return (_notice(m).get_node("%NoticeLabel") as Label).text
 
 
 static func _shown_hp(card: EchoCardItem) -> String:
@@ -321,14 +329,77 @@ static func _t_bond_line_both_directions_and_none() -> Dictionary:
 		_show(m)
 		var at := [0.0]
 		_to(m, at, 0.69)
-		_eq(errs, direction + ": not before the bubbles", _snippet(m).visible, false)
+		_eq(errs, direction + ": not before the bubbles", _notice(m).visible, false)
 		_to(m, at, 0.71)
 		var want := "" if direction.is_empty() else StageWhyText.text("ui", "answer_bond_" + direction).replace("{a}", "Ama").replace("{b}", "Kofi")
-		_eq(errs, direction + ": line", _snippet(m).text if _snippet(m).visible else "", want)
+		_eq(errs, direction + ": line", _notice_text(m) if _notice(m).visible else "", want)
 		if not direction.is_empty() and (want.is_empty() or not want.contains("Ama")):
 			errs.append(direction + ": the label map has no line")
 		m[0].free()
 	return { "ok": errs.is_empty(), "error": "; ".join(PackedStringArray(errs)) }
+
+
+## D-169: a notification, never Anansi's travel line; closer and apart have their own notice look; it takes no input.
+static func _t_bond_notice_is_not_the_anansi_line_and_looks_by_direction() -> Dictionary:
+	var errs: Array = []
+	for case in [["closer", &"SanctumNoticePositive"], ["apart", &"SanctumNoticeNegative"], ["neither", &"SanctumNoticeNeutral"]]:
+		var direction: String = case[0]
+		var m := _setup(BondChoiceBarUITests._rt_met(3), "abandon")
+		var notice := _notice(m)
+		if direction == "neither":
+			# No words exist for it, so the neutral look is checked on the component.
+			notice.show_line("Ama", direction, true, {})
+		else:
+			_answer(m)["bond_change"] = { "a_id": "x", "b_id": "y", "a_name": "Ama", "b_name": "Kofi", "direction": direction }
+			_show(m)
+			var at := [0.0]
+			_to(m, at, 0.71)
+			var want := StageWhyText.text("ui", "answer_bond_" + direction).replace("{a}", "Ama").replace("{b}", "Kofi")
+			_eq(errs, direction + ": the notice holds the line", _notice_text(m), want)
+			_eq(errs, direction + ": Anansi never holds it", [_snippet(m).text == want, _snippet(m).visible], [false, false])
+		_eq(errs, direction + ": look", notice.theme_type_variation, case[1])
+		for node: Node in [notice] + notice.find_children("*", "Control", true, false):
+			_eq(errs, str(node.name) + " takes no input or focus", [(node as Control).mouse_filter, (node as Control).focus_mode], [Control.MOUSE_FILTER_IGNORE, Control.FOCUS_NONE])
+		var label := notice.get_node("%NoticeLabel") as Label
+		var back := Color((notice.get_theme_stylebox("panel") as StyleBoxFlat).bg_color, 1.0)
+		var ink := label.get_theme_color("font_color")
+		if label.accessibility_live != 1 or ResolveBondUITests._contrast(back.lerp(Color(ink, 1.0), ink.a), back) < 4.5:
+			errs.append(direction + ": the notice is spoken politely and readable")
+		m[0].free()
+	return { "ok": errs.is_empty(), "error": "; ".join(PackedStringArray(errs)) }
+
+
+static func _t_bond_notice_is_clear_of_the_path_hud_three_sizes() -> Dictionary:
+	var errs: Array = []
+	for size: Vector2 in SIZES:
+		var m := _setup(_rt_walk(4), "rescue", size)
+		_answer(m)["bond_change"] = { "a_id": "x", "b_id": "y", "a_name": "Adutwumwaa Acheampong", "b_name": "Kwabena Ofori-Atta", "direction": "closer" }
+		_show(m)
+		var at := [0.0]
+		_to(m, at, 0.71)
+		# No frame runs here, so the wrapped label and the panel are measured again by hand.
+		ResolveBondUITests._settle(m[0])
+		# A running game does this on the deferred minimum_size_changed.
+		_notice(m).size.y = 0.0
+		var screen := m[2] as StageExploreScreen
+		var rect := _notice(m).get_global_rect()
+		var label := _notice(m).get_node("%NoticeLabel") as Label
+		var tag := "%s: notice %s" % [str(size), str(rect)]
+		if not Rect2(Vector2.ZERO, size).encloses(rect) or absf(rect.get_center().x - size.x * 0.5) > 1.0 \
+				or label.get_theme_font_size("font_size") < 14 or label.get_visible_line_count() < label.get_line_count():
+			errs.append(tag + " is off centre, outside, small or cut")
+		for path: String in ["HudStrip", "%PackHudButton", "%DirectiveBadge", "%TravelSnippetLabel", "BottomHudRegion"]:
+			var other := (screen.get_node(path) as Control).get_global_rect()
+			if rect.intersects(other):
+				errs.append("%s on %s %s" % [tag, path, str(other)])
+		# The party and its stop mark are framed at the middle of the screen.
+		if rect.end.y > size.y * 0.3:
+			errs.append(tag + " reaches the party")
+		for key: String in (_barks(m).get("_card_popups") as Dictionary).keys():
+			if rect.intersects(_barks(m).card_bark_rect(key)):
+				errs.append(tag + " on a card bark")
+		m[0].free()
+	return { "ok": errs.is_empty(), "error": "; ".join(PackedStringArray(errs.slice(0, 6))) }
 
 
 static func _t_plays_once_and_a_refresh_ends_it() -> Dictionary:
@@ -429,11 +500,11 @@ static func _t_reduced_motion_is_still() -> Dictionary:
 		_shown_hp(_card(m, id)), _bubbles(m)], [true, _hp_text(m, id), (m[3]["data"]["card_barks"] as Array).size()])
 	_eq(errs, "still chip, no number", [coin.visible, coin.modulate.a, coin.get("_tween") == null,
 		((m[1] as RealmShell).get_node("%FeedbackLayer").get_child(0) as Control).visible], [true, 1.0, true, false])
-	_eq(errs, "still line", [_snippet(m).visible, _snippet(m).modulate.a], [true, 1.0])
+	_eq(errs, "still line", [_notice(m).visible, _notice(m).modulate.a], [true, 1.0])
 	_show(m)
-	_eq(errs, "a refresh keeps the chip and the line", [coin.visible, coin.position, _snippet(m).visible], [true, at_pos, true])
+	_eq(errs, "a refresh keeps the chip and the line", [coin.visible, coin.position, _notice(m).visible], [true, at_pos, true])
 	_advance(m).pressed.emit()
-	_eq(errs, "the next Advance clears them", [coin.visible, _snippet(m).visible], [false, false])
+	_eq(errs, "the next Advance clears them", [coin.visible, _notice(m).visible], [false, false])
 	m[0].free()
 	m = _setup(_rt_turn(), "abandon")
 	var turned: Dictionary = _answer(m)["turned_back"]
@@ -486,7 +557,10 @@ static func _t_no_overlap_at_three_sizes() -> Dictionary:
 		_to(m, at, 0.61)
 		_eq(errs, "fixture: the rescued Echo has the first card", _card(m, id).get_index(), 0)
 		var coin := _chip(m, "CoinChip")
-		var line := _snippet(m).get_global_rect()
+		ResolveBondUITests._settle(_notice(m).get_parent())
+		# A running game does this on the deferred minimum_size_changed.
+		_notice(m).size.y = 0.0
+		var line := _notice(m).get_global_rect()
 		var view := Rect2(Vector2.ZERO, size)
 		var bubbles: Array = []
 		for key: String in (_barks(m).get("_card_popups") as Dictionary).keys():

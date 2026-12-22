@@ -290,7 +290,7 @@ starts several Godot processes that write to disk. Do not run it next to anythin
 
 **Always run the FULL suite before committing.** This codebase has cross-cutting guards — a
 one-file change has broken tests in unrelated suites more than once (the dispatch-action count
-guard `flow_transaction/dispatch_action_count_is_96`, which counts the `match` labels in `FlowRuntime.dispatch` and went 83, 90, 92 in V2-ITEM-001b, then 94 and 95 in V2-WEAVE-003, then 96 in V2-BOND-004; and a UI test that wired nodes from another screen). Filter while iterating; never ship on a
+guard `flow_transaction/dispatch_action_count_is_98`, which counts the `match` labels in `FlowRuntime.dispatch` and went 83, 90, 92 in V2-ITEM-001b, then 94 and 95 in V2-WEAVE-003, then 96 and 98 in V2-BOND-004; and a UI test that wired nodes from another screen). Filter while iterating; never ship on a
 filtered run alone. The sharded run is a full run: since 2026-10-18 it also judges `movement_fallback`
 on the ledgers of all shards (see above), with the same verdict as the serial run. Choose one full mode
 (sharded or serial) and run it once.

@@ -169,7 +169,6 @@ var _answer_open_overlay := true
 # A press that began while the moment ran finishes it and sends nothing.
 var _swallow_advance := false
 # The reduced-motion bond line stays on the label until the next Advance.
-var _bond_line_still := false
 var _tend_tween: Tween
 
 # ─── Board repaint guard ──────────────────────────────────────────────────────
@@ -276,6 +275,7 @@ var _cam_focus := Vector2.ZERO
 @onready var _step_progress_bar:  Control        = %StepProgressBar
 @onready var _directive_badge:    PanelContainer = %DirectiveBadge
 @onready var _travel_snippet_lbl: Label          = %TravelSnippetLabel
+@onready var _bond_notice:        PathNotice     = %BondNotice
 @onready var _bark_layer:         Control        = %BarkPopupLayer
 @onready var _choice_container:   VBoxContainer  = %ChoiceButtonsContainer
 @onready var _choice_btn_0:       Button         = %ChoiceButton0
@@ -390,6 +390,9 @@ func set_layout(layout: Dictionary) -> void:
 		var min_zoom := _min_zoom_for_span(_board_span_px)
 		camera.configure_zoom_range(min_zoom, _ZOOM_MAX, clampf(camera.zoom.x, min_zoom, _ZOOM_MAX))
 		camera.reclamp()
+	# Last, and only on a ready screen: a layout can arrive before the nodes, and the refit above must still run.
+	if _bond_notice != null and _bond_notice.visible:
+		_place_bond_notice()
 
 
 # The bark bubble is screen-space, so it follows the token only if it is re-anchored when the token
@@ -532,6 +535,8 @@ func _enter_preview_mode(data: Dictionary, actions: Dictionary) -> void:
 	_step_budget_row.hide()
 	_directive_badge.hide()
 	_travel_snippet_lbl.hide()
+	if _bond_notice != null:
+		_bond_notice.clear()
 	_choice_container.visible = false
 	_transition_flash.modulate = Color(1, 1, 1, 0)
 	_prev_revealed_ids = {}
@@ -891,27 +896,25 @@ func _end_bond_answer_when_hidden() -> void:
 	if is_visible_in_tree() or not _answer_seen:
 		return
 	finish_bond_answer()
-	if not _bond_line_still and _snippet_tween != null and _snippet_tween.is_valid():
-		_snippet_tween.kill()
-		_travel_snippet_lbl.visible = false
+	_bond_notice.drop_moving()
 
 
-## The one line that names the bond change (D-143). It skips the once-only guard of the Anansi snippet on purpose: that
-## guard holds the last snapshot snippet, which this line is not.
+## The one line that names the bond change (D-143), as a notification: Anansi says nothing here (D-169).
 func _show_bond_line() -> void:
 	var change := _dict_or_empty(_answer.get("bond_change", {}))
-	var line := StageWhyText.text("ui", "answer_bond_" + str(change.get("direction", ""))) \
+	var direction := str(change.get("direction", ""))
+	var line := StageWhyText.text("ui", "answer_bond_" + direction) \
 		.replace("{a}", str(change.get("a_name", ""))).replace("{b}", str(change.get("b_name", "")))
-	if change.is_empty() or line.is_empty() or _ambush_running():
+	if change.is_empty() or line.is_empty():
 		return
-	if not StopMarkMotion.reduced:
-		_play_travel_snippet(line)
-		return
-	_play_travel_snippet("")
-	_bond_line_still = true
-	_travel_snippet_lbl.text = line
-	_travel_snippet_lbl.modulate = Color.WHITE
-	_travel_snippet_lbl.visible = true
+	var tone: String = str({ "closer": "positive", "apart": "negative" }.get(direction, "neutral"))
+	_bond_notice.show_line(line, tone, StopMarkMotion.reduced, _presentation)
+	_place_bond_notice()
+
+
+func _place_bond_notice() -> void:
+	var screen_v: Variant = _layout.get("logical_size", size)
+	_bond_notice.place(screen_v, _hud_strip.get_global_rect(), _pack_hud.get_global_rect(), _directive_badge.get_global_rect())
 
 
 ## "Rest here" answers its press with a small pulse (mockup tend()).
@@ -1963,7 +1966,6 @@ func _maybe_play_travel_snippet(snippet: String, delay: float = 0.0) -> void:
 
 ## Ghost-text snippet fading in/out during the travel tween. No-op when empty.
 func _play_travel_snippet(snippet: String, delay: float = 0.0) -> void:
-	_bond_line_still = false
 	if _snippet_tween != null and _snippet_tween.is_valid():
 		_snippet_tween.kill()
 	if snippet.is_empty():
@@ -2718,9 +2720,7 @@ func _cut_effects() -> void:
 	if camera != null:
 		camera.cancel_shake()
 	_step_progress_bar.call("show_crosses")
-	if _bond_line_still:
-		_bond_line_still = false
-		_travel_snippet_lbl.visible = false
+	_bond_notice.cut(_pres("reduced_motion_fade_seconds", 0.15))
 	if _snippet_tween != null and _snippet_tween.is_valid():
 		_snippet_tween.kill()
 		if _travel_snippet_lbl.visible and _travel_snippet_lbl.modulate.a > 0.0:

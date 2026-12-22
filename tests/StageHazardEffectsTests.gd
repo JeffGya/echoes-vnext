@@ -567,8 +567,8 @@ static func _t_slip_distance() -> Dictionary:
 
 
 static func _t_no_action() -> Dictionary:
-	if FlowTransactionTests.EXPECTED_ACTION_COUNT != 96:
-		return _fail("dispatch action count moved to %d; B5 adds no action (95, then 96 at V2-BOND-004 C4)" % FlowTransactionTests.EXPECTED_ACTION_COUNT)
+	if FlowTransactionTests.EXPECTED_ACTION_COUNT != 98:
+		return _fail("dispatch action count moved to %d; B5 adds no action (95, then 96 at V2-BOND-004 C4, then 98 at D-168)" % FlowTransactionTests.EXPECTED_ACTION_COUNT)
 	return {"ok": true}
 
 

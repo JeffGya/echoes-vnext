@@ -641,6 +641,12 @@ func dispatch(action: Dictionary) -> Dictionary:
 			"debug.emotion.set":
 				_apply_action_outcome(_debug_controller().handle_emotion_set(action, t), t)
 
+			"debug.bond.set":
+				_apply_action_outcome(_debug_controller().handle_bond_set(action, t), t)
+
+			"debug.bond.list":
+				_apply_action_outcome(_debug_controller().handle_bond_list(t), t)
+
 			"debug.stop_short.set":
 				_apply_action_outcome(_debug_controller().handle_stop_short_set(action, t), t)
 

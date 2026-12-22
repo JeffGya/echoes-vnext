@@ -17,6 +17,7 @@
 
 [ext_resource type="Shader" path="res://ui/shared/hazard_face_mask.gdshader" id="13_face_mask"]
 [ext_resource type="PackedScene" path="res://ui/components/BondChoiceBar.tscn" id="14_choicebar"]
+[ext_resource type="PackedScene" path="res://ui/components/PathNotice.tscn" id="17_notice"]
 [ext_resource type="Script" path="res://ui/components/ButtonPairIcon.gd" id="15_pairicon"]
 [ext_resource type="Texture2D" path="res://assets/ui/path_icons/icon_pause.svg" id="16_pause"]
 
@@ -593,6 +594,10 @@ theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.816, 0.753, 0.627, 1.0)
 text = "Directive"
 vertical_alignment = 1
+
+[node name="BondNotice" parent="." instance=ExtResource("17_notice")]
+unique_name_in_owner = true
+layout_mode = 0
 
 [node name="TravelSnippetLabel" type="Label" parent="." unique_id=5100000020]
 unique_name_in_owner = true
