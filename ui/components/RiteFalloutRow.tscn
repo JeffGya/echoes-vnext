@@ -25,7 +25,6 @@ theme_override_constants/separation = 10
 
 [node name="RowName" type="Label" parent="Line/RowText"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(110, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
@@ -33,12 +32,10 @@ theme_type_variation = &"RiteFalloutName"
 text = "Echo"
 autowrap_mode = 3
 
-[node name="RowMarks" type="HFlowContainer" parent="Line/RowText"]
+[node name="RowMarks" type="HBoxContainer" parent="Line/RowText"]
 layout_mode = 2
-size_flags_horizontal = 3
 size_flags_vertical = 4
-theme_override_constants/h_separation = 10
-theme_override_constants/v_separation = 0
+theme_override_constants/separation = 10
 
 [node name="RowTier" type="Label" parent="Line/RowText/RowMarks"]
 unique_name_in_owner = true
@@ -51,3 +48,4 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"RiteFalloutItalic"
 text = ""
+autowrap_mode = 3

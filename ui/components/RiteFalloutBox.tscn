@@ -6,6 +6,7 @@
 
 [node name="RiteFalloutBox" type="PanelContainer"]
 theme_type_variation = &"RiteFalloutBox"
+mouse_filter = 1
 accessibility_live = 1
 script = ExtResource("1_box")
 

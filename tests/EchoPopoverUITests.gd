@@ -106,6 +106,13 @@ static func _pop(shell: Node) -> EchoPopover:
 	return shell.get_node("%EchoPopover") as EchoPopover
 
 
+## Content of a scroll area that would keep a finger drag from it. Buttons keep their own press.
+static func _drag_blockers(scroll: Node) -> Array:
+	return scroll.find_children("*", "Control", true, false).filter(func(c: Control) -> bool:
+			return c.mouse_filter == Control.MOUSE_FILTER_STOP and not (c is BaseButton or c is ScrollBar)) \
+		.map(func(c: Node) -> String: return str(c.name))
+
+
 static func _key(code: Key, pressed: bool) -> InputEventKey:
 	var ev := InputEventKey.new()
 	ev.keycode = code
@@ -853,6 +860,9 @@ static func _t_keyboard_scroll() -> Dictionary:
 	_send(vp, KEY_TAB)
 	if vp.gui_get_focus_owner() != close or scroll.draw_focus_border:
 		return StageStopUITests._fail(m, "Tab returns to close: no trap, and no ring left behind")
+	var blocked := _drag_blockers(scroll)
+	if not blocked.is_empty():
+		return StageStopUITests._fail(m, "these stop a finger drag: %s" % str(blocked))
 	_send(vp, KEY_TAB)
 	_send(vp, KEY_ESCAPE)
 	if pop.is_open():

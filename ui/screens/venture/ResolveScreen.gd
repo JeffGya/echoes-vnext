@@ -151,6 +151,7 @@ var _awaiting_seen := false
 var _motion_final: Callable = Callable()
 # The retreat and standoff cards have no body: the card shrinks to its header and button.
 var _compact_card := false
+var _above_bar := false  # the forced-leave card ends above the party bar, so the Out cards show
 var _compact_size := Vector2(600, 320)
 var _item_lines := 0
 var _card_width := 680.0
@@ -200,6 +201,7 @@ func _clear() -> void:
 	_outcome_line.visible = false
 	_standoff_lines.visible = false
 	_compact_card = false
+	_above_bar = false
 	_body_viewport.visible = true
 	_header_separator.visible = true
 	_stop_motion()
@@ -1002,6 +1004,7 @@ func _render_scout_return(data: Dictionary, actions: Dictionary) -> void:
 	for actor in _actor_rows(data):
 		_add_actor_line(actor)
 
+	_above_bar = all_benched
 	if all_benched:
 		_change_line.text = CarriedHomePresentation.ALL_BENCHED_LINE
 		_change_line.visible = true
@@ -1313,6 +1316,25 @@ func _apply_profile_size() -> void:
 		_:
 			_set_result_card_size(Vector2(680, CARD_BASE_HEIGHT + items_grow))
 			_body_viewport.custom_minimum_size = Vector2(0, 210.0 + items_grow)
+	if _above_bar:
+		_fit_above_bar()
+
+## Moves the card up, and takes height from the body only if it must, so it ends above the party bar (`bottom_bar_height`, from
+## the shell). The gap under the card is the safe margin.
+func _fit_above_bar() -> void:
+	var bar := float(_layout.get("bottom_bar_height", 0.0))
+	if bar <= 0.0:
+		return
+	var screen_h: float = (_layout.get("logical_size", size) as Vector2).y
+	var top := float(_safe_frame.get_theme_constant("margin_top"))
+	var bottom := float(_safe_frame.get_theme_constant("margin_bottom"))
+	var height := _result_card.offset_bottom - _result_card.offset_top
+	var room := screen_h - bar - bottom - top
+	var fitted := minf(height, room)
+	var from_centre := floorf((room - fitted) * 0.5) - (screen_h - top - bottom) * 0.5
+	_result_card.offset_top = from_centre
+	_result_card.offset_bottom = from_centre + fitted
+	_body_viewport.custom_minimum_size.y -= height - fitted
 
 ## Card growth for `lines` lines of item tiles: `line_units` each, at most `room` (the safe frame less the base
 ## card), never below 0. The card body scrolls for the rest. Pure.

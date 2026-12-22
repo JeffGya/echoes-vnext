@@ -30,6 +30,9 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("resolve_bond_ui/status_and_bond_colours_hold_wcag_contrast", Callable(ResolveBondUITests, "_t_text_contrast"))
 	runner.register_test("resolve_bond_ui/echo_row_has_no_status_colour", Callable(ResolveBondUITests, "_t_row_ink"))
 	runner.register_test("resolve_bond_ui/card_body_takes_focus_and_scrolls_by_keyboard_only_when_there_is_more", Callable(ResolveBondUITests, "_t_keyboard_scroll"))
+	runner.register_test("resolve_bond_ui/forced_leave_card_ends_above_the_party_bar", Callable(ResolveBondUITests, "_t_above_bar"))
+	runner.register_test("resolve_bond_ui/arrows_on_a_focused_child_do_not_scroll_the_body", Callable(ResolveBondUITests, "_t_keys_from_child"))
+	runner.register_test("resolve_bond_ui/a_finger_drag_on_card_content_reaches_the_scroll_area", Callable(ResolveBondUITests, "_t_drag_through"))
 
 
 static func _mount(size: Vector2 = Vector2(1280, 720)) -> Array:
@@ -520,11 +523,7 @@ static func _t_keyboard_scroll() -> Dictionary:
 	var data := _forced_leave_data()
 	var short_m := _mount()
 	(short_m[1] as ResolveScreen).set_snapshot(_card(data))
-	ThreadStringUITests._force_layout(short_m[1])
-	# No frame runs here, so a wrapped line keeps the height it had at width 1: measure it again at its real width.
-	for label: Label in (short_m[1] as Node).find_children("*", "Label", true, false):
-		label.update_minimum_size()
-	ThreadStringUITests._force_layout(short_m[1])
+	_settle(short_m[1])
 	var short_scroll := (short_m[1] as Node).get_node("%ScrollContainer") as KeyboardScroll
 	if short_scroll.can_scroll() or short_scroll.focus_mode != Control.FOCUS_NONE:
 		return _fail(short_m, "a short card body takes no focus: max %s page %s" % [str(short_scroll.get_v_scroll_bar().max_value), str(short_scroll.get_v_scroll_bar().page)])
@@ -539,7 +538,7 @@ static func _t_keyboard_scroll() -> Dictionary:
 	var screen := m[1] as ResolveScreen
 	screen.set_snapshot(_card(long))
 	screen.skip_motion()
-	ThreadStringUITests._force_layout(screen)
+	_settle(screen)
 	var vp := m[0] as Viewport
 	var scroll := screen.get_node("%ScrollContainer") as KeyboardScroll
 	if not scroll.can_scroll() or scroll.focus_mode != Control.FOCUS_ALL:
@@ -562,3 +561,95 @@ static func _t_keyboard_scroll() -> Dictionary:
 		return _fail(m, "Tab must leave the body")
 	m[0].free()
 	return { "ok": true }
+
+
+## The forced-leave card ends above the shell's party bar, so the Out cards show. Real shell, real modal host (D-117 keeps the other cards).
+static func _t_above_bar() -> Dictionary:
+	var data := _forced_leave_data()
+	var third: Dictionary = (data["actors"][0] as Dictionary).duplicate()
+	third["id"] = "third"
+	(data["actors"] as Array).append(third)
+	data["thread_marked"] = true
+	for size: Vector2i in [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		var m := StageStopUITests._mount(EchoPopoverUITests.RealmShellScene, size)
+		var shell := m[1] as RealmShell
+		var host := preload("res://ui/components/ModalHost.tscn").instantiate() as ModalHost
+		(m[0] as Node).add_child(host)
+		shell.modal_requested.connect(func(id: StringName, payload: Dictionary) -> void:
+			host.present_modal_for_id(id, shell.modal_scene_for(id), payload))
+		shell.set_layout(ResponsiveLayoutController.calculate_layout(Vector2(size)))
+		shell.set_snapshot(_card(data))
+		_settle(m[0])
+		var screen := host.get("_active_modal") as ResolveScreen
+		if screen == null:
+			return _fail(m, "%s: no Resolve card" % str(size))
+		var card := (screen.get_node("%ResultCard") as Control).get_global_rect()
+		var bar_top := (shell.get_node("%PathBand") as Control).get_global_rect().position.y
+		var button := (screen.get_node("%SanctumButton") as Control).get_global_rect()
+		if card.end.y > bar_top + 0.5 or card.position.y < 0.0 or not card.grow(0.5).encloses(button):
+			return _fail(m, "%s: card %s, bar at %.0f, button %s" % [str(size), str(card), bar_top, str(button)])
+		var scroll := screen.get_node("%ScrollContainer") as KeyboardScroll
+		# The earnings list opens by itself only the first time a player ever sees one; every later card has it closed.
+		if (screen.get_node("%ChevronLabel") as Label).text == "▴":
+			(screen.get_node("%EarningsSummary") as Button).pressed.emit()
+			_settle(m[0])
+		if size.y == 720 and scroll.can_scroll():
+			return _fail(m, "1280x720 shows three Echoes without a scroll: max %s page %s" % [str(scroll.get_v_scroll_bar().max_value), str(scroll.get_v_scroll_bar().page)])
+		# A card that is not the forced leave keeps its place in the middle.
+		screen.set_snapshot(ResolvePayoutUITests._snap([]))
+		_settle(m[0])
+		card = (screen.get_node("%ResultCard") as Control).get_global_rect()
+		if absf(card.get_center().y - float(size.y) * 0.5) > 1.0:
+			return _fail(m, "%s: a normal card left the middle: %s" % [str(size), str(card)])
+		m[0].free()
+	return { "ok": true }
+
+
+## A long forced-leave card, laid out so it scrolls.
+static func _long_card() -> Array:
+	var data := _forced_leave_data()
+	for i in range(30):
+		var row: Dictionary = (data["actors"][0] as Dictionary).duplicate()
+		row["id"] = "extra%d" % i
+		(data["actors"] as Array).append(row)
+	var m := _mount()
+	(m[1] as ResolveScreen).set_snapshot(_card(data))
+	(m[1] as ResolveScreen).skip_motion()
+	_settle(m[1])
+	return m
+
+
+static func _t_keys_from_child() -> Dictionary:
+	var m := _long_card()
+	var screen := m[1] as ResolveScreen
+	var scroll := screen.get_node("%ScrollContainer") as KeyboardScroll
+	(screen.get_node("%EarningsSummary") as Button).grab_focus()
+	var before := scroll.scroll_vertical
+	# The key as it bubbles up from the child. Sent straight to the area, so the engine's follow-focus cannot move it.
+	scroll._gui_input(EchoPopoverUITests._key(KEY_DOWN, true))
+	if not scroll.can_scroll() or scroll.scroll_vertical != before:
+		return _fail(m, "a key from a focused child scrolled the card: %d to %d" % [before, scroll.scroll_vertical])
+	m[0].free()
+	return { "ok": true }
+
+
+static func _t_drag_through() -> Dictionary:
+	var m := _long_card()
+	var blocked := EchoPopoverUITests._drag_blockers((m[1] as Node).get_node("%ScrollContainer"))
+	if not blocked.is_empty():
+		return _fail(m, "these stop a finger drag: %s" % str(blocked))
+	m[0].free()
+	return { "ok": true }
+
+
+## No frame runs here, so a wrapped line keeps the height it had at width 1: measure it again at its real width.
+static func _settle(root: Node) -> void:
+	ThreadStringUITests._force_layout(root)
+	for label: Label in root.find_children("*", "Label", true, false):
+		label.update_minimum_size()
+	# An anchored control outside a Container keeps the size it grew to until an offset changes.
+	for control: Control in root.find_children("*", "Control", true, false):
+		if not control.get_parent() is Container and not control.top_level:
+			control.offset_bottom += 1.0
+			control.offset_bottom -= 1.0
+	ThreadStringUITests._force_layout(root)

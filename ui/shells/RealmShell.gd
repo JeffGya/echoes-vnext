@@ -138,7 +138,7 @@ func set_layout(layout: Dictionary) -> void:
 		_resolve_overlay.call("set_layout", _layout)
 	if _active_modal_id != &"" and _can_refresh_active_modal_on_layout():
 		var payload := _active_modal_payload.duplicate(true)
-		payload["layout"] = _layout.duplicate(true)
+		payload["layout"] = _modal_layout()
 		modal_requested.emit(_active_modal_id, payload)
 
 func modal_scene_for(_modal_id: StringName) -> PackedScene:
@@ -1102,8 +1102,15 @@ func _on_overlay_modal_requested(modal_id: StringName, payload: Dictionary) -> v
 
 func _emit_realm_modal(modal_id: StringName, payload: Dictionary) -> void:
 	var next_payload := payload.duplicate(true)
-	next_payload["layout"] = _layout.duplicate(true)
+	next_payload["layout"] = _modal_layout()
 	modal_requested.emit(modal_id, next_payload)
+
+
+## The layout a modal gets, with the height of the party bar from the screen bottom.
+func _modal_layout() -> Dictionary:
+	var layout := _layout.duplicate(true)
+	layout["bottom_bar_height"] = -_path_band.offset_top
+	return layout
 
 func on_modal_accepted(modal_id: StringName, payload: Dictionary) -> void:
 	if _popover != null:

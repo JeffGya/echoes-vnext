@@ -31,7 +31,7 @@ static func register(runner: CoreTestRunner) -> void:
 			"realm_block_no_ids", "realm_block_bead_size",
 			"fit_count", "fit_height_branches", "fit_relayout", "fit_weave_unchanged", "pin_centred_on_rope",
 			"weave_rope_in_right_lane_outside_card", "weave_pin_top_share_and_floor_cap", "weave_rope_runs_past_bottom", "weave_rope_scrolls_out_of_top",
-			"weave_tag_outside_card", "weave_fallout_follows_echo", "weave_fallout_fits", "sanctum_rope_lane_same_x_as_weave",
+			"weave_tag_outside_card", "weave_fallout_follows_echo", "weave_fallout_fits", "weave_fallout_hides_on_loose_inspect", "weave_fallout_sizes_and_columns", "sanctum_rope_lane_same_x_as_weave",
 			"keeper_intro_thread_on_rope", "keeper_intro_lane_by_step", "keeper_intro_unknown_virtue_no_bead",
 			"approved_copy", "no_working_marks_in_ui"]:
 		runner.register_test("thread_string_ui/" + n, Callable(script, "_t_" + n))
@@ -788,7 +788,7 @@ static func _preview(names: Array, more: int) -> Dictionary:
 	var rows: Array = []
 	for i in names.size():
 		var effect: String = "unsettled" if i == 1 else "strain"
-		rows.append({ "echo_id": "o%d" % i, "name": names[i], "tier": 1, "tier_name": ["Trusted", "Rival", "Familiar", "Friendly"][i % 4],
+		rows.append({ "echo_id": "o%d" % i, "name": names[i], "tier": 1, "tier_name": BondService.TIER_NAMES[[8, 1, 6, 7][i % 4]],
 				"bond_type": ["friend", "rival", "neutral", "friend"][i % 4], "effect": effect, "effect_text": words[effect] })
 	var out := { "title": words["title"], "title_note": words["title_note"], "heading": words["heading"], "note": words["note"], "rows": rows, "more": more }
 	if more > 0:
@@ -838,6 +838,9 @@ static func _t_weave_fallout_follows_echo() -> Dictionary:
 	var style := box.get_theme_stylebox("panel") as StyleBoxFlat
 	if style == null or style.border_width_left < 1 or style.border_color.a < 1.0:
 		m.append("the box needs a solid border")
+	screen.call("set_snapshot", _fallout_snap("echo.secret.0", "Efua", previews))
+	if box.mouse_filter != Control.MOUSE_FILTER_PASS or not EchoPopoverUITests._drag_blockers(column).is_empty():
+		m.append("a finger drag must reach the column: %s" % str(EchoPopoverUITests._drag_blockers(column)))
 	var aftermath := _fallout_snap("echo.secret.0", "Efua", previews)
 	aftermath["data"]["phase"] = "aftermath"
 	for case in [["no data for this Echo", _fallout_snap("echo.secret.2", "Yaw", previews)], ["no key", _rite_snap("echo.secret.0", "id.a")], ["after the rite began", aftermath]]:
@@ -893,6 +896,57 @@ static func _t_weave_fallout_fits() -> Dictionary:
 			for word in picker.text.split(" "):
 				if picker.size.x < picker.get_theme_font("font").get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, picker.get_theme_font_size("font_size")).x:
 					m.append(tag + "picker %d breaks the word %s in %.0f" % [i + 1, word, picker.size.x])
+		made[0].free()
+	return _done(m)
+
+
+static func _t_weave_fallout_hides_on_loose_inspect() -> Dictionary:
+	var made := _make_weave_screen(Vector2i(1280, 720))
+	if made.is_empty():
+		return { "ok": false, "error": "fixture host missing" }
+	var screen: Control = made[1]
+	var snap := _fallout_snap("echo.secret.0", "Efua", { "echo.secret.0": _preview(["Sena"], 0) })
+	snap["data"]["thread_loose"] = [_entry(9, "truth", "broken", "loose", "")]
+	screen.call("set_snapshot", snap)
+	var column := screen.find_child("FalloutScroll", true, false) as Control
+	var line := screen.find_child("CandidateName1", true, false) as Label
+	var before := [line.text, line.is_visible_in_tree()]
+	var m: Array = []
+	# Press the loose Thread, then press it again.
+	for want: bool in [false, true]:
+		screen.call("_on_thread_bead_pressed", 9, ThreadSlotItem.STATE_LOOSE)
+		if column.visible != want or [line.text, line.is_visible_in_tree()] != before:
+			m.append("after the press: box %s (want %s), invitation line %s" % [column.visible, want, line.text])
+	made[0].free()
+	return _done(m)
+
+
+## Sizes are shares of the height with floor and cap; the level word and the effect each start at one x in every row.
+static func _t_weave_fallout_sizes_and_columns() -> Dictionary:
+	var m: Array = []
+	# [window, name px, text px, initials side]
+	for case in [[Vector2i(960, 540), 14, 14, 28.0], [Vector2i(1280, 720), 16, 14, 32.0], [Vector2i(1920, 1080), 24, 21, 48.0]]:
+		var made := _make_weave_screen(case[0])
+		if made.is_empty():
+			return { "ok": false, "error": "fixture host missing" }
+		var screen: Control = made[1]
+		screen.call("set_snapshot", _fallout_snap("echo.secret.0", "Efua", { "echo.secret.0": _preview(["Sena", "Kwabena Ofori-Atta", "Yaa"], 0) }))
+		_force_layout(screen)
+		var box := screen.find_child("FalloutBox", true, false) as RiteFalloutBox
+		var tier_x: Array = []
+		var effect_x: Array = []
+		for row: RiteFalloutRow in box.rows():
+			var row_name := row.find_child("RowName", true, false) as Label
+			var tier := row.find_child("RowTier", true, false) as Label
+			var effect := row.find_child("RowEffect", true, false) as Label
+			var initials := row.find_child("RowInitials", true, false) as Control
+			var got := [row_name.get_theme_font_size("font_size"), tier.get_theme_font_size("font_size"), effect.get_theme_font_size("font_size"), initials.custom_minimum_size.x]
+			if got != [case[1], case[2], case[2], case[3]]:
+				m.append("%s: sizes %s" % [str(case[0]), str(got)])
+			tier_x.append(roundi(tier.global_position.x))
+			effect_x.append(roundi(effect.global_position.x))
+		if tier_x.count(tier_x[0]) != 3 or effect_x.count(effect_x[0]) != 3 or effect_x[0] <= tier_x[0]:
+			m.append("%s: columns at %s and %s" % [str(case[0]), str(tier_x), str(effect_x)])
 		made[0].free()
 	return _done(m)
 
