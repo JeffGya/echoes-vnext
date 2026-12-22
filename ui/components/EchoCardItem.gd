@@ -28,6 +28,8 @@ const _SPIRIT_PANEL_STYLE: StyleBox = preload("res://ui/components/EchoCardSpiri
 # Mist Blue accent border applied only to the combat RECRUITED_ALLY slot. Authored declaratively
 # as a standalone StyleBox resource; script only toggles it on for the ally variant.
 const _ALLY_PANEL_STYLE: StyleBox = preload("res://ui/components/EchoCardAllyAccent.tres")
+# The empty health bar of those two cards: the colour a plain card shows, but opaque, so the board behind cannot darken it.
+const _DARK_HP_BACK: StyleBox = preload("res://ui/components/EchoCardDarkHpBack.tres")
 # The waiting ring takes its colour here (D-65): gold on an Echo card, ink on the parchment party card.
 const _WAIT_GOLD := Color(0.831, 0.686, 0.216, 1.0)
 const _WAIT_INK := Color(0.239, 0.157, 0.09, 1.0)
@@ -90,6 +92,7 @@ var out_drop_px := 0.0
 const _OUT_PORTRAIT_MIX := 0.25
 const _OUT_HP_ALPHA := 0.7
 var _bond_tag_counts: Dictionary = {}
+var _on_dark := false
 var _full_name := ""
 var _fitting := false
 var _bond_levels: Array = []
@@ -671,8 +674,19 @@ func _set_hp_label(hp: int) -> void:
 
 func _show_status(status: String) -> void:
 	status_label.text = EmotionPresentation.display_name(status)
-	# Only the ally and spirit cards override the panel, and their fill is dark: the ink would not show there.
-	status_label.theme_type_variation = &"RealmModalBody" if has_theme_stylebox_override("panel") else EmotionPresentation.text_theme(status)
+	status_label.theme_type_variation = &"RealmModalBody" if _on_dark else EmotionPresentation.text_theme(status)
+
+
+## The one place for the colours of a dark card. Only the ally and spirit cards override the panel, and their fill is dark.
+func _apply_card_colours() -> void:
+	_on_dark = has_theme_stylebox_override("panel")
+	name_label.theme_type_variation = &"RealmModalBody" if _on_dark else &""
+	if _on_dark:
+		hp_bar.add_theme_stylebox_override("background", _DARK_HP_BACK)
+	else:
+		hp_bar.remove_theme_stylebox_override("background")
+	if _status != "":
+		_show_status(_status)
 
 
 func _set_dim(q: float) -> void:
@@ -756,6 +770,7 @@ func setup(actor: Dictionary) -> void:
 	# Reset any accent stylebox left over from a prior setup_ally()/setup_spirit() call on a
 	# reused card instance, so a plain setup() is fully back to the default panel look.
 	remove_theme_stylebox_override("panel")
+	_apply_card_colours()
 
 	_actor_id = str(actor.get("id", ""))
 	var name_str := str(actor.get("name", "?"))
@@ -816,7 +831,7 @@ func setup_spirit(actor: Dictionary, progress_text: String) -> void:
 	progress_label.text    = progress_text
 	# Gold left-border accent — authored as EchoCardSpiritAccent.tres, toggled on here only.
 	add_theme_stylebox_override("panel", _SPIRIT_PANEL_STYLE)
-	_show_status(_status)
+	_apply_card_colours()
 
 ## Applies the base card bind, then promotes the card to the combat RECRUITED_ALLY slot:
 ## reveals the Mist Blue "⊕ ALLY" badge and paints the Mist Blue accent border. Unlike the
@@ -827,4 +842,4 @@ func setup_ally(actor: Dictionary) -> void:
 	ally_badge.visible = true
 	# Mist Blue left-border accent — authored as EchoCardAllyAccent.tres, toggled on here only.
 	add_theme_stylebox_override("panel", _ALLY_PANEL_STYLE)
-	_show_status(_status)
+	_apply_card_colours()

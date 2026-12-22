@@ -404,6 +404,7 @@ func _fixtures() -> Dictionary:
 		"combat_no_pace":      [_combat(4, endure)],
 		"combat_escort_pace_partial": [_combat(7, _with(escort, "pace_state", "partial"))],
 		"combat_initiative_full": [_combat_initiative(_with(escort, "pace_state", "partial"))],
+		"ally_spirit_cards": [_ally_spirit_snap()],
 		"resolve_escort_win":  [_combat(9, escort),
 			_resolve(true, "spirit_escorted", 9, "S", { "pace_state": "full", "pace_changed_rank": false })],
 		"resolve_pace_win":    [_combat(6, recover),
@@ -698,6 +699,15 @@ func _with(d: Dictionary, key: String, value: Variant) -> Dictionary:
 	var out := d.duplicate(true)
 	out[key] = value
 	return out
+
+
+## D-160: one plain, one ally and one spirit card. The ally bar is low and the spirit bar is almost full.
+func _ally_spirit_snap() -> Dictionary:
+	var snap := _combat(6, { "type": "combat" })
+	var actors: Array = snap["data"]["actors"]
+	actors[1].merge({ "is_ally": true, "hp": 4, "current_hp": 4 }, true)
+	actors[2].merge({ "is_spirit": true, "hp": 19, "current_hp": 19 }, true)
+	return snap
 
 
 func _actors() -> Array:

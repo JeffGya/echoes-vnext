@@ -24,6 +24,9 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("out_card_ui/after_a_real_abandon_the_dispatched_snapshot_draws_the_out_card", Callable(EchoOutCardUITests, "_t_abandon_refresh"))
 	runner.register_test("out_card_ui/sizes_are_shares_with_floor_and_cap", Callable(EchoOutCardUITests, "_t_shares"))
 	runner.register_test("out_card_ui/status_word_is_cream_on_ally_and_spirit_cards_and_ink_on_a_party_card", Callable(EchoOutCardUITests, "_t_status_ink"))
+	runner.register_test("out_card_ui/name_and_health_text_are_readable_on_ally_spirit_and_party_cards", Callable(EchoOutCardUITests, "_t_dark_name_hp"))
+	runner.register_test("out_card_ui/status_change_on_an_ally_card_stays_cream", Callable(EchoOutCardUITests, "_t_dark_change"))
+	runner.register_test("out_card_ui/party_screen_status_word_uses_the_ink", Callable(EchoOutCardUITests, "_t_party_screen_ink"))
 
 
 static func _path_snap(benched_index: int) -> Dictionary:
@@ -248,6 +251,75 @@ static func _t_status_ink() -> Dictionary:
 		card.setup(actor)
 		if label.get_theme_color("font_color") != ink:
 			return StageStopUITests._fail(m, "after %s, the party card must show the ink" % promote)
+	m[0].free()
+	return { "ok": true, "error": "" }
+
+
+static func _t_dark_name_hp() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _path_snap(-1))
+	var card := _card(m[1], "e0")
+	var name_label := card.get_node("%NameLabel") as Label
+	var hp_label := card.get_node("%HpLabel") as Label
+	var theme: Theme = EmotionPresentation.LIVING_TREE_THEME
+	var cream: Color = theme.get_color(&"font_color", &"RealmModalBody")
+	var ink: Color = theme.get_color(&"font_color", &"Label")
+	var actor := { "id": "e0", "name": "Echo 0", "emotional_status": "grounded", "hp": 4, "max_hp": 20 }
+	var backs := { "setup_ally": Color("#142423"), "setup_spirit": Color("#1E2113") }
+	for promote: String in backs:
+		if promote == "setup_ally":
+			card.setup_ally(actor)
+		else:
+			card.setup_spirit(actor, "")
+		if name_label.get_theme_color("font_color") != cream or ResolveBondUITests._contrast(cream, backs[promote]) < 4.5:
+			return StageStopUITests._fail(m, "%s: the name must be cream and readable" % promote)
+		# The empty part must be opaque: the card is see-through and the board behind it changes.
+		var empty: Color = (card.hp_bar.get_theme_stylebox("background") as StyleBoxFlat).bg_color
+		var fill: Color = (card.hp_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color
+		var filled := empty.lerp(Color(fill, 1.0), fill.a)
+		var hp_ink := hp_label.get_theme_color("font_color")
+		if empty.a < 1.0 or hp_ink != ink or ResolveBondUITests._contrast(hp_ink, empty) < 4.5 or ResolveBondUITests._contrast(hp_ink, filled) < 4.5:
+			return StageStopUITests._fail(m, "%s: the health text must be readable on both parts of the bar" % promote)
+		card.setup(actor)
+		if name_label.get_theme_color("font_color") != ink or hp_label.get_theme_color("font_color") != ink or card.hp_bar.has_theme_stylebox_override("background"):
+			return StageStopUITests._fail(m, "after %s, the party card must look as before" % promote)
+	m[0].free()
+	return { "ok": true, "error": "" }
+
+
+static func _t_dark_change() -> Dictionary:
+	var reduced := StopMarkMotion.reduced
+	StopMarkMotion.reduced = false
+	var m := _shell(Vector2(1280, 720), _path_snap(-1))
+	var card := _card(m[1], "e0")
+	var label := card.get_node("%StatusLabel") as Label
+	var cream: Color = EmotionPresentation.LIVING_TREE_THEME.get_color(&"font_color", &"RealmModalBody")
+	var error := ""
+	card.setup_ally({ "id": "e0", "name": "Echo 0", "emotional_status": "grounded" })
+	card.setup_ally({ "id": "e0", "name": "Echo 0", "emotional_status": "strained" })
+	card.hold_before()
+	if label.text != EmotionPresentation.display_name("grounded") or label.get_theme_color("font_color") != cream:
+		error = "the held word on an ally card must be cream"
+	card.play_feedback()
+	card.settle_feedback()
+	if error == "" and (label.text != EmotionPresentation.display_name("strained") or label.get_theme_color("font_color") != cream):
+		error = "the new word on an ally card must be cream"
+	StopMarkMotion.reduced = reduced
+	if error != "":
+		return StageStopUITests._fail(m, error)
+	m[0].free()
+	return { "ok": true, "error": "" }
+
+
+static func _t_party_screen_ink() -> Dictionary:
+	var m := StageStopUITests._mount(load("res://ui/screens/sanctum/EchoPartyScreen.tscn") as PackedScene, Vector2i(1280, 720))
+	var screen := m[1] as Control
+	screen.call("set_layout", ResponsiveLayoutController.calculate_layout(Vector2(1280, 720)))
+	screen.call("set_snapshot", { "type": "flow.echo_party", "data": { "echoes": [
+		{ "id": "a", "name": "Ama", "stats": {}, "emotional_status": "radiant" }] }, "actions": {} })
+	var label := screen.get_node("%DetailEmotionStatus") as Label
+	if label.text != EmotionPresentation.display_name("radiant") \
+			or label.get_theme_color("font_color") != EmotionPresentation.LIVING_TREE_THEME.get_color(&"font_color", &"EmotionStatusInkRadiant"):
+		return StageStopUITests._fail(m, "the detail status word must use the ink")
 	m[0].free()
 	return { "ok": true, "error": "" }
 
