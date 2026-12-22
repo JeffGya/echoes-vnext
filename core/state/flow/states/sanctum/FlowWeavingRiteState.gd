@@ -131,7 +131,7 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 		},
 	}
 
-	return {
+	var snap := {
 		"type": FlowStateIds.WEAVING_RITE,
 		"meta": { "t": t },
 		"data": {
@@ -149,6 +149,12 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 		},
 		"actions": actions,
 	}
+	# The preview exists only before the rite begins, for the selected Echo (D-162).
+	if phase == "invitation":
+		var fallout := WeavingRiteServiceScript.preview_non_chosen(selected_thread, selected_echo_id, flow_ctx.save_data, flow_ctx.config_service)
+		if not fallout.is_empty():
+			(snap["data"] as Dictionary)["fallout_preview"] = { selected_echo_id: fallout }
+	return snap
 
 
 static func _project_echo_view(echo: Dictionary) -> Dictionary:

@@ -145,6 +145,22 @@ static func left_behind_words() -> Dictionary:
 	return LEFT_BEHIND_WORDS.duplicate(true)
 
 
+## Words for the rite preview. PROPOSED, AGENT-WRITTEN: Jeff has NOT approved them (D-162).
+const RITE_FALLOUT_WORDS: Dictionary = {
+	"title": "Resonance Fallout",
+	"title_note": "(if you begin)",
+	"heading": "Could be unsettled",
+	"strain": "Could strain",
+	"unsettled": "May be unsettled",
+	"note": "None of this is certain.",
+}
+
+
+## A copy of RITE_FALLOUT_WORDS plus `more` ("and %d more").
+static func rite_fallout_words() -> Dictionary:
+	return RITE_FALLOUT_WORDS.merged({ "more": LEFT_BEHIND_WORDS["more"] })
+
+
 ## Why a pair's change was held back on the Resolve card (D-111). APPROVED (Jeff 2026-12-22, D-155).
 const REASON_WORDS: Dictionary = {
 	"cap_up": "That is all one fight can change.",

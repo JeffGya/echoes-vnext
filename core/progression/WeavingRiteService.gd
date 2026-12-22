@@ -236,6 +236,101 @@ static func get_non_chosen_consequences(candidates: Array, chosen_id: String, ou
 	return out
 
 
+## The one writer of the non-chosen fallout: the rite applies it to the save, the preview to a copy.
+## Returns how many consequences were applied. Changes `sanctum.roster` emotion and `sanctum.bonds`.
+static func apply_non_chosen(non_chosen: Array, chosen_id: String, sanctum: Dictionary, config_service: ConfigService,
+		logger: StructuredLogger, t: int) -> int:
+	var bonds_v: Variant = sanctum.get("bonds", [])
+	var bonds: Array = bonds_v if bonds_v is Array else []
+	var bond_cfg: Dictionary = { "thresholds": ConfigService.get_bond_thresholds_cfg(config_service),
+		"limits": ConfigService.get_bond_cfg(config_service).get("limits", {}) }
+
+	var drift := ConfigService.get_emotion_drift_cfg(config_service)
+	var fear_threshold := int(drift.get("fear_threshold", 80))
+	var band_by_standing := ConfigService.get_maturity_expression_band_by_standing(config_service)
+	var roster_v: Variant = sanctum.get("roster", [])
+	var outcome: Dictionary = BondService.resolve("rite_non_chosen",
+		{ "consequences": non_chosen, "chosen_id": chosen_id, "roster": roster_v if roster_v is Array else [] },
+		bonds, bond_cfg)
+	var applied: int = int((outcome["info"] as Dictionary)["applied"])
+	var bond_budget: Dictionary = {}
+	for step in range(applied):
+		for emotion_v in BondService.entries_at_step(outcome["emotion_deltas"], step):
+			var emotion: Dictionary = emotion_v
+			var echo_ref := SanctumService.find_roster_echo({ "sanctum": sanctum }, str(emotion["echo_id"]))
+			if int(emotion["morale"]) != 0:
+				EmotionService.apply_morale_delta(echo_ref, int(emotion["morale"]), str(emotion["reason"]), logger, t)
+			if int(emotion["fear"]) != 0:
+				EmotionService.apply_fear_delta(echo_ref, int(emotion["fear"]), str(emotion["reason"]), fear_threshold, logger, t,
+					echo_ref.get("resilience_traits", []) as Array,
+					MaturityExpressionService.get_expression_band_for_echo(echo_ref, band_by_standing))
+		bonds = BondService.apply_pair_changes(bonds, BondService.entries_at_step(outcome["pair_changes"], step), bond_cfg, logger, t, bond_budget)
+
+	sanctum["bonds"] = bonds
+	return applied
+
+
+## What the rite could do to the other candidates, before it begins. Every outcome runs through the real
+## consequence on a copy of the sanctum: no write, no draw, no event. "strain": some outcome lowers the bond with
+## the chosen Echo. "unsettled": only morale or fear can change. An Echo nothing can change has no row.
+## Returns {} or { title, title_note, heading, note, rows, more, more_text? }; rows are
+## { echo_id, name, tier, tier_name, bond_type, effect, effect_text }, strain first, then the strongest bond, then roster order.
+static func preview_non_chosen(thread: Dictionary, chosen_id: String, save_data: Dictionary, config_service: ConfigService) -> Dictionary:
+	var sanctum_v: Variant = save_data.get("sanctum", {})
+	var sanctum: Dictionary = sanctum_v if sanctum_v is Dictionary else {}
+	var roster_v: Variant = sanctum.get("roster", [])
+	var roster: Array = roster_v if roster_v is Array else []
+	var bonds_v: Variant = sanctum.get("bonds", [])
+	var bonds: Array = bonds_v if bonds_v is Array else []
+	var cfg := ConfigService.get_weaving_rite_cfg(config_service)
+	var bond_cfg := ConfigService.get_bond_cfg(config_service)
+	var candidates := get_candidates(thread, roster, save_data, cfg, ThreadService.cap_for(save_data, config_service), bond_cfg)
+
+	var quiet := StructuredLogger.new()
+	quiet.set_level(StructuredLogger.LEVEL_OFF)
+	var effects: Dictionary = {}
+	for outcome: String in ["accept", "reject", "defer"]:
+		var consequences := get_non_chosen_consequences(candidates, chosen_id, outcome, cfg)
+		var copy: Dictionary = sanctum.duplicate(true)
+		apply_non_chosen(consequences, chosen_id, copy, config_service, quiet, 0)
+		for c: Dictionary in consequences:
+			var id := str(c["echo_id"])
+			if int(BondService.get_edge(copy["bonds"], chosen_id, id).get("strength", 0)) \
+					< int(BondService.get_edge(bonds, chosen_id, id).get("strength", 0)):
+				effects[id] = "strain"
+				continue
+			var before := EmotionService.get_emotion(SanctumService.find_roster_echo(save_data, id))
+			var after := EmotionService.get_emotion(SanctumService.find_roster_echo({ "sanctum": copy }, id))
+			for key: String in ["morale_current", "fear_current"]:
+				if int(before.get(key, EmotionService.DEFAULTS[key])) != int(after.get(key, EmotionService.DEFAULTS[key])) \
+						and not effects.has(id):
+					effects[id] = "unsettled"
+	if effects.is_empty():
+		return {}
+
+	var words := BondService.rite_fallout_words()
+	var rows: Array = []
+	for echo_v in roster:
+		var id := str((echo_v as Dictionary).get("id", "")) if echo_v is Dictionary else ""
+		if not effects.has(id):
+			continue
+		var view := BondService.view(bonds, bond_cfg, chosen_id, id)
+		rows.append({ "echo_id": id, "name": str((echo_v as Dictionary).get("name", "")), "tier": view["tier"],
+			"tier_name": view["tier_name"], "bond_type": view["type"], "effect": effects[id],
+			"effect_text": words[effects[id]], "strength": view["strength"] })
+	rows = BondService.strongest_first(rows)
+	rows = rows.filter(func(r: Dictionary) -> bool: return r["effect"] == "strain") \
+		+ rows.filter(func(r: Dictionary) -> bool: return r["effect"] != "strain")
+	for r: Dictionary in rows:
+		r.erase("strength")
+	var max_rows := maxi(1, int(cfg.get("fallout_preview_max_rows", 4)))
+	var out := { "title": words["title"], "title_note": words["title_note"], "heading": words["heading"],
+		"note": words["note"], "rows": rows.slice(0, max_rows), "more": maxi(0, rows.size() - max_rows) }
+	if int(out["more"]) > 0:
+		out["more_text"] = str(words["more"]) % int(out["more"])
+	return out
+
+
 static func _compute_fit(echo: Dictionary, thread: Dictionary, save_data: Dictionary, cfg: Dictionary) -> float:
 	# V2-PROG-012 Phase 9: semantic virtue-for-vector — cfg.vector_virtue_composition's
 	# primary (first-listed) composing virtue, NOT cfg.virtue_vector_key (a keying

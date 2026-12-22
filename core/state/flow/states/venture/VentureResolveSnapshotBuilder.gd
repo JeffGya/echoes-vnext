@@ -135,6 +135,13 @@ static func build_scout_return_snapshot(flow_ctx_arg: FlowContext, t: int, run_t
 			"emotional_status": EmotionStatusLean.status_of(_a),
 		})
 
+	# The forced-leave card draws every Echo as an Out card with a health bar (D-162): the fight bar's numbers.
+	if run_type == "all_benched":
+		for card: Dictionary in StageBondInterruptScript.benched_cards(flow_ctx_arg.save_data, RealmService.selected_stage(flow_ctx_arg)):
+			for row: Dictionary in actor_preview:
+				if row["id"] == card["id"]:
+					row.merge({ "hp": card["hp"], "current_hp": card["hp"], "max_hp": card["max_hp"] })
+
 	# V2-INFRA-003 Phase 5 Slice B: the two one-shot fields used to be zeroed HERE, which made a
 	# second call to this producer return different data. They are now consumed exactly once by
 	# the gated closure at the end of dispatch(), after this snapshot has been published and

@@ -26,6 +26,10 @@ static func register(runner: CoreTestRunner) -> void:
 	# chore/finish-virtue-wheel-and-dead-config: pin _compute_fit's adjacency-driven
 	# tiers post-migration off the hardcoded _VIRTUE_WHEEL const. No prior test in this
 	# suite covered adjacency — this is the exact regression the migration risked.
+	runner.register_test("weave/fallout_preview_matches_real_consequences", Callable(WeavingRiteTests, "_test_fallout_preview_matches_real_consequences"))
+	runner.register_test("weave/fallout_preview_writes_nothing", Callable(WeavingRiteTests, "_test_fallout_preview_writes_nothing"))
+	runner.register_test("weave/fallout_preview_order_and_cap", Callable(WeavingRiteTests, "_test_fallout_preview_order_and_cap"))
+	runner.register_test("weave/fallout_preview_only_before_the_rite", Callable(WeavingRiteTests, "_test_fallout_preview_only_before_the_rite"))
 	runner.register_test("weave/adjacent_virtue_fit_returns_point_six", Callable(WeavingRiteTests, "_test_adjacent_virtue_fit_returns_point_six"))
 	runner.register_test("weave/calling_virtue_adjacency_bonus_adds_point_one", Callable(WeavingRiteTests, "_test_calling_virtue_adjacency_bonus_adds_point_one"))
 
@@ -458,4 +462,132 @@ static func _test_non_chosen_resist_fear_reduces_fear() -> Dictionary:
 		return { "ok": false, "error": "control drift: expected fear gain 10, got %d" % plain_gain }
 	if steady_gain != 6:
 		return { "ok": false, "error": "expected resist_fear fear gain 6, got %d" % steady_gain }
+	return { "ok": true }
+
+
+# ── Rite fallout preview (V2-BOND-004, D-162) ─────────────────────────────────
+
+static func _loaded_cfg() -> ConfigService:
+	var cs := ConfigService.new()
+	cs.load_balance()
+	return cs
+
+
+static func _bond(other: String, strength: int) -> Dictionary:
+	var edge := BondService.new_pair_record("echo.1", other)
+	edge["strength"] = strength
+	return edge
+
+
+## { echo_id: effect } as the rite itself would do it: each outcome applied by WeaveController to a fresh copy.
+static func _real_fallout(cs: ConfigService, save_data: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	var cfg := ConfigService.get_weaving_rite_cfg(cs)
+	for outcome: String in ["accept", "reject", "defer"]:
+		var ctx := FlowContext.new()
+		ctx.save_data = save_data.duplicate(true)
+		var candidates := WeavingRiteServiceScript.get_candidates(_thread(ctx.save_data), ctx.save_data["sanctum"]["roster"],
+			ctx.save_data, cfg, ThreadService.cap_for(ctx.save_data, cs), ConfigService.get_bond_cfg(cs))
+		WeaveController.new(ctx, cs, _make_logger())._apply_weave_non_chosen_consequences(
+			WeavingRiteServiceScript.get_non_chosen_consequences(candidates, "echo.1", outcome, cfg), "echo.1", 1)
+		for echo: Dictionary in save_data["sanctum"]["roster"]:
+			var id := str(echo["id"])
+			var now := _find_echo(ctx.save_data, id)
+			if id == "echo.1":
+				continue
+			if int(BondService.get_edge(ctx.save_data["sanctum"]["bonds"], "echo.1", id).get("strength", 0)) \
+					< int(BondService.get_edge(save_data["sanctum"]["bonds"], "echo.1", id).get("strength", 0)):
+				out[id] = "strain"
+			elif now["emotion"] != echo["emotion"] and not out.has(id):
+				# The drift receipt `_last_drift` differs even at a clamp, so compare the two values.
+				if int(now["emotion"]["morale_current"]) != int(echo["emotion"]["morale_current"]) \
+						or int(now["emotion"]["fear_current"]) != int(echo["emotion"]["fear_current"]):
+					out[id] = "unsettled"
+	return out
+
+
+static func _effects(preview: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for row: Dictionary in preview.get("rows", []):
+		out[row["echo_id"]] = row["effect"]
+	return out
+
+
+static func _test_fallout_preview_matches_real_consequences() -> Dictionary:
+	var cs := _loaded_cfg()
+	# [label, bond strength (null: no pair), morale, fear, expected effect ("" = no row)]
+	var cases: Array = [
+		["friend", 60, 65, 10, "strain"],
+		["rival above the floor", -40, 65, 10, "strain"],
+		["rival at the floor", -60, 65, 10, "unsettled"],
+		["neutral", 0, 65, 10, "strain"],
+		["unknown", null, 65, 10, "strain"],
+		["floor, no morale or fear left", -60, 0, 100, ""],
+	]
+	for c: Array in cases:
+		var save := _make_save("courage")
+		save["sanctum"]["roster"] = [_make_echo("echo.1", "vanguard", 80, 5), _make_echo("echo.2", "protector", c[2], c[3])]
+		if c[1] != null:
+			save["sanctum"]["bonds"] = [_bond("echo.2", c[1])]
+		var want: Dictionary = {} if c[4] == "" else { "echo.2": c[4] }
+		var real := _real_fallout(cs, save)
+		var got := _effects(WeavingRiteServiceScript.preview_non_chosen(_thread(save), "echo.1", save, cs))
+		if real != want or got != want:
+			return { "ok": false, "error": "%s: preview %s, real %s, want %s" % [c[0], got, real, want] }
+	return { "ok": true }
+
+
+static func _test_fallout_preview_writes_nothing() -> Dictionary:
+	var cs := _loaded_cfg()
+	var ctx := FlowContext.new()
+	ctx.config_service = cs
+	ctx.save_data = _make_save("courage")
+	ctx.save_data["sanctum"]["bonds"] = [_bond("echo.2", 60)]
+	ctx.selected_weave_echo_id = "echo.1"
+	ctx.selected_weave_thread_id = "thread.1"
+	var before := JSON.stringify(ctx.save_data)
+	var data: Dictionary = FlowWeavingRiteState.build_snapshot(ctx, 4)["data"]
+	if JSON.stringify(ctx.save_data) != before:
+		return { "ok": false, "error": "The preview changed the save" }
+	var preview: Dictionary = (data.get("fallout_preview", {}) as Dictionary).get("echo.1", {})
+	if _effects(preview) != { "echo.2": "strain", "echo.3": "strain" }:
+		return { "ok": false, "error": "Unexpected snapshot preview: %s" % str(preview) }
+	var row: Dictionary = preview["rows"][0]
+	if [row["echo_id"], row["name"], row["tier"], row["tier_name"], row["bond_type"], row["effect_text"]] \
+			!= ["echo.2", "Echo echo.2", 3, "Trusted", "friend", "Could strain"]:
+		return { "ok": false, "error": "Unexpected first row: %s" % str(row) }
+	return { "ok": true }
+
+
+## Strain first, then the strongest bond, then roster order; the rows stop at fallout_preview_max_rows (4).
+static func _test_fallout_preview_order_and_cap() -> Dictionary:
+	var cs := _loaded_cfg()
+	cs._balance["data"]["weaving_rite"]["max_candidates"] = 8
+	var save := _make_save("courage")
+	for id: String in ["echo.4", "echo.5", "echo.6"]:
+		(save["sanctum"]["roster"] as Array).append(_make_echo(id, "seeker", 55, 20))
+	save["sanctum"]["bonds"] = [_bond("echo.3", -60), _bond("echo.4", 50), _bond("echo.5", -80)]
+	var preview := WeavingRiteServiceScript.preview_non_chosen(_thread(save), "echo.1", save, cs)
+	var ids: Array = (preview.get("rows", []) as Array).map(func(r: Dictionary) -> String: return str(r["echo_id"]))
+	var got: Array = [ids, preview.get("more"), preview.get("more_text")]
+	var want: Array = [["echo.4", "echo.2", "echo.6", "echo.5"], 1, "and 1 more"]
+	if got != want:
+		return { "ok": false, "error": "want %s, got %s" % [want, got] }
+	return { "ok": true }
+
+
+static func _test_fallout_preview_only_before_the_rite() -> Dictionary:
+	var ctx := FlowContext.new()
+	ctx.config_service = _loaded_cfg()
+	ctx.save_data = _make_save("courage")
+	ctx.selected_weave_echo_id = "echo.1"
+	if (FlowWeavingRiteState.build_snapshot(ctx, 1)["data"] as Dictionary).has("fallout_preview"):
+		return { "ok": false, "error": "A preview with no Thread selected" }
+	ctx.selected_weave_thread_id = "thread.1"
+	if not (FlowWeavingRiteState.build_snapshot(ctx, 2)["data"] as Dictionary).has("fallout_preview"):
+		return { "ok": false, "error": "No preview in the invitation" }
+	ctx.weave_resolution = { "outcome": "accept", "echo_name": "Echo 1", "thread_virtue": "courage" }
+	ctx.weave_commit_locked = true
+	if (FlowWeavingRiteState.build_snapshot(ctx, 3)["data"] as Dictionary).has("fallout_preview"):
+		return { "ok": false, "error": "A preview after the rite" }
 	return { "ok": true }

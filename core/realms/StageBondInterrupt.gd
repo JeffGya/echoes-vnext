@@ -363,7 +363,8 @@ static func benched_cards(save_data: Dictionary, stage: Dictionary) -> Array:
 		var max_hp := int((actor.get("stats", {}) as Dictionary).get("max_hp", 1))
 		var hp := maxi(1, max_hp - int(damage[id])) if damage.has(id) else int(actor.get("current_hp", max_hp))
 		out.append({ "id": id, "name": str(actor.get("name", "")), "hp": hp, "max_hp": max_hp,
-			"calling_origin": str(actor.get("calling_origin", "")), "seat": party_ids.find(id) })
+			"calling_origin": str(actor.get("calling_origin", "")), "seat": party_ids.find(id),
+			"emotional_status": EmotionStatusLean.status_of(actor) })
 	return out
 
 

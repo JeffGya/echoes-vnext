@@ -118,6 +118,7 @@ const _TESTS: Array = [
 	"c8_bench_survives_save",
 	"c8_partial_bench_keeps_the_path",
 	"c8_all_benched_forced_leave",
+	"d162_forced_leave_rows_carry_health",
 	"d3b1_out_mark_only_on_the_benched_echo",
 	"d3b1_victory_card_adds_the_benched_echo_out_row",
 	"d3b1_no_bench_no_out_key",
@@ -2429,8 +2430,10 @@ static func _t_c8_round_snapshot_benched_only_while_benched() -> Dictionary:
 	_setup_fight(a)
 	var rows: Array = EncounterSnapshotBuilder.build_round_snapshot(a.flow_ctx, 4)["data"].get("benched", [])
 	var max_hp := _max_hp(a, 1)
+	# D-162: the out card shows the status word, from the reader the other rows use.
 	_eq(errs, "one out card", rows, [{ "id": _id(a, 1), "name": str(a.flow_ctx.save_data["sanctum"]["roster"][1]["name"]),
-		"hp": max_hp - 30, "max_hp": max_hp, "calling_origin": "", "seat": 1 }])
+		"hp": max_hp - 30, "max_hp": max_hp, "calling_origin": "", "seat": 1,
+		"emotional_status": EmotionStatusLean.status_of(EchoActor.from_echo(a.flow_ctx.save_data["sanctum"]["roster"][1])) }])
 	return _res(errs)
 
 
@@ -2574,6 +2577,36 @@ static func _t_c8_all_benched_forced_leave() -> Dictionary:
 	_eq(errs, "both Echoes out on the card", _out_ids(snap["data"]), [_id(rt, 0), _id(rt, 1)])
 	_eq(errs, "thread_marked read from the compromised segment", snap["data"].get("thread_marked"), true)
 	return _res(errs)
+
+
+## D-162: the forced-leave rows carry the health the fight bar would show, and a reload gives it back as int.
+## Other leave cards carry none.
+static func _t_d162_forced_leave_rows_carry_health() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_second_stop(2, 1)
+	rt.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": "abandon" })
+	var damage: Dictionary = _map(rt).get("stage_damage", {})
+	var want: Array = []
+	for i in 2:
+		var max_hp := _max_hp(rt, i)
+		var hp := maxi(1, max_hp - int(damage.get(_id(rt, i), 0)))
+		want.append([hp, hp, max_hp])
+	_eq(errs, "fixture: an Echo is hurt", want[0][0] < want[0][2], true)
+	_eq(errs, "live card", _row_health(rt.flow_ctx.last_snapshot["data"]), want)
+	rt.flow_ctx.save_data["flow"]["pending_result"] = JSON.parse_string(JSON.stringify(PendingResultService.read(rt.flow_ctx.save_data)))
+	var replay: Dictionary = PendingResultService.build_snapshot(rt.flow_ctx, 9)["data"]
+	_eq(errs, "replayed card", _row_health(replay), want)
+	for row: Dictionary in replay["actors"]:
+		for key: String in ["hp", "current_hp", "max_hp"]:
+			_eq(errs, "replayed %s is int" % key, typeof(row.get(key)), TYPE_INT)
+	var leave: Dictionary = VentureResolveSnapshotBuilder.build_scout_return_snapshot(_rt_out_mixed().flow_ctx, 6)["data"]
+	_eq(errs, "a player leave card has no health", (leave["actors"] as Array).any(func(a: Dictionary) -> bool: return a.has("hp")), false)
+	return _res(errs)
+
+
+static func _row_health(card_data: Dictionary) -> Array:
+	return (card_data.get("actors", []) as Array).map(func(a: Dictionary) -> Array:
+		return [a.get("hp"), a.get("current_hp"), a.get("max_hp")])
 
 
 static func _out_ids(card_data: Dictionary) -> Array:
