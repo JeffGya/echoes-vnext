@@ -138,7 +138,6 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_styles/fill = ExtResource("9_hpfill")
 value = 100.0
-fill_mode = 1
 show_percentage = false
 
 [node name="HpLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/HpBar" unique_id=1121921990]

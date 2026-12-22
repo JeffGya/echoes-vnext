@@ -740,7 +740,7 @@ Pure-static `RefCounted`. V2-WEAVE-002 foundation rite loop (deterministic; no R
 - `rows`: `[{ echo_id, name, tier, tier_name, bond_type, effect, effect_text }]`. `tier` and `bond_type` are the bond with the selected Echo.
 - `effect`: `"strain"` (some outcome lowers the bond) or `"unsettled"` (only morale or fear can change; today this is a pair at the bond floor).
 - Order: `strain` first, then the strongest bond, then roster order. At most `data.weaving_rite.fallout_preview_max_rows` rows (4). `more` counts the rows left out; `more_text` is present only when `more` > 0.
-- The words come from `BondService.rite_fallout_words()`. They are placeholders that Jeff has not approved. The UI writes no bond word.
+- The words come from `BondService.rite_fallout_words()` (approved, D-166). The UI writes no bond word.
 
 **Outcome write contract:**
 - `accept` — removes thread from `sanctum.threads`, appends `{id, virtue, quality_tier}` to chosen echo `woven_threads`
@@ -1436,7 +1436,7 @@ Records: `docs/stories/v2-stage-010/decisions.md` (D-01 to D-127) and `handoff.m
 - **Suites.** `hazard_char`, `hazard_place`, `hazard_geom`, `hazard_exposure`, `hazard_reveal`, `hazard_stop`, `hazard_effects`, `hazard_snap`, `hazard_combat`, `hazard_guard`, `hazard_tiles`, `hazard_ui`, `hazard_cue`, `hazard_feel`, `board_tileset`, `board_camera.shake` (verify with `scripts/check-shard-map.sh`).
 
 ### Bond stop on the path (V2-BOND-004)
-Records: `docs/stories/v2-bond-004/decisions.md`. Core: `core/realms/StageBondInterrupt.gd`, `VentureController.handle_bond_interrupt_resolve`, `StageExploreSnapshotBuilder.gd`. `data.stages.bond_interrupt.enabled` is `false` in `data/balance.json`, so no new stop fires.
+Records: `docs/stories/v2-bond-004/decisions.md`. Core: `core/realms/StageBondInterrupt.gd`, `VentureController.handle_bond_interrupt_resolve`, `StageExploreSnapshotBuilder.gd`. `data.stages.bond_interrupt.enabled` is `true` in `data/balance.json` (D5). With `false`, no new stop fires.
 
 **Start and end** (`StageBondInterrupt.after_walk`, once per Advance, after the walk and the arrival check).
 - Distress: fear at the refusal level, or stage damage at `distress.hp_share_min` of max health or more. The party needs two or more Echoes. The stopped Echo needs a friend in the party.

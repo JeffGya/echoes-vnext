@@ -145,14 +145,14 @@ static func left_behind_words() -> Dictionary:
 	return LEFT_BEHIND_WORDS.duplicate(true)
 
 
-## Words for the rite preview. PROPOSED, AGENT-WRITTEN: Jeff has NOT approved them (D-162).
+## Words for the rite preview. APPROVED (Jeff 2026-12-22, D-166). `strain` and `unsettled` are keyed by the effect id.
 const RITE_FALLOUT_WORDS: Dictionary = {
-	"title": "Resonance Fallout",
+	"title": "Bonds at risk",
 	"title_note": "(if you begin)",
-	"heading": "Could be unsettled",
-	"strain": "Could strain",
-	"unsettled": "May be unsettled",
-	"note": "None of this is certain.",
+	"heading": "Not chosen",
+	"strain": "Will grow apart",
+	"unsettled": "Will be uneasy",
+	"note": "How much depends on the rite.",
 }
 
 

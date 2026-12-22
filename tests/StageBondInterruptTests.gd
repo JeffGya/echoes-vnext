@@ -698,7 +698,7 @@ static func _set_fear_at_refusal(runtime: FlowRuntime, i: int) -> void:
 static func _t_stop_config_keys() -> Dictionary:
 	var errs: Array = []
 	var bi: Dictionary = (_data()["stages"] as Dictionary)["bond_interrupt"]
-	_eq(errs, "enabled ships false", bi["enabled"], false)
+	_eq(errs, "enabled ships true (D5)", bi["enabled"], true)
 	_eq(errs, "cooldown_advances", int(bi["cooldown_advances"]), 3)
 	var cs := ConfigService.new()
 	cs.load_balance()
@@ -1561,7 +1561,7 @@ static func _t_c6_cost_config_block() -> Dictionary:
 	_eq(errs, "shares", c["pack_share"], { "light": 0.10, "heavy": 0.15, "severe": 0.25 })
 	_eq(errs, "tending", c["tending_advances"], 1)
 	_eq(errs, "discount", [c["traits_needed"], c["anchor_family"], c["steady_statuses"], c["standing_min"]], [2, "anchor", ["grounded", "whole", "radiant"], 6])
-	_eq(errs, "flag still off (D-75)", d["stages"]["bond_interrupt"]["enabled"], false)
+	_eq(errs, "flag on since D5", d["stages"]["bond_interrupt"]["enabled"], true)
 	var wild := { "stages": { "bond_interrupt": { "cost": { "pack_share": { "light": -1, "severe": 4 }, "tending_advances": 9,
 		"discount": { "traits_needed": 0 } } } } }
 	var w := StageBondInterruptScript.cost_cfg(wild)

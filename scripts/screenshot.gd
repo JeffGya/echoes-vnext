@@ -42,7 +42,7 @@ const SETTLE_FRAMES := 45
 ## The real runtime of a bond fixture: real_bond:before builds it (the stop waits), real_bond:rescue and real_bond:abandon answer through the real handler.
 ## before_walk adds a Go back cell so the party steps back; before_turn is a stop where Keep going is overridden. "answer@0.9" shows the
 ## moment exactly 0.9 s after the answer: every tween and the token are stepped by hand, then held.
-## The trigger flag is turned on inside that runtime only; data/balance.json stays off.
+## The trigger flag is set inside that runtime.
 var _bond_rt: FlowRuntime = null
 
 

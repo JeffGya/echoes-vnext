@@ -3263,8 +3263,8 @@
 			"bond_interrupt": {
 				"_comment": "V2-BOND-004 C1. PROPOSED DEFAULT (D-37). distress.hp_share_min: an Echo is in distress when stage damage reaches this share of max health (range 0.10 to 0.95). Fear distress uses the refusal level, not a key here.",
 				"distress": { "hp_share_min": 0.25 },
-				"_comment_enabled": "V2-BOND-004 C3. Gates the bond stop on the path. FALSE until C4 and C5 ship a way to resolve the stop: a stop nobody can resolve must not reach players.",
-				"enabled": false,
+				"_comment_enabled": "V2-BOND-004 C3. Gates the bond stop on the path. TRUE since D5: the stop can be answered on the path screen. false means no new stop fires.",
+				"enabled": true,
 				"_comment_cooldown_advances": "V2-BOND-004 C3. PROPOSED DEFAULT (D-12, D-43). Walking Advances after a bond stop ends in which no new bond stop can fire (range 1 to 12). An Advance with no step (the tending Advance) does not count.",
 				"cooldown_advances": 3,
 				"cost": {

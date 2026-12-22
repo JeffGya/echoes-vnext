@@ -88,7 +88,6 @@ mouse_filter = 2
 theme_override_styles/background = ExtResource("3_hpback")
 theme_override_styles/fill = ExtResource("4_hpfill")
 value = 100.0
-fill_mode = 1
 show_percentage = false
 
 [node name="HpLabel" type="Label" parent="Frame/Column/HpBar"]

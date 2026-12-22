@@ -937,6 +937,8 @@ static func _t_approved_copy() -> Dictionary:
 		live["reason_" + key] = BondService.REASON_WORDS[key]
 	for key: String in BondService.LEFT_BEHIND_WORDS:
 		live["left_behind_" + key] = BondService.LEFT_BEHIND_WORDS[key]
+	for key: String in BondService.RITE_FALLOUT_WORDS:
+		live["rite_" + key] = BondService.RITE_FALLOUT_WORDS[key]
 	live["unknown_echo"] = BondService._display_name({}, "nobody")
 	live["rescue_lost_name"] = PayoutCausePresentation.row_name("rescue_lost", "")
 	live["rescue_lost_tooltip"] = PayoutCausePresentation.tooltip("rescue_lost", { "lost_ase": 5, "lost_ekwan": 2 }, "stage")

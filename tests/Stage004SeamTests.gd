@@ -1488,11 +1488,9 @@ static func _t_realm_modal_dismiss_then_resize_does_not_represent() -> Dictionar
 	return { "ok": true }
 
 static func _t_hidden_shell_resize_does_not_refresh_modal() -> Dictionary:
-	var scene := preload("res://ui/shells/RealmShell.tscn")
-	var shell := scene.instantiate() as RealmShell
-	if shell == null:
-		return { "ok": false, "error": "Failed to instantiate RealmShell" }
-	shell.set("_echo_bar", shell.get_node("%EchoBar"))
+	# In the tree: the modal layout reads the party band, which _ready finds.
+	var m := StageStopUITests._mount(EchoPopoverUITests.RealmShellScene, Vector2i(1600, 900))
+	var shell := m[1] as RealmShell
 	var emitted: Array = []
 	shell.modal_requested.connect(func(modal_id: StringName, payload: Dictionary) -> void:
 		emitted.append({ "id": modal_id, "payload": payload.duplicate(true) })
@@ -1501,19 +1499,19 @@ static func _t_hidden_shell_resize_does_not_refresh_modal() -> Dictionary:
 	shell.visible = false
 	shell.set_layout({ "profile": &"wide", "logical_size": Vector2(1600, 900), "safe_insets": Vector4.ZERO })
 	if emitted.size() != 0:
-		shell.queue_free()
+		m[0].free()
 		return { "ok": false, "error": "Hidden RealmShell resize emitted stale modal refresh" }
 	shell.visible = true
 	shell.set_layout({ "profile": &"wide", "logical_size": Vector2(1700, 900), "safe_insets": Vector4(0, 0, 0, 12) })
 	if emitted.size() != 1 or emitted[0].get("id", &"") != &"realm.resolve":
-		shell.queue_free()
+		m[0].free()
 		return { "ok": false, "error": "Visible RealmShell resize did not refresh active modal request" }
 	var payload: Dictionary = emitted[0].get("payload", {})
 	var layout: Dictionary = payload.get("layout", {})
 	if layout.get("logical_size", Vector2.ZERO) != Vector2(1700, 900):
-		shell.queue_free()
+		m[0].free()
 		return { "ok": false, "error": "Visible RealmShell modal refresh did not carry updated layout" }
-	shell.queue_free()
+	m[0].free()
 	return { "ok": true }
 
 static func _t_prebattle_modal_route_and_resolve_structure() -> Dictionary:

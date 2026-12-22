@@ -35,6 +35,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("echo_popover_ui/every_party_row_stacks_with_its_whole_name_tag_and_fits", Callable(EchoPopoverUITests, "_t_chip_fits"))
 	runner.register_test("echo_popover_ui/left_behind_chip_is_one_scene_for_bond_row_and_drawer_row", Callable(EchoPopoverUITests, "_t_chip_shared"))
 	runner.register_test("echo_popover_ui/health_bar_is_the_card_grey_bar_and_its_text_is_readable", Callable(EchoPopoverUITests, "_t_grey_bar"))
+	runner.register_test("echo_popover_ui/health_bars_keep_the_missing_part_on_the_right", Callable(EchoPopoverUITests, "_t_bar_side"))
 	runner.register_test("echo_popover_ui/list_takes_focus_and_scrolls_by_keyboard_only_when_there_is_more", Callable(EchoPopoverUITests, "_t_keyboard_scroll"))
 	runner.register_test("echo_popover_ui/drawer_bonds_tab_fits_the_page_three_sizes", Callable(EchoPopoverUITests, "_t_drawer_fits"))
 
@@ -818,6 +819,36 @@ static func _t_grey_bar() -> Dictionary:
 static func _send(vp: Viewport, code: Key) -> void:
 	vp.push_input(_key(code, true))
 	vp.push_input(_key(code, false))
+
+
+## Mockup v4: the fill starts at the left, so the missing health is on the right. Card (party, ally, spirit) and popover.
+static func _t_bar_side() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _snap())
+	var shell := m[1] as RealmShell
+	var card := _card(shell, "e0")
+	var actor := { "id": "e0", "name": "Echo 0", "emotional_status": "grounded", "hp": 7, "max_hp": 10 }
+	var bad: Array = []
+	for setup: String in ["setup", "setup_ally", "setup_spirit"]:
+		if setup == "setup_spirit":
+			card.setup_spirit(actor, "")
+		else:
+			card.call(setup, actor)
+		if not _fills_from_left(card.hp_bar):
+			bad.append("card %s: fill_mode %d, %s of %s" % [setup, card.hp_bar.fill_mode, str(card.hp_bar.value), str(card.hp_bar.max_value)])
+	card.setup(actor)
+	var pop := _pop(shell)
+	pop.begin({ "name": "Echo 0", "hp": 7, "max_hp": 10, "status": "grounded" })
+	var bar := pop.get_node("%HpBar") as ProgressBar
+	if not _fills_from_left(bar):
+		bad.append("popover: fill_mode %d, %s of %s" % [bar.fill_mode, str(bar.value), str(bar.max_value)])
+	if not bad.is_empty():
+		return StageStopUITests._fail(m, "; ".join(bad))
+	m[0].free()
+	return { "ok": true }
+
+
+static func _fills_from_left(bar: ProgressBar) -> bool:
+	return bar.fill_mode == ProgressBar.FILL_BEGIN_TO_END and not bar.is_layout_rtl() and is_equal_approx(bar.value / bar.max_value, 0.7)
 
 
 static func _t_keyboard_scroll() -> Dictionary:

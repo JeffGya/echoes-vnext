@@ -554,7 +554,7 @@ static func _test_fallout_preview_writes_nothing() -> Dictionary:
 		return { "ok": false, "error": "Unexpected snapshot preview: %s" % str(preview) }
 	var row: Dictionary = preview["rows"][0]
 	if [row["echo_id"], row["name"], row["tier"], row["tier_name"], row["bond_type"], row["effect_text"]] \
-			!= ["echo.2", "Echo echo.2", 3, "Trusted", "friend", "Could strain"]:
+			!= ["echo.2", "Echo echo.2", 3, "Trusted", "friend", BondService.RITE_FALLOUT_WORDS["strain"]]:
 		return { "ok": false, "error": "Unexpected first row: %s" % str(row) }
 	return { "ok": true }
 

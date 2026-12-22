@@ -1,5 +1,5 @@
 {
- "_status": "APPROVED (Jeff 2026-12-22, D-155 and D-156; the keep lines too). A word changes only with a new approval.",
+ "_status": "APPROVED (Jeff 2026-12-22, D-155, D-156 and D-166; the keep lines too). A word changes only with a new approval.",
  "bond_cause_damage": "The ground burned {name}.",
  "bond_cause_fear": "{name}'s nerves are on edge.",
  "bond_cause_both": "{name} is burned and shaken.",
@@ -47,5 +47,11 @@
  "thread_marked_line": "This path damaged the Thread.",
  "choice_rescue": "Go back",
  "choice_abandon": "Keep going",
- "no_bonds": "No bonds yet."
+ "no_bonds": "No bonds yet.",
+ "rite_title": "Bonds at risk",
+ "rite_title_note": "(if you begin)",
+ "rite_heading": "Not chosen",
+ "rite_strain": "Will grow apart",
+ "rite_unsettled": "Will be uneasy",
+ "rite_note": "How much depends on the rite."
 }
