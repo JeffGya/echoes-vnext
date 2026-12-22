@@ -74,7 +74,7 @@ static func _t_forced_leave() -> Dictionary:
 	var screen: ResolveScreen = m[1]
 	screen.set_snapshot(_card(data))
 	var errs: Array = []
-	StageBondInterruptTests._eq(errs, "banner", (screen.get_node("%BannerLabel") as Label).text, "Scout Return")
+	StageBondInterruptTests._eq(errs, "banner", (screen.get_node("%BannerLabel") as Label).text, CarriedHomePresentation.RETREAT_TITLE)
 	StageBondInterruptTests._eq(errs, "two Echo lines", _lines(screen).size(), 2)
 	StageBondInterruptTests._eq(errs, "both out", _out_lines(screen).size(), 2)
 	for line: ActorStatusLine in _out_lines(screen):

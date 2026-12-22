@@ -358,7 +358,7 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 		}
 
 	# The two answers to a bond stop; absent otherwise, so an idle snapshot keeps its key set.
-	# AGENT-WRITTEN placeholder labels (ANSWERS #89): Jeff has not approved them.
+	# The two labels: APPROVED (Jeff 2026-12-22, D-155).
 	if has_bond:
 		for _bond_choice: String in ["rescue", "abandon"]:
 			actions["cta.bond_" + _bond_choice] = {
@@ -500,11 +500,6 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 	var card_barks := StageBarksScript.project(explore_map)
 	if not card_barks.is_empty():
 		snap["data"]["card_barks"] = card_barks
-	# Present only when a card carries a bond tag, so a snapshot with no bonds keeps its key set. Words come from BondService.
-	for pp_v in party_preview:
-		if (pp_v as Dictionary).has("bond_tags"):
-			snap["data"]["bond_words"] = BondService.side_words()
-			break
 	# Present only while a bond stop waits, so the snapshot of a path with no stop keeps its key set.
 	if has_bond:
 		snap["data"]["bond_interrupt"] = bond_interrupt
@@ -523,9 +518,9 @@ static func add_bond_answer(snap: Dictionary, answer: Dictionary) -> void:
 
 
 ## The waiting bond stop: { echo_id, name, cause, candidates: [{ echo_id, name, band, reluctant }] } in party order; {} when none.
-## Adds `bond_tags` and `bonds` to one party_preview row, each only when non-empty.
+## Adds `bond_tags`, `bond_levels` and `bonds` to one party_preview row, each only when non-empty.
 ## Rows come from BondService.entries_for over shown_partners: the call the party screen makes.
-## `bond_tags` counts by side ({ friend, rival }, a key only above 0) through BondService.side_counts.
+## `bond_tags` counts by side ({ friend, rival }, a key only above 0); `bond_levels` counts the same bonds by level name.
 static func _add_bond_fields(row: Dictionary, bonds: Array, roster: Array, bond_cfg: Dictionary) -> void:
 	var id := str(row.get("id", ""))
 	var partners: Array = BondService.shown_partners(bonds, id)
@@ -535,6 +530,7 @@ static func _add_bond_fields(row: Dictionary, bonds: Array, roster: Array, bond_
 	var tags := BondService.side_counts(rows)
 	if not tags.is_empty():
 		row["bond_tags"] = tags
+		row["bond_levels"] = BondService.level_counts(rows)
 	if not rows.is_empty():
 		row["bonds"] = rows
 

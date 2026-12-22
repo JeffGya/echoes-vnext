@@ -43,6 +43,24 @@ static func _bonds() -> Array:
 	]
 
 
+## bond_levels as core builds it for Trusted friends and Tense rivals.
+static func _levels(tags: Dictionary) -> Array:
+	var out: Array = []
+	for side: Array in [["friend", 8], ["rival", 3]]:
+		if tags.has(side[0]):
+			out.append({ "tier_name": BondService.TIER_NAMES[side[1]], "count": tags[side[0]] })
+	return out
+
+
+static func _said(friends: int, rivals: int) -> String:
+	var tags := {}
+	if friends > 0:
+		tags["friend"] = friends
+	if rivals > 0:
+		tags["rival"] = rivals
+	return EchoCardItem.levels_line(_levels(tags))
+
+
 static func _snap(tags_by_index: Dictionary = { 0: { "friend": 2, "rival": 1 } }) -> Dictionary:
 	var snap := StageStopUITests._explore_snap(1, "", "", 0)
 	var rows: Array = []
@@ -51,10 +69,21 @@ static func _snap(tags_by_index: Dictionary = { 0: { "friend": 2, "rival": 1 } }
 		if tags_by_index.has(i):
 			row["bond_tags"] = tags_by_index[i]
 			row["bonds"] = _bonds()
+			row["bond_levels"] = _levels(tags_by_index[i])
 		rows.append(row)
 	snap["data"]["party_preview"] = rows
-	snap["data"]["bond_words"] = BondService.side_words()
 	return snap
+
+
+## Rewrites each row's level names to "pal" and "foe".
+static func _odd_levels(snap: Dictionary) -> void:
+	for row: Dictionary in snap["data"]["party_preview"]:
+		if row.has("bond_tags"):
+			var levels: Array = []
+			for side: Array in [["friend", "pal"], ["rival", "foe"]]:
+				if (row["bond_tags"] as Dictionary).has(side[0]):
+					levels.append({ "tier_name": side[1], "count": row["bond_tags"][side[0]] })
+			row["bond_levels"] = levels
 
 
 static func _shell(size: Vector2, snap: Dictionary) -> Array:
@@ -117,9 +146,9 @@ static func _t_tags() -> Dictionary:
 		if friend_a.visible != wide or rival_a.visible != wide or (a.get_node("%FriendTagLabel") as Label).text != "2" \
 				or (a.get_node("%RivalTagLabel") as Label).text != "1":
 			return StageStopUITests._fail(m, "at %s (card %s): friend and rival are equal: both show on a wide card, both drop on a narrow one" % [str(size), str(a.size.x)])
-		if a.tooltip_text != "2 friends, 1 rival" or not a.accessibility_name.contains("2 friends, 1 rival"):
+		if a.tooltip_text != _said(2, 1) or not a.accessibility_name.contains(_said(2, 1)):
 			return StageStopUITests._fail(m, "at %s: the counts stay in the tooltip and the accessible name even when the tags drop: '%s' / '%s'" % [str(size), a.tooltip_text, a.accessibility_name])
-		if (b.get_node("%RivalTag") as Control).visible or not (b.get_node("%FriendTag") as Control).visible or b.tooltip_text != "1 friend":
+		if (b.get_node("%RivalTag") as Control).visible or not (b.get_node("%FriendTag") as Control).visible or b.tooltip_text != _said(1, 0):
 			return StageStopUITests._fail(m, "at %s: a key only for a count above 0" % str(size))
 		if (c.get_node("%BondTags") as Control).visible:
 			return StageStopUITests._fail(m, "at %s: a card with no bond_tags shows none" % str(size))
@@ -177,7 +206,7 @@ static func _yield_problem(card: EchoCardItem, kind: String, tag: String) -> Str
 	var rival := card.get_node("%RivalTag") as Control
 	if rival.visible != friend.visible:
 		return tag + "friend and rival are equal: both show or both drop"
-	if card.tooltip_text != "3 friends, 2 rivals" or not card.accessibility_name.contains("3 friends, 2 rivals"):
+	if card.tooltip_text != _said(3, 2) or not card.accessibility_name.contains(_said(3, 2)):
 		return tag + "the counts stay in the tooltip and the accessible name: '%s' / '%s'" % [card.tooltip_text, card.accessibility_name]
 	if EchoCardItem.tags_hidden_by_pill(kind) and (friend.visible or rival.visible):
 		return tag + "a pill hides the tags"
@@ -293,7 +322,7 @@ static func _t_icon_chips() -> Dictionary:
 	var snap := _snap({ 0: { "friend": 2, "rival": 1 }, 1: { "friend": 1 }, 2: { "rival": 3 } })
 	snap["data"]["party_preview"].append({ "id": "e3", "name": "Echo 3", "hp": 10, "max_hp": 12, "rank": 1, "calling_origin": "x", "emotional_status": "whole",
 		"bonds": [{ "echo_id": "e0", "name": "Yaa", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "neutral" }] })
-	snap["data"]["bond_words"] = { "friend": { "one": "pal", "other": "pals" }, "rival": { "one": "foe", "other": "foes" } }
+	_odd_levels(snap)
 	var m := _shell(Vector2(1280, 720), snap)
 	var a := _card(m[1], "e0")
 	var b := _card(m[1], "e1")
@@ -303,7 +332,7 @@ static func _t_icon_chips() -> Dictionary:
 	var rival_tex := (a.get_node("%RivalTagIcon") as TextureRect).texture
 	if friend_tex == null or rival_tex == null or friend_tex.resource_path.get_file() != "icon_bond_friend.svg" or rival_tex.resource_path.get_file() != "icon_bond_rival.svg":
 		return StageStopUITests._fail(m, "the chips carry the heart and the swords icons")
-	var cases := [[a, true, true, "2", "1", "2 pals, 1 foe"], [b, true, false, "1", "", "1 pal"], [c, false, true, "", "3", "3 foes"], [none, false, false, "", "", ""]]
+	var cases := [[a, true, true, "2", "1", "2 pal, 1 foe"], [b, true, false, "1", "", "1 pal"], [c, false, true, "", "3", "3 foe"], [none, false, false, "", "", ""]]
 	for case: Array in cases:
 		var card := case[0] as EchoCardItem
 		var friend := card.get_node("%FriendTag") as Control
@@ -331,7 +360,7 @@ static func _t_mid_only() -> Dictionary:
 		return StageStopUITests._fail(m, "Familiar and Wary are neither side: no tag")
 	var rival := _card(m[1], "e1")
 	if (rival.get_node("%FriendTag") as Control).visible or not (rival.get_node("%RivalTag") as Control).visible \
-			or (rival.get_node("%RivalTagLabel") as Label).text != "2" or rival.tooltip_text != "2 rivals":
+			or (rival.get_node("%RivalTagLabel") as Label).text != "2" or rival.tooltip_text != _said(0, 2):
 		return StageStopUITests._fail(m, "a rival alone shows its own word and count, with no friend tag")
 	m[0].free()
 	return { "ok": true }
@@ -356,18 +385,19 @@ static func _t_pill() -> Dictionary:
 
 static func _t_words() -> Dictionary:
 	var src := FileAccess.get_file_as_string("res://ui/components/EchoCardItem.gd")
-	for word in ["friend", "rival"]:
-		if src.contains("\"%s\"" % (word + "s")):
-			return { "ok": false, "error": "tag words must not sit in EchoCardItem.gd" }
+	src += FileAccess.get_file_as_string("res://ui/components/BondChoiceBar.gd")
+	for word: String in BondService.TIER_NAMES:
+		if src.contains("\"%s\"" % word):
+			return { "ok": false, "error": "level names must not be typed in ui/" }
 	var snap := _snap({ 0: { "friend": 2, "rival": 1 }, 1: { "friend": 1, "rival": 2 } })
-	snap["data"]["bond_words"] = { "friend": { "one": "pal", "other": "pals" }, "rival": { "one": "foe", "other": "foes" } }
+	_odd_levels(snap)
 	var m := _shell(Vector2(1280, 720), snap)
 	var card := _card(m[1], "e0")
 	var other := _card(m[1], "e1")
 	var text := card.tooltip_text + "|" + other.tooltip_text
 	m[0].free()
-	if text != "2 pals, 1 foe|1 pal, 2 foes":
-		return { "ok": false, "error": "the tag words must come from data.bond_words, got %s" % text }
+	if text != "2 pal, 1 foe|1 pal, 2 foe":
+		return { "ok": false, "error": "the tag words must come from data.party_preview[].bond_levels, got %s" % text }
 	return { "ok": true }
 
 

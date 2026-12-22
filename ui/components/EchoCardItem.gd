@@ -92,7 +92,7 @@ const _OUT_HP_ALPHA := 0.7
 var _bond_tag_counts: Dictionary = {}
 var _full_name := ""
 var _fitting := false
-var bond_words: Dictionary = {}
+var _bond_levels: Array = []
 var _drop_held := false
 # How much of the Out drop shows, 0..1. Below 1 only while the drop is animated.
 var _drop_share := 1.0
@@ -221,17 +221,13 @@ func setup_party(label: String) -> void:
 	_place_party_glyph()
 
 
-## "3 friends", "1 rival": the count and the side word from `words` (data.bond_words). "" when the words are not set.
-static func side_tag_text(words: Dictionary, side: String, n: int) -> String:
-	var w_v: Variant = words.get(side, {})
-	var w: Dictionary = w_v if w_v is Dictionary else {}
-	return "%d %s" % [n, str(w.get("one" if n == 1 else "other", ""))]
-
-
-## data.bond_words of the snapshot. Setting it redraws the tags.
-func set_bond_words(words: Dictionary) -> void:
-	bond_words = words
-	set_bond_tags(_bond_tag_counts)
+## "2 Trusted, 1 Tense": `levels` is data.party_preview[].bond_levels, in its order. The level names come from the snapshot.
+static func levels_line(levels: Array) -> String:
+	var parts: PackedStringArray = []
+	for g_v in levels:
+		if g_v is Dictionary:
+			parts.append("%d %s" % [int((g_v as Dictionary).get("count", 0)), str((g_v as Dictionary).get("tier_name", ""))])
+	return ", ".join(parts)
 
 
 ## A card that shows a pill hides the bond tags.
@@ -240,11 +236,12 @@ static func tags_hidden_by_pill(kind: String) -> bool:
 
 
 ## `tags` is the row's bond_tags: { friend, rival }, a key only for a count above 0. A chip is an icon (a heart for friends,
-## crossed swords for rivals: the shape is the cue) and the count. The side words (data.bond_words, from BondService, kept in
-## `bond_words`) live in the tooltip and the accessible name through tag_line(); the card never types them.
+## crossed swords for rivals: the shape is the cue) and the count. The level counts (`levels`, the row's bond_levels) live in the
+## tooltip and the accessible name through tag_line(); the card never types a bond word.
 ## Both sides show, friends first. When they do not fit beside the status word, both drop together (see _fit_row).
-func set_bond_tags(tags: Dictionary) -> void:
+func set_bond_tags(tags: Dictionary, levels: Array = []) -> void:
 	_bond_tag_counts = tags
+	_bond_levels = levels
 	var friends := int(tags.get("friend", 0))
 	var rivals := int(tags.get("rival", 0))
 	if friends > 0:
@@ -382,13 +379,9 @@ func _out_accessible_name() -> String:
 	return ", ".join(parts)
 
 
-## "2 friends, 1 rival": the side counts as one line, from the snapshot words. "" when the card has none.
+## The bond counts by level as one line. "" when the card has none.
 func tag_line() -> String:
-	var parts: PackedStringArray = []
-	for side: String in bond_words.keys():
-		if int(_bond_tag_counts.get(side, 0)) > 0:
-			parts.append(side_tag_text(bond_words, side, int(_bond_tag_counts[side])))
-	return ", ".join(parts)
+	return levels_line(_bond_levels)
 
 
 ## Pill text and seat icon sides in px (a share of the logical height, set by RealmShell), and the drop of the Out card.
@@ -799,7 +792,8 @@ func setup(actor: Dictionary) -> void:
 	ally_badge.visible = false
 	companion_tag.visible = str(actor.get("origin", "")) == "recruited_ally"
 	var tags_v: Variant = actor.get("bond_tags", {})
-	set_bond_tags(tags_v if tags_v is Dictionary else {})
+	var levels_v: Variant = actor.get("bond_levels", [])
+	set_bond_tags(tags_v if tags_v is Dictionary else {}, levels_v if levels_v is Array else [])
 	# A benched Echo is drawn as the Out card. A row with no status field (the fight bar's benched row) shows no word: normalize() would invent one.
 	var benched := bool(actor.get("benched", false))
 	if benched:

@@ -28,10 +28,8 @@ var _last_place: Array = []
 var _placing := false
 # The stopped Echo's bonds as [name, tier word] in the order the snapshot gives, and her name: the line is fitted from them.
 var _entries: Array = []
-## data.bond_words of the snapshot (words from BondService); the fallback count line reads both sides.
-var bond_words: Dictionary = {}
-# The stopped Echo's own bond_tags ({ friend, rival }): the fallback when not even one entry fits.
-var _own_tags: Dictionary = {}
+# The stopped Echo's own bond_levels ([{ tier_name, count }]): the fallback when not even one entry fits.
+var _own_levels: Array = []
 var _who := ""
 var _cause := ""
 
@@ -46,6 +44,8 @@ var _cause := ""
 @onready var _cost_ekwan: Label = %CostEkwanLabel
 @onready var _back_cost_row: Control = %BackCostRow
 @onready var _back_content: MarginContainer = %BackCostRow.get_parent().get_parent()
+@onready var _keep_cost_row: Control = %KeepCostRow
+@onready var _keep_content: MarginContainer = %KeepCostRow.get_parent().get_parent()
 @onready var _cost_rest: Control = %CostRest
 @onready var _cost_sits_out: Control = %CostSitsOut
 @onready var _cost_thinner: Control = %CostThinner
@@ -73,7 +73,7 @@ func present(interrupt: Dictionary, preview: Array, rescue_label: String, abando
 	_cause_label.visible = not cause.is_empty()
 	_entries = bond_entries(interrupt.get("bonds", []) if interrupt.get("bonds", []) is Array else [])
 	_who = who
-	_own_tags = _own_bond_tags(str(interrupt.get("echo_id", "")), preview)
+	_own_levels = _own_bond_levels(str(interrupt.get("echo_id", "")), preview)
 	var line := _line(who, _entries, _entries.size(), false)
 	_bonds_label.tooltip_text = line
 	_bonds_label.visible = not line.is_empty()
@@ -156,11 +156,12 @@ func choices() -> TwoChoiceButtons:
 	return _choices
 
 
-## The cause line under the name ("Efua is hurt."), from the label map by data.bond_interrupt.cause; "" for an unknown cause.
+## The cause line under the name ("The ground burned Efua."), from the label map by data.bond_interrupt.cause; "" for an unknown cause.
 static func cause_line(cause: String, who: String) -> String:
 	if not (cause in ["damage", "fear", "both"]):
 		return ""
-	return StageWhyText.text("ui", "bond_cause_" + cause).replace("{name}", who)
+	# A shortened name ends in a full stop ("Emmanuel A."), so a template that ends on the name must not add a second one.
+	return StageWhyText.text("ui", "bond_cause_" + cause).replace("{name}.", who.trim_suffix(".") + ".").replace("{name}", who)
 
 
 ## The small second line on each button (mockup v4, D-93 e): icons with short words or "-N", from data.bond_interrupt.costs.
@@ -206,13 +207,13 @@ static func bond_entries(bonds: Array) -> Array:
 	return out
 
 
-## The `bond_tags` of the party row that is the stopped Echo.
-static func _own_bond_tags(echo_id: String, preview: Array) -> Dictionary:
+## The `bond_levels` of the party row that is the stopped Echo.
+static func _own_bond_levels(echo_id: String, preview: Array) -> Array:
 	for row_v in preview:
 		if row_v is Dictionary and str((row_v as Dictionary).get("id", "")) == echo_id:
-			var t: Variant = (row_v as Dictionary).get("bond_tags", {})
-			return t if t is Dictionary else {}
-	return {}
+			var levels: Variant = (row_v as Dictionary).get("bond_levels", [])
+			return levels if levels is Array else []
+	return []
 
 
 ## The first `shown` entries, then "and N more" for the rest. `bold` marks the names for the RichTextLabel (mockup v4).
@@ -232,7 +233,7 @@ static func _line(who: String, entries: Array, shown: int, bold: bool) -> String
 
 ## Puts the most whole entries into two lines at the label's width; the rest become "and N more". Never cuts a word.
 ## Between forms with the same count the longest wins: full names; partners as "Emmanuel A."; the stopped Echo too.
-## First names alone only when no other form holds one entry, and the side counts only when first names do not either.
+## First names alone only when no other form holds one entry, and the level counts only when first names do not either.
 func _fit_line() -> void:
 	_fit_head()
 	var width := _bonds_label.custom_minimum_size.x
@@ -248,7 +249,7 @@ func _fit_line() -> void:
 				want = candidate
 				break
 	if best == 0 and not _entries.is_empty():
-		want = _fallback_counts()
+		want = _fallback_counts(width)
 		if want.is_empty():
 			want = _formed_line(1, _FIRST_NAMES)
 	# The height is set from the same measure, not from the label's own fit: its first layout pass would see the wrong width.
@@ -275,7 +276,7 @@ static func _short_name(full: String, form: int) -> String:
 
 
 ## The name line and the cause line never end in an ellipsis: a name too wide for the text column shortens by whole word
-## ("Emmanuel A. is hurt."), as the card does. The full text stays in the tooltips and the accessible name.
+## ("Emmanuel A. is burned and shaken."), as the card does. The full text stays in the tooltips and the accessible name.
 func _fit_head() -> void:
 	var room := _bonds_label.custom_minimum_size.x
 	var name_font := _name_label.get_theme_font("font")
@@ -294,14 +295,19 @@ func _fit_head() -> void:
 	_cause_label.tooltip_text = full if shown != full else ""
 
 
-## "3 friends, 1 rival": both sides, friends first, the words from data.bond_words. "" when the Echo has no tags.
-func _fallback_counts() -> String:
-	var parts: PackedStringArray = []
-	for side: String in bond_words.keys():
-		var n := int(_own_tags.get(side, 0))
-		if n > 0:
-			parts.append(EchoCardItem.side_tag_text(bond_words, side, n))
-	return ", ".join(parts)
+## "2 Trusted, 1 Tense": the most whole level groups that fit one line, then "and N more" for the bonds not shown.
+## The first group always shows, and wraps at a word when one line is too narrow. "" when the Echo has no groups.
+func _fallback_counts(width: float) -> String:
+	for shown in range(_own_levels.size(), 0, -1):
+		var text := EchoCardItem.levels_line(_own_levels.slice(0, shown))
+		var hidden := 0
+		for group: Dictionary in _own_levels.slice(shown):
+			hidden += int(group.get("count", 0))
+		if hidden > 0:
+			text += " " + StageWhyText.text("ui", "bond_choice_close_more").replace("{n}", str(hidden))
+		if shown == 1 or _line_count(text, width) == 1:
+			return text
+	return ""
 
 
 ## Lines the bonds line takes at `width`: the names in the bold face, the rest in the regular face, wrapped at word bounds as the label does.
@@ -330,14 +336,15 @@ func place(slot: Rect2, center_y: float, logical_height: float) -> void:
 	var bar_h := ShareSize.px(presentation, "bond_bar_height", logical_height, 0.111, 80.0, 80.0)
 	var button_h := ShareSize.px(presentation, "bond_bar_button_height", logical_height, 0.078, 56.0, 72.0)
 	var button_w := ShareSize.px(presentation, "bond_bar_button_width", logical_height, 0.215, 154.0, 240.0)
-	# The rescue button grows when its price (coin, Ekwan and rest) needs more room; the other button keeps the share width.
+	# Each button grows when its cost row and margins need more than the share width.
 	var back_w := maxf(button_w, ceilf(_back_cost_row.get_combined_minimum_size().x) + _back_content.get_theme_constant("margin_left") + _back_content.get_theme_constant("margin_right"))
+	var keep_w := maxf(button_w, ceilf(_keep_cost_row.get_combined_minimum_size().x) + _keep_content.get_theme_constant("margin_left") + _keep_content.get_theme_constant("margin_right"))
 	_choices.presentation = {
 		"height_share": 0.0, "height_floor_px": button_h, "height_cap_px": button_h,
-		"primary_width_share": 0.0, "primary_width_floor_px": button_w, "primary_width_cap_px": button_w,
+		"primary_width_share": 0.0, "primary_width_floor_px": keep_w, "primary_width_cap_px": keep_w,
 		"secondary_width_share": 0.0, "secondary_width_floor_px": back_w, "secondary_width_cap_px": back_w }
 	_choices.apply_layout({ "logical_size": Vector2(0.0, logical_height) })
-	var text_w := maxf(96.0, slot.size.x - get_theme_stylebox("panel").get_minimum_size().x - 12.0 - (button_w + back_w + 12.0) - 36.0 - 8.0)
+	var text_w := maxf(96.0, slot.size.x - get_theme_stylebox("panel").get_minimum_size().x - 12.0 - (keep_w + back_w + 12.0) - 36.0 - 8.0)
 	_bonds_label.custom_minimum_size.x = text_w
 	_fit_line()
 	_last_place = [slot, center_y, logical_height]

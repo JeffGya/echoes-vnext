@@ -2781,6 +2781,7 @@ static func _t_d0e_key_on_exactly_the_benched_echo_after_abandon() -> Dictionary
 		else:
 			var kept: Dictionary = row.duplicate()
 			kept.erase("bond_tags")  # the abandon itself adds the directed left-behind mark
+			kept.erase("bond_levels")
 			kept.erase("bonds")
 			_eq(errs, "row %d is the old row apart from bond fields" % i, JSON.stringify(kept), JSON.stringify(plain[i]))
 	return _res(errs)
@@ -3369,7 +3370,7 @@ static func _t_d3c1_mark_and_lines_survive_save_and_load_then_show() -> Dictiona
 	var detail: Array = SanctumSnapshotBuilder.build(rt.flow_ctx, 3)["data"]["echo_detail_roster"]
 	for source: Array in [["party", party], ["drawer", detail]]:
 		var list: Array = source[1]
-		_eq(errs, "%s: abandoned Echo has the was line" % source[0], list[0].get("left_behind_lines", []), [{ "dir": "was", "text": BondService.left_behind_words()["was"] }])
+		_eq(errs, "%s: abandoned Echo has the was line" % source[0], list[0].get("left_behind_lines", []), [{ "dir": "was", "text": str(BondService.left_behind_words()["was"]).replace("{them}", BondService.them_word(_id(rt, 0), loaded["sanctum"]["roster"])) }])
 		for i in [1, 2]:
 			_eq(errs, "%s: stayer %d names the abandoned Echo" % [source[0], i], list[i].get("left_behind_lines", []),
 				[{ "dir": "left", "text": BondService.left_behind_words()["left"] % name0 }])
@@ -3622,7 +3623,7 @@ static func _t_d4_answer_names_reluctant_and_bond_change() -> Dictionary:
 
 
 # ── D4-2: the lines spoken after the answer (D-145) ──────────────────────────
-# Literal line text on purpose: D5 changes the words and these rows together.
+# Keys, not words: tests/fixtures/BondApprovedCopy.json pins the words.
 
 static func _gender(rt: FlowRuntime, i: int, gender: String) -> void:
 	rt.flow_ctx.save_data["sanctum"]["roster"][i]["gender"] = gender
@@ -3630,6 +3631,10 @@ static func _gender(rt: FlowRuntime, i: int, gender: String) -> void:
 
 static func _line(rt: FlowRuntime, i: int, text: String) -> Dictionary:
 	return { "echo_id": _id(rt, i), "line": text }
+
+
+static func _said(key: String, them: String = "") -> String:
+	return str(StageBondInterruptScript.ANSWER_LINES[key]).replace("{them}", them)
 
 
 ## The snapshot's card_barks after the real handler answered.
@@ -3642,7 +3647,7 @@ static func _t_d4_lines_rescue_both_genders() -> Dictionary:
 	for gender: String in ["female", "male"]:
 		var rt := _rt_c5(2, [[0, 1, 50]])
 		_gender(rt, 0, gender)
-		var want := [_line(rt, 0, "Okay. Okay. Thanks."), _line(rt, 1, "Easy. We have you.")]
+		var want := [_line(rt, 0, _said("rescued")), _line(rt, 1, _said("friend_rescue"))]
 		_eq(errs, "%s: snapshot" % gender, _spoken(rt, "rescue"), want)
 		_eq(errs, "%s: saved" % gender, _map(rt).get("card_barks", []), want)
 	return _res(errs)
@@ -3657,7 +3662,7 @@ static func _t_d4_lines_abandon_both_genders() -> Dictionary:
 		_gender(rt, 1, row[1])
 		_obey(rt)
 		_eq(errs, "%s: lines" % row[0], _spoken(rt, "abandon"),
-			[_line(rt, 0, "Go on. I will catch up."), _line(rt, 1, "We should not leave %s." % row[2])])
+			[_line(rt, 0, _said("left_behind")), _line(rt, 1, _said("friend_abandon", row[2]))])
 		_eq(errs, "%s: the speaker is benched" % row[0], StageBondInterruptScript.benched_ids(_map(rt)), [_id(rt, 0)])
 	return _res(errs)
 
@@ -3667,7 +3672,7 @@ static func _t_d4_lines_no_friend_and_benched_friend() -> Dictionary:
 	# The stop needs a friend; lower the pair to willing neutral after it fired.
 	var lone := _rt_c5(2, [[0, 1, 50]])
 	BondService.get_edge(lone.flow_ctx.save_data["sanctum"]["bonds"], _id(lone, 0), _id(lone, 1))["strength"] = 20
-	_eq(errs, "no friend: one row", _spoken(lone, "rescue"), [_line(lone, 0, "Okay. Okay. Thanks.")])
+	_eq(errs, "no friend: one row", _spoken(lone, "rescue"), [_line(lone, 0, _said("rescued"))])
 	for choice: String in ["rescue", "abandon"]:
 		var rt := _rt(3, [[0, 1, 80], [0, 2, 50]], { 0: 30 })
 		_map(rt)[StageBondInterruptScript.BENCH_KEY] = [_id(rt, 1)]
@@ -3690,7 +3695,7 @@ static func _t_d4_lines_one_reluctant_echo_speaks() -> Dictionary:
 			["two: tie keeps party order", 4, [[0, 2, -50], [0, 3, -50]], 2]]:
 		var rt := _rt_c5(int(row[1]), [[0, 1, 50]] + (row[2] as Array))
 		_eq(errs, "%s: lines" % row[0], _spoken(rt, "rescue"),
-			[_line(rt, int(row[3]), "Fine. We go back."), _line(rt, 1, "Easy. We have you.")])
+			[_line(rt, int(row[3]), _said("reluctant")), _line(rt, 1, _said("friend_rescue"))])
 	return _res(errs)
 
 
@@ -3699,9 +3704,9 @@ static func _t_d4_lines_reluctant_strongest_friend() -> Dictionary:
 	var errs: Array = []
 	var rt := _rt_c7([_STRONG, _MEDIUM], [], { 1: -1 })
 	_eq(errs, "fixture: first reluctant, second willing", _bands(rt).map(func(b: Array) -> bool: return b[1]), [true, false])
-	_eq(errs, "two speakers", _spoken(rt, "rescue"), [_line(rt, 1, "Fine. We go back."), _line(rt, 2, "Easy. We have you.")])
+	_eq(errs, "two speakers", _spoken(rt, "rescue"), [_line(rt, 1, _said("reluctant")), _line(rt, 2, _said("friend_rescue"))])
 	var alone := _rt_c7([_STRONG], [], { 1: -1 })
-	_eq(errs, "no other friend: one row", _spoken(alone, "rescue"), [_line(alone, 1, "Fine. We go back.")])
+	_eq(errs, "no other friend: one row", _spoken(alone, "rescue"), [_line(alone, 1, _said("reluctant"))])
 	return _res(errs)
 
 
@@ -3711,7 +3716,7 @@ static func _t_d4_lines_friend_is_read_before_the_answer() -> Dictionary:
 	var rt := _rt_c5(2, [[0, 1, 35]])
 	_gender(rt, 0, "female")
 	_obey(rt)
-	_eq(errs, "lines", _spoken(rt, "abandon"), [_line(rt, 0, "Go on. I will catch up."), _line(rt, 1, "We should not leave her.")])
+	_eq(errs, "lines", _spoken(rt, "abandon"), [_line(rt, 0, _said("left_behind")), _line(rt, 1, _said("friend_abandon", "her"))])
 	_eq(errs, "fixture: no friend pair after", _str(rt, 0, 1) < 30, true)
 	return _res(errs)
 
@@ -3723,10 +3728,10 @@ static func _t_d4_lines_turn_back() -> Dictionary:
 		_gender(rt, 0, row[0])
 		var data: Dictionary = _answer(rt, "abandon").replacement_snapshot["data"]
 		var turned: Dictionary = (data.get("bond_answer", {}) as Dictionary).get("turned_back", {})
-		_eq(errs, "%s: turn-back line" % row[0], [turned.get("echo_id"), turned.get("line")], [_id(rt, 1), "No. Not without %s." % row[1]])
+		_eq(errs, "%s: turn-back line" % row[0], [turned.get("echo_id"), turned.get("line")], [_id(rt, 1), _said("turn_back", row[1])])
 		_eq(errs, "%s: the rescue lines settle" % row[0], data.get("card_barks", []),
-			[_line(rt, 0, "Okay. Okay. Thanks."), _line(rt, 1, "Easy. We have you.")])
-		_eq(errs, "%s: the turn-back line is not saved" % row[0], JSON.stringify(rt.flow_ctx.save_data).contains("Not without"), false)
+			[_line(rt, 0, _said("rescued")), _line(rt, 1, _said("friend_rescue"))])
+		_eq(errs, "%s: the turn-back line is not saved" % row[0], JSON.stringify(rt.flow_ctx.save_data).contains(_said("turn_back", "").trim_suffix(" .")), false)
 	return _res(errs)
 
 

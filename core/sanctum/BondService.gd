@@ -122,33 +122,21 @@ static func get_bond_type(strength: int, thresholds: Dictionary) -> String:
 	return "neutral"
 
 
-## Display words for the two sides of a bond. Placeholders until Jeff approves the copy.
-const SIDE_WORDS: Dictionary = {
-	"friend": { "one": "friend", "other": "friends" },
-	"rival": { "one": "rival", "other": "rivals" },
-}
-
-
 ## "friend" or "rival" for a bond type from get_bond_type; "" for neutral (a mid-range bond is on neither side).
 static func side_of(bond_type: String) -> String:
 	return bond_type if bond_type == "friend" or bond_type == "rival" else ""
 
 
-## A copy of SIDE_WORDS: { friend: { one, other }, rival: { one, other } }.
-static func side_words() -> Dictionary:
-	return SIDE_WORDS.duplicate(true)
-
-
-## Words for the "Left behind" display. PLACEHOLDERS, agent-written (ANSWERS #89): Jeff approves the copy at D5.
+## Words for the "Left behind" display. APPROVED (Jeff 2026-12-22, D-155). {them} is the abandoned Echo.
 ## `more` carries the meaning of `bond_choice_close_more` in data/ui/stage_why_text.json; core may not read ui data.
 const LEFT_BEHIND_WORDS: Dictionary = {
 	"chip": "Left behind",
-	"was": "Was left behind on a path.",
-	"left": "Left %s behind on a path.",
+	"was": "The party went on without {them}.",
+	"left": "The party went on without %s.",
 	"and": " and ",
 	"more": "and %d more",
 }
-## The most names one "Left X behind" line shows before "and N more".
+## The most names one `left` line shows before "and N more".
 const LEFT_BEHIND_MAX_NAMES: int = 4
 
 
@@ -157,11 +145,11 @@ static func left_behind_words() -> Dictionary:
 	return LEFT_BEHIND_WORDS.duplicate(true)
 
 
-## Why a pair's change was held back on the Resolve card (D-111). PLACEHOLDERS, agent-written (ANSWERS #89): Jeff approves the copy at D5.
+## Why a pair's change was held back on the Resolve card (D-111). APPROVED (Jeff 2026-12-22, D-155).
 const REASON_WORDS: Dictionary = {
-	"cap_up": "They got a lot closer today. One trip can only do so much.",
-	"cap_down": "They fell out badly today. One trip can only do so much.",
-	"floor": "It was already as bad as it gets between them.",
+	"cap_up": "That is all one fight can change.",
+	"cap_down": "That is all one fight can change.",
+	"floor": "This fight can't push them further apart.",
 }
 
 
@@ -226,6 +214,23 @@ static func is_rival_archetype_pair(arch_a: String, arch_b: String, rival_pairs:
 	return false
 
 
+## The same rows side_counts counts, by level: [{ tier_name, count }]. Friend levels first, then rival levels;
+## inside a side the level farthest from tier 0 first.
+static func level_counts(rows: Array) -> Array:
+	var out: Array = []
+	for side: String in ["friend", "rival"]:
+		var by_tier: Dictionary = {}
+		for r_v in rows:
+			if r_v is Dictionary and side_of(str((r_v as Dictionary).get("bond_type", ""))) == side:
+				var tier := int((r_v as Dictionary).get("tier", 0))
+				by_tier[tier] = int(by_tier.get(tier, 0)) + 1
+		var tiers: Array = by_tier.keys()
+		tiers.sort_custom(func(a: int, b: int) -> bool: return absi(a) > absi(b))
+		for tier: int in tiers:
+			out.append({ "tier_name": get_tier_name(tier), "count": by_tier[tier] })
+	return out
+
+
 ## Rows for one Echo against the given partners, sorted by tier ascending.
 ## Row: { echo_id, name, tier, tier_name, strength, bond_type, left_behind?, left_behind_word? }.
 ## The two left_behind keys exist only when the pair carries a left-behind mark, in either direction.
@@ -262,6 +267,14 @@ static func _name_by_id(roster: Array) -> Dictionary:
 		if r_v is Dictionary:
 			name_by_id[str((r_v as Dictionary).get("id", ""))] = str((r_v as Dictionary).get("name", ""))
 	return name_by_id
+
+
+## "him" or "her" for one Echo of `roster`; "her" when the Echo is not in it.
+static func them_word(echo_id: String, roster: Array) -> String:
+	for e_v in roster:
+		if e_v is Dictionary and str((e_v as Dictionary).get("id", "")) == echo_id and ConversationService.uses_he(str((e_v as Dictionary).get("gender", ""))):
+			return "him"
+	return "her"
 
 
 ## A missing or blank roster name reads "Unknown Echo" (player-facing; Jeff approves the copy, D-108).
@@ -322,7 +335,7 @@ static func left_behind_lines(bonds: Array, echo_id: String, roster: Array) -> A
 			names = ", ".join(shown.slice(0, shown.size() - 1)) + str(LEFT_BEHIND_WORDS["and"]) + str(shown[shown.size() - 1])
 		out.append({ "dir": "left", "text": str(LEFT_BEHIND_WORDS["left"]) % names })
 	if was:
-		out.append({ "dir": "was", "text": str(LEFT_BEHIND_WORDS["was"]) })
+		out.append({ "dir": "was", "text": str(LEFT_BEHIND_WORDS["was"]).replace("{them}", them_word(echo_id, roster)) })
 	return out
 
 

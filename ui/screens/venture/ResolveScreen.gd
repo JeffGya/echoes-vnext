@@ -976,7 +976,8 @@ func _render_contact_result(data: Dictionary, actions: Dictionary) -> void:
 # ─────────────────────────────────────────────────────────────
 
 func _render_scout_return(data: Dictionary, actions: Dictionary) -> void:
-	_banner.text = "Scout Return"
+	var all_benched := str(data.get("run_type", "")) == "all_benched"
+	_banner.text = CarriedHomePresentation.RETREAT_TITLE if all_benched else "Scout Return"
 	_banner.add_theme_color_override("font_color", Color("#315E6D"))  # Deep Mist Blue on warm panel
 
 	var intel := int(data.get("intel_count", 0))
@@ -1001,7 +1002,7 @@ func _render_scout_return(data: Dictionary, actions: Dictionary) -> void:
 	for actor in _actor_rows(data):
 		_add_actor_line(actor)
 
-	if str(data.get("run_type", "")) == "all_benched":
+	if all_benched:
 		_change_line.text = CarriedHomePresentation.ALL_BENCHED_LINE
 		_change_line.visible = true
 		_marked_line.text = CarriedHomePresentation.THREAD_MARKED_LINE

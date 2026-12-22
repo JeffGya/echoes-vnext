@@ -1018,8 +1018,6 @@ func _sync_choice_bar(data: Dictionary, actions: Dictionary) -> void:
 	_bond_actions = { BondChoiceBar.RESCUE: rescue, BondChoiceBar.ABANDON: abandon }
 	_choice_bar.presentation = _presentation
 	var rows_v: Variant = data.get("party_preview", [])
-	var words_v: Variant = data.get("bond_words", {})
-	_choice_bar.bond_words = words_v if words_v is Dictionary else {}
 	_choice_bar.present(bond, rows_v if rows_v is Array else [], str(rescue.get("label", "")), str(abandon.get("label", "")))
 	_place_choice_bar()
 

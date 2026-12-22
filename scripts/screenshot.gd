@@ -738,8 +738,9 @@ func _bond_snap() -> Dictionary:
 		{ "echo_id": "e1", "name": "Kofi", "tier": -2, "tier_name": BondService.get_tier_name(-2), "strength": -40, "bond_type": "rival" },
 		{ "echo_id": "e2", "name": "Yaa", "tier": 3, "tier_name": BondService.get_tier_name(3), "strength": 55, "bond_type": "friend", "left_behind": true, "left_behind_word": BondService.left_behind_words()["chip"] },
 	]
+	rows[0]["bond_levels"] = BondService.level_counts(rows[0]["bonds"])
 	rows[1]["bond_tags"] = { "friend": 2 }
-	snap["data"]["bond_words"] = BondService.side_words()
+	rows[1]["bond_levels"] = [{ "tier_name": BondService.get_tier_name(2), "count": 2 }]
 	return snap
 
 

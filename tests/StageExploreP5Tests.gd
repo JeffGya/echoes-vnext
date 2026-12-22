@@ -1361,8 +1361,8 @@ static func _t_bond_tags_middle_neither() -> Dictionary:
 	var row0: Dictionary = (snap["data"]["party_preview"] as Array)[0]
 	if row0.has("bond_tags") or (row0.get("bonds", []) as Array).size() != 3:
 		return { "ok": false, "error": "middle bonds: three rows and no tag expected: %s" % str(row0) }
-	if (snap["data"] as Dictionary).has("bond_words"):
-		return { "ok": false, "error": "no tag anywhere: bond_words must be absent" }
+	if row0.has("bond_levels"):
+		return { "ok": false, "error": "no tag anywhere: bond_levels must be absent" }
 	return { "ok": true }
 
 
@@ -1375,8 +1375,20 @@ static func _t_bond_tags_counts_and_words() -> Dictionary:
 		return { "ok": false, "error": "p0 tags: %s" % str(pv[0].get("bond_tags")) }
 	if pv[1].get("bond_tags", {}) != { "friend": 1, "rival": 1 } or pv[2].get("bond_tags", {}) != { "friend": 1 } or pv[3].get("bond_tags", {}) != { "rival": 2 }:
 		return { "ok": false, "error": "p1..p3 tags: %s" % str([pv[1].get("bond_tags"), pv[2].get("bond_tags"), pv[3].get("bond_tags")]) }
-	if (snap["data"] as Dictionary).get("bond_words", {}) != BondService.side_words():
-		return { "ok": false, "error": "bond_words must equal BondService.side_words()" }
+	var level := func(name: String, n: int) -> Dictionary: return { "tier_name": name, "count": n }
+	# Both sides, a friend only, and two rival levels; friend levels first, the strongest first on each side.
+	var want := [
+		[level.call("Kindred", 1), level.call("Friendly", 1), level.call("Nemesis", 1), level.call("Tense", 1)],
+		[level.call("Friendly", 1), level.call("Nemesis", 1)],
+		[level.call("Kindred", 1)],
+		[level.call("Nemesis", 1), level.call("Tense", 1)]]
+	for i in want.size():
+		if pv[i].get("bond_levels", []) != want[i]:
+			return { "ok": false, "error": "p%d levels %s, want %s" % [i, str(pv[i].get("bond_levels")), str(want[i])] }
+	var row := func(tier: int, type: String) -> Dictionary: return { "tier": tier, "bond_type": type }
+	var counted := BondService.level_counts([row.call(-2, "rival"), row.call(-2, "rival"), row.call(-5, "rival"), row.call(2, "friend"), row.call(4, "friend"), row.call(0, "neutral")])
+	if counted != [level.call("Bonded", 1), level.call("Friendly", 1), level.call("Nemesis", 1), level.call("Tense", 2)]:
+		return { "ok": false, "error": "level_counts on hand rows: %s" % str(counted) }
 	if var_to_str(snap) != var_to_str(StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)):
 		return { "ok": false, "error": "two builds differ" }
 	return { "ok": true }

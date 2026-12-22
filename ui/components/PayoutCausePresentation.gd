@@ -19,7 +19,7 @@ const ROW_NAMES: Dictionary = {
 	"objectives_overcome": "Objectives overcome",
 	"echoes_alive": "Echoes safe",
 	"settled_on_leave": "Settled when you left",
-	"rescue_lost": "Lost on rescue",
+	"rescue_lost": "Lost going back",
 	"encounter_gathered": "Fight won",
 	"found_gathered": "Found",
 	"encounters_overcome": "Fights won",
@@ -27,12 +27,13 @@ const ROW_NAMES: Dictionary = {
 	"nothing_overcome_yet": NOTHING_GATHERED,
 }
 
-## PROPOSAL placeholders, not approved copy: echoes_alive, rescue_lost (name, text, note, NO_TOTAL) and the lost-names note
+## The rescue_lost name and text: APPROVED (Jeff 2026-12-22, D-155).
+## PROPOSAL placeholders, not approved copy: echoes_alive and the lost-names note
 ## (docs/stories/v2-payout-explanation/decisions.md). Jeff owns the wording. All copy stays in this table.
 const TEXT: Dictionary = {
 	"echoes_alive": "Each Echo that stays alive earns Ase.",
 	"settled_on_leave": "These were already taken when the party left earlier.",
-	"rescue_lost": "Some of what the party carried was given up for the rescue.",
+	"rescue_lost": "Lost when the party went back.",
 	"defeat_consolation": "This one was lost, but we still earn a small part.",
 	"nothing_overcome_yet": NOTHING_GATHERED,
 	"encounter_gathered": "It goes in their packs. It is safe only when the party gets out.",
@@ -40,9 +41,6 @@ const TEXT: Dictionary = {
 	"found_banked": "Gathered along the way and carried to the Sanctum.",
 	"repeat_defeat": "The party already earned the consolation for this. Another loss earns nothing.",
 }
-
-## Added to the rescue_lost tooltip and spoken name: the memo row never moves a total.
-const NO_TOTAL := "This changes no total."
 
 ## Count line of the path-end "Fights won" row.
 const ENCOUNTERS_COUNT := "Fights won on this path: %d."
@@ -80,8 +78,6 @@ static func tooltip(cause: String, params: Dictionary = {}, scope: String = SCOP
 		return OBJECTIVES
 	if cause == "encounters_overcome":
 		return ENCOUNTERS_COUNT % int(params["count"]) if params.has("count") else ""
-	if cause == "rescue_lost":
-		return " ".join(PackedStringArray([str(TEXT[cause]), rescue_lost_line(params), NO_TOTAL].filter(func(t: String) -> bool: return not t.is_empty())))
 	return str(TEXT.get(cause, ""))
 
 
@@ -95,14 +91,14 @@ static func rescue_lost_line(params: Dictionary) -> String:
 	return "" if parts.is_empty() else "Lost %s." % " and ".join(parts)
 
 
-## What a screen reader says for the row: name, amounts, and that no total moves.
+## What a screen reader says for the row: name and amounts.
 static func row_spoken(cause: String, name: String, params: Dictionary) -> String:
 	if cause != "rescue_lost":
 		return ""
-	return " ".join(PackedStringArray([name + ".", rescue_lost_line(params), NO_TOTAL].filter(func(t: String) -> bool: return not t.is_empty())))
+	return " ".join(PackedStringArray([name + ".", rescue_lost_line(params)].filter(func(t: String) -> bool: return not t.is_empty())))
 
 
-## A second line under a row, or "" when the row has none. PROPOSAL placeholder wording.
+## A second line under a row, or "" when the row has none.
 ## `lost` holds display names; the row shows them once, with no figure.
 static func row_note(cause: String, params: Dictionary) -> String:
 	if cause == "rescue_lost":

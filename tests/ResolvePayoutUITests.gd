@@ -175,16 +175,16 @@ static func _t_rescue_lost_row() -> Dictionary:
 	if rows.size() != 3 or rows[1].cause != "settled_on_leave" or rows[2].cause != "rescue_lost":
 		return _fail(m, "rows do not keep settled then rescue_lost: %s" % str(_names(rows)))
 	var memo: RewardEntryItem = rows[2]
-	if memo.entry_label.text != "Lost on rescue" or memo.delta_label.visible or not memo.cause_button.visible:
+	if memo.entry_label.text != PayoutCausePresentation.row_name("rescue_lost", "") or memo.delta_label.visible or not memo.cause_button.visible:
 		return _fail(m, "memo shows %s / %s" % [memo.entry_label.text, memo.delta_label.text])
 	if memo.note_label.text != "Lost 5 Ase and 2 Ekwan." or not memo.note_label.visible:
 		return _fail(m, "note: %s" % memo.note_label.text)
 	if memo.delta_label.get_theme_color("font_color") != memo.color_zero or memo.entry_label.get_theme_color("font_color") != memo.color_zero:
 		return _fail(m, "memo row is not neutral")
 	var tip := PayoutCausePresentation.tooltip("rescue_lost", { "lost_ase": 5, "lost_ekwan": 2 }, "stage")
-	if tip != "Some of what the party carried was given up for the rescue. Lost 5 Ase and 2 Ekwan. This changes no total.":
+	if tip != PayoutCausePresentation.TEXT["rescue_lost"]:
 		return _fail(m, "tooltip: %s" % tip)
-	if memo.accessibility_name != "Lost on rescue. Lost 5 Ase and 2 Ekwan. This changes no total.":
+	if memo.accessibility_name != PayoutCausePresentation.row_name("rescue_lost", "") + ". Lost 5 Ase and 2 Ekwan.":
 		return _fail(m, "accessible name: %s" % memo.accessibility_name)
 	if (rows[1] as RewardEntryItem).accessibility_name != "":
 		return _fail(m, "settled row gained an accessible name")

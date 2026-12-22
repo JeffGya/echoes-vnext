@@ -18,14 +18,14 @@ const OVERRIDE_PREFIX := "override:"
 const GAINS_KEY := "bond_rescue_gains"
 const BENCH_KEY := "benched_echo_ids"
 const DEFAULT_COOLDOWN := 3
-## Lines an Echo speaks after the answer (D-145). PLACEHOLDERS until D5 (ANSWERS #89). {them} is the distressed Echo.
+## Lines an Echo speaks after the answer (D-145). APPROVED (Jeff 2026-12-22, D-155). {them} is the distressed Echo.
 const ANSWER_LINES: Dictionary = {
-	"rescued": "Okay. Okay. Thanks.",
-	"friend_rescue": "Easy. We have you.",
-	"reluctant": "Fine. We go back.",
-	"left_behind": "Go on. I will catch up.",
-	"friend_abandon": "We should not leave {them}.",
-	"turn_back": "No. Not without {them}.",
+	"rescued": "Thanks. I need to rest.",
+	"friend_rescue": "We've got you.",
+	"reluctant": "All right. We go back.",
+	"left_behind": "Keep going. I will see you at the Sanctum.",
+	"friend_abandon": "I hate leaving {them} here.",
+	"turn_back": "No. We don't go without {them}.",
 }
 const COST_BANDS: Array = ["light", "heavy", "severe"]
 ## Band by the stop record's cause (p1 group 6, ASSUMED mapping): fear only light, burn only heavy, both severe.
@@ -181,11 +181,7 @@ static func answer_view(record: Dictionary, choice: String, info: Dictionary, bo
 
 ## One `ANSWER_LINES` entry with {them} fitted to the distressed Echo. `party` is roster Echoes.
 static func spoken_line(key: String, distressed_id: String, party: Array) -> String:
-	var them := "her"
-	for e_v in party:
-		if str((e_v as Dictionary).get("id", "")) == distressed_id and ConversationService.uses_he(str((e_v as Dictionary).get("gender", ""))):
-			them = "him"
-	return str(ANSWER_LINES[key]).replace("{them}", them)
+	return str(ANSWER_LINES[key]).replace("{them}", BondService.them_word(distressed_id, party))
 
 
 ## Who speaks after the answer: [{ echo_id, line }] for StageBarks. `info` is the outcome info and `bonds` the records

@@ -1410,6 +1410,15 @@ static func _lines_text(bonds: Array, id: String, roster: Array) -> Array:
 	return BondService.left_behind_lines(bonds, id, roster).map(func(l: Dictionary) -> String: return str(l["dir"]) + "|" + str(l["text"]))
 
 
+## Expected `dir|text` rows, built from the service words.
+static func _left(names: String) -> String:
+	return "left|" + str(BondService.left_behind_words()["left"]) % names
+
+
+static func _was(them: String = "her") -> String:
+	return "was|" + str(BondService.left_behind_words()["was"]).replace("{them}", them)
+
+
 ## The roster x1..x7 plus the stayer `s`; every x is abandoned by `s` in order.
 static func _many(count: int) -> Array:
 	var bonds: Array = []
@@ -1473,17 +1482,17 @@ static func _t_mark_stamp_orders_names_most_recent_first() -> Dictionary:
 	_mark(bonds, "s", "x1")
 	_mark(bonds, "s", "x2")
 	_eq(errs, "stamp stored", BondService.get_edge(bonds, "s", "x2")["mark_seq"], { "left_behind:x2": 2 })
-	_eq(errs, "later abandon first", _lines_text(bonds, "s", roster), ["left|Left N2 and N1 behind on a path."])
+	_eq(errs, "later abandon first", _lines_text(bonds, "s", roster), [_left("N2 and N1")])
 	# Marks of one call share a number: the order of the bonds array.
 	var tie: Array = BondService.apply_marks([], ["x3", "x1", "x2"].map(func(x: String) -> Dictionary: return { "a": "s", "b": x, "mark": BondService.left_behind_mark(x) }))
-	_eq(errs, "tie keeps array order", _lines_text(tie, "s", roster), ["left|Left N3, N1 and N2 behind on a path."])
+	_eq(errs, "tie keeps array order", _lines_text(tie, "s", roster), [_left("N3, N1 and N2")])
 	# A second write of the same mark does not move the stamp.
 	_mark(bonds, "s", "x1")
-	_eq(errs, "stamp not moved", _lines_text(bonds, "s", roster), ["left|Left N2 and N1 behind on a path."])
+	_eq(errs, "stamp not moved", _lines_text(bonds, "s", roster), [_left("N2 and N1")])
 	# After a save and a restart the numbers are floats and the sim tick is 0 again: a new mark still comes first.
 	var reloaded: Array = JSON.parse_string(JSON.stringify(bonds))
 	_mark(reloaded, "s", "x3")
-	_eq(errs, "newest first after a restart", _lines_text(reloaded, "s", roster), ["left|Left N3, N2 and N1 behind on a path."])
+	_eq(errs, "newest first after a restart", _lines_text(reloaded, "s", roster), [_left("N3, N2 and N1")])
 	return _res(errs)
 
 
@@ -1493,24 +1502,24 @@ static func _t_lines_for_stayer_for_abandoned_and_for_both() -> Dictionary:
 	var bonds: Array = []
 	_mark(bonds, "a", "b")  # a stays, b is left behind
 	_mark(bonds, "b", "c")  # b stays, c is left behind
-	_eq(errs, "stayer", _lines_text(bonds, "a", roster), ["left|Left Bo behind on a path."])
-	_eq(errs, "abandoned: one line, no names", _lines_text(bonds, "c", roster), ["was|Was left behind on a path."])
-	_eq(errs, "both: left first, was second", _lines_text(bonds, "b", roster), ["left|Left Unknown Echo behind on a path.", "was|Was left behind on a path."])
+	_eq(errs, "stayer", _lines_text(bonds, "a", roster), [_left("Bo")])
+	_eq(errs, "abandoned: one line, no names", _lines_text(bonds, "c", roster), [_was()])
+	_eq(errs, "both: left first, was second", _lines_text(bonds, "b", roster), [_left("Unknown Echo"), _was()])
 	_eq(errs, "no mark, no lines", BondService.left_behind_lines(bonds, "d", roster), [])
 	_eq(errs, "no bonds, no lines", BondService.left_behind_lines([], "a", roster), [])
 	# A lone abandoned Echo in two pairs still gets ONE line.
 	_mark(bonds, "d", "c")
-	_eq(errs, "abandoned twice, one line", _lines_text(bonds, "c", roster), ["was|Was left behind on a path."])
+	_eq(errs, "abandoned twice, one line", _lines_text(bonds, "c", roster), [_was()])
 	return _res(errs)
 
 
 static func _t_lines_name_four_then_and_n_more() -> Dictionary:
 	var errs: Array = []
 	var roster: Array = _many_roster()
-	_eq(errs, "four names", _lines_text(_many(4), "s", roster), ["left|Left N4, N3, N2 and N1 behind on a path."])
-	_eq(errs, "five: four and 1 more", _lines_text(_many(5), "s", roster), ["left|Left N5, N4, N3, N2 and 1 more behind on a path."])
-	_eq(errs, "six: four and 2 more", _lines_text(_many(6), "s", roster), ["left|Left N6, N5, N4, N3 and 2 more behind on a path."])
-	_eq(errs, "one name", _lines_text(_many(1), "s", roster), ["left|Left N1 behind on a path."])
+	_eq(errs, "four names", _lines_text(_many(4), "s", roster), [_left("N4, N3, N2 and N1")])
+	_eq(errs, "five: four and 1 more", _lines_text(_many(5), "s", roster), [_left("N5, N4, N3, N2 and 1 more")])
+	_eq(errs, "six: four and 2 more", _lines_text(_many(6), "s", roster), [_left("N6, N5, N4, N3 and 2 more")])
+	_eq(errs, "one name", _lines_text(_many(1), "s", roster), [_left("N1")])
 	return _res(errs)
 
 

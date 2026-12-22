@@ -1494,7 +1494,7 @@ static func _t_drawer_chip_beside_name() -> Dictionary:
 	return { "ok": true }
 
 static func _t_drawer_left_behind_wrap() -> Dictionary:
-	var m := _left_behind_drawer(Vector2i(960, 540), "Left Kwabena Ofori-Atta, Emmanuel Agyapong, Abena Nyarko and Akosua Frimpomaa behind on a path.")
+	var m := _left_behind_drawer(Vector2i(960, 540), str(BondService.left_behind_words()["left"]) % "Kwabena Ofori-Atta, Emmanuel Agyapong, Abena Nyarko and Akosua Frimpomaa")
 	var sanctum := m[1] as Control
 	var page := sanctum.get_node("%OverviewPage") as Control
 	var scroll := sanctum.get_node("%DetailPagesScroll") as Control

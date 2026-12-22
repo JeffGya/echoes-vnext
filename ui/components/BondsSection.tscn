@@ -10,7 +10,7 @@ script = ExtResource("1_sec")
 unique_name_in_owner = true
 custom_minimum_size = Vector2(280, 0)
 layout_mode = 2
-text = "No bonds yet. Party with other Echoes to form relationships."
+text = "No bonds yet."
 autowrap_mode = 3
 
 [node name="BondsList" type="VBoxContainer" parent="."]
