@@ -247,7 +247,7 @@ Reviewed at the start of each session.
 
 **Rule:** Flash an emotion change in the matching shared emotion colour, not a generic gold highlight.
 **Why:** Jeffrey directed the combat Feel mockup to reuse the Sanctum emotion colours.
-**How to apply:** Trace Sanctum's `EmotionPresentation.text_theme()` to `EmotionStatus*/colors/font_color` in `LivingTreeSystem.tres`; use that colour for the transient flash and preserve readable text contrast.
+**How to apply:** Trace Sanctum's `EmotionPresentation.color()` to `EmotionStatus*/colors/font_color` in `LivingTreeSystem.tres`; use that colour for the transient flash and preserve readable text contrast.
 **Mistake count:** 1
 
 ---

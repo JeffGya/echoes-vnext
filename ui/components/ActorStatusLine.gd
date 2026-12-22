@@ -15,7 +15,6 @@ const EmotionPresentation := preload("res://ui/components/EmotionPresentation.gd
 func set_actor(actor_name: String, status: String, out: bool) -> void:
 	var status_word := EmotionPresentation.display_name(status) if status != "" else ""
 	_name_label.text = "%s — [%s]" % [actor_name, status_word] if status != "" else actor_name
-	_name_label.theme_type_variation = EmotionPresentation.text_theme(status) if status != "" else &""
 	_out_pill.visible = out
 	if out:
 		_out_pill_label.text = StageWhyText.text("ui", "pill_out")

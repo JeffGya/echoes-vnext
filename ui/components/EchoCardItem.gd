@@ -671,7 +671,8 @@ func _set_hp_label(hp: int) -> void:
 
 func _show_status(status: String) -> void:
 	status_label.text = EmotionPresentation.display_name(status)
-	status_label.theme_type_variation = EmotionPresentation.text_theme(status)
+	# Only the ally and spirit cards override the panel, and their fill is dark: the ink would not show there.
+	status_label.theme_type_variation = &"RealmModalBody" if has_theme_stylebox_override("panel") else EmotionPresentation.text_theme(status)
 
 
 func _set_dim(q: float) -> void:
@@ -815,6 +816,7 @@ func setup_spirit(actor: Dictionary, progress_text: String) -> void:
 	progress_label.text    = progress_text
 	# Gold left-border accent — authored as EchoCardSpiritAccent.tres, toggled on here only.
 	add_theme_stylebox_override("panel", _SPIRIT_PANEL_STYLE)
+	_show_status(_status)
 
 ## Applies the base card bind, then promotes the card to the combat RECRUITED_ALLY slot:
 ## reveals the Mist Blue "⊕ ALLY" badge and paints the Mist Blue accent border. Unlike the
@@ -825,3 +827,4 @@ func setup_ally(actor: Dictionary) -> void:
 	ally_badge.visible = true
 	# Mist Blue left-border accent — authored as EchoCardAllyAccent.tres, toggled on here only.
 	add_theme_stylebox_override("panel", _ALLY_PANEL_STYLE)
+	_show_status(_status)

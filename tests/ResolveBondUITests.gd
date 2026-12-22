@@ -27,6 +27,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("resolve_bond_ui/the_crossing_pulse_plays_once_for_a_crossed_row_only", Callable(ResolveBondUITests, "_t_bond_pulse"))
 	runner.register_test("resolve_bond_ui/reduced_motion_shows_an_ink_ring_and_no_tween", Callable(ResolveBondUITests, "_t_bond_reduced"))
 	runner.register_test("resolve_bond_ui/bond_row_accessible_name_reads_pair_from_to_and_reason", Callable(ResolveBondUITests, "_t_bond_a11y"))
+	runner.register_test("resolve_bond_ui/status_and_bond_colours_hold_wcag_contrast", Callable(ResolveBondUITests, "_t_text_contrast"))
+	runner.register_test("resolve_bond_ui/echo_row_has_no_status_colour", Callable(ResolveBondUITests, "_t_row_ink"))
 
 
 static func _mount(size: Vector2 = Vector2(1280, 720)) -> Array:
@@ -423,6 +425,46 @@ static func _contrast(a: Color, b: Color) -> float:
 	var hi := maxf(_lum(a), _lum(b))
 	var lo := minf(_lum(a), _lum(b))
 	return (hi + 0.05) / (lo + 0.05)
+
+
+## D-158. The backgrounds are the worst cases measured on rendered cards.
+static func _t_text_contrast() -> Dictionary:
+	var theme: Theme = EmotionPresentation.LIVING_TREE_THEME
+	var parchments := [Color("#DBD0BE"), Color("#DDCFBE"), Color("#D7CCBA")]
+	var row := (load("res://ui/components/BondRow.tscn") as PackedScene).instantiate()
+	var tag_ink: Color = (row.find_child("BondEchoNameLabel", true, false) as Label).get_theme_color("font_color")
+	row.free()
+	var errs: Array = []
+	StageBondInterruptTests._eq(errs, "tag name is white", tag_ink, Color.WHITE)
+	for bg: Color in parchments:
+		for status: String in EmotionPresentation.STATUSES:
+			var ink := theme.get_color(&"font_color", EmotionPresentation.text_theme(status))
+			StageBondInterruptTests._eq(errs, "%s ink on #%s" % [status, bg.to_html(false)], _contrast(ink, bg) >= 4.5, true)
+		for type in ["friend", "rival", "neutral"]:
+			StageBondInterruptTests._eq(errs, "%s word on #%s" % [type, bg.to_html(false)], _contrast(BondRow.word_colour(type), bg) >= 4.5, true)
+	for type in ["friend", "rival", "neutral"]:
+		StageBondInterruptTests._eq(errs, "%s tag" % type, _contrast(tag_ink, BondRow.tag_colour(type)) >= 4.5, true)
+	var cream := theme.get_color(&"font_color", &"RealmModalBody")
+	for bg: Color in [Color("#142423"), Color("#1E2113")]:
+		StageBondInterruptTests._eq(errs, "cream on #%s" % bg.to_html(false), _contrast(cream, bg) >= 4.5, true)
+	return StageBondInterruptTests._res(errs)
+
+
+static func _t_row_ink() -> Dictionary:
+	var m := _mount()
+	var screen: ResolveScreen = m[1]
+	screen.set_snapshot(_card(_fight(null)))
+	screen.call("_add_actor_line", { "name": "Ama", "emotional_status": "radiant" })
+	var lines := _lines(screen)
+	var errs: Array = []
+	StageBondInterruptTests._eq(errs, "one Echo row", lines.size(), 1)
+	if lines.size() == 1:
+		var label := (lines[0] as ActorStatusLine).get_node("%NameLabel") as Label
+		StageBondInterruptTests._eq(errs, "word shown", label.text.contains(EmotionPresentation.display_name("radiant")), true)
+		StageBondInterruptTests._eq(errs, "no status variation", label.theme_type_variation, &"")
+		StageBondInterruptTests._eq(errs, "normal ink", label.get_theme_color("font_color"), EmotionPresentation.LIVING_TREE_THEME.get_color(&"font_color", &"Label"))
+	(m[0] as Node).free()
+	return StageBondInterruptTests._res(errs)
 
 
 static func _t_bond_reduced() -> Dictionary:

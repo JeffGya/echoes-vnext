@@ -364,6 +364,10 @@ static func _t_ui_presentation_has_all_statuses() -> Dictionary:
 			return { "ok": false, "error": "theme missing text variation %s" % text_theme }
 		if EmotionPresentation.color(status).a <= 0.0:
 			return { "ok": false, "error": "status %s has no visible color" % status }
+		# D-158: dots, fills and tokens keep the bright colour; only words take the ink.
+		if EmotionPresentation.color(status) != theme.get_color(&"font_color", StringName("EmotionStatus%s" % EmotionPresentation.display_name(status))) \
+				or EmotionPresentation.color(status) == theme.get_color(&"font_color", text_theme):
+			return { "ok": false, "error": "status %s: color() must stay the bright value" % status }
 	return { "ok": true }
 
 static func _real_balance() -> Dictionary:

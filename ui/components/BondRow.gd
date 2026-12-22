@@ -7,12 +7,12 @@ extends BoxContainer
 const _TAG_MIN_WIDTH := 112.0
 const _COMPACT_TAG_MIN_WIDTH := 76.0
 const _COMPACT_SEPARATION := 4
-# Tier word colours from mockup v4: strained, neutral, warm. The word also carries the meaning, so hue is only a cue.
-const _WORD_STRAINED := Color(0.604, 0.298, 0.212, 1.0)
-const _WORD_NEUTRAL := Color(0.431, 0.345, 0.227, 1.0)
-const _WORD_WARM := Color(0.294, 0.427, 0.212, 1.0)
+# Tier word colours (D-158): strained, neutral, warm. The word also carries the meaning, so hue is only a cue.
+const _WORD_STRAINED := Color(0.533333, 0.262745, 0.188235, 1.0)
+const _WORD_NEUTRAL := Color(0.407843, 0.325490, 0.215686, 1.0)
+const _WORD_WARM := Color(0.254902, 0.372549, 0.184314, 1.0)
 
-const _TAG_FRIEND := Color(0.1, 0.55, 0.22, 1.0)
+const _TAG_FRIEND := Color(0.090196, 0.501961, 0.196078, 1.0)
 const _TAG_RIVAL := Color(0.65, 0.12, 0.1, 1.0)
 const _TAG_NEITHER := Color(0.38, 0.38, 0.38, 1.0)
 

@@ -5,6 +5,7 @@ class_name EchoOutCardUITests
 ## component, EchoCardItem. Names are test strings only. The pill word comes from data/ui/stage_why_text.json.
 
 const RealmShellScene := preload("res://ui/shells/RealmShell.tscn")
+const EmotionPresentation := preload("res://ui/components/EmotionPresentation.gd")
 const SIZES: Array[Vector2] = [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]
 const DROPS := [4.0, 5.0, 7.0]
 
@@ -22,6 +23,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("out_card_ui/fight_out_card_focus_and_tap_like_other_cards", Callable(EchoOutCardUITests, "_t_fight_focus"))
 	runner.register_test("out_card_ui/after_a_real_abandon_the_dispatched_snapshot_draws_the_out_card", Callable(EchoOutCardUITests, "_t_abandon_refresh"))
 	runner.register_test("out_card_ui/sizes_are_shares_with_floor_and_cap", Callable(EchoOutCardUITests, "_t_shares"))
+	runner.register_test("out_card_ui/status_word_is_cream_on_ally_and_spirit_cards_and_ink_on_a_party_card", Callable(EchoOutCardUITests, "_t_status_ink"))
 
 
 static func _path_snap(benched_index: int) -> Dictionary:
@@ -229,6 +231,27 @@ static func _layout_of(shell: Node) -> Array:
 
 
 ## A Resolve card's rows with `out` (D-110) have no faction. The bar draws each as an Out card; the forced-leave card (every row Out) fills the bar.
+static func _t_status_ink() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _path_snap(-1))
+	var card := _card(m[1], "e0")
+	var label := card.get_node("%StatusLabel") as Label
+	var actor := { "id": "e0", "name": "Echo 0", "emotional_status": "grounded" }
+	var cream: Color = EmotionPresentation.LIVING_TREE_THEME.get_color(&"font_color", &"RealmModalBody")
+	var ink: Color = EmotionPresentation.LIVING_TREE_THEME.get_color(&"font_color", &"EmotionStatusInkGrounded")
+	for promote: String in ["setup_ally", "setup_spirit"]:
+		if promote == "setup_ally":
+			card.setup_ally(actor)
+		else:
+			card.setup_spirit(actor, "")
+		if label.get_theme_color("font_color") != cream:
+			return StageStopUITests._fail(m, "%s: the status word must be cream" % promote)
+		card.setup(actor)
+		if label.get_theme_color("font_color") != ink:
+			return StageStopUITests._fail(m, "after %s, the party card must show the ink" % promote)
+	m[0].free()
+	return { "ok": true, "error": "" }
+
+
 static func _t_resolve_out_rows() -> Dictionary:
 	for size in SIZES:
 		var forced := { "type": "flow.resolve", "data": { "run_type": "all_benched", "actors": [
