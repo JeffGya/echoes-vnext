@@ -59,7 +59,7 @@ N3 reason: `StyleBoxFlat` cannot draw a dashed border. The mockup uses CSS dashe
 | T-glow | Crossing glow (OPEN) | Resolve tier bar | One pulse, 0.6 s | None | Tween only. No asset | See F3. Recommend CUT |
 | S-names | Sound slots (names only, no audio) | Game feel | n/a | n/a | n/a | n/a |
 
-Sound slot names (PROPOSED, ID style `domain.subdomain.verb`): `sfx.bond.distress` (stop opens), `sfx.bond.rescue` (Go back), `sfx.bond.abandon` (Keep going), `sfx.bond.turn_back` (party walks back). Add `sfx.bond.crossing` only if the glow stays. "Lean" from the plan is dropped: no lean visual remains. Owner of audio is not set.
+Sound slot names (reserved, not played): `sfx.bond.distress`, `sfx.bond.rescue`, `sfx.bond.abandon`, `sfx.bond.turn_back`, `sfx.bond.crossing`. The moments and code points are in `CONVENTIONS.md`, "Bond stop on the path (V2-BOND-004)". "Lean" from the plan is dropped: no lean visual remains. Owner of audio is not set.
 
 ## 3. Style definition (for generation)
 
@@ -142,7 +142,7 @@ Naming follows the theme (PascalCase type variations). Every value above in sect
 | 15 | `BarkCardPanel`, `BarkCardText`, `BarkCardClose` | PanelContainer, Label, Label | Forest 92 %, 1 px gold, radius 8, text cream 15, close mark 14 bold at 75 % | Bubble StyleBoxes live in `BarkPopupLayer.tscn` today. Moving the old ones is optional, not required |
 | 16 | `PathVignette` | GradientTexture2D (own .tres) | Stops in 2b | Not a theme type |
 
-Reused with NO change: `PayoutChip`, `PayoutChipValue` (cost chips, Left behind label), `ItemCloseButton`, `StageDamageNumber`, `RealmModalPrimaryButton` (Advance), `RealmModalSecondaryButton` is NOT reused for the choice (gold ghost on dark does not match the approved parchment buttons).
+Reused with NO change: `PayoutChip`, `PayoutChipValue` (cost chips, Left behind label), `ItemCloseButton`, `RealmModalPrimaryButton` (Advance), `RealmModalSecondaryButton` is NOT reused for the choice (gold ghost on dark does not match the approved parchment buttons).
 
 ## 6. Findings (visual inconsistencies; not fixed)
 

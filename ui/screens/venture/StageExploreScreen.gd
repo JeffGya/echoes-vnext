@@ -167,8 +167,6 @@ var _answer_seen := false
 var _answer_spent := 0
 var _answer_tending := false
 var _answer_open_overlay := true
-# The moment ended on a hidden screen: _pending_overlay_* waits until the screen is visible.
-var _held_popup := false
 # A press that began while the moment ran finishes it and sends nothing.
 var _swallow_advance := false
 # The reduced-motion bond line stays on the label until the next Advance.
@@ -446,7 +444,6 @@ func _enter_preview_mode(data: Dictionary, actions: Dictionary) -> void:
 	_is_zooming = false
 	_current_mode = &"preview"
 	_answer_seen = false
-	_held_popup = false
 	# Coming back to preview means the next explore entry is a first entry again.
 	_last_party_col = -1
 	_last_party_row = -1
@@ -726,7 +723,6 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 		# The mark lands first: an overlay opens when the stop beats end, and never before the hold.
 		if _explore_requests_modal(data, actions) or bond_pending:
 			_travel_tween.tween_interval(maxf(_pres("overlay_hold_seconds", 0.0), float(_stop_plan["ready_at"])))
-		_held_popup = false
 		_pending_overlay_data    = data
 		_pending_overlay_actions = actions
 		_travel_tween.finished.connect(_apply_pending_overlay, CONNECT_ONE_SHOT)
@@ -735,12 +731,8 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 		# the view the player has (a locked camera keeps following its target).
 		if not _is_travelling():
 			_party_layer.call("init_position", party_local)
-		# A held popup outlives a refresh of the same answer. A snapshot with its own popup, or a new state, replaces it.
-		_held_popup = _held_popup and not answer.is_empty() and not new_answer and not _explore_requests_modal(data, actions) \
-			and _ambush_to_handle(data, actions).is_empty()
-		if not _held_popup:
-			_pending_overlay_data    = {}
-			_pending_overlay_actions = {}
+		_pending_overlay_data    = {}
+		_pending_overlay_actions = {}
 		# V2-STAGE-004 P5 (playtest fix): Anansi snippets are event-driven and can arrive
 		# on a non-travel snapshot (notably the stage first-entry render). Gate through
 		# _maybe_play_travel_snippet so it still presents here — not just during travel —
@@ -750,10 +742,8 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 		if new_answer and (_explore_requests_modal(data, actions) or not _ambush_to_handle(data, actions).is_empty()):
 			_pending_overlay_data = data
 			_pending_overlay_actions = actions
-		elif not _held_popup:
+		else:
 			_apply_overlay_from(data, actions)
-		elif is_visible_in_tree():
-			_open_held_popup()
 	_push_camera_follow_target()
 
 	# ── V2-STAGE-004 Phase 5: directive badge (HUD) ──────────────────────────
@@ -863,13 +853,12 @@ func _on_answer_beat(beat: StringName) -> void:
 		&"ready":
 			_show_advance_state(false, _answer_tending)
 			var opens := not _pending_overlay_data.is_empty()
-			if opens and not _answer_open_overlay:
-				_pending_overlay_data = {}
-				_pending_overlay_actions = {}
-			elif opens and _ancestors_visible():
+			# A hidden screen opens nothing: the next snapshot carries the pending popup again.
+			if opens and _answer_open_overlay and _ancestors_visible():
 				_apply_pending_overlay()
 			elif opens:
-				_held_popup = true
+				_pending_overlay_data = {}
+				_pending_overlay_actions = {}
 			if not opens and _advance_btn.is_visible_in_tree() and not _advance_btn.disabled and get_viewport().gui_get_focus_owner() == null:
 				_advance_btn.grab_focus()
 	bond_answer_beat.emit(beat, _answer)
@@ -896,14 +885,7 @@ func _ancestors_visible() -> bool:
 	return true
 
 
-func _open_held_popup() -> void:
-	_held_popup = false
-	_apply_pending_overlay()
-
-
 func _end_bond_answer_when_hidden() -> void:
-	if is_visible_in_tree() and _held_popup:
-		_open_held_popup()
 	if is_visible_in_tree() or not _answer_seen:
 		return
 	finish_bond_answer()

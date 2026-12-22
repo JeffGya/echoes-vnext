@@ -10,7 +10,7 @@ static func register(runner: CoreTestRunner) -> void:
 	var t := load("res://tests/BondAnswerUITests.gd") as GDScript
 	for name: String in ["rescue_order_and_times", "slip_keeps_the_cell_and_the_steps", "turn_back_line_then_rescue", "no_fear_tag_without_fear",
 			"abandon_order_and_times", "coin_text_leaves_out_zero_parts", "bond_line_both_directions_and_none", "plays_once_and_a_refresh_ends_it",
-			"early_press_ends_it_and_sends_nothing", "a_hide_keeps_the_popup_until_seen", "reduced_motion_is_still", "resize_hide_and_free_end_it", "no_overlap_at_three_sizes"]:
+			"early_press_ends_it_and_sends_nothing", "a_hidden_moment_opens_no_popup", "reduced_motion_is_still", "resize_hide_and_free_end_it", "no_overlap_at_three_sizes"]:
 		runner.register_test("bond_choice_ui/answer_" + name, Callable(t, "_t_" + name))
 
 
@@ -384,31 +384,34 @@ static func _t_early_press_ends_it_and_sends_nothing() -> Dictionary:
 	return { "ok": errs.is_empty(), "error": "; ".join(PackedStringArray(errs)) }
 
 
-## A hide ends the moment but opens nothing: the popup that waits for the ready beat opens once, when the screen is seen.
-static func _t_a_hide_keeps_the_popup_until_seen() -> Dictionary:
+## A hide ends the moment and drops the popup that waits for the ready beat. The show alone opens nothing (AppRoot shows the
+## shell before it sends the snapshot): only a later snapshot that still holds the popup opens it.
+static func _t_a_hidden_moment_opens_no_popup() -> Dictionary:
 	var errs: Array = []
-	for how: String in ["shell", "screen", "refresh while hidden"]:
-		var m := _setup(_rt_walk(3), "rescue")
-		var screen := m[2] as StageExploreScreen
-		(m[3]["data"] as Dictionary)["situation_overlay"] = { "title": "Held" }
-		var opened: Array = []
-		screen.modal_requested.connect(func(id: StringName, _payload: Dictionary) -> void: opened.append(id))
-		_show(m)
-		_to(m, [0.0], 0.4)
-		var hidden: CanvasItem = screen if how == "screen" else m[1] as CanvasItem
-		hidden.visible = false
-		_eq(errs, how + ": hidden, the moment ends and nothing opens", [_running(m), opened.size()], [false, 0])
-		if how == "refresh while hidden":
+	for how: String in ["shell", "screen"]:
+		for still_pending: bool in [true, false]:
+			var m := _setup(_rt_walk(3), "rescue")
+			var screen := m[2] as StageExploreScreen
 			var plain: Dictionary = (m[3] as Dictionary).duplicate(true)
-			(plain["data"] as Dictionary).erase("situation_overlay")
-			_show(m, plain)
-			_eq(errs, how + ": still nothing", opened.size(), 0)
-		hidden.visible = true
-		_eq(errs, how + ": seen again, it opens", opened, [&"realm.situation"])
-		hidden.visible = false
-		hidden.visible = true
-		_eq(errs, how + ": and only once", opened.size(), 1)
-		m[0].free()
+			(m[3]["data"] as Dictionary)["situation_pending"] = { "situation_id": "held", "revealed": false, "type": "hidden" }
+			(m[3]["actions"] as Dictionary)["cta.engage_situation"] = { "type": "stage.engage_situation" }
+			var opened: Array = []
+			screen.modal_requested.connect(func(id: StringName, _payload: Dictionary) -> void: opened.append(id))
+			_show(m)
+			_to(m, [0.0], 0.4)
+			var hidden: CanvasItem = screen if how == "screen" else m[1] as CanvasItem
+			var tag := "%s hide, popup still pending %s: " % [how, str(still_pending)]
+			hidden.visible = false
+			_eq(errs, tag + "the moment ends and nothing opens", [_running(m), opened.size()], [false, 0])
+			hidden.visible = true
+			_eq(errs, tag + "the show alone opens nothing", opened.size(), 0)
+			_show(m, {} if still_pending else plain)
+			_eq(errs, tag + "the moment does not play again", _running(m), false)
+			_eq(errs, tag + "the next snapshot decides", opened, [&"realm.engagement"] if still_pending else [])
+			hidden.visible = false
+			hidden.visible = true
+			_eq(errs, tag + "never a second time", opened.size(), 1 if still_pending else 0)
+			m[0].free()
 	return { "ok": errs.is_empty(), "error": "; ".join(PackedStringArray(errs)) }
 
 

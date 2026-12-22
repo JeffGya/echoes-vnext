@@ -980,9 +980,9 @@ Confirmation emits the unchanged `directive.select` action.
 
 **Mid-path stop (P5):** stepping the party **onto** an unresolved, un-passed situation parks it with `pending_situation_id` mid-advance (canon: walking onto any situation triggers the resolution flow, even with budget remaining). Passed/resolved cells are walked through. Pass invariants preserved — a `passed` node never re-prompts.
 
-**Durable run-state:** `explored_cells`, `revealed`, `resolved`, `passed` persist across `return_home` → re-entry (and a different party) — `FlowStageExploreState._reset_session_state` carries them; only transients (`pending_situation_id`, `in_transit`, `target_situation_id`, `last_traveled_path`, `last_traveled_origin`) clear. Reset on stage regeneration (realm replay).
+**Durable run-state:** `explored_cells`, `revealed`, `resolved`, `passed` persist across `return_home` → re-entry (and a different party) — `FlowStageExploreState._reset_session_state` carries them; only transients (`pending_situation_id`, `in_transit`, `target_situation_id`, `last_traveled_path`, `last_traveled_origin`) clear. Reset on stage regeneration (realm replay). The bond stop keys have their own rule: see "Bond stop on the path (V2-BOND-004)".
 
-**Snapshot (`flow.stage_explore` + overview `flow.stage`):** `data.terrain`, `data.explored_cells`, `data.situations` (only **revealed** entries, each with `passed`), `step_budget`, `steps_to_target`, `in_transit`, `target_situation_id`, `traveled_path`, `traveled_origin`. The overview emits no situation markers + the discovered-fog map + objective briefing (objective positions never exposed pre-entry). **`data.bond_interrupt`** (V2-BOND-004, present only while a bond stop waits): `{ echo_id, name, cause, candidates, costs }`. `costs` (D2, ids and numbers only, no player words) is `{ rescue: { ase, ekwan, damage, tending, band }, abandon: { benched: true, bond: "thinner"|"none" } }`. `ase` and `ekwan` are the drop of the return-home preview (`StageSettlementService.settle_plan` formula: realm scale x replay factor, `RewardCalc.round_payout` per side), `damage` is the stage damage tick of the rescued Echo, `tending` the tending Advances, `band` light/heavy/severe after the discount. Built by `StageBondInterrupt.cost_preview` (pure) only while the stop is pending; absent keys change no fingerprint.
+**Snapshot (`flow.stage_explore` + overview `flow.stage`):** `data.terrain`, `data.explored_cells`, `data.situations` (only **revealed** entries, each with `passed`), `step_budget`, `steps_to_target`, `in_transit`, `target_situation_id`, `traveled_path`, `traveled_origin`. The overview emits no situation markers + the discovered-fog map + objective briefing (objective positions never exposed pre-entry). The bond stop keys (`data.bond_interrupt`, `data.bond_answer`, `data.tending`, `data.card_barks`) are in "Bond stop on the path (V2-BOND-004)".
 
 **Path excludes origin (corrected V2-COMBAT-002 slice 5 — LIVE):** a traveled path holds **destinations only**, one entry per cell actually entered; the cell departed FROM is never an element of it. This is the same rule the movement contracts enforce (`MovementContractValidation.require_path_excludes_origin`), and stage traversal now obeys it: `data.traveled_path` / `explore_map.last_traveled_path` are destinations-only, and the pre-advance cell rides alongside in the additive `data.traveled_origin` / `explore_map.last_traveled_origin`. A zero-step advance yields an EMPTY path (never `[origin]`) with `traveled_origin` = the unchanged party cell. `_project_traveled_origin` falls back to `party_pos` when the field is missing or `{}` (session reset, repaired legacy save), so the UI always has a tween anchor. The UI re-anchors segment 0 at `traveled_origin` and takes `seg_count = traveled_path.size()`; **rendered animation, ghost trail and step-diamond count are unchanged.**
 
@@ -1081,6 +1081,7 @@ EncounterStateMachine phases (scaffold): `setup → blessing → rounds → reso
 | | `stage.retreat_return` | action of the `retreat_return` card; back to `flow.stage_explore`; an objective fight is offered again at once (D-106) |
 | | `stage.standoff_return` | action of the `standoff` card (a stalemate, D-116); back to `flow.stage_explore` without the vow entry check. `to_sanctum: true` (second standoff on a fight on) also sets the one-shot `data.return_confirm_requested` on the explore snapshot; the escape check and settle roll stay in `stage.return_home` |
 | | `stage.return_home` | escape roll; success → resolve (scout return); fail → `data.return_home_result` |
+| | `stage.bond_interrupt.resolve` | the answer to a bond stop. Payload: `{ choice: "rescue"\|"abandon" }`. See "Bond stop on the path (V2-BOND-004)" |
 | | `stage.calling_action` | calling-qualified bonus explore action (V2-STAGE-002) |
 | | `stage.consult_echoes` | payload: `{ echo_ids: Array }`. Selects ≤3 echoes to hear per contact turn (V2-STAGE-003) |
 | | `stage.speak_response` | payload: `{ echo_id }`. Speaking echo advances contact turn; resolves after final turn (V2-STAGE-003) |
@@ -1425,3 +1426,90 @@ Records: `docs/stories/v2-stage-010/decisions.md` (D-01 to D-127) and `handoff.m
 - **UI.** Shared files are in `ui/shared/`. `BoardTileSet.tres` holds the floor weights and `no_repeat_neighbour` as tile data (D-81). `BoardHazardTiles.gd` holds atlas coordinates. `BoardHazardCue.gd` holds pure timing. `ImpactShake.gd` holds pure shake maths. `BoardCamera.gd` offers `shake(motion, key, strength, direction)`, `cancel_shake` and `is_shaking`. It moves only `offset`. It does not shake in reduced motion.
 - **Debug.** The temporary `debug.hazard.*` commands are removed. Do not document or call them.
 - **Suites.** `hazard_char`, `hazard_place`, `hazard_geom`, `hazard_exposure`, `hazard_reveal`, `hazard_stop`, `hazard_effects`, `hazard_snap`, `hazard_combat`, `hazard_guard`, `hazard_tiles`, `hazard_ui`, `hazard_cue`, `hazard_feel`, `board_tileset`, `board_camera.shake` (verify with `scripts/check-shard-map.sh`).
+
+### Bond stop on the path (V2-BOND-004)
+Records: `docs/stories/v2-bond-004/decisions.md`. Core: `core/realms/StageBondInterrupt.gd`, `VentureController.handle_bond_interrupt_resolve`, `StageExploreSnapshotBuilder.gd`. `data.stages.bond_interrupt.enabled` is `false` in `data/balance.json`, so no new stop fires.
+
+**Start and end** (`StageBondInterrupt.after_walk`, once per Advance, after the walk and the arrival check).
+- Distress: fear at the refusal level, or stage damage at `distress.hp_share_min` of max health or more. The party needs two or more Echoes. The stopped Echo needs a friend in the party.
+- One stop per Echo: `"party:<echo_id>"` in `explore_map.stop_events_seen`. Overrides are counted there as `"override:<echo_id>"`. A return home and a Sanctum entry erase both (D-82).
+- Cooldown: the answer sets `bond_interrupt_cooldown` to `cooldown_advances`. Only walking Advances count down. The Advance that ends the cooldown fires no stop.
+- A popup from the same Advance waits in `deferred_situation_id`. It comes back after the answer if its situation is not resolved.
+- Re-entry (`drop_stale_stop`): if the stopped Echo left the party, the stop is dropped, with no cost and no cooldown. The held popup comes back.
+
+**Action `stage.bond_interrupt.resolve`** `{ choice: "rescue"|"abandon" }`. While a stop waits, `snapshot.actions` has `cta.bond_rescue` and `cta.bond_abandon` with this type.
+- Refusals write nothing: `not_on_path`, `no_bond_stop`, `unknown_choice`.
+- `rescue` (Go back): bond changes, then the cost, then the step back.
+- `abandon` (Keep going): bond changes, and the Echo is benched for the rest of the path.
+- An Echo can act against `abandon` (an override). The result is then a full `rescue`.
+- If every party Echo is benched, the party leaves the path (`run_type` `all_benched`). There is then no `data.bond_answer` and no spoken line.
+- While a stop waits, `cta.advance_turn` and `cta.return_home` are disabled, and `cta.proceed_to_stage_map` is absent.
+- While a stop waits, `stage.advance_turn` does nothing. `stage.engage_situation`, `stage.ignore_situation`, `stage.resolve_situation_choice`, `stage.return_home` and `flow.complete_stage` return `bond_pending`.
+
+**`data.bond_interrupt`** (only while a stop waits): `{ echo_id, name, cause, candidates, costs, bonds }`.
+- `cause`: `"fear"`, `"damage"` or `"both"`.
+- `candidates`: `[{ echo_id, name, band, reluctant }]`, in party order. Benched Echoes are left out.
+- `bonds`: the bond rows of the stopped Echo with the party (the `party_preview[i].bonds` shape). No tier-0 row. Strongest first.
+- `costs.rescue`: `{ ase: int, ekwan: int, tending: int, band: "light"|"heavy"|"severe" }`. `ase` and `ekwan` are the drop of the return-home preview (realm scale x replay factor). `band` includes the discount. A rescue costs no health (D-152).
+- `costs.abandon`: `{ benched: true, bond: "thinner"|"none" }`. It does not include an override.
+- `StageBondInterrupt.cost_preview` (pure) builds `costs`. It holds ids and numbers only, no player words.
+- An absent bond stop key leaves the snapshot key set as it was, so it changes no fingerprint.
+
+**Bond fields of `party_preview[i]`** (each key only when it has a value):
+- `bonds`: `[{ echo_id, name, tier, tier_name, strength, bond_type, left_behind?, left_behind_word? }]`, lowest tier first (`BondService.entries_for` over `shown_partners`). Partners can be outside the party.
+- `bond_tags`: `{ friend?: int, rival?: int }`, a count per side.
+- `benched`: `true` for a benched Echo.
+- `data.bond_words` (`{ friend: { one, other }, rival: { one, other } }`): present only when a card has `bond_tags`.
+
+**`data.bond_answer`** (one time, on the snapshot that answers a stop). It is never saved, and a rebuild does not contain it. A bare refresh can publish the same snapshot again, so the UI plays it one time.
+
+| Key | Type | Absent or empty |
+|---|---|---|
+| `choice` | `"rescue"`\|`"abandon"`: the Keeper's choice | always present |
+| `applied` | `"rescue"`\|`"abandon"`: what happened (an override gives `rescue`) | always present |
+| `echo_id` | String: the distressed Echo | always present |
+| `step` | `{ from: { col, row }, to: { col, row } }` | `{}` when the party stays, and when `applied` is `abandon` |
+| `reluctant_ids` | Array of Echo ids that were forced to help | `[]` when there is none |
+| `cost` | `{ ase: int, ekwan: int, tending: int }`. No health field | absent when `applied` is `abandon` |
+| `turned_back` | `{ echo_id, fear_delta: int, line: String }`: the override. `fear_delta` is the net change | absent with no override |
+| `bond_change` | `{ a_id, b_id, a_name, b_name, direction: "closer"\|"apart" }`: the one pair that moved most | absent when no strength changed |
+
+**`data.tending`** (bool): present and `true` only while the next Advance takes no step (`explore_map.bond_tending_advances` above 0).
+
+**`data.card_barks`** (`[{ echo_id, line }]`, `StageBarks`): the bond stop answer is a producer. It replaces the list (`StageBondInterrupt.answer_lines`, maximum `data.stages.card_barks.max`). The next accepted Advance clears it. The lines are the `StageBondInterrupt.ANSWER_LINES` const, placeholders until D5. The turn-back line is not in this list. It is `bond_answer.turned_back.line`.
+
+**Saved record** `explore_map.pending_bond_interrupt`: `{ echo_id, cause, candidates: [{ echo_id, band, reluctant }], col, row, turn, deferred_situation_id, back }`. `back` is the cell behind (`{ col, row }`, or `{}` when no step was walked). It is set when the stop fires.
+
+**Other saved keys** in `explore_map`. `carry_journey` keeps them, and `pending_bond_interrupt`, on a re-entry. A return home drops all of them.
+
+| Key | Content | Also dropped |
+|---|---|---|
+| `bond_interrupt_cooldown` | walking Advances left | at 0 |
+| `bond_rescue_gains` | `{ "a\|b": int }`, rescue gain on this path | no other drop |
+| `bond_tending_advances` | Advances left with no step | at 0 |
+| `benched_echo_ids` | Echoes abandoned on this path | at a Sanctum entry, in all stages (`clear_path_state`) |
+| `card_barks` | the spoken lines | at the next accepted Advance |
+
+**Step back** (`StageBondInterrupt.step_back`, applied rescue only). It moves `party_pos` to `back` and empties the walk fields. It runs no entry effect and does not change `turn_count`. The party stays when `step_back_refusal` gives a reason, checked in this order:
+
+| Reason | Condition |
+|---|---|
+| `no_walk` | `back` is `{}` |
+| `held_popup` | a popup that the stop held back belongs to the present cell |
+| `blocked` | the edge from `party_pos` to `back` is not legal |
+| `hazard` | `back` is a known hazard |
+| `situation` | `back` holds a situation that is not resolved and not passed |
+
+**UI.** `StageExploreScreen` reads `data.bond_answer` and plays it one time (`_answer_seen`). `BondAnswerMoment` holds the beat times. `RealmShell` draws the card side from the screen signal `bond_answer_beat`, and reads `turned_back.line` for the bubble. A popup or ambush that arrives with the answer waits for the `ready` beat. A moment that ends on a hidden path opens nothing, and the waiting popup is dropped. In the same visit, the next `flow.stage_explore` snapshot carries the popup again. A re-entry clears `pending_situation_id` first.
+
+**Sound names** (reserved, not played; names only, no audio owner, D-65):
+
+| Name | Moment | Code point for a later story |
+|---|---|---|
+| `sfx.bond.distress` | the stop opens | `StageExploreScreen._sync_choice_bar`, at the first `present` (the function runs on each snapshot, so play one time) |
+| `sfx.bond.rescue` | Go back, also after an override | `StageExploreScreen._on_answer_beat`, `walk` beat |
+| `sfx.bond.abandon` | Keep going | `StageExploreScreen._on_answer_beat`, `out` beat |
+| `sfx.bond.turn_back` | an Echo turns the party back | `StageExploreScreen._on_answer_beat`, `turn_back` beat |
+| `sfx.bond.crossing` | a bond crosses a tier on the Resolve card (D-64) | `BondTierBar.mark_crossing`. Play it with reduced motion also, but not on a replay (`BondChangeRow` passes `reduced or replay`) |
+
+`BondAnswerMoment.finish` runs all remaining beats at once (early press, hidden path). Do not play the sounds then. Put each sound where the beat runs, not in `plan()`.
