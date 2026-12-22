@@ -70,12 +70,10 @@ var _dismissed_barks: Dictionary = {}
 var _party_rows: Dictionary = {}
 var _popover_card: EchoCardItem = null
 var _popover_has_why := false
-# The moment after a bond stop answer (D4-3): which barks show ("hold" none, "turn" the turn-back line, "" all), the card
-# that waits for its Out look, and the card that still shows the health from before.
+# The moment after a bond stop answer (D4-3): which barks show ("hold" none, "turn" the turn-back line, "" all) and the card
+# that waits for its Out look.
 var _bark_gate := ""
 var _answer_out_card: EchoCardItem = null
-var _answer_hit_card: EchoCardItem = null
-var _answer_hp_before := 0
 var _placing_frame := false
 var _frame_dirty := false
 
@@ -798,8 +796,7 @@ func _on_bond_answer_beat(beat: StringName, answer: Dictionary) -> void:
 			_settle_answer(true)
 
 
-## The snapshot already shows the end values: the rescued Echo keeps the old health and the Echo left behind keeps its
-## plain look until their beats.
+## The snapshot already shows the end values: the Echo left behind keeps its plain look until its beat.
 func _start_answer_cards(answer: Dictionary, rescue: bool) -> void:
 	_bark_gate = "hold"
 	_coin_chip.stop()
@@ -808,15 +805,6 @@ func _start_answer_cards(answer: Dictionary, rescue: bool) -> void:
 		_answer_out_card = _card_for_id(str(answer.get("echo_id", "")))
 		if _answer_out_card != null:
 			_answer_out_card.set_pill("")
-	else:
-		var cost: Dictionary = answer.get("cost", {})
-		var card := _card_for_id(str(cost.get("damage_echo_id", "")))
-		var damage := int(cost.get("damage", 0))
-		if card != null and damage > 0:
-			var row: Dictionary = _party_rows.get(card.slot_key, {})
-			_answer_hit_card = card
-			_answer_hp_before = mini(int(row.get("hp", 0)) + damage, int(row.get("max_hp", 0)))
-			card.hold_before(_answer_hp_before)
 	_sync_card_barks()
 
 
@@ -825,22 +813,10 @@ func _play_answer_costs(answer: Dictionary) -> void:
 	if cost.is_empty():
 		return
 	var height := _logical_height()
-	var card := _answer_hit_card
-	if card != null and is_instance_valid(card):
-		card.settle_feedback()
-		card.play_hp_drop(_answer_hp_before, 0)
-		card.play_hit(0)
-		if not StopMarkMotion.reduced:
-			var index := card.get_index()
-			var top := card.get_global_rect()
-			# The first card sends its number right, away from the party card and its coin chip.
-			(_feedback_layer.get_child(0) as FloatingNumber).play(int(cost.get("damage", 0)),
-				Vector2(top.get_center().x, top.position.y) - _feedback_layer.get_global_rect().position, EchoCardItem.reaction_delay(_pres, 0),
-				_pres, height, 1.0 if index == 0 else EchoCardItem.side_for(index), "bond|%s" % card.actor_id(), top.size.x)
 	var ase := int(cost.get("ase", 0))
 	var size_px := _coin_chip.fill(coin_text(ase, int(cost.get("ekwan", 0))), ase > 0, false, _pres, height)
 	var party := _party_card.get_global_rect()
-	# Left of the first Echo card and its bubble, so it meets neither the bubble nor the damage number.
+	# Left of the first Echo card and its bubble, so it does not cover them.
 	var limit := party.end.x + size_px.x
 	for child in _echo_bar.get_children():
 		if child is EchoCardItem:
@@ -854,7 +830,7 @@ func _play_answer_costs(answer: Dictionary) -> void:
 	_show_chip(_coin_chip, Vector2(x, party.position.y - size_px.y - 4.0))
 
 
-## Above the Echo that turned back and above its bubble, so it covers neither the bubble nor a damage number.
+## Above the Echo that turned back and above its bubble, so it does not cover them.
 func _show_fear_chip(answer: Dictionary) -> void:
 	var id := str(_turned_back(answer).get("echo_id", ""))
 	var card := _card_for_id(id)
@@ -892,13 +868,9 @@ func _settle_answer(clear_chips: bool) -> void:
 	if _answer_out_card != null and is_instance_valid(_answer_out_card):
 		_answer_out_card.set_pill("out")
 	_answer_out_card = null
-	if _answer_hit_card != null and is_instance_valid(_answer_hit_card):
-		_answer_hit_card.stop_motion()
-		(_feedback_layer.get_child(0) as FloatingNumber).stop()
 	for card in _echo_bar.get_children():
 		if card is EchoCardItem and (card as EchoCardItem).pill_kind == "out":
 			(card as EchoCardItem).stop_motion()
-	_answer_hit_card = null
 	if clear_chips or not StopMarkMotion.reduced:
 		_coin_chip.stop()
 		_fear_chip.stop()

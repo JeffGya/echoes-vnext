@@ -590,7 +590,7 @@ func _bond_interrupt_outcome(record: Dictionary, choice: String, stage: Dictiona
 		(outcome["info"] as Dictionary)["fear_change"] = int((turner.get("emotion", {}) as Dictionary).get("fear_current", 0)) - fear_before
 	if not cost_plan.is_empty():
 		(outcome["info"] as Dictionary)["cost"] = StageBondInterruptScript.apply_rescue_cost(cost_plan, record, stage, explore_map,
-			flow_ctx.save_data, ConfigService.get_rewards_cfg(config_service), logger, t, shown)
+			ConfigService.get_rewards_cfg(config_service), logger, t, shown)
 		(outcome["info"] as Dictionary)["step"] = StageBondInterruptScript.step_back(explore_map, record, logger, t)
 	if not override.is_empty():
 		var price: Dictionary = (outcome["info"] as Dictionary).get("override", {})

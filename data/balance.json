@@ -3267,9 +3267,8 @@
 				"_comment_cooldown_advances": "V2-BOND-004 C3. PROPOSED DEFAULT (D-12, D-43). Walking Advances after a bond stop ends in which no new bond stop can fire (range 1 to 12). An Advance with no step (the tending Advance) does not count.",
 				"cooldown_advances": 3,
 				"cost": {
-					"_comment": "V2-BOND-004 C6. PROPOSED DEFAULTS (D-18, D-20, D-38, D-43, D-47, p1 group 6). The cost of Go back. pack_share: share of the open packs lost by band (Ase rounds up, at least 1 when held; Ekwan rounds down; range 0 to 1). damage_share: stage damage on the rescued Echo, share of max health (range 0.01 to 0.05), at least 1, never past max health minus 1. tending_advances: Advances after the rescue that take no step (range 0 to 3). discount: a band drops one step (light is the floor) when traits_needed of the three traits hold: an Echo of calling family anchor_family in the party; every other party Echo has a status in steady_statuses; the highest party Standing is at least standing_min.",
+					"_comment": "V2-BOND-004 C6. PROPOSED DEFAULTS (D-18, D-20, D-38, D-43, D-47, p1 group 6). The cost of Go back. pack_share: share of the open packs lost by band (Ase rounds up, at least 1 when held; Ekwan rounds down; range 0 to 1). A rescue costs no health (D-152). tending_advances: Advances after the rescue that take no step (range 0 to 3). discount: a band drops one step (light is the floor) when traits_needed of the three traits hold: an Echo of calling family anchor_family in the party; every other party Echo has a status in steady_statuses; the highest party Standing is at least standing_min.",
 					"pack_share": { "light": 0.10, "heavy": 0.15, "severe": 0.25 },
-					"damage_share": 0.03,
 					"tending_advances": 1,
 					"discount": { "traits_needed": 2, "anchor_family": "anchor", "steady_statuses": ["grounded", "whole", "radiant"], "standing_min": 6 }
 				}

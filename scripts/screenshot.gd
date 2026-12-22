@@ -379,6 +379,7 @@ func _fixtures() -> Dictionary:
 		"out_card_fight": [_out_fight_snap()],
 		# D2: the bond stop's choice bar and waiting mark, from the real runtime (flag on in the fixture runtime only).
 		"bond_choice": ["real_bond:before"],
+		"bond_choice_costs": ["real_bond:before_walk"],
 		"bond_choice_reduced": ["reduced:1", "real_bond:before"],
 		"bond_choice_rescued": ["real_bond:before", "wait:40", "real_bond:rescue@2.6"],
 		"bond_choice_abandoned": ["real_bond:before", "wait:40", "real_bond:abandon@2.0"],

@@ -12,6 +12,7 @@ const ABANDON := "abandon"
 const GUARD_SECONDS := 0.30
 const SLIDE_SECONDS := 0.22
 const SLIDE_SHARE := 0.4
+const _FIRST_NAMES := 3
 
 ## Size keys in the ShareSize style. The literals are the defaults; presentation may override them.
 var presentation: Dictionary = {}
@@ -42,8 +43,10 @@ var _cause := ""
 @onready var _back_title: Label = %BackTitle
 @onready var _keep_title: Label = %KeepTitle
 @onready var _cost_coin: Control = %CostCoin
+@onready var _cost_ekwan: Label = %CostEkwanLabel
+@onready var _back_cost_row: Control = %BackCostRow
+@onready var _back_content: MarginContainer = %BackCostRow.get_parent().get_parent()
 @onready var _cost_rest: Control = %CostRest
-@onready var _cost_damage: Control = %CostDamage
 @onready var _cost_sits_out: Control = %CostSitsOut
 @onready var _cost_thinner: Control = %CostThinner
 
@@ -82,6 +85,7 @@ func present(interrupt: Dictionary, preview: Array, rescue_label: String, abando
 	var spoken := _fill_costs(costs_v if costs_v is Dictionary else {})
 	_choices.secondary_button().accessibility_name = ", ".join(PackedStringArray([rescue_label] + spoken[0]))
 	_choices.primary_button().accessibility_name = ", ".join(PackedStringArray([abandon_label] + spoken[1]))
+	_refit()
 	accessibility_name = ". ".join(PackedStringArray([who, cause, line].filter(func(t: String) -> bool: return not t.is_empty())))
 	if not _shown:
 		finish_fade()
@@ -169,10 +173,12 @@ func _fill_costs(costs: Dictionary) -> Array:
 	var back: Array = []
 	var keep: Array = []
 	var ase := int(rescue.get("ase", 0))
-	var damage := int(rescue.get("damage", 0))
 	back.append(_cost(_cost_coin, ase > 0, "-%d" % ase))
+	var ekwan := int(rescue.get("ekwan", 0))
+	_cost_ekwan.visible = ekwan > 0
+	_cost_ekwan.text = "-%d %s" % [ekwan, StageWhyText.text("ui", "answer_cost_ekwan")]
+	back.append(_cost_ekwan.text if ekwan > 0 else "")
 	back.append(_cost(_cost_rest, int(rescue.get("tending", 0)) > 0, StageWhyText.text("ui", "bond_cost_rest")))
-	back.append(_cost(_cost_damage, damage > 0, "-%d" % damage))
 	keep.append(_cost(_cost_sits_out, bool(abandon.get("benched", false)), StageWhyText.text("ui", "bond_cost_sits_out")))
 	keep.append(_cost(_cost_thinner, str(abandon.get("bond", "")) == "thinner", StageWhyText.text("ui", "bond_cost_thinner")))
 	return [back.filter(func(t: String) -> bool: return not t.is_empty()), keep.filter(func(t: String) -> bool: return not t.is_empty())]
@@ -224,19 +230,27 @@ static func _line(who: String, entries: Array, shown: int, bold: bool) -> String
 	return "%s %s" % [head.replace("[", "[lb]") if bold else head, tail]
 
 
-## Shows as many whole entries as fit two lines at the label's width; the rest become "and N more". Never cuts a word.
-## When not even one entry fits (the narrow 960 x 540 bar), the line is the stopped Echo's side counts: "3 friends, 1 rival".
+## Puts the most whole entries into two lines at the label's width; the rest become "and N more". Never cuts a word.
+## Between forms with the same count the longest wins: full names; partners as "Emmanuel A."; the stopped Echo too.
+## First names alone only when no other form holds one entry, and the side counts only when first names do not either.
 func _fit_line() -> void:
 	_fit_head()
 	var width := _bonds_label.custom_minimum_size.x
-	var shown := _entries.size()
-	while shown > 0 and _line_count(_line(_who, _entries, shown, true), width) > 2:
-		shown -= 1
 	var want := ""
-	if not _entries.is_empty():
-		want = _line(_who, _entries, shown, true) if shown > 0 else _fallback_counts()
+	var best := 0
+	for form in range(_FIRST_NAMES + 1):
+		if form == _FIRST_NAMES and best > 0:
+			break
+		for shown in range(_entries.size(), best, -1):
+			var candidate := _formed_line(shown, form)
+			if _line_count(candidate, width) <= 2:
+				best = shown
+				want = candidate
+				break
+	if best == 0 and not _entries.is_empty():
+		want = _fallback_counts()
 		if want.is_empty():
-			want = _line(_who, _entries, 1, true)
+			want = _formed_line(1, _FIRST_NAMES)
 	# The height is set from the same measure, not from the label's own fit: its first layout pass would see the wrong width.
 	var lines := maxi(1, _line_count(want, width))
 	var font := _bonds_label.get_theme_font("normal_font")
@@ -244,6 +258,20 @@ func _fit_line() -> void:
 	_bonds_label.custom_minimum_size.y = lines * font.get_height(font_size) + (lines - 1) * _bonds_label.get_theme_constant("line_separation")
 	if _bonds_label.text != want:
 		_bonds_label.text = want
+
+
+## The bold line with `shown` entries, names shortened to `form`: 0 full, 1 partners, 2 partners and stopped Echo, 3 first names.
+func _formed_line(shown: int, form: int) -> String:
+	var partners: Array = _entries.map(func(e: Array) -> Array: return [_short_name(e[0], form), e[1]])
+	return _line(_who if form < 2 else _short_name(_who, form), partners, shown, true)
+
+
+## The card's rule (EchoCardItem.fit_words) measured in letters: one letter short of full gives "Emmanuel A.", no room "Emmanuel".
+static func _short_name(full: String, form: int) -> String:
+	if form == 0:
+		return full
+	var room := 0 if form == _FIRST_NAMES else full.length() - 1
+	return EchoCardItem.fit_words(full, room, func(t: String) -> float: return t.length())
 
 
 ## The name line and the cause line never end in an ellipsis: a name too wide for the text column shortens by whole word
@@ -302,12 +330,14 @@ func place(slot: Rect2, center_y: float, logical_height: float) -> void:
 	var bar_h := ShareSize.px(presentation, "bond_bar_height", logical_height, 0.111, 80.0, 80.0)
 	var button_h := ShareSize.px(presentation, "bond_bar_button_height", logical_height, 0.078, 56.0, 72.0)
 	var button_w := ShareSize.px(presentation, "bond_bar_button_width", logical_height, 0.215, 154.0, 240.0)
+	# The rescue button grows when its price (coin, Ekwan and rest) needs more room; the other button keeps the share width.
+	var back_w := maxf(button_w, ceilf(_back_cost_row.get_combined_minimum_size().x) + _back_content.get_theme_constant("margin_left") + _back_content.get_theme_constant("margin_right"))
 	_choices.presentation = {
 		"height_share": 0.0, "height_floor_px": button_h, "height_cap_px": button_h,
 		"primary_width_share": 0.0, "primary_width_floor_px": button_w, "primary_width_cap_px": button_w,
-		"secondary_width_share": 0.0, "secondary_width_floor_px": button_w, "secondary_width_cap_px": button_w }
+		"secondary_width_share": 0.0, "secondary_width_floor_px": back_w, "secondary_width_cap_px": back_w }
 	_choices.apply_layout({ "logical_size": Vector2(0.0, logical_height) })
-	var text_w := maxf(96.0, slot.size.x - get_theme_stylebox("panel").get_minimum_size().x - 12.0 - (2.0 * button_w + 12.0) - 36.0 - 8.0)
+	var text_w := maxf(96.0, slot.size.x - get_theme_stylebox("panel").get_minimum_size().x - 12.0 - (button_w + back_w + 12.0) - 36.0 - 8.0)
 	_bonds_label.custom_minimum_size.x = text_w
 	_fit_line()
 	_last_place = [slot, center_y, logical_height]

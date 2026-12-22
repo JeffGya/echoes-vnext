@@ -10,8 +10,6 @@ extends RefCounted
 ## Guard: "party:<echo_id>" in explore_map.stop_events_seen, one stop per Echo until a return home or a Sanctum entry (D-82).
 ## Ceiling: "override:<echo_id>" in explore_map.stop_events_seen counts that Echo's overrides, reset at the same two points (C7, D-46, D-82).
 
-const StageHazardServiceScript := preload("res://core/realms/StageHazardService.gd")
-
 const PENDING_KEY := "pending_bond_interrupt"
 const COOLDOWN_KEY := "bond_interrupt_cooldown"
 const TENDING_KEY := "bond_tending_advances"
@@ -173,8 +171,7 @@ static func answer_view(record: Dictionary, choice: String, info: Dictionary, bo
 	}
 	if info.has("cost"):
 		var cost: Dictionary = info["cost"]
-		out["cost"] = { "ase": cost["ase_lost"], "ekwan": cost["ekwan_lost"], "damage": cost["damage"],
-			"damage_echo_id": cost["damage_echo_id"], "tending": cost["tending"] }
+		out["cost"] = { "ase": cost["ase_lost"], "ekwan": cost["ekwan_lost"], "tending": cost["tending"] }
 	if not override.is_empty():
 		out["turned_back"] = { "echo_id": str(override.get("echo_id", "")), "fear_delta": int(info.get("fear_change", 0)) }
 	if not bond_change.is_empty():
@@ -423,7 +420,6 @@ static func cost_cfg(cfg_data: Dictionary) -> Dictionary:
 			"heavy": clampf(float(shares.get("heavy", 0.15)), 0.0, 1.0),
 			"severe": clampf(float(shares.get("severe", 0.25)), 0.0, 1.0),
 		},
-		"damage_share": clampf(float(c.get("damage_share", 0.03)), 0.01, 0.05),
 		"tending_advances": clampi(int(c.get("tending_advances", 1)), 0, 3),
 		"traits_needed": clampi(int(d.get("traits_needed", 2)), 1, 3),
 		"anchor_family": str(d.get("anchor_family", "anchor")),
@@ -471,30 +467,26 @@ static func rescue_cost_plan(record: Dictionary, save_data: Dictionary, cfg_data
 	var band := str(COST_BANDS[base - 1 if discounted else base])
 	return {
 		"band": band, "base_band": str(COST_BANDS[base]), "traits": traits, "discounted": discounted,
-		"pack_share": float((cfg["pack_share"] as Dictionary)[band]), "damage_share": float(cfg["damage_share"]),
-		"tending": int(cfg["tending_advances"]),
+		"pack_share": float((cfg["pack_share"] as Dictionary)[band]), "tending": int(cfg["tending_advances"]),
 	}
 
 
-## Applies a `rescue_cost_plan`: the pack share is lost (EarningsService), the rescued Echo takes the stage damage tick
-## (StageHazardService, at least 1, never past max health minus 1), and the next `tending` Advances take no step.
-## `turn_count` is not written. Returns the numbers for the Resolve card. `shown` is `cost_preview(...)["rescue"]`, read
-## before this call: the card's `ase_lost` and `ekwan_lost` are those scaled numbers. The loss row keeps base units and also stores them as `shown_ase`, `shown_ekwan`.
+## Applies a `rescue_cost_plan`: the pack share is lost (EarningsService) and the next `tending` Advances take no step.
+## A rescue costs no health (D-152). `turn_count` is not written.
+## Returns the numbers for the Resolve card. `shown` is `cost_preview(...)["rescue"]`, read before this call: the card's `ase_lost` and `ekwan_lost` are those scaled numbers. The loss row keeps base units and also stores them as `shown_ase`, `shown_ekwan`.
 static func apply_rescue_cost(plan: Dictionary, record: Dictionary, stage: Dictionary, explore_map: Dictionary,
-		save_data: Dictionary, reward_cfg: Dictionary, logger: StructuredLogger, t: int, shown: Dictionary) -> Dictionary:
+		reward_cfg: Dictionary, logger: StructuredLogger, t: int, shown: Dictionary) -> Dictionary:
 	var echo_id := str(record.get("echo_id", ""))
 	var share := float(plan["pack_share"])
 	var lost := EarningsService.lose_pack_share(stage, "rescue:%d:%s" % [int(record.get("turn", 0)), echo_id], "rescue",
 		share, share, reward_cfg, logger, t, shown)
-	var rescued: Array = SanctumService.get_party_actors_static(save_data).filter(func(a: Dictionary) -> bool: return str(a.get("id", "")) == echo_id)
-	var rows := StageHazardServiceScript.add_stage_damage(explore_map, rescued, float(plan["damage_share"]))
 	var tending := int(plan["tending"])
 	if tending > 0:
 		explore_map[TENDING_KEY] = tending
 	var out := {
 		"band": plan["band"], "base_band": plan["base_band"], "discounted": plan["discounted"], "traits": (plan["traits"] as Dictionary).duplicate(),
 		"ase_lost": int(shown["ase"]), "ekwan_lost": int(shown["ekwan"]), "ase_held": int(lost["ase_held"]), "ekwan_held": int(lost["ekwan_held"]),
-		"damage": int((rows[0] as Dictionary)["amount"]) if not rows.is_empty() else 0, "damage_echo_id": echo_id, "tending": tending,
+		"tending": tending,
 	}
 	logger.info(t, "stage.bond_interrupt.rescue_cost", "The rescue cost was taken", out)
 	return out
@@ -514,20 +506,13 @@ static func cost_preview(record: Dictionary, save_data: Dictionary, stage: Dicti
 	var share := float(plan["pack_share"])
 	var ase := RewardCalc.round_payout(float(held_ase) * k) - RewardCalc.round_payout(float(held_ase - EarningsService.lost_share(held_ase, share, true)) * k)
 	var ekwan := RewardCalc.round_payout(float(held_ekwan) * k) - RewardCalc.round_payout(float(held_ekwan - EarningsService.lost_share(held_ekwan, share, false)) * k)
-	var echo_id := str(record.get("echo_id", ""))
-	var map_v: Variant = stage.get("explore_map", {})
-	var damage_v: Variant = (map_v as Dictionary).get("stage_damage", {}) if map_v is Dictionary else {}
-	var scratch := { "stage_damage": (damage_v as Dictionary).duplicate() if damage_v is Dictionary else {} }
-	var rescued: Array = SanctumService.get_party_actors_static(save_data).filter(func(a: Dictionary) -> bool: return str(a.get("id", "")) == echo_id)
-	var rows := StageHazardServiceScript.add_stage_damage(scratch, rescued, float(plan["damage_share"]))
 	var sanctum: Dictionary = save_data.get("sanctum", {}) if save_data.get("sanctum", {}) is Dictionary else {}
 	var bonds: Array = sanctum.get("bonds", []) if sanctum.get("bonds", []) is Array else []
 	var fall: Dictionary = BondService.resolve("distress_abandon", { "record": record, "party": party_of(save_data) },
 		bonds, ConfigService.get_bond_cfg(config_service))
 	var thinner := (fall["pair_changes"] as Array).any(func(c: Dictionary) -> bool: return int(c["delta"]) < 0)
 	return {
-		"rescue": { "ase": maxi(ase, 0), "ekwan": maxi(ekwan, 0), "damage": int((rows[0] as Dictionary)["amount"]) if not rows.is_empty() else 0,
-			"tending": int(plan["tending"]), "band": str(plan["band"]) },
+		"rescue": { "ase": maxi(ase, 0), "ekwan": maxi(ekwan, 0), "tending": int(plan["tending"]), "band": str(plan["band"]) },
 		"abandon": { "benched": true, "bond": "thinner" if thinner else "none" },
 	}
 

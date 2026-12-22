@@ -10,7 +10,7 @@ static func register(runner: CoreTestRunner) -> void:
 	var t := load("res://tests/BondAnswerUITests.gd") as GDScript
 	for name: String in ["rescue_order_and_times", "slip_keeps_the_cell_and_the_steps", "turn_back_line_then_rescue", "no_fear_tag_without_fear",
 			"abandon_order_and_times", "coin_text_leaves_out_zero_parts", "bond_line_both_directions_and_none", "plays_once_and_a_refresh_ends_it",
-			"early_press_ends_it_and_sends_nothing", "reduced_motion_is_still", "resize_hide_and_free_end_it", "no_overlap_at_three_sizes"]:
+			"early_press_ends_it_and_sends_nothing", "a_hide_keeps_the_popup_until_seen", "reduced_motion_is_still", "resize_hide_and_free_end_it", "no_overlap_at_three_sizes"]:
 		runner.register_test("bond_choice_ui/answer_" + name, Callable(t, "_t_" + name))
 
 
@@ -119,11 +119,25 @@ static func _shown_hp(card: EchoCardItem) -> String:
 	return card.hp_label.text
 
 
-static func _hp_text(m: Array, id: String, plus: int = 0) -> String:
-	for row_v in m[3]["data"]["party_preview"]:
+static func _hp_text(m: Array, id: String, snap: int = 3) -> String:
+	for row_v in m[snap]["data"]["party_preview"]:
 		if str(row_v.get("id", "")) == id:
-			return "HP %d/%d" % [int(row_v["hp"]) + plus, int(row_v["max_hp"])]
+			return "HP %d/%d" % [int(row_v["hp"]), int(row_v["max_hp"])]
 	return ""
+
+
+## D-152: a rescue costs no health. No card is hit, no number flies, and every card shows the health from before the answer.
+static func _unhurt(m: Array, errs: Array, when: String) -> void:
+	for child: Node in (m[1] as RealmShell).get_node("%EchoBar").get_children():
+		var card := child as EchoCardItem
+		if card == null:
+			continue
+		var hit := card.get("_hit_tween") as Tween
+		var drop := card.get("_hp_tween") as Tween
+		_eq(errs, "%s: %s not hit" % [when, card.actor_id()], [_shown_hp(card), hit != null and hit.is_valid(), drop != null and drop.is_valid()],
+			[_hp_text(m, card.actor_id(), 4), false, false])
+	for number: Node in (m[1] as RealmShell).get_node("%FeedbackLayer").get_children():
+		_eq(errs, when + ": no damage number", (number as Control).visible, false)
 
 
 static func _still_camera(m: Array) -> bool:
@@ -146,16 +160,17 @@ static func _t_rescue_order_and_times() -> Dictionary:
 	var errs: Array = []
 	var m := _setup(_rt_walk(3), "rescue")
 	var answer := _answer(m)
-	var id := str(answer["cost"]["damage_echo_id"])
-	var damage := int(answer["cost"]["damage"])
-	_eq(errs, "fixture: the party steps back and the Echo is hurt", [(answer["step"] as Dictionary).is_empty(), damage > 0], [false, true])
+	var id := str(answer["echo_id"])
+	_eq(errs, "fixture: the party steps back", (answer["step"] as Dictionary).is_empty(), false)
+	# The removed cost fields, put back: the screen must not act on them (D-152).
+	(answer["cost"] as Dictionary).merge({ "damage": 5, "damage_echo_id": id }, true)
 	_show(m)
 	var at := [0.0]
 	var token := _token(m)
 	var bar := BondChoiceBarUITests._bar(m[2])
 	_eq(errs, "0.0: runs, bar fading, not shown", [_running(m), bar.is_shown(), bar.visible], [true, false, true])
 	_eq(errs, "0.0: old cell", token.call("display_position"), _cell_pos(m, answer["step"]["from"]))
-	_eq(errs, "0.0: old health", _shown_hp(_card(m, id)), _hp_text(m, id, damage))
+	_unhurt(m, errs, "0.0")
 	_eq(errs, "0.0: no bubble, no chip, 3 steps", [_bubbles(m), _chip(m, "CoinChip").visible, _spent(m)], [0, false, 3])
 	_eq(errs, "0.0: plain Advance, enabled, no icon", [_advance(m).text, _advance(m).disabled, _advance(m).icon == null],
 		[str((m[2] as Node).get("_advance_text")), false, true])
@@ -170,18 +185,12 @@ static func _t_rescue_order_and_times() -> Dictionary:
 	(token.get("_pstate") as RefCounted).call("advance", 0.2)
 	_eq(errs, "0.35 s of walk: on the cell behind", (token.call("display_position") as Vector2).is_equal_approx(to), true)
 	_to(m, at, 0.59)
-	_eq(errs, "0.59: no cost yet", [_bubbles(m), _chip(m, "CoinChip").visible, _shown_hp(_card(m, id))], [0, false, _hp_text(m, id, damage)])
+	_eq(errs, "0.59: no cost yet", [_bubbles(m), _chip(m, "CoinChip").visible], [0, false])
 	_to(m, at, 0.61)
-	var number := (m[1] as RealmShell).get_node("%FeedbackLayer").get_child(0) as FloatingNumber
 	_eq(errs, "0.61: settled bubbles", _bubbles(m), (m[3]["data"]["card_barks"] as Array).size())
 	_eq(errs, "0.61: coin chip", [_chip(m, "CoinChip").visible, _chip_text(_chip(m, "CoinChip"))],
 		[true, RealmShell.coin_text(int(answer["cost"]["ase"]), int(answer["cost"]["ekwan"]))])
-	_eq(errs, "0.61: damage number", [number.visible, number.text], [true, FloatingNumber.loss_text(damage)])
-	var drop := _card(m, id).get("_hp_tween") as Tween
-	_eq(errs, "0.61: the HP drop runs", drop != null and drop.is_valid(), true)
-	if drop != null and drop.is_valid():
-		drop.custom_step(10.0)
-	_eq(errs, "after the drop: end health", _shown_hp(_card(m, id)), _hp_text(m, id))
+	_unhurt(m, errs, "0.61")
 	_to(m, at, 1.19)
 	_eq(errs, "1.19: not ready", [_running(m), _advance(m).icon == null], [true, true])
 	_to(m, at, 1.21)
@@ -326,7 +335,7 @@ static func _t_plays_once_and_a_refresh_ends_it() -> Dictionary:
 	var errs: Array = []
 	var m := _setup(_rt_walk(3), "rescue")
 	var answer := _answer(m)
-	var id := str(answer["cost"]["damage_echo_id"])
+	var id := str(answer["echo_id"])
 	_show(m)
 	var at := [0.0]
 	_to(m, at, 0.4)
@@ -352,7 +361,7 @@ static func _t_early_press_ends_it_and_sends_nothing() -> Dictionary:
 		var screen := m[2] as StageExploreScreen
 		var started: Array = []
 		screen.advance_started.connect(func() -> void: started.append(1))
-		var id := str(_answer(m)["cost"]["damage_echo_id"])
+		var id := str(_answer(m)["echo_id"])
 		_show(m)
 		if by_key:
 			var key := InputEventAction.new()
@@ -375,12 +384,40 @@ static func _t_early_press_ends_it_and_sends_nothing() -> Dictionary:
 	return { "ok": errs.is_empty(), "error": "; ".join(PackedStringArray(errs)) }
 
 
+## A hide ends the moment but opens nothing: the popup that waits for the ready beat opens once, when the screen is seen.
+static func _t_a_hide_keeps_the_popup_until_seen() -> Dictionary:
+	var errs: Array = []
+	for how: String in ["shell", "screen", "refresh while hidden"]:
+		var m := _setup(_rt_walk(3), "rescue")
+		var screen := m[2] as StageExploreScreen
+		(m[3]["data"] as Dictionary)["situation_overlay"] = { "title": "Held" }
+		var opened: Array = []
+		screen.modal_requested.connect(func(id: StringName, _payload: Dictionary) -> void: opened.append(id))
+		_show(m)
+		_to(m, [0.0], 0.4)
+		var hidden: CanvasItem = screen if how == "screen" else m[1] as CanvasItem
+		hidden.visible = false
+		_eq(errs, how + ": hidden, the moment ends and nothing opens", [_running(m), opened.size()], [false, 0])
+		if how == "refresh while hidden":
+			var plain: Dictionary = (m[3] as Dictionary).duplicate(true)
+			(plain["data"] as Dictionary).erase("situation_overlay")
+			_show(m, plain)
+			_eq(errs, how + ": still nothing", opened.size(), 0)
+		hidden.visible = true
+		_eq(errs, how + ": seen again, it opens", opened, [&"realm.situation"])
+		hidden.visible = false
+		hidden.visible = true
+		_eq(errs, how + ": and only once", opened.size(), 1)
+		m[0].free()
+	return { "ok": errs.is_empty(), "error": "; ".join(PackedStringArray(errs)) }
+
+
 static func _t_reduced_motion_is_still() -> Dictionary:
 	var errs: Array = []
 	StopMarkMotion.reduced = true
 	var m := _setup(_rt_walk(3), "rescue")
 	var answer := _answer(m)
-	var id := str(answer["cost"]["damage_echo_id"])
+	var id := str(answer["echo_id"])
 	_show(m)
 	var coin := _chip(m, "CoinChip")
 	var at_pos := coin.position
@@ -414,8 +451,7 @@ static func _t_resize_hide_and_free_end_it() -> Dictionary:
 	for how: String in ["resize", "hide", "free"]:
 		var m := _setup(_rt_walk(3), "rescue")
 		var shell := m[1] as RealmShell
-		var id := str(_answer(m)["cost"]["damage_echo_id"])
-		var damage := int(_answer(m)["cost"]["damage"])
+		var id := str(_answer(m)["echo_id"])
 		_show(m)
 		var at := [0.0]
 		_to(m, at, 0.7)
@@ -432,7 +468,7 @@ static func _t_resize_hide_and_free_end_it() -> Dictionary:
 			screen.free()
 		_eq(errs, how + ": no running moment", [moment.call("running"), tween.is_valid() and tween.is_running()], [false, false])
 		_eq(errs, how + ": no stuck chip", [coin.visible, coin.get("_tween") == null or not (coin.get("_tween") as Tween).is_valid()], [false, true])
-		_eq(errs, how + ": end health, not %d more" % damage, [_shown_hp(_card(m, id)), _bubbles(m)], [_hp_text(m, id), (m[3]["data"]["card_barks"] as Array).size()])
+		_eq(errs, how + ": end health", [_shown_hp(_card(m, id)), _bubbles(m)], [_hp_text(m, id), (m[3]["data"]["card_barks"] as Array).size()])
 		m[0].free()
 	return { "ok": errs.is_empty(), "error": "; ".join(PackedStringArray(errs)) }
 
@@ -441,25 +477,21 @@ static func _t_no_overlap_at_three_sizes() -> Dictionary:
 	var errs: Array = []
 	for size: Vector2 in SIZES:
 		var m := _setup(_rt_walk(4), "rescue", size)
-		var id := str(_answer(m)["cost"]["damage_echo_id"])
+		var id := str(_answer(m)["echo_id"])
 		_show(m)
 		var at := [0.0]
 		_to(m, at, 0.61)
-		_eq(errs, "fixture: the hurt Echo has the first card", _card(m, id).get_index(), 0)
+		_eq(errs, "fixture: the rescued Echo has the first card", _card(m, id).get_index(), 0)
 		var coin := _chip(m, "CoinChip")
-		var number := (m[1] as RealmShell).get_node("%FeedbackLayer").get_child(0) as FloatingNumber
 		var line := _snippet(m).get_global_rect()
 		var view := Rect2(Vector2.ZERO, size)
 		var bubbles: Array = []
 		for key: String in (_barks(m).get("_card_popups") as Dictionary).keys():
 			bubbles.append(_barks(m).card_bark_rect(key))
 		for i in 8:
-			(number.get("_tween") as Tween).custom_step(0.1)
 			if (coin.get("_tween") as Tween).is_valid():
 				(coin.get("_tween") as Tween).custom_step(0.1)
 			var c := coin.get_global_rect()
-			if number.visible and c.intersects(number.get_global_rect()):
-				errs.append("%s: coin %s on the number %s" % [str(size), str(c), str(number.get_global_rect())])
 			if not view.encloses(c):
 				errs.append("%s: coin %s outside the screen" % [str(size), str(c)])
 			for b: Rect2 in bubbles:
