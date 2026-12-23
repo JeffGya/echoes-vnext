@@ -335,7 +335,15 @@ func _place_echo_bar_once() -> void:
 	var top := -(bottom + band_h) + maxf(0.0, (band_h - card_h) * 0.5)
 	# The scroll's minimum first: the frame measures again on the offset change below, and keeps any wider size it measures.
 	_fit_echo_scroll()
+	_clip_echo_scroll()
 	_set_frame_offsets(top, top + minf(card_h, band_h))
+
+
+## An Echo's stop glyph may hang under its card, so a bar that does not scroll lets it. A taller frame would instead
+## move the party card, which centres in it.
+func _clip_echo_scroll() -> void:
+	var marked := _echo_bar.get_children().any(func(c: Node) -> bool: return c is EchoCardItem and (c as EchoCardItem).has_stop_glyph())
+	_echo_bar_scroll.clip_contents = _echo_bar_scroll.horizontal_scroll_mode != ScrollContainer.SCROLL_MODE_SHOW_NEVER or not marked
 
 
 ## A Control below its minimum size grows and keeps that size after the minimum drops; only a changed offset makes it measure again.
@@ -467,6 +475,7 @@ func _update_stop_mark(snap: Dictionary) -> void:
 		if child is EchoCardItem:
 			(child as EchoCardItem).set_stop_waiting(waiting and child == _stop_holder)
 	_party_card.set_stop_waiting(waiting and _party_card == _stop_holder)
+	_clip_echo_scroll()
 	if _stop_holder == null:
 		_mark_hidden = false
 	elif _mark_hidden:

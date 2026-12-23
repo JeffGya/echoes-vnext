@@ -17,6 +17,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/glyph_matches_by_id_when_names_repeat", Callable(StageStopUITests, "_t_glyph_by_id"))
 	runner.register_test("stage_stop_ui/glyph_on_party_card_when_no_echo_named", Callable(StageStopUITests, "_t_party_glyph_alone"))
 	runner.register_test("stage_stop_ui/echo_card_glyph_and_tags_have_room", Callable(StageStopUITests, "_t_echo_glyph_and_tag_room"))
+	runner.register_test("stage_stop_ui/echo_card_glyph_moves_no_card", Callable(StageStopUITests, "_t_echo_glyph_moves_no_card"))
 	runner.register_test("stage_stop_ui/no_mark_without_a_stop_kind", Callable(StageStopUITests, "_t_no_mark_without_kind"))
 	runner.register_test("stage_stop_ui/why_card_has_no_digit_and_no_id", Callable(StageStopUITests, "_t_why_card_clean"))
 	runner.register_test("stage_stop_ui/why_card_unknown_token_shows_nothing", Callable(StageStopUITests, "_t_why_unknown_token"))
@@ -190,10 +191,12 @@ static func _t_party_glyph_alone() -> Dictionary:
 	return { "ok": ok, "error": "the party card must hold the glyph alone, at least 48 x 48" }
 
 
-## An Echo's own card draws a larger stop glyph inside the card and stays 76 high; a bond tag keeps room around its icon.
-## Mutations: give the Echo card the party glyph size, or drop the tag chip's minimum height -> red.
+## An Echo's own card draws a larger stop glyph at its bottom left corner and stays 76 high; a bond tag keeps room around its icon.
+## Mutations: give the Echo card the party glyph size, or drop the tag chip's minimum height -> red. Put the glyph back at the
+## top left, place it 1 px inside at every size (initials covered), always clip the scroll (cut at 1080), or move it in settle -> red.
 static func _t_echo_glyph_and_tag_room() -> Dictionary:
 	var glyphs := [28.0, 36.0, 46.0]
+	var overlaps := [Vector2(23, 11), Vector2(31, 14), Vector2(40, 14)]
 	for i in 3:
 		var size: Vector2 = [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)][i]
 		var snap := _party_snap("capacity_spent", "Echo 1", 3)
@@ -206,8 +209,30 @@ static func _t_echo_glyph_and_tag_room() -> Dictionary:
 		_settle_layout(shell)
 		var holder := _cards(shell)[1] as EchoCardItem
 		var glyph := holder.stop_glyph_rect()
-		if not holder.has_stop_glyph() or glyph.size.x != glyphs[i] or not holder.get_global_rect().encloses(glyph) or absf(holder.size.y - 76.0) > 0.5:
-			return _fail(m, "%s: glyph %s, want %s inside a 76 card %s" % [str(size), str(glyph), str(glyphs[i]), str(holder.size)])
+		var box := holder.get_global_rect()
+		if not holder.has_stop_glyph() or glyph.size.x != glyphs[i] or absf(holder.size.y - 76.0) > 0.5:
+			return _fail(m, "%s: glyph %s, want %s on a 76 card %s" % [str(size), str(glyph), str(glyphs[i]), str(holder.size)])
+		if absf(glyph.position.x - box.position.x - 1.0) > 0.5 or glyph.end.y < box.end.y - 1.5:
+			return _fail(m, "%s: glyph %s must sit at the bottom left corner of %s" % [str(size), str(glyph), str(box)])
+		var label := holder.get_node("%PortraitLabel") as Label
+		var font := label.get_theme_font("font")
+		var px := label.get_theme_font_size("font_size")
+		var baseline := label.get_global_rect().get_center().y + (font.get_ascent(px) - font.get_descent(px)) * 0.5
+		var covered := glyph.intersection((holder.get_node("%PortraitPanel") as Control).get_global_rect()).size
+		if glyph.position.y < baseline - 0.5 or (covered - overlaps[i]).length() > 1.0:
+			return _fail(m, "%s: glyph top %s below the initials %s, portrait overlap %s, want %s" % [str(size), str(glyph.position.y), str(baseline), str(covered), str(overlaps[i])])
+		# Name, status word, tags and pill all sit in the info column.
+		if glyph.end.x > (holder.name_label.get_parent().get_parent() as Control).get_global_rect().position.x:
+			return _fail(m, "%s: glyph %s must stay left of the info column" % [str(size), str(glyph)])
+		var clip := (shell.get_node("%EchoBarScroll") as Control).get_global_rect()
+		var cut := (shell.get_node("%EchoBarScroll") as Control).clip_contents and not clip.grow(0.5).encloses(glyph)
+		if cut or glyph.end.y > size.y or glyph.position.x < 0.0:
+			return _fail(m, "%s: glyph %s clipped by the bar %s or off the screen" % [str(size), str(glyph), str(clip)])
+		var mark := holder.get_node("%StopGlyph") as Control
+		var placed := Vector2(mark.offset_left, mark.offset_top)
+		holder.settle_stop_glyph({})
+		if Vector2(mark.offset_left, mark.offset_top) != placed or mark.pivot_offset != mark.size * 0.5:
+			return _fail(m, "%s: the mark beat must land on the corner, about its own centre" % str(size))
 		var card := _cards(shell)[0] as EchoCardItem
 		var tag := card.get_node("%FriendTag") as Control
 		var icon := tag.find_children("*", "TextureRect", true, false)[0] as Control
@@ -217,6 +242,32 @@ static func _t_echo_glyph_and_tag_room() -> Dictionary:
 		if size.y >= 700.0 and not tag.visible:
 			return _fail(m, "%s: a card with no pill shows its tag, card %s" % [str(size), str(card.size)])
 		m[0].free()
+	return { "ok": true }
+
+
+## The stop glyph on an Echo card moves no card: the party card and the Echo cards keep one rectangle with and without it,
+## and the party card stays centred on the Echo cards' row. Mutations: grow the bar frame, or a card, for the glyph -> red.
+static func _t_echo_glyph_moves_no_card() -> Dictionary:
+	for size: Vector2 in [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]:
+		for inset in [0.0, 48.0]:
+			var seen: Array = []
+			var where := "%s inset %d" % [str(size), int(inset)]
+			for named in ["", "Echo 1"]:
+				var snap := _party_snap("capacity_spent", named, 3)
+				for row: Dictionary in snap["data"]["party_preview"]:
+					row.merge({ "hp": 10, "max_hp": 12 })
+				var m := BondChoiceBarUITests._shell(size, snap)
+				var shell := m[1] as RealmShell
+				shell.set_layout({ "profile": &"standard", "logical_size": size, "safe_insets": Vector4(inset, inset, inset, inset) })
+				_settle_layout(shell)
+				var party := (shell.get_node("%PartyCard") as Control).get_global_rect()
+				var frame := (shell.get_node("%EchoBarFrame") as Control).get_global_rect()
+				seen.append([party] + _cards(shell).map(func(c: Node) -> Rect2: return (c as Control).get_global_rect()))
+				if absf(party.get_center().y - frame.get_center().y) > 1.0 or party.end.y > size.y - inset + 0.5:
+					return _fail(m, "%s named '%s': party card %s must stay centred in the bar %s, above the inset" % [where, named, str(party), str(frame)])
+				m[0].free()
+			if seen[0] != seen[1]:
+				return { "ok": false, "error": "%s: cards moved with the Echo glyph: %s vs %s" % [where, str(seen[0]), str(seen[1])] }
 	return { "ok": true }
 
 
@@ -419,10 +470,8 @@ static func _t_glyph_corner() -> Dictionary:
 			var label := (holder.get_node("%PartyLabel") as Control).get_global_rect()
 			if glyph.position.x < label.position.x or glyph.get_center().y < label.position.y or glyph.get_center().y > label.end.y:
 				error = "party glyph %s must sit beside the party label %s" % [str(glyph), str(label)]
-		elif glyph.get_center().distance_to(portrait.position) > glyph.size.x * 0.6 or glyph.get_center().x > portrait.get_center().x:
-			error = "glyph centre %s must sit near the top-left portrait corner %s" % [str(glyph.get_center()), str(portrait.position)]
-		elif not holder.get_global_rect().encloses(glyph):
-			error = "glyph must stay inside the card"
+		elif glyph.get_center().x > portrait.get_center().x or glyph.get_center().y < portrait.get_center().y:
+			error = "glyph centre %s must sit at the bottom left of the portrait %s" % [str(glyph.get_center()), str(portrait)]
 		if error != "":
 			break
 	m[0].free()

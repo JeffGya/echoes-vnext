@@ -143,31 +143,39 @@ func _ready() -> void:
 	gui_input.connect(_on_gui_input)
 	mouse_exited.connect(_release_glyph)
 	_motion = StopMarkMotion.new(_stop_glyph, self)
-	_party_glyph_slot.item_rect_changed.connect(_place_party_glyph)
-	item_rect_changed.connect(_place_party_glyph)
+	_party_glyph_slot.item_rect_changed.connect(_place_glyph)
+	item_rect_changed.connect(_place_glyph)
 	item_rect_changed.connect(_hold_out_drop)
 
-## Side of the stop glyph in px. The glyph keeps its 1 px inset from the card corner.
+## Side of the stop glyph in px.
 func set_stop_glyph_px(px: float) -> void:
 	_stop_glyph.custom_minimum_size = Vector2(px, px)
-	_stop_glyph.offset_right = _stop_glyph.offset_left + px
-	_stop_glyph.offset_bottom = _stop_glyph.offset_top + px
 	# The slot also holds the waiting ring, which reaches past the glyph on each side, so the ring never covers the label.
 	_party_glyph_slot.custom_minimum_size = Vector2(px + 2.0 * _ring_reach(), px)
-	_place_party_glyph()
+	_place_glyph()
 
 
 func _ring_reach() -> float:
 	return -_wait_ring.offset_left
 
 
+## An Echo's glyph sits at the bottom left corner, 1 px in. It goes further down only so far as the initials need.
+func _echo_glyph_top(card_h: float, px: float) -> float:
+	var font := portrait_label.get_theme_font("font")
+	var font_px := portrait_label.get_theme_font_size("font_size")
+	# The portrait is centred in the card, and the initials in the portrait.
+	var baseline := ceilf((card_h + font.get_ascent(font_px) - font.get_descent(font_px)) * 0.5)
+	return maxf(card_h - 1.0 - px, baseline)
+
+
 ## The party card keeps a slot for the glyph beside the label, so the card does not change width when the mark appears.
-func _place_party_glyph() -> void:
-	if not _is_party:
-		return
-	var at := _party_glyph_slot.global_position - global_position + Vector2(_ring_reach(), 0.0)
-	_stop_glyph.offset_right = at.x + _stop_glyph.custom_minimum_size.x
-	_stop_glyph.offset_bottom = at.y + _stop_glyph.custom_minimum_size.y
+func _place_glyph() -> void:
+	var px := _stop_glyph.custom_minimum_size.x
+	var at := Vector2(1.0, _echo_glyph_top(size.y, px))
+	if _is_party:
+		at = _party_glyph_slot.global_position - global_position + Vector2(_ring_reach(), 0.0)
+	_stop_glyph.offset_right = at.x + px
+	_stop_glyph.offset_bottom = at.y + px
 	_stop_glyph.offset_left = at.x
 	_stop_glyph.offset_top = at.y
 
@@ -222,7 +230,7 @@ func setup_party(label: String) -> void:
 	party_label.text = label
 	focus_mode = Control.FOCUS_ALL
 	accessibility_name = label
-	_place_party_glyph()
+	_place_glyph()
 
 
 ## "2 Trusted, 1 Tense": `levels` is data.party_preview[].bond_levels, in its order. The level names come from the snapshot.
