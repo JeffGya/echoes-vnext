@@ -500,6 +500,13 @@ static func pull_from_parts(parts: Dictionary, cfg: Dictionary) -> float:
 	return pull
 
 
+## The strength of a level that is nearest 0: the first one a bond reaches on its way there. Level 0 is 0.
+static func tier_entry_strength(tier: int, cfg: Dictionary) -> int:
+	if tier == 0:
+		return 0
+	return signi(tier) * int(_cuts(cfg)[clampi(absi(tier), 1, 5) - 1])
+
+
 ## The lowest friend strength whose bond term alone reaches the override band, so the friend is willing whatever
 ## the lean, emotion and Judgment terms read. Read by the debug command `bond set ... close`.
 static func sure_override_strength(cfg: Dictionary) -> int:

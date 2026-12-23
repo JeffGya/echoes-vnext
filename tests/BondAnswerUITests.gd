@@ -10,7 +10,7 @@ static func register(runner: CoreTestRunner) -> void:
 	var t := load("res://tests/BondAnswerUITests.gd") as GDScript
 	for name: String in ["rescue_order_and_times", "slip_keeps_the_cell_and_the_steps", "turn_back_line_then_rescue", "no_fear_tag_without_fear",
 			"abandon_order_and_times", "coin_text_leaves_out_zero_parts", "bond_line_both_directions_and_none", "bond_notice_is_not_the_anansi_line_and_looks_by_direction", "bond_notice_is_clear_of_the_path_hud_three_sizes", "plays_once_and_a_refresh_ends_it",
-			"early_press_ends_it_and_sends_nothing", "a_hidden_moment_opens_no_popup", "reduced_motion_is_still", "resize_hide_and_free_end_it", "no_overlap_at_three_sizes"]:
+			"early_press_ends_it_and_sends_nothing", "skip_by_enter_after_a_click_shows_the_focus", "a_hidden_moment_opens_no_popup", "reduced_motion_is_still", "resize_hide_and_free_end_it", "no_overlap_at_three_sizes"]:
 		runner.register_test("bond_choice_ui/answer_" + name, Callable(t, "_t_" + name))
 
 
@@ -459,6 +459,19 @@ static func _t_early_press_ends_it_and_sends_nothing() -> Dictionary:
 		_eq(errs, how + ": never two", started.size(), 1)
 		m[0].free()
 	return { "ok": errs.is_empty(), "error": "; ".join(PackedStringArray(errs)) }
+
+
+## The screen consumes that Enter, so the shell never sees it: the screen must report it.
+static func _t_skip_by_enter_after_a_click_shows_the_focus() -> Dictionary:
+	var errs: Array = []
+	var m := _setup(_rt_walk(3), "rescue")
+	var vp := m[0] as Viewport
+	CardBarkUITests._click(vp, Vector2(20, 120))
+	_show(m)
+	_eq(errs, "fixture: the moment runs", _running(m), true)
+	EchoPopoverUITests._send(vp, KEY_ENTER)
+	_eq(errs, "skipped by Enter: Advance shows its focus", [_running(m), _advance(m).has_focus(true)], [false, true])
+	return _result(m, errs)
 
 
 ## A hide ends the moment and drops the popup that waits for the ready beat. The show alone opens nothing (AppRoot shows the

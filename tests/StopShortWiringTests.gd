@@ -668,7 +668,8 @@ static func _strength(rt: FlowRuntime, i: int, j: int) -> int:
 	return StageBondInterruptTests._str(rt, i, j)
 
 
-## The words read their numbers from config (30, 89, -30 today); a number is clamped; the pair is met; party does every pair.
+## The words read their numbers from config; a level name sets the first strength of that level; a number is clamped;
+## the pair is met; party does every pair.
 static func _t_debug_bond_values() -> Dictionary:
 	var errs: Array = []
 	var rt := StageBondInterruptTests._rt(3, [], {})
@@ -680,16 +681,24 @@ static func _t_debug_bond_values() -> Dictionary:
 		[BondService.pull_band(BondService.pull_from_parts({ "bond": close / 100.0 }, cfg), cfg),
 		BondService.pull_band(BondService.pull_from_parts({ "bond": (close - 1) / 100.0 }, cfg), cfg)], ["medium", "weak"])
 	var thresholds: Dictionary = cfg["thresholds"]
-	for row: Array in [["friend", int(thresholds["friend_min"])], ["close", close], ["rival", int(thresholds["rival_max"])],
+	for row: Array in [["friend", int(thresholds["friend_min"])], ["close", close], ["Rival", -int(cfg["tier_cuts"][3])],
 			["none", 0], ["-100", -100], ["250", 100], ["7", 7]]:
 		# The pair is named in the other order: one record, the same value.
 		_bond(rt, b, a, row[0])
 		_eq(errs, str(row[0]), _strength(rt, 0, 1), row[1])
+	for level: String in BondService.TIER_NAMES:
+		_bond(rt, a, b, level.to_upper())
+		var at := _strength(rt, 0, 1)
+		var nearer: int = BondService.get_tier(at - signi(at), cfg["tier_cuts"])
+		_eq(errs, "%s is the level word" % level, BondService.view(rt.flow_ctx.save_data["sanctum"]["bonds"], cfg, a, b)["tier_name"], level)
+		_eq(errs, "%s is the first strength of its level" % level, at == 0 or BondService.get_tier_name(nearer) != level, true)
+	_bond(rt, a, b, "7")
 	var bonds: Array = rt.flow_ctx.save_data["sanctum"]["bonds"]
 	_eq(errs, "one record, met", [bonds.size(), BondService.has_met(bonds[0])], [1, true])
 	rt.dispatch({ "type": "debug.bond.set", "party": true, "value": "rival" })
+	var rival := -int(cfg["tier_cuts"][3])
 	_eq(errs, "party", [_strength(rt, 0, 1), _strength(rt, 0, 2), _strength(rt, 1, 2)],
-		[int(thresholds["rival_max"]), int(thresholds["rival_max"]), int(thresholds["rival_max"])])
+		[rival, rival, rival])
 	return _res(errs)
 
 

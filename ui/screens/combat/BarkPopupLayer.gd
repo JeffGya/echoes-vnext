@@ -155,6 +155,7 @@ static func card_sizes(pres: Dictionary, logical: Vector2) -> Dictionary:
 	var gap := ShareSize.px(pres, "card_bark_gap", logical.y, 0.0056, 4.0, 8.0)
 	return {
 		"bubble_h": bubble, "tail_h": tail, "tail_w": roundf(tail * 16.0 / 9.0), "gap": gap,
+		"mark": ShareSize.px(pres, "card_bark_mark", logical.y, 0.025, 15.0, 26.0),
 		"max_w": ShareSize.px(pres, "card_bark_width", logical.x, 0.21, 220.0, 340.0),
 	}
 
@@ -237,6 +238,7 @@ func _make_card(key: String, line: String, reduced: bool, fade_seconds: float) -
 func _size_card(key: String) -> void:
 	var popup: Control = _card_popups[key]["node"]
 	var button := popup.get_node("BarkCardButton") as Button
+	_size_cross(button.get_node("BarkCardClose") as Control, float(_card_sizes.get("mark", 18.0)))
 	var font := button.get_theme_font("font")
 	var text_w := ceilf(font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size("font_size")).x)
 	var width := clampf(text_w + button.get_theme_stylebox("normal").get_minimum_size().x + 2.0, _CARD_MIN_WIDTH, float(_card_sizes.get("max_w", 270.0)))
@@ -250,6 +252,22 @@ func _size_card(key: String) -> void:
 	var tail := popup.get_node("BarkTailRow/BarkTail") as Control
 	tail.size = Vector2(tail_w, tail_h)
 	popup.reset_size()
+
+
+## The cross is two strokes, so `mark` is the size the player sees. It stays in the button's right content margin (authored for
+## the largest mark), so the line never runs under it. A round cap reaches half a width past its point.
+func _size_cross(cross: Control, mark: float) -> void:
+	cross.offset_left = cross.offset_right - mark
+	cross.offset_top = -mark * 0.5
+	cross.offset_bottom = mark * 0.5
+	var width := mark * 0.125
+	var low := width * 0.5
+	var high := mark - low
+	var strokes := [[Vector2(low, low), Vector2(high, high)], [Vector2(low, high), Vector2(high, low)]]
+	for i in strokes.size():
+		var stroke := cross.get_child(i) as Line2D
+		stroke.width = width
+		stroke.points = PackedVector2Array(strokes[i])
 
 
 ## Puts each bubble fully above its card, centred on it. A bubble that would leave `bounds` is moved inside, and

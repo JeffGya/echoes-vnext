@@ -828,9 +828,9 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 	_sync_return_confirm(data)
 	if not new_answer and not _explore_requests_modal(data, actions):
 		if _stage_complete_btn.visible and not _stage_complete_btn.disabled:
-			_stage_complete_btn.grab_focus()
+			FocusReturn.give(_stage_complete_btn)
 		elif _advance_btn.visible and not _advance_btn.disabled:
-			_advance_btn.grab_focus()
+			FocusReturn.give(_advance_btn)
 	if new_answer:
 		_start_bond_answer()
 
@@ -873,7 +873,7 @@ func _on_answer_beat(beat: StringName) -> void:
 				_pending_overlay_data = {}
 				_pending_overlay_actions = {}
 			if not opens and _advance_btn.is_visible_in_tree() and not _advance_btn.disabled and get_viewport().gui_get_focus_owner() == null:
-				_advance_btn.grab_focus()
+				FocusReturn.give(_advance_btn)
 	bond_answer_beat.emit(beat, _answer)
 
 
@@ -2489,7 +2489,7 @@ func _explore_requests_modal(data: Dictionary, actions: Dictionary) -> bool:
 ## The shell hands focus back here after a card bubble is dismissed.
 func focus_advance() -> void:
 	if _advance_btn.is_visible_in_tree() and not _advance_btn.disabled:
-		_advance_btn.grab_focus()
+		FocusReturn.give(_advance_btn)
 
 
 func _explore_spatial_rect(layout: Dictionary) -> Rect2:
@@ -2544,6 +2544,8 @@ func _input(event: InputEvent) -> void:
 	if _moment.running() and is_visible_in_tree() and event.is_action_pressed("ui_accept"):
 		var owner_node := get_viewport().gui_get_focus_owner()
 		if owner_node == null or owner_node == _advance_btn:
+			# The shell never sees this key, and the moment's end gives focus back.
+			FocusReturn.note(event, owner_node)
 			finish_bond_answer()
 			get_viewport().set_input_as_handled()
 			return
@@ -2722,7 +2724,7 @@ func _on_input_ready() -> void:
 	_walk_holds_advance = false
 	_advance_btn.disabled = not _advance_allowed or _ambush_locked
 	if _advance_btn.visible and not _advance_btn.disabled and get_viewport().gui_get_focus_owner() == null:
-		_advance_btn.grab_focus()
+		FocusReturn.give(_advance_btn)
 
 
 ## Stops every stop effect and puts the board back to rest. The snippet fades out fast.

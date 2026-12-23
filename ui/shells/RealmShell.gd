@@ -110,6 +110,7 @@ func _sync_chrome_layer_visibility() -> void:
 	if not is_visible_in_tree():
 		_popover.hide_now()
 		_end_bond_answer()
+		FocusReturn.reset()
 
 func set_snapshot(snap: Dictionary) -> void:
 	# A running moment ends on the cards it began on. Still chips (reduced motion) stay on a refresh of the path.
@@ -591,7 +592,7 @@ func _on_popover_closed() -> void:
 	var card := _popover_card
 	_popover_card = null
 	if card != null and is_instance_valid(card) and card.is_visible_in_tree() and card.focus_mode != Control.FOCUS_NONE:
-		card.grab_focus()
+		FocusReturn.give(card)
 
 
 ## Escape and a press outside close the popover. The press is not consumed, so the control under it still gets it. A press on the
@@ -903,10 +904,14 @@ func _stop_motion_off() -> void:
 
 func _exit_tree() -> void:
 	_stop_motion_off()
+	FocusReturn.reset()
 
 
 # A press outside the popover closes it and is not consumed, so the Advance button still gets it.
 func _input(event: InputEvent) -> void:
+	# A hidden shell records nothing: its record would hide focus on the screens of another shell.
+	if is_visible_in_tree():
+		FocusReturn.note(event, get_viewport().gui_get_focus_owner())
 	if (event is InputEventMouseButton or event is InputEventScreenTouch) and not event.is_pressed():
 		set_deferred("_press_closed_card", false)  # after this release's tap has been handled
 	if is_visible_in_tree() and _popover.is_open():

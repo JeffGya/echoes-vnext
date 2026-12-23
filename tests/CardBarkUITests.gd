@@ -17,6 +17,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("card_bark_ui/stays_after_five_seconds", Callable(CardBarkUITests, "_t_persists"))
 	runner.register_test("card_bark_ui/tap_dismisses_and_focus_returns_to_advance", Callable(CardBarkUITests, "_t_tap"))
 	runner.register_test("card_bark_ui/enter_dismisses", Callable(CardBarkUITests, "_t_enter"))
+	runner.register_test("card_bark_ui/cross_is_large_full_ink_and_clear_of_the_line_three_sizes", Callable(CardBarkUITests, "_t_cross"))
+	runner.register_test("card_bark_ui/pointer_close_shows_no_focus_and_a_key_close_shows_it", Callable(CardBarkUITests, "_t_focus_by_input"))
 	runner.register_test("card_bark_ui/advance_clears_and_a_refresh_does_not_bring_it_back", Callable(CardBarkUITests, "_t_advance"))
 	runner.register_test("card_bark_ui/two_barks_at_once_each_above_its_own_card", Callable(CardBarkUITests, "_t_two"))
 	runner.register_test("card_bark_ui/nothing_moves_with_zero_one_or_two_bubbles", Callable(CardBarkUITests, "_t_nothing_moves"))
@@ -186,6 +188,104 @@ static func _t_enter() -> Dictionary:
 	m[0].push_input(up)
 	if layer.has_card_bark("e1"):
 		return StageStopUITests._fail(m, "Enter on the focused bubble must dismiss it")
+	m[0].free()
+	return { "ok": true }
+
+
+## Measures what is drawn: the box of the two strokes, round caps included.
+static func _t_cross() -> Dictionary:
+	for size: Vector2 in SIZES:
+		var m := _shell(size, _snap(3, [{ "echo_id": "e1", "line": LINE_B }]))
+		var button := _layer(m[1]).card_bark_button("e1")
+		var cross := button.get_node("BarkCardClose") as Control
+		var want: float = { 540: 15.0, 720: 18.0, 1080: 26.0 }[int(size.y)]
+		var drawn := Rect2()
+		var slopes: Array = []
+		for stroke: Line2D in cross.find_children("*", "Line2D", false, false):
+			if not stroke.visible or stroke.default_color.a < 1.0 or stroke.width < 1.8 or stroke.points.size() != 2:
+				return StageStopUITests._fail(m, "%s: a stroke must be a full-ink line at least 1.8 px wide, got %f" % [str(size), stroke.width])
+			var box := Rect2(stroke.points[0], Vector2.ZERO).expand(stroke.points[1]).grow(stroke.width * 0.5)
+			drawn = box if slopes.is_empty() else drawn.merge(box)
+			slopes.append(signf((stroke.points[1].x - stroke.points[0].x) * (stroke.points[1].y - stroke.points[0].y)))
+		if slopes.size() != 2 or slopes[0] * slopes[1] >= 0.0:
+			return StageStopUITests._fail(m, "%s: two crossing strokes expected, got %s" % [str(size), str(slopes)])
+		if absf(drawn.size.x - want) > 0.5 or absf(drawn.size.y - want) > 0.5:
+			return StageStopUITests._fail(m, "%s: the drawn mark must be %d px, got %s" % [str(size), int(want), str(drawn.size)])
+		var mark := Rect2(cross.position + drawn.position, drawn.size)
+		var style := button.get_theme_stylebox("normal")
+		if mark.position.x < button.size.x - style.get_content_margin(SIDE_RIGHT) \
+				or not Rect2(Vector2.ZERO, button.size).encloses(mark) or cross.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+			return StageStopUITests._fail(m, "%s: the mark %s must sit right of the text, inside the bubble %s, and take no press" % [str(size), str(mark), str(button.size)])
+		m[0].free()
+	return { "ok": true }
+
+
+static func _click(vp: Viewport, at: Vector2) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	motion.global_position = at
+	vp.push_input(motion)
+	EchoPopoverUITests._press_at(vp, at)
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.position = at
+	up.global_position = at
+	vp.push_input(up)
+
+
+## has_focus() is true for any focus owner; has_focus(true) is false when the focus shows no style.
+static func _focus(control: Control) -> Array:
+	return [control.has_focus(), control.has_focus(true)]
+
+
+static func _t_focus_by_input() -> Dictionary:
+	var empty := Vector2(20, 120)
+	var snap := _snap(3, [{ "echo_id": "e1", "line": LINE_A }])
+	# A mouse close keeps the focus without a style; the next key shows it.
+	var m := _shell(Vector2(1280, 720), snap)
+	var vp := m[0] as Viewport
+	var button := _layer(m[1]).card_bark_button("e1")
+	var advance := ((m[1] as Node).get("_active_overlay") as Control).get_node("%AdvanceButton") as Button
+	_click(vp, button.get_global_rect().get_center())
+	if _layer(m[1]).has_card_bark("e1") or _focus(advance) != [true, false]:
+		return StageStopUITests._fail(m, "mouse close: Advance must hold a hidden focus, got %s" % str(_focus(advance)))
+	EchoPopoverUITests._send(vp, KEY_SHIFT)
+	if _focus(advance) != [true, true]:
+		return StageStopUITests._fail(m, "the first key after a mouse close must show the focus")
+	m[0].free()
+	# A key close after an earlier click.
+	m = _shell(Vector2(1280, 720), snap)
+	vp = m[0] as Viewport
+	button = _layer(m[1]).card_bark_button("e1")
+	advance = ((m[1] as Node).get("_active_overlay") as Control).get_node("%AdvanceButton") as Button
+	_click(vp, empty)
+	button.grab_focus()
+	EchoPopoverUITests._send(vp, KEY_ENTER)
+	if _layer(m[1]).has_card_bark("e1") or _focus(advance) != [true, true]:
+		return StageStopUITests._fail(m, "key close: Advance must show the focus, got %s" % str(_focus(advance)))
+	m[0].free()
+	# A popover closed by its own cross. The button fires on the release, so no later press can hide the focus for us.
+	m = _shell(Vector2(1280, 720), snap)
+	vp = m[0] as Viewport
+	var card := _card(m[1], "e0")
+	var pop := (m[1] as Node).get_node("%EchoPopover") as EchoPopover
+	card.card_pressed.emit("e0")
+	StageStopUITests._settle_layout(m[1])
+	_click(vp, pop.close_button().get_global_rect().get_center())
+	if pop.is_open() or _focus(card) != [true, false]:
+		return StageStopUITests._fail(m, "mouse popover close: the card must hold a hidden focus, got %s" % str(_focus(card)))
+	card.card_pressed.emit("e0")
+	_click(vp, empty)
+	if pop.is_open() or _focus(card) != [true, false]:
+		return StageStopUITests._fail(m, "press outside: the card must hold a hidden focus, got %s" % str(_focus(card)))
+	# A hidden shell forgets the last click and records no new one.
+	var shell := m[1] as RealmShell
+	shell.visible = false
+	_click(vp, empty)
+	shell.visible = true
+	FocusReturn.give(card)
+	if not card.has_focus(true):
+		return StageStopUITests._fail(m, "a click before or during a hide must not hide later focus")
 	m[0].free()
 	return { "ok": true }
 

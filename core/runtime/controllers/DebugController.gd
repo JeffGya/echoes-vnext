@@ -69,7 +69,7 @@ const FlowEchoPartyStateScript     := preload("res://core/state/flow/states/sanc
 const SanctumSnapshotBuilderScript := preload("res://core/state/flow/states/sanctum/SanctumSnapshotBuilder.gd")
 const StageExploreSnapshotBuilderScript := preload("res://core/state/flow/states/venture/StageExploreSnapshotBuilder.gd")
 
-const BOND_USAGE := "Usage: bond set <echo> <echo> <friend|close|rival|none|-100..100> | bond set party <word> | bond list"
+const BOND_USAGE := "Usage: bond set <echo> <echo> <friend|close|none|-100..100|level> | bond set party <word> | bond list. Levels: nemesis rival resentful tense wary indifferent familiar friendly trusted bonded kindred"
 
 var flow_ctx: FlowContext
 var config_service: ConfigService
@@ -399,7 +399,7 @@ func handle_emotion_set(action: Dictionary, t: int) -> FlowActionOutcome:
 
 
 ## debug.bond.set — { a, b, value } or { party: true, value }. `a` and `b` are an Echo id or a name part;
-## `value` is friend, close, rival, none or a number. The pair is marked met. No floor or cap applies: the change
+## `value` is friend, close, none, a number or a level name (the first strength of that level). The pair is marked met. No floor or cap applies: the change
 ## carries no event key. Every denial writes nothing. `message` in the log is what the console prints.
 func handle_bond_set(action: Dictionary, t: int) -> FlowActionOutcome:
 	var sanctum: Dictionary = flow_ctx.save_data.get("sanctum", {})
@@ -412,14 +412,16 @@ func handle_bond_set(action: Dictionary, t: int) -> FlowActionOutcome:
 			target = int(bond_cfg.get("thresholds", {}).get("friend_min", BondService.DEFAULT_FRIEND_MIN))
 		"close":
 			target = BondService.sure_override_strength(bond_cfg)
-		"rival":
-			target = int(bond_cfg.get("thresholds", {}).get("rival_max", BondService.DEFAULT_RIVAL_MAX))
 		"none":
 			target = 0
 		_:
-			if not word.is_valid_int():
+			var level: int = BondService.TIER_NAMES.map(func(n: String) -> String: return n.to_lower()).find(word)
+			if level >= 0:
+				target = BondService.tier_entry_strength(level - 5, bond_cfg)
+			elif word.is_valid_int():
+				target = clampi(int(word), -100, 100)
+			else:
 				return _bond_denied("bond: unknown value '%s'. %s" % [word, BOND_USAGE], t)
-			target = clampi(int(word), -100, 100)
 
 	var pairs: Array = []
 	if bool(action.get("party", false)):
