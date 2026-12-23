@@ -85,7 +85,7 @@ exhaust an agent's budget before it does any work. `~tok` below is the cost of o
 | `1438-1523` | 2062 | &nbsp;&nbsp;&nbsp;&nbsp;Bond stop on the path (V2-BOND-004) |
 | `1438-1523` | 2123 | &nbsp;&nbsp;&nbsp;&nbsp;Bond stop on the path (V2-BOND-004) |
 
-## docs/Echoes vNext Working GDD.md  (41,923 tokens total)
+## docs/Echoes vNext Working GDD.md  (42,174 tokens total)
 
 | lines | ~tok | section |
 |---|---|---|
@@ -132,124 +132,124 @@ exhaust an agent's budget before it does any work. `~tok` below is the cost of o
 | `406-447` | 497 | &nbsp;&nbsp;11.2 What an Echo is at summon |
 | `448-475` | 145 | &nbsp;&nbsp;11.3 What restores wholeness |
 | `476-1223` | 7592 | &nbsp;&nbsp;11.4 The six layers of wholeness |
-| `1224-1446` | 2703 | &nbsp;&nbsp;11.5 System mapping to current vNext work |
-| `1447-1465` | 96 | &nbsp;&nbsp;11.6 Wholeness is social, not only individual |
-| `1466-1482` | 128 | &nbsp;&nbsp;11.7 What a “whole” Echo is |
-| `1483-1668` | 1712 | &nbsp;&nbsp;11.8 What makes an Echo mythic |
-| `1669-1685` | 102 | &nbsp;&nbsp;11.9 Design constraints for implementation |
-| `1686-1710` | 100 | &nbsp;&nbsp;11.10 What this means for future sections |
-| `1711-1723` | 71 | 12. The Weave System |
-| `1724-1791` | 475 | &nbsp;&nbsp;12.1 Core terms |
-| `1792-1801` | 67 | &nbsp;&nbsp;12.2 High-level structure |
-| `1802-1830` | 130 | &nbsp;&nbsp;12.3 Progression model choice |
-| `1831-1836` | 42 | 13. Thread Domains and Structure |
-| `1837-1849` | 36 | &nbsp;&nbsp;13.1 Current Thread domains |
-| `1850-1879` | 247 | &nbsp;&nbsp;13.2 What a Thread is as a design object |
-| `1880-1898` | 166 | &nbsp;&nbsp;13.3 Expression families within a virtue |
-| `1899-1911` | 114 | &nbsp;&nbsp;13.4 Why Threads are Realm-aligned |
-| `1912-1920` | 54 | &nbsp;&nbsp;13.5 Virtue pattern |
-| `1921-1974` | 345 | &nbsp;&nbsp;13.6 Current restore / pressure direction |
-| `1975-2023` | 374 | &nbsp;&nbsp;13.7 Working virtue affinity map |
-| `2024-2059` | 219 | &nbsp;&nbsp;13.8 Hidden virtue temperament profile |
-| `2060-2066` | 61 | 14. Thread Recovery and the Weaving Rite |
-| `2067-2085` | 179 | &nbsp;&nbsp;14.1 Realm recovery track |
-| `2086-2097` | 105 | &nbsp;&nbsp;14.2 Why partial recoveries are not inventory items |
-| `2098-2118` | 222 | &nbsp;&nbsp;14.3 Segment quality and Realm performance |
-| `2119-2142` | 226 | &nbsp;&nbsp;14.4 From Realm recovery to full Threads |
-| `2143-2166` | 201 | &nbsp;&nbsp;14.5 Omen rites and preview use |
-| `2167-2179` | 152 | &nbsp;&nbsp;14.6 High-level flow |
-| `2180-2232` | 467 | &nbsp;&nbsp;14.7 Threads in reserve |
-| `2233-2254` | 171 | &nbsp;&nbsp;14.8 Resonance and contest |
-| `2255-2284` | 284 | &nbsp;&nbsp;14.9 Detrimental effects for non-chosen Echoes |
-| `2285-2305` | 122 | 15. Thread Integration Outcomes |
-| `2306-2315` | 37 | &nbsp;&nbsp;15.1 Accept |
-| `2316-2334` | 116 | &nbsp;&nbsp;15.2 Partially Integrate |
-| `2335-2360` | 170 | &nbsp;&nbsp;15.3 Reject |
-| `2361-2409` | 454 | &nbsp;&nbsp;15.4 Distort |
-| `2410-2428` | 137 | &nbsp;&nbsp;15.4.1 What distortion is allowed to touch |
-| `2429-2446` | 108 | &nbsp;&nbsp;15.4.2 Distortion structure per event |
-| `2447-2465` | 217 | &nbsp;&nbsp;15.4.3 Distortion severity and persistence |
-| `2466-2477` | 106 | &nbsp;&nbsp;15.4.4 Preferred remedy logic |
-| `2478-2555` | 310 | &nbsp;&nbsp;15.4.5 Priority distortion families |
-| `2556-2573` | 225 | &nbsp;&nbsp;15.4.6 Distortion in ongoing play |
-| `2574-2593` | 141 | &nbsp;&nbsp;15.5 Defer |
-| `2594-2616` | 189 | &nbsp;&nbsp;15.6 Remedy and recovery direction |
-| `2617-2622` | 46 | 16. Readiness, Resolution, and Ambiguity |
-| `2623-2631` | 40 | &nbsp;&nbsp;16.1 Why clue-based readability |
-| `2632-2660` | 227 | &nbsp;&nbsp;16.2 Rite phases: invitation and resolution |
-| `2661-2698` | 254 | &nbsp;&nbsp;16.3 Hidden resolution order |
-| `2699-2713` | 151 | &nbsp;&nbsp;16.4 Current readiness factors and priority |
-| `2714-2731` | 218 | &nbsp;&nbsp;16.5 Outcome tendencies |
-| `2732-2793` | 444 | &nbsp;&nbsp;16.6 Player-facing clue surface |
-| `2794-2818` | 131 | &nbsp;&nbsp;16.7 Weaving Rite aftermath |
-| `2819-2892` | 582 | &nbsp;&nbsp;16.8 Repeated virtue Threads |
-| `2893-2916` | 168 | &nbsp;&nbsp;16.9 What balancing support means |
-| `2917-2929` | 152 | &nbsp;&nbsp;16.10 Resistance to balancing Threads |
-| `2930-2948` | 140 | &nbsp;&nbsp;16.11 Visible player-facing consequences |
-| `2949-2973` | 246 | &nbsp;&nbsp;16.12 Relation to mythic shaping |
-| `2974-2979` | 40 | 17. Fear and Morale in the Weave |
-| `2980-2989` | 49 | &nbsp;&nbsp;17.1 Fear |
-| `2990-3001` | 70 | &nbsp;&nbsp;17.2 Morale |
-| `3002-3011` | 43 | &nbsp;&nbsp;17.3 Why this matters |
-| `3012-3017` | 42 | 18. Continuity: Sanctum Progression |
-| `3018-3038` | 134 | &nbsp;&nbsp;18.1 What Continuity measures |
-| `3039-3065` | 221 | &nbsp;&nbsp;18.2 What Continuity should not be |
-| `3066-3094` | 254 | &nbsp;&nbsp;18.3 Feed sources currently agreed |
-| `3095-3206` | 797 | &nbsp;&nbsp;18.4 One visible spine, hidden sublayers |
-| `3207-3230` | 215 | &nbsp;&nbsp;18.5 Buildings, rooms, and institutions |
-| `3231-3310` | 821 | &nbsp;&nbsp;18.6 Unlock logic |
-| `3311-3328` | 187 | &nbsp;&nbsp;18.7 Virtue-shaped development |
-| `3329-3340` | 138 | &nbsp;&nbsp;18.8 High Continuity through different house shapes |
-| `3341-3358` | 150 | &nbsp;&nbsp;18.9 Fraying, stagnation, and damage |
-| `3359-3370` | 97 | &nbsp;&nbsp;18.10 What Continuity primarily unlocks |
-| `3371-3393` | 224 | &nbsp;&nbsp;18.11 Mythic Echoes and Continuity |
-| `3394-3407` | 100 | &nbsp;&nbsp;18.12 Open Continuity questions |
-| `3408-3418` | 108 | 19. Currencies, Items, and Equipment |
-| `3419-3457` | 213 | &nbsp;&nbsp;19.1 Core economy split |
-| `3458-3519` | 623 | &nbsp;&nbsp;19.2 Currency roles |
-| `3520-3534` | 105 | &nbsp;&nbsp;19.3 Item categories and slots |
-| `3535-3579` | 301 | &nbsp;&nbsp;19.4 Item role by category |
-| `3580-3599` | 116 | &nbsp;&nbsp;19.5 Item sources and cadence |
-| `3600-3618` | 154 | &nbsp;&nbsp;19.6 Crafting and upgrade baseline |
-| `3619-3645` | 189 | &nbsp;&nbsp;19.7 Anti-hoarding structure |
-| `3646-3660` | 141 | &nbsp;&nbsp;19.8 Claimed gear and emotional attachment |
-| `3661-3678` | 161 | &nbsp;&nbsp;19.9 Relics and remembrance |
-| `3679-3692` | 74 | &nbsp;&nbsp;19.10 Open economy questions |
-| `3693-3703` | 121 | 20. Starter Flow, Tutorial, and Early Game |
-| `3704-3723` | 112 | &nbsp;&nbsp;20.1 Opening design goals |
-| `3724-3748` | 149 | &nbsp;&nbsp;20.2 Starting state |
-| `3749-3765` | 169 | &nbsp;&nbsp;20.3 Opening sequence |
-| `3766-3777` | 114 | &nbsp;&nbsp;20.4 First rite and first player choice |
-| `3778-3802` | 210 | &nbsp;&nbsp;20.5 Tutorial mini-trial |
-| `3803-3822` | 163 | &nbsp;&nbsp;20.6 Starter Realm |
-| `3823-3841` | 170 | &nbsp;&nbsp;20.7 First proper Realm stage |
-| `3842-4007` | 1744 | &nbsp;&nbsp;20.8 Stage structure, scouting, and reruns |
-| `4008-4023` | 111 | &nbsp;&nbsp;20.9 First-stage hidden information |
-| `4024-4100` | 524 | &nbsp;&nbsp;20.10 Failure and withdrawal in early stage play |
-| `4101-4119` | 128 | &nbsp;&nbsp;20.11 Directives in the opening slice |
-| `4120-4139` | 197 | &nbsp;&nbsp;20.12 Summoning unlock timing |
-| `4140-4156` | 119 | &nbsp;&nbsp;20.13 First social beat |
-| `4157-4176` | 149 | &nbsp;&nbsp;20.14 First 30 minutes target |
-| `4177-4193` | 146 | &nbsp;&nbsp;20.15 Early-game unlock layering |
-| `4194-4209` | 160 | &nbsp;&nbsp;20.16 Opening slice and foundation implications |
-| `4210-4456` | 2790 | &nbsp;&nbsp;20.17 Current foundation cutline |
-| `4457-4471` | 99 | 21. Remaining Open Questions |
-| `4472-4481` | 55 | &nbsp;&nbsp;21.1 Early economy and inventory pressure |
-| `4482-4491` | 100 | &nbsp;&nbsp;21.2 Sanctum incidents, routines, and institutions |
-| `4492-4502` | 154 | &nbsp;&nbsp;21.3 Behavior and autonomy pressure-testing |
-| `4503-4511` | 99 | &nbsp;&nbsp;21.4 Thread reserve, rite surfacing, and integration tuning |
-| `4512-4519` | 91 | &nbsp;&nbsp;21.5 Continuity milestones and institution cadence |
-| `4520-4527` | 83 | &nbsp;&nbsp;21.6 Mythic and high-end progression |
-| `4528-4541` | 104 | &nbsp;&nbsp;21.7 Final stretch sequence |
-| `4542-4561` | 169 | 22. Current Build Reality (April 4, 2026) |
-| `4562-4578` | 155 | &nbsp;&nbsp;22.1 Current playable loop in the build |
-| `4579-4598` | 290 | &nbsp;&nbsp;22.2 Systems already real enough to design around |
-| `4599-4611` | 147 | &nbsp;&nbsp;22.2.1 Technical rails to accept as implementation infrastructure |
-| `4612-4630` | 363 | &nbsp;&nbsp;22.3 Highest mismatches between target fantasy and current build |
-| `4631-4661` | 394 | &nbsp;&nbsp;22.4 Foundation cutline and first-session proof |
-| `4662-4680` | 209 | &nbsp;&nbsp;22.5 Systems that should be treated as post-foundation expansion |
-| `4681-4684` | 31 | 23. Immediate Steering Priorities |
-| `4685-4703` | 156 | &nbsp;&nbsp;23.1 What should be strengthened first |
-| `4704-4718` | 182 | &nbsp;&nbsp;23.2 Current implementation steering rule |
-| `4719-4733` | 144 | &nbsp;&nbsp;23.3 Current design warning |
+| `1224-1449` | 2819 | &nbsp;&nbsp;11.5 System mapping to current vNext work |
+| `1450-1468` | 96 | &nbsp;&nbsp;11.6 Wholeness is social, not only individual |
+| `1469-1485` | 128 | &nbsp;&nbsp;11.7 What a “whole” Echo is |
+| `1486-1671` | 1712 | &nbsp;&nbsp;11.8 What makes an Echo mythic |
+| `1672-1688` | 102 | &nbsp;&nbsp;11.9 Design constraints for implementation |
+| `1689-1713` | 100 | &nbsp;&nbsp;11.10 What this means for future sections |
+| `1714-1726` | 71 | 12. The Weave System |
+| `1727-1794` | 475 | &nbsp;&nbsp;12.1 Core terms |
+| `1795-1804` | 67 | &nbsp;&nbsp;12.2 High-level structure |
+| `1805-1833` | 130 | &nbsp;&nbsp;12.3 Progression model choice |
+| `1834-1839` | 42 | 13. Thread Domains and Structure |
+| `1840-1852` | 36 | &nbsp;&nbsp;13.1 Current Thread domains |
+| `1853-1882` | 247 | &nbsp;&nbsp;13.2 What a Thread is as a design object |
+| `1883-1901` | 166 | &nbsp;&nbsp;13.3 Expression families within a virtue |
+| `1902-1914` | 114 | &nbsp;&nbsp;13.4 Why Threads are Realm-aligned |
+| `1915-1923` | 54 | &nbsp;&nbsp;13.5 Virtue pattern |
+| `1924-1977` | 345 | &nbsp;&nbsp;13.6 Current restore / pressure direction |
+| `1978-2026` | 374 | &nbsp;&nbsp;13.7 Working virtue affinity map |
+| `2027-2062` | 219 | &nbsp;&nbsp;13.8 Hidden virtue temperament profile |
+| `2063-2069` | 61 | 14. Thread Recovery and the Weaving Rite |
+| `2070-2088` | 179 | &nbsp;&nbsp;14.1 Realm recovery track |
+| `2089-2100` | 105 | &nbsp;&nbsp;14.2 Why partial recoveries are not inventory items |
+| `2101-2121` | 222 | &nbsp;&nbsp;14.3 Segment quality and Realm performance |
+| `2122-2145` | 226 | &nbsp;&nbsp;14.4 From Realm recovery to full Threads |
+| `2146-2169` | 201 | &nbsp;&nbsp;14.5 Omen rites and preview use |
+| `2170-2182` | 152 | &nbsp;&nbsp;14.6 High-level flow |
+| `2183-2235` | 467 | &nbsp;&nbsp;14.7 Threads in reserve |
+| `2236-2257` | 171 | &nbsp;&nbsp;14.8 Resonance and contest |
+| `2258-2287` | 284 | &nbsp;&nbsp;14.9 Detrimental effects for non-chosen Echoes |
+| `2288-2308` | 122 | 15. Thread Integration Outcomes |
+| `2309-2318` | 37 | &nbsp;&nbsp;15.1 Accept |
+| `2319-2337` | 116 | &nbsp;&nbsp;15.2 Partially Integrate |
+| `2338-2363` | 170 | &nbsp;&nbsp;15.3 Reject |
+| `2364-2412` | 454 | &nbsp;&nbsp;15.4 Distort |
+| `2413-2431` | 137 | &nbsp;&nbsp;15.4.1 What distortion is allowed to touch |
+| `2432-2449` | 108 | &nbsp;&nbsp;15.4.2 Distortion structure per event |
+| `2450-2468` | 217 | &nbsp;&nbsp;15.4.3 Distortion severity and persistence |
+| `2469-2480` | 106 | &nbsp;&nbsp;15.4.4 Preferred remedy logic |
+| `2481-2558` | 310 | &nbsp;&nbsp;15.4.5 Priority distortion families |
+| `2559-2576` | 225 | &nbsp;&nbsp;15.4.6 Distortion in ongoing play |
+| `2577-2596` | 141 | &nbsp;&nbsp;15.5 Defer |
+| `2597-2619` | 189 | &nbsp;&nbsp;15.6 Remedy and recovery direction |
+| `2620-2625` | 46 | 16. Readiness, Resolution, and Ambiguity |
+| `2626-2634` | 40 | &nbsp;&nbsp;16.1 Why clue-based readability |
+| `2635-2663` | 227 | &nbsp;&nbsp;16.2 Rite phases: invitation and resolution |
+| `2664-2701` | 254 | &nbsp;&nbsp;16.3 Hidden resolution order |
+| `2702-2716` | 151 | &nbsp;&nbsp;16.4 Current readiness factors and priority |
+| `2717-2734` | 218 | &nbsp;&nbsp;16.5 Outcome tendencies |
+| `2735-2796` | 444 | &nbsp;&nbsp;16.6 Player-facing clue surface |
+| `2797-2821` | 131 | &nbsp;&nbsp;16.7 Weaving Rite aftermath |
+| `2822-2895` | 582 | &nbsp;&nbsp;16.8 Repeated virtue Threads |
+| `2896-2919` | 168 | &nbsp;&nbsp;16.9 What balancing support means |
+| `2920-2932` | 152 | &nbsp;&nbsp;16.10 Resistance to balancing Threads |
+| `2933-2951` | 140 | &nbsp;&nbsp;16.11 Visible player-facing consequences |
+| `2952-2976` | 246 | &nbsp;&nbsp;16.12 Relation to mythic shaping |
+| `2977-2982` | 40 | 17. Fear and Morale in the Weave |
+| `2983-2992` | 49 | &nbsp;&nbsp;17.1 Fear |
+| `2993-3004` | 70 | &nbsp;&nbsp;17.2 Morale |
+| `3005-3014` | 43 | &nbsp;&nbsp;17.3 Why this matters |
+| `3015-3020` | 42 | 18. Continuity: Sanctum Progression |
+| `3021-3041` | 134 | &nbsp;&nbsp;18.1 What Continuity measures |
+| `3042-3068` | 221 | &nbsp;&nbsp;18.2 What Continuity should not be |
+| `3069-3097` | 254 | &nbsp;&nbsp;18.3 Feed sources currently agreed |
+| `3098-3209` | 797 | &nbsp;&nbsp;18.4 One visible spine, hidden sublayers |
+| `3210-3233` | 215 | &nbsp;&nbsp;18.5 Buildings, rooms, and institutions |
+| `3234-3313` | 821 | &nbsp;&nbsp;18.6 Unlock logic |
+| `3314-3331` | 187 | &nbsp;&nbsp;18.7 Virtue-shaped development |
+| `3332-3343` | 138 | &nbsp;&nbsp;18.8 High Continuity through different house shapes |
+| `3344-3361` | 150 | &nbsp;&nbsp;18.9 Fraying, stagnation, and damage |
+| `3362-3373` | 97 | &nbsp;&nbsp;18.10 What Continuity primarily unlocks |
+| `3374-3396` | 224 | &nbsp;&nbsp;18.11 Mythic Echoes and Continuity |
+| `3397-3410` | 100 | &nbsp;&nbsp;18.12 Open Continuity questions |
+| `3411-3421` | 108 | 19. Currencies, Items, and Equipment |
+| `3422-3467` | 349 | &nbsp;&nbsp;19.1 Core economy split |
+| `3468-3529` | 623 | &nbsp;&nbsp;19.2 Currency roles |
+| `3530-3544` | 105 | &nbsp;&nbsp;19.3 Item categories and slots |
+| `3545-3589` | 301 | &nbsp;&nbsp;19.4 Item role by category |
+| `3590-3609` | 116 | &nbsp;&nbsp;19.5 Item sources and cadence |
+| `3610-3628` | 154 | &nbsp;&nbsp;19.6 Crafting and upgrade baseline |
+| `3629-3655` | 189 | &nbsp;&nbsp;19.7 Anti-hoarding structure |
+| `3656-3670` | 141 | &nbsp;&nbsp;19.8 Claimed gear and emotional attachment |
+| `3671-3688` | 161 | &nbsp;&nbsp;19.9 Relics and remembrance |
+| `3689-3702` | 74 | &nbsp;&nbsp;19.10 Open economy questions |
+| `3703-3713` | 121 | 20. Starter Flow, Tutorial, and Early Game |
+| `3714-3733` | 112 | &nbsp;&nbsp;20.1 Opening design goals |
+| `3734-3758` | 149 | &nbsp;&nbsp;20.2 Starting state |
+| `3759-3775` | 169 | &nbsp;&nbsp;20.3 Opening sequence |
+| `3776-3787` | 114 | &nbsp;&nbsp;20.4 First rite and first player choice |
+| `3788-3812` | 210 | &nbsp;&nbsp;20.5 Tutorial mini-trial |
+| `3813-3832` | 163 | &nbsp;&nbsp;20.6 Starter Realm |
+| `3833-3851` | 170 | &nbsp;&nbsp;20.7 First proper Realm stage |
+| `3852-4017` | 1744 | &nbsp;&nbsp;20.8 Stage structure, scouting, and reruns |
+| `4018-4033` | 111 | &nbsp;&nbsp;20.9 First-stage hidden information |
+| `4034-4110` | 524 | &nbsp;&nbsp;20.10 Failure and withdrawal in early stage play |
+| `4111-4129` | 128 | &nbsp;&nbsp;20.11 Directives in the opening slice |
+| `4130-4149` | 197 | &nbsp;&nbsp;20.12 Summoning unlock timing |
+| `4150-4166` | 119 | &nbsp;&nbsp;20.13 First social beat |
+| `4167-4186` | 149 | &nbsp;&nbsp;20.14 First 30 minutes target |
+| `4187-4203` | 146 | &nbsp;&nbsp;20.15 Early-game unlock layering |
+| `4204-4219` | 160 | &nbsp;&nbsp;20.16 Opening slice and foundation implications |
+| `4220-4466` | 2790 | &nbsp;&nbsp;20.17 Current foundation cutline |
+| `4467-4481` | 99 | 21. Remaining Open Questions |
+| `4482-4491` | 55 | &nbsp;&nbsp;21.1 Early economy and inventory pressure |
+| `4492-4501` | 100 | &nbsp;&nbsp;21.2 Sanctum incidents, routines, and institutions |
+| `4502-4512` | 154 | &nbsp;&nbsp;21.3 Behavior and autonomy pressure-testing |
+| `4513-4521` | 99 | &nbsp;&nbsp;21.4 Thread reserve, rite surfacing, and integration tuning |
+| `4522-4529` | 91 | &nbsp;&nbsp;21.5 Continuity milestones and institution cadence |
+| `4530-4537` | 83 | &nbsp;&nbsp;21.6 Mythic and high-end progression |
+| `4538-4551` | 104 | &nbsp;&nbsp;21.7 Final stretch sequence |
+| `4552-4571` | 169 | 22. Current Build Reality (April 4, 2026) |
+| `4572-4588` | 155 | &nbsp;&nbsp;22.1 Current playable loop in the build |
+| `4589-4608` | 290 | &nbsp;&nbsp;22.2 Systems already real enough to design around |
+| `4609-4621` | 147 | &nbsp;&nbsp;22.2.1 Technical rails to accept as implementation infrastructure |
+| `4622-4640` | 363 | &nbsp;&nbsp;22.3 Highest mismatches between target fantasy and current build |
+| `4641-4671` | 394 | &nbsp;&nbsp;22.4 Foundation cutline and first-session proof |
+| `4672-4690` | 209 | &nbsp;&nbsp;22.5 Systems that should be treated as post-foundation expansion |
+| `4691-4694` | 31 | 23. Immediate Steering Priorities |
+| `4695-4713` | 156 | &nbsp;&nbsp;23.1 What should be strengthened first |
+| `4714-4728` | 182 | &nbsp;&nbsp;23.2 Current implementation steering rule |
+| `4729-4743` | 144 | &nbsp;&nbsp;23.3 Current design warning |
 

@@ -1289,11 +1289,14 @@ Current refusal texture:
   - extreme fear
   - severe morale collapse
   - calling or identity contradiction
+- on the path, an Echo refuses to go on only when high fear, broken morale and lost faith come together. The Echo always leaves a message, and the player is always told
+- in a fight, extreme fear alone can still make an Echo refuse a turn
 
 Current pressure roles:
 
 - `fear` should shape immediate threat response
 - `morale` should shape follow-through, persistence, and recovery
+- `faith` in the Keeper should shape how much an Echo relies on the Keeper's guidance. Lost faith makes the Directive count less. Blind faith makes the Echo's own calling and judgment count less. Both extremes are harmful.
 - `bonds` should bend priorities toward protection, rescue, and emotional reaction
 - `calling` should create identity-consistency pressure around what feels right or wrong for this Echo to do
 
@@ -3443,6 +3446,13 @@ The following should be treated as states or levers rather than normal spendable
 These belong in the same general family as fear, morale, contamination pressure, and related house conditions.
 They influence decisions, outcomes, and atmosphere.
 They should not primarily read like wallet numbers.
+
+`Faith` has two levels:
+
+- **Each Echo's faith in the Keeper.** Each Echo has their own value. It forms a trio with that Echo's fear and morale, and the three influence each other. It changes only when something happens, for example at the end of a path or when the Keeper chooses a Calling. See V2-EMOTION-003 and V2-EMOTION-004.
+- **The faith of the whole Sanctum.** This is a separate, later state. It is not designed yet. See V2-SUPPORT-001.
+
+Faith in the Keeper is not the core trait `Faith`, which stands beside `Courage` and `Wisdom`.
 
 ### Progression and readiness states
 
