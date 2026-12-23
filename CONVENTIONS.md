@@ -622,21 +622,63 @@ Pure-static `RefCounted`. V2-SANCTUM-002. No Nodes, no UI refs.
 
 **Institution positions:** stored in `save_data.sanctum.institutions[inst_id].position` as `{ "x": int, "y": int }`. Added by `InstitutionService.establish()` when placement is confirmed. Safe default `{ x:0, y:0 }` added by `SaveSchema` repair.
 
-### BondService (`core/sanctum/BondService.gd`; replaces the deleted `SocialGraphService`)
-Pure-static `RefCounted`. BOND-001 social graph — 11-tier signed score (-100..+100) between Echo pairs. The full contract rewrite belongs to V2-BOND-004 Phase E.
+### BondService (`core/sanctum/BondService.gd`)
+Pure-static `RefCounted`. It is the one bond API: a signed score (-100..+100) between two Echoes, with 11 tiers. The explanation is in `docs/bond-system.md`.
 
-- `get_edge(bonds, a, b) -> Dictionary` — canonical edge or `{}`
-- `get_tier(strength) -> int` — -5..+5 per tier table
-- `get_tier_name(tier) -> String` — Nemesis/Rival/Resentful/Tense/Wary/Indifferent/Familiar/Friendly/Trusted/Bonded/Kindred
-- `get_bond_type(strength, thresholds) -> String` — "rival" | "neutral" | "friend"
-- `get_bonds_for_actor(bonds, actor_id) -> Array`
-- `pairs_in_party(bonds, party_ids, thresholds, bond_type) -> Array` — `bond_type` is "rival" or "friend"
-- `apply_pair_changes(bonds, pair_changes, cfg, logger, t) -> Array` — only mutating fn; clamps ±100; logs `sanctum.bond_updated`; no-op if delta=0 or result=current
-- `is_rival_archetype_pair(arch_a, arch_b, rival_pairs) -> bool` — directional-agnostic
+`cfg` is `ConfigService.get_bond_cfg(config_service)`: `thresholds`, `tier_cuts`, `triggers`, `behavior`, `recovery`, `rival_archetypes`, `bond_scale`, `limits`, `pull`, `situations`. The service never reads config itself.
 
-**Save fields** (inside `save_data["sanctum"]`):
-- `bonds: []` — Array of `{ actor_a, actor_b, strength }`. Canonical: actor_a < actor_b alphabetically. `bond_type` and `tier` never stored — derived at read time.
-- `party_encounters: []` — Array of `[actor_a_id, actor_b_id]` canonical pairs. Written when two echoes first share a party slot. Never removed.
+**Three faces.** Ask: pure reads. Resolve: a situation and its inputs give an Outcome, and nothing changes. Apply: the only writer of `bonds[]`. No function saves. The caller applies emotion, saves and logs its own events.
+
+**Ask: pairs and tiers**
+- `canonical_pair(a, b) -> Array`, `get_edge(bonds, a, b) -> Dictionary` (`{}` when none), `get_bonds_for_actor(bonds, actor_id) -> Array`
+- `get_tier(strength, cuts = DEFAULT_TIER_CUTS) -> int`, `get_tier_name(tier)`, `get_tier_phrase(tier)`, `tier_entry_strength(tier, cfg) -> int`
+- `get_bond_type(strength, thresholds) -> String` ("friend", "neutral" or "rival"), `side_of(bond_type) -> String` ("" for neutral)
+- `view(bonds, cfg, a, b) -> { exists, strength, tier, tier_name, type }`, `type_of(bonds, cfg, a, b)`, `connected(bonds, cfg, a, b) -> bool`
+- `web(bonds, cfg, echo_ids)`, `near(bonds, cfg, echo_id, ids)`, `pairs_in_party(bonds, party_ids, thresholds, bond_type)`
+- `rival_count(bonds, cfg, echo_id, ids) -> int`, `support_and_density(bonds, cfg, actor_id, ids)`, `support_and_density_of(edges, cfg)`
+- `is_rival_archetype_pair(arch_a, arch_b, rival_pairs) -> bool`
+
+**Ask: what the player sees**
+- `met_partners(bonds, actor_id)`, `shown_partners(bonds, actor_id)`, `has_met(edge)`, `met_source(edge)`, `is_met_only(edge)`
+- `entries_for(actor_id, partner_ids, roster, bonds, cfg)`, `shown_rows(actor_id, roster, bonds, cfg)`
+- `side_counts(rows)`, `level_counts(rows)`, `strongest_first(rows)`, `best_first(rows)`
+- `left_behind_lines(bonds, echo_id, roster)`, `left_behind_words()`, `rite_fallout_words()`, `them_word(echo_id, roster)`, `their_word(echo_id, roster)`
+
+**Ask: path distress and pull**
+- `distress_of(echo, stage_damage, cfg_data)`, `distressed_ids(party, stage_damage, cfg_data)`, `strongest_distress(distressed_ids, party, ctx, cfg) -> String`. `cfg_data` is the balance `data` block, not `cfg`.
+- `pull_of(rescuer_id, rescued_id, ctx, cfg)`, `pulls_for(rescued_id, party, ctx, cfg)`, `pull_from_parts(parts, cfg)`, `pull_band(pull, cfg)`, `sure_override_strength(cfg)`
+- `override_pick(record, party, bonds, cfg, used) -> { echo_id, band, break_away }` or `{}`
+- `split_chance(strength, emotion_term)`, `split_seed_path(stage_id, turn, rescuer_id, rescued_id)`, `split_roll(p, seed_root, path) -> bool` (the only random draw)
+- `situation_numbers(cfg, block)`, `left_behind_mark(echo_id)`, `break_away_mark(echo_id)`
+
+**Resolve**
+- `resolve(situation, inputs, bonds, cfg) -> Outcome`. Situations: `combat_triggers`, `combat_aftermath`, `rival_seeds`, `contact_effects`, `rite_non_chosen`, `vow_break`, `companion_join`, `party_met`, `distress_rescue`, `distress_abandon`, `soft_defeat`. The doc comment on `resolve` lists the inputs of each.
+- Outcome keys: `pair_changes`, `emotion_deltas`, `recovery_modifiers`, `marks_add`, `marks_remove`, `incident_seeds`, `health_delta`, `bark_requests`, `info`, `event_key`. An unknown situation sets `info.unknown_situation`.
+- `new_outcome(event_key = "")`, `entries_at_step(entries, step)`. A caller with ordered steps applies the emotion of one step, then its pair changes.
+
+**Apply**
+- `apply_pair_changes(bonds, pair_changes, cfg, logger = null, t = 0, budget = null) -> Array`. It creates a missing record, clamps to ±100, and logs `sanctum.bond_updated` and `sanctum.bond_limited`.
+- `apply_marks(bonds, marks_add) -> Array`, `record_met(bonds, pairs, source, t) -> Array`
+- `new_pair_record(canon_a, canon_b) -> Dictionary` (the record shape; it writes nothing)
+
+**Floor and cap** (`data.sanctum.bond_limits`). A change is automatic when it has an `event_key` that is not in `exempt_events` (`vow.break`, `recruit.companion_join`, `bond.rupture`). An automatic drop stops at `automatic_floor` (-60). A pair below the floor is not raised. One dispatch moves a pair by at most `per_dispatch_cap` (25) in net. Callers share one `budget` Dictionary for each dispatch.
+
+**Saved:** `save_data["sanctum"]["bonds"]`, an Array of pair records. `actor_a < actor_b`.
+
+| Field | Content |
+|---|---|
+| `actor_a`, `actor_b`, `strength` | the pair and its score |
+| `events` | ring of `{ t, delta, reason, event_key, clamped? }` |
+| `event_keys` | ring of the keys of `once` changes |
+| `marks`, `mark_seq` | directed marks and the number of each one; `mark_seq` exists only after a mark |
+| `last_changed_t` | tick of the last strength change; -1 when none |
+| `met` | `{ source, t }`, or `{}` before the pair meets |
+
+Ring sizes come from `events_ring_size` and `event_keys_ring_size` (8..16). A pair meets when its party enters a stage (`source` `"deployed"`), not on a party toggle.
+
+**Derived, never saved:** tier, tier name, bond type, pull, distress, all display rows and lines.
+
+**Words.** Tier names, tier phrases, the left-behind words, the rite preview words and the cap and floor reasons live in `BondService` (D-101). `ui/` types no bond level word. Screen sentences are in `data/ui/stage_why_text.json`. The spoken answers of the bond stop are in `StageBondInterrupt.ANSWER_LINES`.
 
 **Tier table:**
 | Tier | Name | Strength range | bond_type |
@@ -659,22 +701,22 @@ Pure-static `RefCounted`. BOND-001 social graph — 11-tier signed score (-100..
 
 **Left-behind mark** (saved on the pair in `bonds[]`): `marks[]` holds `left_behind:<abandoned echo id>`; `mark_seq[mark]` is its number, written once by `BondService.apply_marks` (every new mark gets one, `break_away:` too): one more than the highest number in `bonds[]`, so the order survives a restart. It is not a time. A mark stays until a repair clears it (D-129).
 
-**Bond triggers** (wired in BOND-002 — `FlowRuntime._apply_combat_bond_triggers()`):
+**Combat triggers** (`data.sanctum.bond_triggers`; situation `combat_triggers`, run by `BondConsequenceService.apply_combat_bond_triggers` at the end of a won Realm fight):
 
 | Trigger key | Delta | Condition |
 |---|---|---|
-| `shared_combat_proximity` | +1 | All echo pairs sharing a stage, always |
-| `shared_stage_win` | +3 | All echo pairs on victory |
-| `stage_defeat_shared` | -3 | All echo pairs on defeat |
-| `archetype_incompatible_shared_stage` | -5 | Incompatible archetype pair sharing a stage |
-| `ko_incompatible_no_protect` | -10 | Incompatible pair + one KO'd + neither guarded |
-| `protect_action_for_ally` | +8 | Friend-tier pair where either had guard_count > 0 |
-| `witnessed_ally_sacrifice` | +12 | One bonded (non-neutral) echo KO'd, partner survived |
-| `near_wipe_survival_together` | +10 | Victory + ≥1 echo KO'd + both pair members survived |
+| `shared_combat_proximity` | +1 | Each Echo pair in the fight |
+| `shared_stage_win` | +3 | Each Echo pair on victory |
+| `stage_defeat_shared` | -3 | Each pair of the party when all Echoes are benched and the party leaves (`soft_defeat`). A lost fight fires no bond hook. |
+| `archetype_incompatible_shared_stage` | -5 | Incompatible archetype pair |
+| `ko_incompatible_no_protect` | -10 | Incompatible pair, one or both KO'd, neither guarded |
+| `protect_action_for_ally` | +8 | Friend pair where either has guard_count > 0 |
+| `witnessed_ally_sacrifice` | +12 | Pair is not neutral, exactly one KO'd |
+| `near_wipe_survival_together` | +10 | Victory, at least one KO, both of the pair survive |
 
-Deferred triggers (config stubs only, not fired yet): `same_calling_shared_stage`, `adjacent_calling_shared_stage`, `guard_withheld_ally_endangered`, `reckless_advance_ally_exposed`, `vector_opposition_shared_stage`, `directive_deviation_repeated`, `morale_contagion_negative`, `three_plus_stages_incompatible`.
+Nine keys are in config and nothing reads them: `same_calling_shared_stage`, `adjacent_calling_shared_stage`, `shared_stage_win_streak_3`, `guard_withheld_ally_endangered`, `reckless_advance_ally_exposed`, `vector_opposition_shared_stage`, `directive_deviation_repeated`, `morale_contagion_negative`, `three_plus_stages_incompatible`.
 
-**`rival_incidents`** (BOND-002, seed for SANCTUM-005): canonical `[a_id, b_id]` pairs appended to `sanctum["rival_incidents"]` when a rival-tier pair shares a stage. Never cleared. Never duplicated.
+**`rival_incidents`** (BOND-002, seed for SANCTUM-005): canonical `[a_id, b_id]` pairs appended to `sanctum["rival_incidents"]` when a rival-type pair shares a won fight. Never cleared. Never duplicated.
 
 ### VowService (`core/sanctum/VowService.gd`)
 Pure-static `RefCounted`. VOW-001 vow doctrine system.
@@ -1230,7 +1272,7 @@ Echo traits (resilience + leadership) use a **separate derived RNG** at path `<s
 
 - XP Tuning (post PROG-004): **Option A thresholds** `[0, 100, 300, 600, 1000]` — all XP config is tunable in `balance.data.progression`. **Rank base shift:** `rank_level_base_shift` (default 50) — each per-level step cost is increased by `(rank-1) × shift`; first step for rank 2 = 150, rank 3 = 200. `ProgressionService.get_effective_thresholds(rank, prog_cfg) → Array` is the single source of truth for thresholds — **never** use the raw `level_thresholds` array directly for a rank > 1. **Realm XP multiplier:** `realm_xp_multiplier_per_realm` (default 0.15) applied to `clear_xp` and `realm_xp` in `award_post_combat_xp()`; multiplier = `1.0 + run_index × rate` where `run_index` comes from the realm model in `save_data["realms"]`. **Mid-combat kill XP:** `ProgressionService.apply_mid_combat_kill_xp(echo, actor, prog_cfg, birth_stats_cfg, realm_xp_multiplier, logger, t) → event_dict`. Called from `FlowRuntime._resolve_next_actor()` immediately after `kill_count += 1` — only for `echo`-faction actors. If a level threshold is crossed, `DerivedStatService.compute_stats()` runs on both the save_data roster entry and the live `actor` dict; `current_hp` raised by hp_gained, capped at new `max_hp`. **No double-counting:** `award_post_combat_xp()` accepts `skip_kill_xp: bool = false`; `build_final_snapshot()` passes `true` because kill XP was already applied mid-combat. Stage and realm completion XP are still awarded post-combat. **Snapshot XP fields:** `FlowEchoPartyState` includes `xp_in_level` and `xp_per_level` per echo so `EchoPartyScreen` can render the XP bar without client-side threshold math.
 
-- BOND-001: **Social Graph Contracts.** `BondService` is the single static API for all bond reads and writes (it replaced `SocialGraphService`). `bonds[]` + `party_encounters[]` live inside `save_data["sanctum"]` — additive, no schema_version bump. Party co-occurrence is recorded in `FlowRuntime._handle_sanctum_party_toggle` on every add (not remove). `bond_type` ("rival"/"neutral"/"friend") and `tier` are always derived at read time, never stored. All bond score triggers are config-defined in `balance.data.sanctum.bond_triggers` but fire only in BOND-002. The Bonds tab in EchoPartyScreen is always enabled (not gated by calling like Skills), showing `bond_entries[]` sorted most-negative first. `BondTierBar.tscn` is a fully .tscn-authored 11-cell visual bar — script only sets modulate + label text.
+- BOND-001: **Bond contracts.** `BondService` is the one bond API (see "BondService" above). `bonds[]` lives inside `save_data["sanctum"]`; additive, no schema_version bump. `bond_type` ("rival"/"neutral"/"friend") and `tier` are derived at read time, never stored. The Bonds tab in EchoPartyScreen is always enabled (not gated by calling like Skills) and shows `bond_entries[]`, most negative first. `BondTierBar.tscn` authors the 11-cell bar; its script types no tier word.
 
 ### V2-STAGE-001 + V2-STAGE-002 — Stage Exploration + Objective Taxonomy
 
@@ -1440,7 +1482,7 @@ Records: `docs/stories/v2-stage-010/decisions.md` (D-01 to D-127) and `handoff.m
 Records: `docs/stories/v2-bond-004/decisions.md`. Core: `core/realms/StageBondInterrupt.gd`, `VentureController.handle_bond_interrupt_resolve`, `StageExploreSnapshotBuilder.gd`. `data.stages.bond_interrupt.enabled` is `true` in `data/balance.json` (D5). With `false`, no new stop fires.
 
 **Start and end** (`StageBondInterrupt.after_walk`, once per Advance, after the walk and the arrival check).
-- Distress: fear at the refusal level, or stage damage at `distress.hp_share_min` of max health or more. The party needs two or more Echoes. The stopped Echo needs a friend in the party.
+- Distress: fear at the refusal level, or stage damage at `distress.hp_share_min` of max health or more. The party needs two or more Echoes. The stopped Echo needs a friend in the party, or it is the last Echo that is not Out (D-176).
 - One stop per Echo: `"party:<echo_id>"` in `explore_map.stop_events_seen`. Overrides are counted there as `"override:<echo_id>"`. A return home and a Sanctum entry erase both (D-82).
 - Cooldown: the answer sets `bond_interrupt_cooldown` to `cooldown_advances`. Only walking Advances count down. The Advance that ends the cooldown fires no stop.
 - A popup from the same Advance waits in `deferred_situation_id`. It comes back after the answer if its situation is not resolved.

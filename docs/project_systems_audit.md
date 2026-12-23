@@ -234,7 +234,7 @@ Function:
 
 Main files:
 
-- [core/sanctum/SocialGraphService.gd](../core/sanctum/SocialGraphService.gd)
+- [core/sanctum/BondService.gd](../core/sanctum/BondService.gd) (replaced `SocialGraphService.gd`)
 - [core/sanctum/VowService.gd](../core/sanctum/VowService.gd)
 
 Analysis:

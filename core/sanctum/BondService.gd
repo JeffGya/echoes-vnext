@@ -71,14 +71,14 @@ const SPLIT_P_SPAN: float = 0.5
 ## `left_behind:<echo_id>` on the pair of the stayer and the abandoned Echo. The id names the ABANDONED Echo.
 const MARK_LEFT_BEHIND_PREFIX: String = "left_behind:"
 ## `break_away:<echo_id>` on the pair of the overriding Echo and the rescued Echo. The id names the Echo who acted,
-## because a pair mark has no direction. BOND-003 reads it; nothing here removes an Echo from the party (D-03).
+## because a pair mark has no direction. BOND-003 will read it; nothing here removes an Echo from the party (D-03).
 const MARK_BREAK_AWAY_PREFIX: String = "break_away:"
 ## Pull bands that may act against Keep going (D-09), in rank order.
 const OVERRIDE_BAND_RANK: Dictionary = { "medium": 1, "strong": 2 }
 
 
 # ---------------------------------------------------------------------------
-# Primitives (the former SocialGraphService math)
+# Primitives
 # ---------------------------------------------------------------------------
 
 static func canonical_pair(a: String, b: String) -> Array:
@@ -895,7 +895,7 @@ static func _friend_pair_keys(bonds: Array, thresholds: Dictionary, echoes: Arra
 
 
 ## In-pass order: protect and sacrifice read the type AFTER the earlier changes of the same pair,
-## so each change also moves a working copy. A0 pins this as a KNOWN DEFECT; keep it until Phase B.
+## so each change also moves a working copy. KNOWN DEFECT: bond_char pins it.
 ## info.new_friend_pairs lists [a_id, b_id] in actor order for pairs that became friends.
 static func _resolve_combat_triggers(inputs: Dictionary, bonds: Array, cfg: Dictionary) -> Dictionary:
 	var out: Dictionary = new_outcome("combat.triggers")
@@ -1131,7 +1131,7 @@ static func _resolve_distress_rescue(inputs: Dictionary, bonds: Array, cfg: Dict
 	info["split_pairs"] = split_pairs
 	info["witness_friend_ids"] = witnesses
 	info["gains_after"] = gains
-	# D-69 is open (what the fear multiplier means), so no relief recovery modifier is written, flag or not.
+	# The rescue relief recovery modifier is not built (D-69: fear_mul is recovery speed), flag or not.
 	info["relief_enabled"] = bool(_situation_block(cfg, "relief").get("enabled", false))
 	if not ov.is_empty():
 		info["override"] = ov.duplicate()

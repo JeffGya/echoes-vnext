@@ -1,5 +1,5 @@
 # res://tests/SocialGraphTests.gd
-# BOND-001: Tests for the BondService primitives — tier logic, edge management, encounter recording.
+# BOND-001: Tests for the BondService primitives — tier logic, edge management, meeting records.
 
 extends RefCounted
 class_name SocialGraphTests
@@ -71,7 +71,7 @@ static func _t_tier_at_boundaries() -> Dictionary:
 	return { "ok": true }
 
 
-# 4 — apply_score_delta clamps at +100
+# 4 — apply_pair_changes clamps at +100
 static func _t_apply_delta_clamp_max() -> Dictionary:
 	var bonds: Array = [{ "actor_a": "alpha", "actor_b": "beta", "strength": 95 }]
 	bonds = BondService.apply_pair_changes(bonds, [{ "a": "alpha", "b": "beta", "delta": 10 }], { "thresholds": _thresholds() }, null, 0)
@@ -82,7 +82,7 @@ static func _t_apply_delta_clamp_max() -> Dictionary:
 	return { "ok": true }
 
 
-# 5 — apply_score_delta clamps at -100
+# 5 — apply_pair_changes clamps at -100
 static func _t_apply_delta_clamp_min() -> Dictionary:
 	var bonds: Array = [{ "actor_a": "alpha", "actor_b": "beta", "strength": -95 }]
 	bonds = BondService.apply_pair_changes(bonds, [{ "a": "alpha", "b": "beta", "delta": -10 }], { "thresholds": _thresholds() }, null, 0)
@@ -93,7 +93,7 @@ static func _t_apply_delta_clamp_min() -> Dictionary:
 	return { "ok": true }
 
 
-# 6 — apply_score_delta creates a new edge when none exists
+# 6 — apply_pair_changes creates a new edge when none exists
 static func _t_apply_delta_creates_edge() -> Dictionary:
 	var bonds: Array = []
 	bonds = BondService.apply_pair_changes(bonds, [{ "a": "alpha", "b": "beta", "delta": 5 }], { "thresholds": _thresholds() }, null, 0)
@@ -130,7 +130,7 @@ static func _t_archetype_pair_bidirectional() -> Dictionary:
 	return { "ok": true }
 
 
-# 9 — apply_score_delta with delta=0 is a no-op (bonds unchanged, no new edge)
+# 9 — apply_pair_changes with delta=0 is a no-op (bonds unchanged, no new edge)
 static func _t_apply_delta_noop_zero() -> Dictionary:
 	var bonds: Array = [{ "actor_a": "alpha", "actor_b": "beta", "strength": 20 }]
 	var before_size := bonds.size()
@@ -143,7 +143,7 @@ static func _t_apply_delta_noop_zero() -> Dictionary:
 	return { "ok": true }
 
 
-# 10 — get_rival_pairs_in_party returns only pairs where both actors are in party and bond_type=="rival"
+# 10 — pairs_in_party("rival") returns only pairs where both actors are in party and bond_type=="rival"
 static func _t_rival_pairs_in_party() -> Dictionary:
 	# alpha+beta at -40 (rival), beta+gamma at +40 (friend), gamma not bonded to alpha
 	var bonds: Array = [
@@ -161,7 +161,7 @@ static func _t_rival_pairs_in_party() -> Dictionary:
 	return { "ok": true }
 
 
-# 11 — get_friend_pairs_in_party returns only pairs where both actors are in party and bond_type=="friend"
+# 11 — pairs_in_party("friend") returns only pairs where both actors are in party and bond_type=="friend"
 static func _t_friend_pairs_in_party() -> Dictionary:
 	# alpha+beta at +40 (friend), beta+gamma at -40 (rival)
 	var bonds: Array = [

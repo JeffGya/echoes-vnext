@@ -107,7 +107,6 @@ func _boot(seed_v: int, realm: String) -> FlowRuntime:
 	var roster: Array = rt.get_save_data()["sanctum"]["roster"]
 	rt.get_save_data()["sanctum"]["active_party_ids"] = roster.slice(0, PARTY_SIZE).map(func(e: Dictionary) -> String: return str(e["id"]))
 	rt.dispatch({ "type": "flow.select_realm", "realm_id": realm })
-	(rt.config_service._balance["data"]["stages"]["bond_interrupt"] as Dictionary)["enabled"] = true
 	return rt
 
 
