@@ -151,7 +151,7 @@ var _awaiting_seen := false
 var _motion_final: Callable = Callable()
 # The retreat and standoff cards have no body: the card shrinks to its header and button.
 var _compact_card := false
-var _above_bar := false  # the forced-leave card ends above the party bar, so the Out cards show
+var _above_bar := false  # a scout return card ends above the party bar, so its Echo cards show
 var _compact_size := Vector2(600, 320)
 var _item_lines := 0
 var _card_width := 680.0
@@ -1004,7 +1004,7 @@ func _render_scout_return(data: Dictionary, actions: Dictionary) -> void:
 	for actor in _actor_rows(data):
 		_add_actor_line(actor)
 
-	_above_bar = all_benched
+	_above_bar = true
 	if all_benched:
 		_change_line.text = CarriedHomePresentation.ALL_BENCHED_LINE
 		_change_line.visible = true

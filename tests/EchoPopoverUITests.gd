@@ -21,6 +21,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("echo_popover_ui/sections_api_is_generic", Callable(EchoPopoverUITests, "_t_sections"))
 	runner.register_test("echo_popover_ui/closes_on_outside_tap_escape_card_tap_and_close_button_focus_returns", Callable(EchoPopoverUITests, "_t_close"))
 	runner.register_test("echo_popover_ui/one_at_a_time", Callable(EchoPopoverUITests, "_t_one"))
+	runner.register_test("echo_popover_ui/closes_when_the_party_bar_scrolls_and_only_then", Callable(EchoPopoverUITests, "_t_scroll_closes"))
 	runner.register_test("echo_popover_ui/nothing_moves_and_it_sits_above_its_card_three_sizes", Callable(EchoPopoverUITests, "_t_nothing_moves"))
 	runner.register_test("echo_popover_ui/sizes_are_shares_with_floor_and_cap", Callable(EchoPopoverUITests, "_t_sizes"))
 	runner.register_test("echo_popover_ui/echo_without_bonds_shows_the_empty_line", Callable(EchoPopoverUITests, "_t_no_bonds"))
@@ -105,6 +106,52 @@ static func _card(shell: Node, id: String) -> EchoCardItem:
 
 static func _pop(shell: Node) -> EchoPopover:
 	return shell.get_node("%EchoPopover") as EchoPopover
+
+
+## Five Echoes at 960x540 scroll. A real scroll closes an Echo's popover and gives its card focus. A partly visible card, a
+## snapshot refresh, a layout that pulls the position back, and the party card keep it open.
+## Mutations: drop the value_changed connect (stays open); close on every value change (the layout closes it); close on
+## _fill_popover or on open (the partly visible card closes); drop the party card condition -> red.
+static func _t_scroll_closes() -> Dictionary:
+	var size := Vector2(960, 540)
+	var snap := StageStopUITests._party_snap("capacity_spent", "", 5)
+	var m := _shell(size, snap)
+	var shell := m[1] as RealmShell
+	var scroll := shell.get_node("%EchoBarScroll") as ScrollContainer
+	var bar := scroll.get_h_scroll_bar()
+	var end := int(bar.max_value - bar.page)
+	if end < 2:
+		return StageStopUITests._fail(m, "five Echoes must scroll at 960x540: max %s page %s" % [str(bar.max_value), str(bar.page)])
+	var cards := StageStopUITests._cards(shell)
+	var pop := _pop(shell)
+	var partly := cards.back() as EchoCardItem
+	shell.call("_toggle_popover", partly)
+	StageStopUITests._settle_layout(shell)
+	if not pop.is_open() or partly.get_global_rect().end.x <= scroll.get_global_rect().end.x:
+		return StageStopUITests._fail(m, "a popover on a partly visible card stays open")
+	scroll.scroll_horizontal = end
+	if pop.is_open() or shell.get_viewport().gui_get_focus_owner() != partly:
+		return StageStopUITests._fail(m, "a scroll closes the popover and focus returns to its card")
+	var card := cards[2] as EchoCardItem
+	shell.call("_toggle_popover", card)
+	shell.set_snapshot(snap)
+	StageStopUITests._settle_layout(shell)
+	if not pop.is_open():
+		return StageStopUITests._fail(m, "a snapshot refresh keeps the popover open")
+	# The wider window has no room to scroll, so the position goes back to 0.
+	shell.set_layout({ "profile": &"standard", "logical_size": Vector2(1280, 720), "safe_insets": Vector4.ZERO })
+	StageStopUITests._settle_layout(shell)
+	if scroll.scroll_horizontal != 0 or not pop.is_open():
+		return StageStopUITests._fail(m, "a layout refresh keeps the popover open, scroll %d" % scroll.scroll_horizontal)
+	pop.hide_now()
+	shell.set_layout({ "profile": &"standard", "logical_size": size, "safe_insets": Vector4.ZERO })
+	StageStopUITests._settle_layout(shell)
+	shell.call("_toggle_popover", shell.get_node("%PartyCard"))
+	scroll.scroll_horizontal = 1
+	if scroll.scroll_horizontal != 1 or not pop.is_open():
+		return StageStopUITests._fail(m, "the party card does not scroll, so its popover stays open")
+	m[0].free()
+	return { "ok": true }
 
 
 ## Content of a scroll area that would keep a finger drag from it. Buttons keep their own press.

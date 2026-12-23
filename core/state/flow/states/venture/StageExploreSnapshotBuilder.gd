@@ -519,20 +519,18 @@ static func add_bond_answer(snap: Dictionary, answer: Dictionary) -> void:
 
 ## The waiting bond stop: { echo_id, name, cause, candidates: [{ echo_id, name, band, reluctant }] } in party order; {} when none.
 ## Adds `bond_tags`, `bond_levels` and `bonds` to one party_preview row, each only when non-empty.
-## Rows come from BondService.entries_for over shown_partners: the call the party screen makes.
+## Rows come from BondService.shown_rows: the party screen makes the same two calls.
 ## `bond_tags` counts by side ({ friend, rival }, a key only above 0); `bond_levels` counts the same bonds by level name.
 static func _add_bond_fields(row: Dictionary, bonds: Array, roster: Array, bond_cfg: Dictionary) -> void:
 	var id := str(row.get("id", ""))
-	var partners: Array = BondService.shown_partners(bonds, id)
-	if partners.is_empty():
+	var rows: Array = BondService.shown_rows(id, roster, bonds, bond_cfg)
+	if rows.is_empty():
 		return
-	var rows: Array = BondService.entries_for(id, partners, roster, bonds, bond_cfg)
 	var tags := BondService.side_counts(rows)
 	if not tags.is_empty():
 		row["bond_tags"] = tags
 		row["bond_levels"] = BondService.level_counts(rows)
-	if not rows.is_empty():
-		row["bonds"] = rows
+	row["bonds"] = rows
 
 
 ## `bonds` is the stopped Echo's own bond rows to the party, no tier-0 ties, best bond first, equal strength in party order.

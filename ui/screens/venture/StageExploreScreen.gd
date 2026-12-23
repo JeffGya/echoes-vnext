@@ -2440,6 +2440,9 @@ func _apply_responsive_layout() -> void:
 	_bottom_hud_region.offset_bottom = -chrome_exclusion - PathHudSizes.band_height(_presentation, logical_size.y) - _band_gap(logical_size.y)
 	_bottom_hud_region.offset_top = _bottom_hud_region.offset_bottom - _BOTTOM_HUD_HEIGHT
 	_apply_action_bar_sizes(logical_size.y)
+	# A layout can arrive before the nodes.
+	if _bar_slot == null:
+		return
 	# Explore: the row is the mockup's compact centred group (Sanctum, bar slot, Advance). Preview: Begin spans the region.
 	var spare := maxf(0.0, logical_size.x - left - right - _action_bar.get_combined_minimum_size().x) * 0.5 if _bar_slot.visible else 0.0
 	_action_bar.offset_left = spare
@@ -2465,7 +2468,8 @@ func _apply_action_bar_sizes(logical_height: float) -> void:
 	_advance_btn.custom_minimum_size.x = ShareSize.px(_presentation, "path_advance_width", logical_height, 0.236, 160.0, 260.0)
 	_stage_complete_btn.custom_minimum_size.x = ShareSize.px(_presentation, "path_complete_width", logical_height, 0.25, 180.0, 300.0)
 	_return_btn.custom_minimum_size = Vector2(ShareSize.px(_presentation, "path_quiet_width", logical_height, 0.208, 140.0, 220.0), quiet_h)
-	_bar_slot.custom_minimum_size.x = PathHudSizes.bar_width(_presentation, logical_height)
+	if _bar_slot != null:
+		_bar_slot.custom_minimum_size.x = PathHudSizes.bar_width(_presentation, logical_height)
 
 
 func _explore_requests_modal(data: Dictionary, actions: Dictionary) -> bool:

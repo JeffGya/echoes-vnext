@@ -136,6 +136,10 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 	var roster_v: Variant = sanctum.get("roster", [])
 	var roster: Array = roster_v if roster_v is Array else []
 
+	var bonds_v: Variant = sanctum.get("bonds", [])
+	var bonds: Array = bonds_v if bonds_v is Array else []
+	var bond_cfg := ConfigService.get_bond_cfg(flow_ctx.config_service)
+
 	var party_preview: Array = []
 	var party_prep: Array    = []  # PROG-009: per-echo skill selection (called echoes only)
 	var any_called := false
@@ -150,11 +154,15 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 				continue
 
 			var calling_origin := str(echo.get("calling_origin", ""))
-			party_preview.append({
+			var preview_row := {
 				"name":           str(echo.get("name", "")),
 				"rank":           int(echo.get("rank", 1)),
 				"calling_origin": calling_origin,
-			})
+			}
+			var bond_rows := BondService.shown_rows(echo_id, roster, bonds, bond_cfg)
+			if not bond_rows.is_empty():
+				preview_row["bonds"] = bond_rows
+			party_preview.append(preview_row)
 
 			# PROG-009: party prep row — only for echoes with a confirmed calling.
 			# `calling` is the confirmed calling id (e.g. "ranger"); `calling_origin` stays

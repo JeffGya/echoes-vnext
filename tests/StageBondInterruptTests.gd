@@ -181,6 +181,7 @@ const _TESTS: Array = [
 	"d5_last_echo_go_back_reload_without_sanctum",
 	"d5_last_echo_reload_through_sanctum",
 	"d5_friend_line_only_from_a_candidate",
+	"d5_scout_return_rows_carry_faction",
 	"d5_last_echo_go_back_costs_as_a_normal_rescue",
 	"d5_last_echo_keep_going_ends_the_path",
 	"d4_lines_no_friend_and_benched_friend",
@@ -3854,6 +3855,26 @@ static func _t_d5_friend_line_only_from_a_candidate() -> Dictionary:
 				want.append(_line(rt, 2, _said("friend_rescue" if choice == "rescue" else "friend_abandon", "her")))
 			_gender(rt, 0, "female")
 			_eq(errs, "%d %s: lines" % [strength, choice], _spoken(rt, choice), want)
+	return _res(errs)
+
+
+## The party bar draws a Resolve row by `faction`; a benched row has none and is drawn as the Out card.
+static func _t_d5_scout_return_rows_carry_faction() -> Dictionary:
+	var errs: Array = []
+	for out: Array in [[1], []]:
+		var rt := _rt(3, [], {})
+		if not out.is_empty():
+			_map(rt)[StageBondInterruptScript.BENCH_KEY] = [_id(rt, 1)]
+		rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+		(rt.config_service._balance["data"]["stages"] as Dictionary)["escape_base_threshold"] = 0
+		var snap: Dictionary = rt._venture_controller().handle_return_home({}, 2).replacement_snapshot
+		var rows: Array = (snap.get("data", {}) as Dictionary).get("actors", [])
+		var got: Array = rows.map(func(r: Dictionary) -> Array: return [r["id"], r.get("faction", ""), r.get("out", false)])
+		var want: Array = []
+		for i in 3:
+			var benched := out.has(i)
+			want.append([_id(rt, i), "" if benched else "echo", benched])
+		_eq(errs, "rows, Out %s" % str(out), got, want)
 	return _res(errs)
 
 

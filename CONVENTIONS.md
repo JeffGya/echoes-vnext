@@ -1464,7 +1464,7 @@ Records: `docs/stories/v2-bond-004/decisions.md`. Core: `core/realms/StageBondIn
 - `StageBondInterrupt.cost_preview` (pure) builds `costs`. It holds ids and numbers only, no player words.
 - An absent bond stop key leaves the snapshot key set as it was, so it changes no fingerprint.
 
-**Bond fields of `party_preview[i]`** (each key only when it has a value):
+**Bond fields of `party_preview[i]`** (each key only when it has a value; `flow.stage_map` and `flow.stage` send only `bonds`, with the same rows from `BondService.shown_rows`; the scout-return card gives `faction: "echo"` to each `actors` row that is not Out, so the party bar draws it):
 - `bonds`: `[{ echo_id, name, tier, tier_name, strength, bond_type, left_behind?, left_behind_word? }]`, lowest tier first (`BondService.entries_for` over `shown_partners`). Partners can be outside the party.
 - `bond_tags`: `{ friend?: int, rival?: int }`, a count per side.
 - `bond_levels`: `[{ tier_name, count }]`, the same bonds counted by level (`BondService.level_counts`): friend levels first, then rival levels, the level farthest from tier 0 first. Present with `bond_tags`. The card tooltip, the screen reader name and the choice bar fallback line use these words (D-156).

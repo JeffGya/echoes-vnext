@@ -119,6 +119,7 @@ static func build_scout_return_snapshot(flow_ctx_arg: FlowContext, t: int, run_t
 	# the lookalike substitution AGENTS.md #19 warns about. Order-equality is pinned by
 	# tests/PartyTests.gd sanctum.party/get_party_actors_static_matches_instance.
 	var _party_actors := SanctumService.get_party_actors_static(flow_ctx_arg.save_data)
+	var _out_ids := StageBondInterruptScript.benched_in_party(flow_ctx_arg.save_data, RealmService.selected_stage(flow_ctx_arg))
 	for _a_v in _party_actors:
 		if not _a_v is Dictionary:
 			continue
@@ -134,6 +135,9 @@ static func build_scout_return_snapshot(flow_ctx_arg: FlowContext, t: int, run_t
 			"calling_origin":   str(_a.get("calling_origin", "")),
 			"emotional_status": EmotionStatusLean.status_of(_a),
 		})
+		# The party bar draws a returning Echo by `faction`. A benched row has none, so it stays the Out card, as in a fight.
+		if not _out_ids.has(str(_a.get("id", ""))):
+			(actor_preview.back() as Dictionary)["faction"] = "echo"
 
 	# The forced-leave card draws every Echo as an Out card with a health bar (D-162): the fight bar's numbers.
 	if run_type == "all_benched":

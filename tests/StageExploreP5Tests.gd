@@ -69,6 +69,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("explore_p5/bond_side_table_tiers_minus5_to_5", Callable(StageExploreP5Tests, "_t_bond_side_table"))
 	runner.register_test("explore_p5/bond_tags_middle_bonds_count_as_neither", Callable(StageExploreP5Tests, "_t_bond_tags_middle_neither"))
 	runner.register_test("explore_p5/bond_tags_counts_both_sides_and_words_from_service", Callable(StageExploreP5Tests, "_t_bond_tags_counts_and_words"))
+	runner.register_test("explore_p5/bond_rows_before_the_path_equal_the_path", Callable(StageExploreP5Tests, "_t_bond_rows_before_the_path"))
 	runner.register_test("explore_p5/bond_stop_rows_strongest_first_both_signs", Callable(StageExploreP5Tests, "_t_bond_stop_rows_order"))
 	runner.register_test("explore_p5/bond_rows_equal_party_screen_rows", Callable(StageExploreP5Tests, "_t_bond_rows_equal_party_screen_rows"))
 	runner.register_test("explore_p5/bond_rows_left_behind_flag", Callable(StageExploreP5Tests, "_t_bond_rows_left_behind_flag"))
@@ -1351,6 +1352,29 @@ static func _set_pairs(rt: FlowRuntime, pairs: Array) -> void:
 		bonds = BondService.apply_pair_changes(bonds, [{ "a": str(row[0]), "b": str(row[1]), "delta": int(row[2]), "reason": "t", "event_key": "" }], cfg, null, 0)
 		met.append([str(row[0]), str(row[1])])
 	(rt.flow_ctx.save_data["sanctum"] as Dictionary)["bonds"] = BondService.record_met(bonds, met, "test", 0)
+
+
+## The stage map and the stage screen send the path's `bonds` rows, a friend and a rival; no bonds, no key; no tags.
+static func _t_bond_rows_before_the_path() -> Dictionary:
+	var rt := _bond_runtime("bf_overview")
+	_set_pairs(rt, [["p0", "p1", 40], ["p0", "p2", -40]])
+	var path: Array = StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)["data"]["party_preview"]
+	var types: Array = (path[0].get("bonds", []) as Array).map(func(b: Dictionary) -> String: return str(b["bond_type"]))
+	if types != ["rival", "friend"]:
+		return { "ok": false, "error": "fixture: path rows %s" % str(types) }
+	for screen: Array in [["map", FlowStageMapState.build_snapshot(rt.flow_ctx, 0)], ["stage", FlowStageState.build_snapshot(rt.flow_ctx, 0)]]:
+		var preview: Array = screen[1]["data"].get("party_preview", [])
+		if preview.size() != 4:
+			return { "ok": false, "error": "%s: %d cards" % [screen[0], preview.size()] }
+		for i in 4:
+			var row: Dictionary = preview[i]
+			if row.has("bonds") != path[i].has("bonds") or row.get("bonds", []) != path[i].get("bonds", []):
+				return { "ok": false, "error": "%s card %d: %s, path %s" % [screen[0], i, str(row.get("bonds")), str(path[i].get("bonds"))] }
+			if row.has("bond_tags") or row.has("bond_levels"):
+				return { "ok": false, "error": "%s card %d has tags" % [screen[0], i] }
+		if (preview[3] as Dictionary).has("bonds"):
+			return { "ok": false, "error": "%s: the Echo with no bond has the key" % screen[0] }
+	return { "ok": true }
 
 
 ## Familiar (+15) and Wary (-15) sit near the middle: rows show, the tag and the words do not.

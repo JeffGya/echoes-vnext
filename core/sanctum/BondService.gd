@@ -295,6 +295,11 @@ static func entries_for(actor_id: String, partner_ids: Array, roster: Array, bon
 	return entries
 
 
+## The `bonds` rows of one party preview card, the same on the path, the stage map and the stage screen. [] when none.
+static func shown_rows(actor_id: String, roster: Array, bonds: Array, cfg: Dictionary) -> Array:
+	return entries_for(actor_id, shown_partners(bonds, actor_id), roster, bonds, cfg)
+
+
 static func _name_by_id(roster: Array) -> Dictionary:
 	var name_by_id: Dictionary = {}
 	for r_v in roster:

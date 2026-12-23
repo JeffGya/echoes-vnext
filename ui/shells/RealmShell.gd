@@ -70,6 +70,8 @@ var _dismissed_barks: Dictionary = {}
 var _party_rows: Dictionary = {}
 var _popover_card: EchoCardItem = null
 var _popover_has_why := false
+# The party bar's last scroll position.
+var _echo_scroll_at := 0.0
 # The moment after a bond stop answer (D4-3): which barks show ("hold" none, "turn" the turn-back line, "" all) and the card
 # that waits for its Out look.
 var _bark_gate := ""
@@ -95,6 +97,7 @@ func _ready() -> void:
 	_party_card.card_pressed.connect(_on_party_card_pressed)
 	_card_bark_layer.dismissed.connect(_on_card_bark_dismissed)
 	_popover.closed.connect(_on_popover_closed)
+	_echo_bar_scroll.get_h_scroll_bar().value_changed.connect(_on_echo_bar_scrolled)
 	# The scroll bar shows or hides one sort after the cards change width; place the frame again once it has.
 	_echo_bar_frame.minimum_size_changed.connect(_place_echo_bar)
 	_inventory_panels.action_requested.connect(_on_overlay_action_requested)
@@ -600,6 +603,16 @@ func _refresh_popover() -> void:
 	_fill_popover()
 
 
+## Drag, wheel and keys all move this one value, and an Echo's popover does not follow its card. A value that changes
+## because the old one is past the new end comes from a layout, not from the player.
+func _on_echo_bar_scrolled(value: float) -> void:
+	var bar := _echo_bar_scroll.get_h_scroll_bar()
+	var by_player := _echo_scroll_at <= bar.max_value - bar.page + 0.5
+	_echo_scroll_at = value
+	if by_player and _popover.is_open() and _popover_card != _party_card:
+		_popover.close()
+
+
 func _on_popover_closed() -> void:
 	var card := _popover_card
 	_popover_card = null
@@ -672,6 +685,9 @@ func _card_for_id(echo_id: String) -> EchoCardItem:
 
 ## Draws the bubbles that are not dismissed. They are an overlay: the screen is told nothing.
 func _sync_card_barks() -> void:
+	# A layout can arrive before the nodes.
+	if _card_bark_layer == null:
+		return
 	var size_v: Variant = _layout.get("logical_size", Vector2.ZERO)
 	var logical: Vector2 = size_v if size_v is Vector2 and (size_v as Vector2).x > 0.0 and (size_v as Vector2).y > 0.0 else get_viewport_rect().size
 	var live: Array = []
@@ -1123,10 +1139,10 @@ func _emit_realm_modal(modal_id: StringName, payload: Dictionary) -> void:
 	modal_requested.emit(modal_id, next_payload)
 
 
-## The layout a modal gets, with the height of the party bar from the screen bottom.
+## The layout a modal gets, with the height of the party bar from the screen bottom; 0 for a bar with no cards.
 func _modal_layout() -> Dictionary:
 	var layout := _layout.duplicate(true)
-	layout["bottom_bar_height"] = -_path_band.offset_top
+	layout["bottom_bar_height"] = -_path_band.offset_top if _echo_bar.get_child_count() > 0 else 0.0
 	return layout
 
 func on_modal_accepted(modal_id: StringName, payload: Dictionary) -> void:

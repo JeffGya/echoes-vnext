@@ -30,7 +30,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("resolve_bond_ui/status_and_bond_colours_hold_wcag_contrast", Callable(ResolveBondUITests, "_t_text_contrast"))
 	runner.register_test("resolve_bond_ui/echo_row_has_no_status_colour", Callable(ResolveBondUITests, "_t_row_ink"))
 	runner.register_test("resolve_bond_ui/card_body_takes_focus_and_scrolls_by_keyboard_only_when_there_is_more", Callable(ResolveBondUITests, "_t_keyboard_scroll"))
-	runner.register_test("resolve_bond_ui/forced_leave_card_ends_above_the_party_bar", Callable(ResolveBondUITests, "_t_above_bar"))
+	runner.register_test("resolve_bond_ui/scout_return_cards_end_above_the_party_bar", Callable(ResolveBondUITests, "_t_above_bar"))
 	runner.register_test("resolve_bond_ui/arrows_on_a_focused_child_do_not_scroll_the_body", Callable(ResolveBondUITests, "_t_keys_from_child"))
 	runner.register_test("resolve_bond_ui/a_finger_drag_on_card_content_reaches_the_scroll_area", Callable(ResolveBondUITests, "_t_drag_through"))
 
@@ -563,45 +563,65 @@ static func _t_keyboard_scroll() -> Dictionary:
 	return { "ok": true }
 
 
-## The forced-leave card ends above the shell's party bar, so the Out cards show. Real shell, real modal host (D-117 keeps the other cards).
+## Every scout return card (forced leave, normal, one Echo Out) ends above the party bar's cards, so they show. Real shell, real
+## modal host. A Victory card keeps its rectangle (D-117). Mutations: keep `_above_bar` for the forced leave only (normal and
+## partial overlap); set it for every card (the Victory rectangle moves) -> red.
 static func _t_above_bar() -> Dictionary:
-	var data := _forced_leave_data()
-	var third: Dictionary = (data["actors"][0] as Dictionary).duplicate()
+	var forced := _forced_leave_data()
+	var third: Dictionary = (forced["actors"][0] as Dictionary).duplicate()
 	third["id"] = "third"
-	(data["actors"] as Array).append(third)
-	data["thread_marked"] = true
-	for size: Vector2i in [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(1920, 1080)]:
-		var m := StageStopUITests._mount(EchoPopoverUITests.RealmShellScene, size)
-		var shell := m[1] as RealmShell
-		var host := preload("res://ui/components/ModalHost.tscn").instantiate() as ModalHost
-		(m[0] as Node).add_child(host)
-		shell.modal_requested.connect(func(id: StringName, payload: Dictionary) -> void:
-			host.present_modal_for_id(id, shell.modal_scene_for(id), payload))
-		shell.set_layout(ResponsiveLayoutController.calculate_layout(Vector2(size)))
-		shell.set_snapshot(_card(data))
-		_settle(m[0])
-		var screen := host.get("_active_modal") as ResolveScreen
-		if screen == null:
-			return _fail(m, "%s: no Resolve card" % str(size))
-		var card := (screen.get_node("%ResultCard") as Control).get_global_rect()
-		var bar_top := (shell.get_node("%PathBand") as Control).get_global_rect().position.y
-		var button := (screen.get_node("%SanctumButton") as Control).get_global_rect()
-		if card.end.y > bar_top + 0.5 or card.position.y < 0.0 or not card.grow(0.5).encloses(button):
-			return _fail(m, "%s: card %s, bar at %.0f, button %s" % [str(size), str(card), bar_top, str(button)])
-		var scroll := screen.get_node("%ScrollContainer") as KeyboardScroll
-		# The earnings list opens by itself only the first time a player ever sees one; every later card has it closed.
-		if (screen.get_node("%ChevronLabel") as Label).text == "▴":
-			(screen.get_node("%EarningsSummary") as Button).pressed.emit()
+	(forced["actors"] as Array).append(third)
+	forced["thread_marked"] = true
+	var normal: Dictionary = forced.duplicate(true)
+	normal["run_type"] = "scout_return"
+	for row: Dictionary in normal["actors"]:
+		row.erase("out")
+		row["faction"] = "echo"
+	var partial: Dictionary = normal.duplicate(true)
+	(partial["actors"][0] as Dictionary).erase("faction")
+	partial["actors"][0]["out"] = true
+	for case: Array in [["forced", forced], ["normal", normal], ["partial", partial]]:
+		for size: Vector2i in [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(1920, 1080)]:
+			var where := "%s %s" % [case[0], str(size)]
+			var m := StageStopUITests._mount(EchoPopoverUITests.RealmShellScene, size)
+			var shell := m[1] as RealmShell
+			var host := preload("res://ui/components/ModalHost.tscn").instantiate() as ModalHost
+			(m[0] as Node).add_child(host)
+			shell.modal_requested.connect(func(id: StringName, payload: Dictionary) -> void:
+				host.present_modal_for_id(id, shell.modal_scene_for(id), payload))
+			shell.set_layout(ResponsiveLayoutController.calculate_layout(Vector2(size)))
+			shell.set_snapshot(_card(case[1]))
 			_settle(m[0])
-		if size.y == 720 and scroll.can_scroll():
-			return _fail(m, "1280x720 shows three Echoes without a scroll: max %s page %s" % [str(scroll.get_v_scroll_bar().max_value), str(scroll.get_v_scroll_bar().page)])
-		# A card that is not the forced leave keeps its place in the middle.
-		screen.set_snapshot(ResolvePayoutUITests._snap([]))
-		_settle(m[0])
-		card = (screen.get_node("%ResultCard") as Control).get_global_rect()
-		if absf(card.get_center().y - float(size.y) * 0.5) > 1.0:
-			return _fail(m, "%s: a normal card left the middle: %s" % [str(size), str(card)])
-		m[0].free()
+			var screen := host.get("_active_modal") as ResolveScreen
+			if screen == null:
+				return _fail(m, "%s: no Resolve card" % where)
+			var card := (screen.get_node("%ResultCard") as Control).get_global_rect()
+			var bar_cards := StageStopUITests._cards(shell)
+			if bar_cards.size() != 3:
+				return _fail(m, "%s: the bar must show 3 Echo cards, got %d" % [where, bar_cards.size()])
+			for echo: Control in bar_cards:
+				if card.end.y > echo.get_global_rect().position.y + 0.5:
+					return _fail(m, "%s: card %s covers the Echo card %s" % [where, str(card), str(echo.get_global_rect())])
+			var button := (screen.get_node("%SanctumButton") as Control).get_global_rect()
+			if card.position.y < 0.0 or not card.grow(0.5).encloses(button):
+				return _fail(m, "%s: card %s, button %s" % [where, str(card), str(button)])
+			var scroll := screen.get_node("%ScrollContainer") as KeyboardScroll
+			# The earnings list opens by itself only the first time a player ever sees one; every later card has it closed.
+			if (screen.get_node("%ChevronLabel") as Label).text == "▴":
+				(screen.get_node("%EarningsSummary") as Button).pressed.emit()
+				_settle(m[0])
+			if case[0] == "forced" and size.y == 720 and scroll.can_scroll():
+				return _fail(m, "1280x720 shows three Echoes without a scroll: max %s page %s" % [str(scroll.get_v_scroll_bar().max_value), str(scroll.get_v_scroll_bar().page)])
+			# A Victory card has the same rectangle with and without the bar's height.
+			screen.set_snapshot(ResolvePayoutUITests._snap([]))
+			_settle(m[0])
+			card = (screen.get_node("%ResultCard") as Control).get_global_rect()
+			screen.set_layout(shell.get("_layout"))
+			_settle(m[0])
+			var no_bar := (screen.get_node("%ResultCard") as Control).get_global_rect()
+			if not card.is_equal_approx(no_bar) or absf(card.get_center().y - float(size.y) * 0.5) > 1.0:
+				return _fail(m, "%s: the Victory card moved: %s, without the bar %s" % [where, str(card), str(no_bar)])
+			m[0].free()
 	return { "ok": true }
 
 
