@@ -12,7 +12,7 @@
 #     structurally cannot) transition state or rebuild a snapshot.
 #
 # THIS IS A SERVICE, NOT A CONTROLLER. These methods are consequence hooks called from several
-# unrelated call sites — flow.continue, flow.go_state→SANCTUM (defeat path), stage-complete,
+# unrelated call sites — flow.continue, flow.go_state→SANCTUM, stage-complete,
 # encounter.complete, keeper-intro completion, retreat, contact resolution (charge/claimant),
 # and the economy settle-time tick. Putting them on a controller would force those domains'
 # controllers to call into this one — and controller-to-controller calls are forbidden. A
@@ -126,8 +126,8 @@ func apply_encounter_emotion_drift(outcome: String, t: int) -> void:
 
 
 # EMOTION-002/003: applies sanctum morale recovery and bidirectional fear recovery toward each
-# echo's base. Called from flow.go_state→SANCTUM (non-defeat path), keeper_intro.complete, and
-# stage.return_home.scout_return.
+# echo's base. Called from flow.go_state→SANCTUM (from states other than RESOLVE or
+# ENCOUNTER), keeper_intro.complete, and the early-leave tail (VentureController._finish_leave).
 func apply_sanctum_emotion_tick(t: int) -> void:
 	var drift := ConfigService.get_emotion_drift_cfg(config_service)
 	var tick_morale  := int(drift.get("sanctum_tick_morale", 2))
@@ -229,8 +229,8 @@ func apply_emotion_recovery_if_needed(now_unix: int, t: int) -> void:
 
 # V2-SANCTUM-001: writes the timed "run.outcome" recovery source on every active party echo
 # after a run resolves (victory/defeat/withdrawal), then restarts the echo's
-# V2-SANCTUM-002 institution source at one step. Called from flow.go_state→SANCTUM (victory),
-# flow.go_state→SANCTUM defeat path, and encounter.retreat (withdrawal).
+# V2-SANCTUM-002 institution source at one step. Called from flow.complete_stage (victory),
+# flow.go_state→SANCTUM (defeat or return home) and encounter.retreat (withdrawal).
 func apply_run_emotion_modifiers(outcome: String, t: int) -> void:
 	var cfg := ConfigService.get_emotion_recovery_cfg(config_service)
 	if cfg.is_empty():
