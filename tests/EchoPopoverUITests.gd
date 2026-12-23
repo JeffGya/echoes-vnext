@@ -617,8 +617,8 @@ static func _t_no_bonds() -> Dictionary:
 static func _t_layers() -> Dictionary:
 	var m := _shell(Vector2(1280, 720), _snap())
 	var chrome := (m[1] as Node).get_node("ChromeLayer") as CanvasLayer
-	var modal_scene := load("res://ui/AppRoot.tscn") as PackedScene
-	var text := FileAccess.get_file_as_string("res://ui/AppRoot.tscn")
+	var modal_scene := load("res://ui/Approot.tscn") as PackedScene
+	var text := FileAccess.get_file_as_string("res://ui/Approot.tscn")
 	# D-96: the popover covers the path HUD (layer 30, where the choice bar sits) as in mockup v4, and stays below the modal host (40).
 	var pop_layer := (m[1] as Node).get_node("PopoverLayer") as CanvasLayer
 	var hud_text := FileAccess.get_file_as_string("res://ui/screens/venture/StageExploreScreen.tscn")

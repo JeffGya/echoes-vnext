@@ -83,7 +83,8 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 
 	var bonds_v: Variant = sanctum.get("bonds", [])
 	var bonds: Array = bonds_v if bonds_v is Array else []
-	var bond_cfg := ConfigService.get_bond_cfg(flow_ctx.config_service)
+	# Read only for a save with bonds: without them there are no rows, and a test double is no ConfigService.
+	var bond_cfg: Dictionary = ConfigService.get_bond_cfg(flow_ctx.config_service) if not bonds.is_empty() else {}
 
 	var party_preview: Array = []
 	for echo_id in active_ids:
