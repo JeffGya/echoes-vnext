@@ -61,6 +61,10 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("sanctum.layout/notification_compact_safe_scroll",    Callable(SanctumLayoutTests, "_t_notification_compact_safe_scroll"))
 	runner.register_test("sanctum.layout/thread_string_full_cap_above_bottom_inset", Callable(SanctumLayoutTests, "_t_thread_string_full_cap_above_bottom_inset"))
 	runner.register_test("sanctum.layout/thread_string_clears_ase_card_children", Callable(SanctumLayoutTests, "_t_thread_string_clears_ase_card_children"))
+	runner.register_test("sanctum.layout/drawer_left_behind_lines_first_on_overview_and_cleared", Callable(SanctumLayoutTests, "_t_drawer_left_behind_lines"))
+	runner.register_test("sanctum.layout/drawer_left_behind_chip_per_row_no_leak_and_accessible_names", Callable(SanctumLayoutTests, "_t_drawer_left_behind_chips"))
+	runner.register_test("sanctum.layout/drawer_chip_sits_beside_the_name_and_wraps_under_the_widest_one", Callable(SanctumLayoutTests, "_t_drawer_chip_beside_name"))
+	runner.register_test("sanctum.layout/drawer_left_behind_long_line_wraps_at_960x540", Callable(SanctumLayoutTests, "_t_drawer_left_behind_wrap"))
 
 
 static func _make_save(roster: Array = [], institutions: Dictionary = {}) -> Dictionary:
@@ -1402,6 +1406,108 @@ static func _t_thread_string_clears_ase_card_children() -> Dictionary:
 		if minf(string_top, pin_top) < lowest - 0.5:
 			return { "ok": false, "error": "The Thread string (pin included) starts inside the Ase card. " + message }
 	return { "ok": true }
+
+static func _left_behind_drawer(size: Vector2i, first_line: String, first_name: String = "Kofi", word: String = "Test word") -> Array:
+	var m := StageStopUITests._mount(SanctumScreenScene, size)
+	var sanctum := m[1] as Control
+	var rows: Array = []
+	for r in [[first_name, "friend", word], ["Yaa", "neutral", ""], ["Ama", "rival", "Test word"], ["Efua", "neutral", "Test word"], ["Esi", "rival", ""]]:
+		var row := { "echo_id": r[0], "name": r[0], "tier": 1, "tier_name": "Familiar", "bond_type": r[1] }
+		if r[2] != "":
+			row["left_behind_word"] = r[2]
+		rows.append(row)
+	var lines := [{ "dir": "left", "text": first_line }, { "dir": "was", "text": "Second test line." }]
+	sanctum.call("set_snapshot", { "type": "flow.sanctum", "meta": { "t": 1 }, "data": { "echo_detail_roster": [
+		{ "id": "a", "name": "Sena", "stats": {}, "bond_entries": rows, "left_behind_lines": lines },
+		{ "id": "b", "name": "Kwame", "stats": {}, "bond_entries": [] }] }, "actions": {} })
+	sanctum.call("set_layout", ResponsiveLayoutController.calculate_layout(Vector2(size)))
+	sanctum.call("open_echo_detail", "a")
+	_force_control_layout(sanctum)
+	return m
+
+static func _t_drawer_left_behind_lines() -> Dictionary:
+	var m := _left_behind_drawer(Vector2i(1280, 720), "First test line.")
+	var sanctum := m[1] as Control
+	var block := sanctum.get_node("%DetailLeftBehind") as LeftBehindLines
+	var both := ["First test line.", "Second test line."]
+	if block.get_parent() != sanctum.get_node("%OverviewPage") or block.get_index() != 0:
+		return StageStopUITests._fail(m, "the lines are the first item of the Overview page")
+	if not block.visible or block.shown_lines() != both:
+		return StageStopUITests._fail(m, "both lines, left then was: %s" % str(block.shown_lines()))
+	sanctum.call("_cycle_echo_detail", 1)
+	if block.visible or not block.shown_lines().is_empty():
+		return StageStopUITests._fail(m, "an Echo with no lines must clear and hide the block")
+	m[0].free()
+	return { "ok": true }
+
+static func _t_drawer_left_behind_chips() -> Dictionary:
+	var m := _left_behind_drawer(Vector2i(1280, 720), "First test line.")
+	var sanctum := m[1] as Control
+	var template := sanctum.get_node("%BondEntryTemplate")
+	var got: Array = []
+	for row in template.get_parent().get_children():
+		if row == template or row.is_queued_for_deletion():
+			continue
+		var chip := row.find_child("LeftBehindChip", true, false) as LeftBehindChip
+		got.append([chip.visible, chip.word(), (row as Control).accessibility_name])
+	var want := [[true, "Test word", "Kofi, Familiar, Test word"], [false, "", "Yaa, Familiar"], [true, "Test word", "Ama, Familiar, Test word"],
+		[true, "Test word", "Efua, Familiar, Test word"], [false, "", "Esi, Familiar"]]
+	if got != want:
+		return StageStopUITests._fail(m, "drawer rows: %s" % str(got))
+	m[0].free()
+	return { "ok": true }
+
+## The widest full name NameBank can build, in this label's font.
+static func widest_name(label: Label) -> String:
+	var font := label.get_theme_font("font")
+	var px := label.get_theme_font_size("font_size")
+	var out: Array[String] = []
+	for pool in [NameBank.FIRST_NAMES_FEMALE + NameBank.FIRST_NAMES_MALE, NameBank.LAST_NAMES_AKAN]:
+		var best := ""
+		for candidate in pool:
+			if font.get_string_size(str(candidate), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > font.get_string_size(best, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x:
+				best = str(candidate)
+		out.append(best)
+	return " ".join(out)
+
+## A name that leaves room keeps the chip on its line. The widest NameBank name moves the chip under it, except at 1920, where the
+## wider row holds both. The chip never passes the end of its row, and the card never widens past the drawer.
+static func _t_drawer_chip_beside_name() -> Dictionary:
+	var m0 := StageStopUITests._mount(SanctumScreenScene, Vector2i(1280, 720))
+	var real := widest_name((m0[1] as Control).get_node("%BondEntryTemplate").find_child("BondEchoNameLabel", true, false) as Label)
+	m0[0].free()
+	var chip_word: String = BondService.left_behind_words()["chip"]
+	for size in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(960, 540)]:
+		for case in [["Emmanuel Agyapong", true], [real, false]]:
+			var m := _left_behind_drawer(size, "First test line.", case[0], chip_word)
+			(m[1] as Control).call("_on_tab_selected", "bonds")
+			_force_control_layout(m[1])
+			var row := (m[1] as Control).get_node("%BondsList").get_child(1) as Control
+			var name_label := row.find_child("BondEchoNameLabel", true, false) as Control
+			var chip := row.find_child("LeftBehindChip", true, false) as Control
+			var beside: bool = chip.position.x > name_label.position.x + name_label.size.x and chip.position.y < name_label.size.y
+			var want: bool = case[1] or size.x == 1920
+			var room := (chip.get_parent() as Control).size.x
+			if beside != want or row.get_combined_minimum_size().x > 364.0 or chip.position.x + chip.size.x > room + 0.5:
+				return StageStopUITests._fail(m, "%s at %s: chip beside the name is %s; name %s, chip %s, row width %.0f" % [case[0], str(size), str(beside), str(name_label.get_rect()), str(chip.get_rect()), room])
+			var plain := (m[1] as Control).get_node("%BondsList").get_child(2) as Control
+			if want and not is_equal_approx(row.size.y, plain.size.y):
+				return StageStopUITests._fail(m, "a marked card is as high as an unmarked one: %.0f and %.0f" % [row.size.y, plain.size.y])
+			m[0].free()
+	return { "ok": true }
+
+static func _t_drawer_left_behind_wrap() -> Dictionary:
+	var m := _left_behind_drawer(Vector2i(960, 540), str(BondService.left_behind_words()["left"]) % "Kwabena Ofori-Atta, Emmanuel Agyapong, Abena Nyarko and Akosua Frimpomaa")
+	var sanctum := m[1] as Control
+	var page := sanctum.get_node("%OverviewPage") as Control
+	var scroll := sanctum.get_node("%DetailPagesScroll") as Control
+	var label := sanctum.get_node("%DetailLeftBehind").get_child(0) as Label
+	var rect := label.get_global_rect()
+	var ok := label.get_line_count() > 1 and label.get_visible_line_count() == label.get_line_count() \
+		and rect.position.x >= page.get_global_rect().position.x - 0.5 and rect.end.x <= scroll.get_global_rect().end.x + 0.5
+	var error := "the long line must wrap whole inside the drawer: lines %d, label %s, scroll %s" % [label.get_line_count(), str(rect), str(scroll.get_global_rect())]
+	m[0].free()
+	return { "ok": ok, "error": error }
 
 static func _force_control_layout(root: Node) -> void:
 	for pass_index in range(4):

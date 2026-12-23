@@ -415,6 +415,9 @@ static func build_final_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 		_resolve_objective_state
 	)
 	ResolveSnapshotBuilder.add_actors(_data, projected_actors)
+	# A benched Echo has no seat in the fight, so it is not in `projected_actors`: add its row, marked out (D-110).
+	ResolveSnapshotBuilder.add_out_marks(_data, StageBondInterruptScript.benched_out_rows(
+		flow_ctx.save_data, RealmService.selected_stage(flow_ctx)))
 	ResolveSnapshotBuilder.add_victory_flag(_data, victory)
 	ResolveSnapshotBuilder.add_ledger(_data, int(reward_result.get("ase_awarded", 0)), _breakdown)
 	ResolveSnapshotBuilder.add_ledger_seen(_data, SaveSchema.ledger_seen(flow_ctx.save_data))

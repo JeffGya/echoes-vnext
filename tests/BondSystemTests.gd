@@ -53,6 +53,15 @@ const _TESTS: Array = [
 	"join_seed_hidden_until_deployed",
 	"met_partners_without_a_party",
 	"legacy_met_reads_legacy",
+	"left_behind_mark_is_directed",
+	"unmet_pair_shows_after_abandon",
+	"mark_stamp_orders_names_most_recent_first",
+	"lines_for_stayer_for_abandoned_and_for_both",
+	"lines_name_four_then_and_n_more",
+	"rows_carry_word_only_when_marked",
+	"biggest_change_directions_by_pair_type",
+	"biggest_change_tie_order",
+	"biggest_change_skips_capped_and_unnamed",
 ]
 
 
@@ -1388,4 +1397,201 @@ static func _t_legacy_met_reads_legacy() -> Dictionary:
 	var before: String = JSON.stringify(bonds)
 	BondService.record_met(bonds, [["a", "b"], ["a", "d"]], "deployed", 9)
 	_eq(errs, "a legacy meeting is not rewritten", JSON.stringify(bonds), before)
+	return _res(errs)
+
+
+# ── left behind (V2-BOND-004 D3c-1) ─────────────────────────────────────────
+
+static func _mark(bonds: Array, stayer: String, abandoned: String) -> Array:
+	return BondService.apply_marks(bonds, [{ "a": stayer, "b": abandoned, "mark": BondService.left_behind_mark(abandoned) }])
+
+
+static func _lines_text(bonds: Array, id: String, roster: Array) -> Array:
+	return BondService.left_behind_lines(bonds, id, roster).map(func(l: Dictionary) -> String: return str(l["dir"]) + "|" + str(l["text"]))
+
+
+## Expected `dir|text` rows, built from the service words.
+static func _left(names: String) -> String:
+	return "left|" + str(BondService.left_behind_words()["left"]) % names
+
+
+static func _was(them: String = "her") -> String:
+	return "was|" + str(BondService.left_behind_words()["was"]).replace("{them}", them)
+
+
+## The roster x1..x7 plus the stayer `s`; every x is abandoned by `s` in order.
+static func _many(count: int) -> Array:
+	var bonds: Array = []
+	for k in range(count):
+		_mark(bonds, "s", "x%d" % (k + 1))
+	return bonds
+
+
+static func _many_roster() -> Array:
+	var roster: Array = [{ "id": "s", "name": "Sade" }]
+	for k in range(1, 8):
+		roster.append({ "id": "x%d" % k, "name": "N%d" % k })
+	return roster
+
+
+static func _t_left_behind_mark_is_directed() -> Dictionary:
+	var errs: Array = []
+	var cfg: Dictionary = ConfigService.get_bond_cfg(_cs())
+	var out: Dictionary = BondService.resolve("distress_abandon", {
+		"record": { "echo_id": "z", "candidates": [{ "echo_id": "a" }, { "echo_id": "b" }] },
+		"party": [{ "id": "a" }, { "id": "b" }, { "id": "z" }],
+	}, [], cfg)
+	var marks: Array = out["marks_add"]
+	_eq(errs, "one mark per stayer", marks.size(), 2)
+	for m_v in marks:
+		var m: Dictionary = m_v
+		_eq(errs, "mark names the abandoned Echo", m["mark"], "left_behind:z")
+		_eq(errs, "b is the abandoned Echo", m["b"], "z")
+	_eq(errs, "mark text", BondService.left_behind_mark("q"), BondService.MARK_LEFT_BEHIND_PREFIX + "q")
+	return _res(errs)
+
+
+static func _t_unmet_pair_shows_after_abandon() -> Dictionary:
+	var errs: Array = []
+	# friend, rival and neutral pairs of `a`, positive and negative strengths; none of them has met.
+	var bonds: Array = []
+	for row_v: Variant in [["a", "f", 80], ["a", "r", -80], ["a", "n", 5], ["a", "m", -5]]:
+		var row: Array = row_v
+		bonds = BondService.apply_pair_changes(bonds, [{ "a": str(row[0]), "b": str(row[1]), "delta": int(row[2]) }], { "thresholds": { "rival_max": -30, "friend_min": 30 } }, null, 0)
+	_eq(errs, "hidden before", BondService.shown_partners(bonds, "a"), [])
+	_mark(bonds, "a", "f")
+	_mark(bonds, "r", "a")
+	_mark(bonds, "a", "n")
+	_eq(errs, "shown after (either direction), bonds order", BondService.shown_partners(bonds, "a"), ["f", "r", "n"])
+	_eq(errs, "m stays hidden", "m" in BondService.shown_partners(bonds, "a"), false)
+	_eq(errs, "met partners unchanged", BondService.met_partners(bonds, "a"), [])
+	_eq(errs, "the abandoned Echo sees the pair too", BondService.shown_partners(bonds, "f"), ["a"])
+	var cfg: Dictionary = ConfigService.get_bond_cfg(_cs())
+	var rows: Array = BondService.entries_for("a", BondService.shown_partners(bonds, "a"), [], bonds, cfg)
+	_eq(errs, "side counts include the pairs", BondService.side_counts(rows), { "friend": 1, "rival": 1 })
+	# A never-met pair with no record yet gets one from the mark.
+	var fresh: Array = _mark([], "a", "q")
+	_eq(errs, "no record before: shown", BondService.shown_partners(fresh, "a"), ["q"])
+	return _res(errs)
+
+
+static func _t_mark_stamp_orders_names_most_recent_first() -> Dictionary:
+	var errs: Array = []
+	var roster: Array = _many_roster()
+	var bonds: Array = []
+	_mark(bonds, "s", "x1")
+	_mark(bonds, "s", "x2")
+	_eq(errs, "stamp stored", BondService.get_edge(bonds, "s", "x2")["mark_seq"], { "left_behind:x2": 2 })
+	_eq(errs, "later abandon first", _lines_text(bonds, "s", roster), [_left("N2 and N1")])
+	# Marks of one call share a number: the order of the bonds array.
+	var tie: Array = BondService.apply_marks([], ["x3", "x1", "x2"].map(func(x: String) -> Dictionary: return { "a": "s", "b": x, "mark": BondService.left_behind_mark(x) }))
+	_eq(errs, "tie keeps array order", _lines_text(tie, "s", roster), [_left("N3, N1 and N2")])
+	# A second write of the same mark does not move the stamp.
+	_mark(bonds, "s", "x1")
+	_eq(errs, "stamp not moved", _lines_text(bonds, "s", roster), [_left("N2 and N1")])
+	# After a save and a restart the numbers are floats and the sim tick is 0 again: a new mark still comes first.
+	var reloaded: Array = JSON.parse_string(JSON.stringify(bonds))
+	_mark(reloaded, "s", "x3")
+	_eq(errs, "newest first after a restart", _lines_text(reloaded, "s", roster), [_left("N3, N2 and N1")])
+	return _res(errs)
+
+
+static func _t_lines_for_stayer_for_abandoned_and_for_both() -> Dictionary:
+	var errs: Array = []
+	var roster: Array = [{ "id": "a", "name": "Ada" }, { "id": "b", "name": "Bo" }, { "id": "c", "name": "" }, { "id": "d", "name": "Di" }]
+	var bonds: Array = []
+	_mark(bonds, "a", "b")  # a stays, b is left behind
+	_mark(bonds, "b", "c")  # b stays, c is left behind
+	_eq(errs, "stayer", _lines_text(bonds, "a", roster), [_left("Bo")])
+	_eq(errs, "abandoned: one line, no names", _lines_text(bonds, "c", roster), [_was()])
+	_eq(errs, "both: left first, was second", _lines_text(bonds, "b", roster), [_left("Unknown Echo"), _was()])
+	_eq(errs, "no mark, no lines", BondService.left_behind_lines(bonds, "d", roster), [])
+	_eq(errs, "no bonds, no lines", BondService.left_behind_lines([], "a", roster), [])
+	# A lone abandoned Echo in two pairs still gets ONE line.
+	_mark(bonds, "d", "c")
+	_eq(errs, "abandoned twice, one line", _lines_text(bonds, "c", roster), [_was()])
+	return _res(errs)
+
+
+static func _t_lines_name_four_then_and_n_more() -> Dictionary:
+	var errs: Array = []
+	var roster: Array = _many_roster()
+	_eq(errs, "four names", _lines_text(_many(4), "s", roster), [_left("N4, N3, N2 and N1")])
+	_eq(errs, "five: four and 1 more", _lines_text(_many(5), "s", roster), [_left("N5, N4, N3, N2 and 1 more")])
+	_eq(errs, "six: four and 2 more", _lines_text(_many(6), "s", roster), [_left("N6, N5, N4, N3 and 2 more")])
+	_eq(errs, "one name", _lines_text(_many(1), "s", roster), [_left("N1")])
+	return _res(errs)
+
+
+static func _t_rows_carry_word_only_when_marked() -> Dictionary:
+	var errs: Array = []
+	var cfg: Dictionary = ConfigService.get_bond_cfg(_cs())
+	var bonds: Array = _bonds()
+	var plain: Array = BondService.entries_for("a", ["b", "c", "d", "e"], [], bonds, cfg)
+	for r_v in plain:
+		_eq(errs, "no key on unmarked row", [(r_v as Dictionary).has("left_behind"), (r_v as Dictionary).has("left_behind_word")], [false, false])
+	_mark(bonds, "a", "c")
+	for pair: Array in [["a", "c"], ["c", "a"]]:
+		var rows: Array = BondService.entries_for(pair[0], BondService.shown_partners(bonds, pair[0]), [], bonds, cfg)
+		for r_v in rows:
+			var r: Dictionary = r_v
+			if r["echo_id"] == pair[1]:
+				_eq(errs, "%s row marked, word from the service" % pair[0], [r.get("left_behind"), r.get("left_behind_word")], [true, BondService.left_behind_words()["chip"]])
+			else:
+				_eq(errs, "%s other rows unmarked" % pair[0], r.has("left_behind") or r.has("left_behind_word"), false)
+	return _res(errs)
+
+
+# ── D-143: the one pair that changed most ────────────────────────────────────
+
+static func _pairs(rows: Array) -> Array:
+	var out: Array = []
+	for row: Array in rows:
+		var edge: Dictionary = BondService.new_pair_record(str(row[0]), str(row[1]))
+		edge["strength"] = int(row[2])
+		out.append(edge)
+	return out
+
+
+const _NAMED: Array = [{ "id": "a", "name": "Ama" }, { "id": "b", "name": "Baako" }, { "id": "c", "name": "Cudjoe" },
+	{ "id": "d", "name": "Dede" }, { "id": "s", "name": "" }]
+
+
+static func _biggest(before: Array, after: Array) -> Dictionary:
+	return BondCardChanges.biggest_change(_pairs(before), _pairs(after), _NAMED, ConfigService.get_bond_cfg(_cs()))
+
+
+static func _t_biggest_change_directions_by_pair_type() -> Dictionary:
+	var errs: Array = []
+	for start: int in [50, 0, -50]:
+		for step: int in [8, -8]:
+			_eq(errs, "from %d by %d" % [start, step], _biggest([["a", "b", start]], [["a", "b", start + step]]),
+				{ "a_id": "a", "b_id": "b", "a_name": "Ama", "b_name": "Baako", "direction": "closer" if step > 0 else "apart" })
+	_eq(errs, "a new pair", _biggest([], [["a", "b", 3]]).get("direction"), "closer")
+	_eq(errs, "no change", _biggest([["a", "b", 20]], [["a", "b", 20]]), {})
+	_eq(errs, "the larger absolute change wins", _biggest([["a", "b", 50], ["a", "c", 0]], [["a", "b", 53], ["a", "c", -10]]).get("b_id"), "c")
+	return _res(errs)
+
+
+static func _t_biggest_change_tie_order() -> Dictionary:
+	var errs: Array = []
+	_eq(errs, "a changed tier first", _biggest([["a", "b", 40], ["a", "c", 8]], [["a", "b", 43], ["a", "c", 11]]).get("b_id"), "c")
+	_eq(errs, "then the larger absolute strength", _biggest([["a", "b", 0], ["a", "c", -40]], [["a", "b", 3], ["a", "c", -43]]).get("b_id"), "c")
+	_eq(errs, "then array order", _biggest([["a", "b", 40], ["a", "d", 40]], [["a", "b", 43], ["a", "d", 43]]).get("b_id"), "b")
+	_eq(errs, "array order reversed", _biggest([["a", "d", 40], ["a", "b", 40]], [["a", "d", 43], ["a", "b", 43]]).get("b_id"), "d")
+	return _res(errs)
+
+
+static func _t_biggest_change_skips_capped_and_unnamed() -> Dictionary:
+	var errs: Array = []
+	var cfg := ConfigService.get_bond_cfg(_cs())
+	var before := _pairs([["a", "b", -60], ["a", "c", 40]])
+	var change := [{ "a": "a", "b": "b", "delta": -10, "reason": "x", "event_key": "bond.abandon" }]
+	var floored := BondService.apply_pair_changes(before.duplicate(true), change, cfg)
+	_eq(errs, "floor: the change is 0", BondCardChanges.biggest_change(before, floored, _NAMED, cfg), {})
+	change = [{ "a": "a", "b": "c", "delta": 8, "reason": "x", "event_key": "bond.rescue" }]
+	var capped := BondService.apply_pair_changes(before.duplicate(true), change, cfg, null, 0, { "a|c": 25 })
+	_eq(errs, "cap: the change is 0", BondCardChanges.biggest_change(before, capped, _NAMED, cfg), {})
+	_eq(errs, "outside the roster or unnamed", _biggest([], [["a", "spirit", 30], ["a", "s", 30], ["a", "b", 2]]).get("b_id"), "b")
+	_eq(errs, "only unnamed", _biggest([], [["a", "s", 30]]), {})
 	return _res(errs)

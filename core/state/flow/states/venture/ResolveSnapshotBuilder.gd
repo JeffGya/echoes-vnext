@@ -116,6 +116,45 @@ static func add_actors(data: Dictionary, actors: Array) -> void:
 	data["actors"] = actors
 
 
+## 6b — Marks benched Echoes "out" on the actor rows (D-110). `out_rows` are the benched Echoes as four-field rows
+## (`StageBondInterrupt.benched_out_rows`). A row already in `data.actors` gets `out: true`; a benched Echo the card
+## omits (a fight gives it no seat) is appended as its row plus `out: true`. The key exists ONLY when true, so a card
+## with no bench is unchanged. Call after add_actors. Mutates only the `actors` array it was handed.
+static func add_out_marks(data: Dictionary, out_rows: Array) -> void:
+	if out_rows.is_empty() or not (data.get("actors", null) is Array):
+		return
+	var actors: Array = data["actors"]
+	for row_v in out_rows:
+		var row: Dictionary = row_v
+		var marked := false
+		for a_v in actors:
+			if a_v is Dictionary and str((a_v as Dictionary).get("id", "")) == str(row.get("id", "")) \
+					and str((a_v as Dictionary).get("faction", "echo")) == "echo":
+				(a_v as Dictionary)["out"] = true
+				marked = true
+				break
+		if not marked:
+			var added: Dictionary = row.duplicate(true)
+			added["out"] = true
+			actors.append(added)
+
+
+## 6d — This fight's pair changes (D-111), rows from `BondCardChanges.rows_between`. Keys exist ONLY when non-empty:
+## `bond_changes`, and `bond_changes_more` (rows left out of the cap) only when above 0. Fight victory card, producer A.
+static func add_bond_changes(data: Dictionary, rows: Array, more: int) -> void:
+	if rows.is_empty():
+		return
+	data["bond_changes"] = rows.duplicate(true)
+	if more > 0:
+		data["bond_changes_more"] = more
+
+
+## 6c — The forced-leave card only (`run_type` "all_benched"): whether this stretch of the Thread is marked, read
+## from the stored segment (`quality_tier == "compromised"`), never from the run type.
+static func add_forced_leave(data: Dictionary, thread_marked: bool) -> void:
+	data["thread_marked"] = thread_marked
+
+
 ## 7 — Ase value + breakdown + Ase EffectChip. Producers A, B, C, E.
 ## Deliberately excludes ekwan_awarded: B sets ase + breakdown but NOT ekwan. See #8.
 static func add_ledger(data: Dictionary, ase_awarded: int, reward_breakdown: Array) -> void:

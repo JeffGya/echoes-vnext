@@ -57,6 +57,54 @@ content_margin_right = 10.0
 content_margin_top = 8.0
 content_margin_bottom = 8.0
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
+bg_color = Color(0.239, 0.353, 0.278, 0.92)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.831, 0.686, 0.216, 1.0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+content_margin_left = 10.0
+content_margin_right = 34.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card_hover"]
+bg_color = Color(0.30, 0.43, 0.34, 0.95)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.831, 0.686, 0.216, 1.0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+content_margin_left = 10.0
+content_margin_right = 34.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card_focus"]
+draw_center = false
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.831, 0.686, 0.216, 1.0)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_left = 10
+corner_radius_bottom_right = 10
+expand_margin_left = 2.0
+expand_margin_top = 2.0
+expand_margin_right = 2.0
+expand_margin_bottom = 2.0
+
 [node name="BarkPopupLayer" type="Control"]
 layout_mode = 3
 anchors_preset = 15
@@ -150,3 +198,70 @@ layout_mode = 2
 size_flags_horizontal = 4
 script = ExtResource("2_bark_tail_script")
 color = Color(0.165, 0.180, 0.361, 0.88)
+
+[node name="BarkPopupCard" type="VBoxContainer" parent="."]
+mouse_filter = 2
+visible = false
+layout_mode = 0
+theme_override_constants/separation = 0
+
+[node name="BarkCardButton" type="Button" parent="BarkPopupCard"]
+custom_minimum_size = Vector2(96, 48)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_override_colors/font_color = Color(1.0, 0.973, 0.863, 1.0)
+theme_override_colors/font_hover_color = Color(1.0, 0.973, 0.863, 1.0)
+theme_override_colors/font_pressed_color = Color(1.0, 0.973, 0.863, 1.0)
+theme_override_colors/font_focus_color = Color(1.0, 0.973, 0.863, 1.0)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_card")
+theme_override_styles/hover = SubResource("StyleBoxFlat_card_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_card")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_card")
+theme_override_styles/focus = SubResource("StyleBoxFlat_card_focus")
+alignment = 0
+autowrap_mode = 3
+
+[node name="BarkCardClose" type="Control" parent="BarkPopupCard/BarkCardButton"]
+mouse_filter = 2
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -23.0
+offset_top = -9.0
+offset_right = -5.0
+offset_bottom = 9.0
+grow_horizontal = 0
+grow_vertical = 2
+
+[node name="Stroke1" type="Line2D" parent="BarkPopupCard/BarkCardButton/BarkCardClose"]
+points = PackedVector2Array(1.125, 1.125, 16.875, 16.875)
+width = 2.25
+default_color = Color(1.0, 0.973, 0.863, 1.0)
+begin_cap_mode = 2
+end_cap_mode = 2
+antialiased = true
+
+[node name="Stroke2" type="Line2D" parent="BarkPopupCard/BarkCardButton/BarkCardClose"]
+points = PackedVector2Array(1.125, 16.875, 16.875, 1.125)
+width = 2.25
+default_color = Color(1.0, 0.973, 0.863, 1.0)
+begin_cap_mode = 2
+end_cap_mode = 2
+antialiased = true
+
+[node name="BarkTailRow" type="Control" parent="BarkPopupCard"]
+mouse_filter = 2
+custom_minimum_size = Vector2(0, 9)
+layout_mode = 2
+
+[node name="BarkTail" type="Control" parent="BarkPopupCard/BarkTailRow"]
+mouse_filter = 2
+layout_mode = 0
+offset_right = 16.0
+offset_bottom = 9.0
+script = ExtResource("2_bark_tail_script")
+color = Color(0.239, 0.353, 0.278, 0.92)

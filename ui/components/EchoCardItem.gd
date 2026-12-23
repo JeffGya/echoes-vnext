@@ -28,6 +28,11 @@ const _SPIRIT_PANEL_STYLE: StyleBox = preload("res://ui/components/EchoCardSpiri
 # Mist Blue accent border applied only to the combat RECRUITED_ALLY slot. Authored declaratively
 # as a standalone StyleBox resource; script only toggles it on for the ally variant.
 const _ALLY_PANEL_STYLE: StyleBox = preload("res://ui/components/EchoCardAllyAccent.tres")
+# The empty health bar of those two cards: the colour a plain card shows, but opaque, so the board behind cannot darken it.
+const _DARK_HP_BACK: StyleBox = preload("res://ui/components/EchoCardDarkHpBack.tres")
+# The waiting ring takes its colour here (D-65): gold on an Echo card, ink on the parchment party card.
+const _WAIT_GOLD := Color(0.831, 0.686, 0.216, 1.0)
+const _WAIT_INK := Color(0.239, 0.157, 0.09, 1.0)
 
 @onready var hp_bar: ProgressBar     = %HpBar
 @onready var hp_label: Label         = %HpLabel
@@ -40,11 +45,31 @@ const _ALLY_PANEL_STYLE: StyleBox = preload("res://ui/components/EchoCardAllyAcc
 @onready var ally_badge: Label       = %AllyBadge
 @onready var companion_tag: Label    = %CompanionTag
 @onready var _stop_glyph: TextureRect = %StopGlyph
+@onready var _wait_ring: Panel = %WaitRing
+var _row_floor := 0.0
+@onready var _party_glyph_slot: Control = %PartyGlyphSlot
 @onready var party_label: Label = %PartyLabel
 @onready var _token_disc: Panel = %TokenDisc
 @onready var _portrait: ColorRect = %PortraitPanel
 @onready var _dim: ColorRect = %PortraitDim
 @onready var _chip: EmotionChip = %FeedbackChip
+@onready var _bond_tags: HBoxContainer = %BondTags
+@onready var _friend_tag: PanelContainer = %FriendTag
+@onready var _friend_tag_label: Label = %FriendTagLabel
+@onready var _rival_tag: PanelContainer = %RivalTag
+@onready var _rival_tag_label: Label = %RivalTagLabel
+@onready var _status_row: HBoxContainer = %StatusRow
+@onready var _body_margin: MarginContainer = %BodyMargin
+@onready var _body_row: HBoxContainer = %BodyRow
+@onready var _out_pill: PanelContainer = %OutPill
+@onready var _out_pill_label: Label = %OutPillLabel
+@onready var _out_pill_icon: TextureRect = %OutPillIcon
+@onready var _help_pill: PanelContainer = %HelpPill
+@onready var _help_pill_label: Label = %HelpPillLabel
+@onready var _name_row: HBoxContainer = %NameRow
+@onready var _help_pill_name: PanelContainer = %HelpPillName
+@onready var _help_pill_name_label: Label = %HelpPillNameLabel
+@onready var _portrait_rest: Color = _portrait.color
 
 var _actor_id: String = ""
 var _is_party := false
@@ -61,6 +86,27 @@ var _pulse: Tween
 var _glyph_pressed := false
 ## The snapshot's presentation timings, set by RealmShell. Read for the press feedback.
 var presentation: Dictionary = {}
+## Which pill the card shows: "" for none, "out" or "needs_help".
+var pill_kind := ""
+## How far the Out card sits below the others, in px. Set by RealmShell from a share of the logical height.
+var out_drop_px := 0.0
+const _OUT_PORTRAIT_MIX := 0.25
+const _OUT_HP_ALPHA := 0.7
+var _bond_tag_counts: Dictionary = {}
+var _on_dark := false
+var _full_name := ""
+var _fitting := false
+var _bond_levels: Array = []
+var _drop_held := false
+# How much of the Out drop shows, 0..1. Below 1 only while the drop is animated.
+var _drop_share := 1.0
+var _drop_tween: Tween
+## A card of the path screen takes focus, so Enter opens its details.
+var opens_details := false:
+	set(value):
+		opens_details = value
+		if value and focus_mode == Control.FOCUS_NONE:
+			focus_mode = Control.FOCUS_ALL
 # The status word the last snapshot gave (after any effect), and the word before it. The before word is only
 # valid in the frame that changed it: the shell holds it in that same call, or never.
 var _status := ""
@@ -89,17 +135,49 @@ var _hp_power := 3.0
 func _ready() -> void:
 	focus_exited.connect(queue_redraw)
 	focus_entered.connect(queue_redraw)
+	_status_row.resized.connect(_fit_row)
+	status_label.minimum_size_changed.connect(_fit_row)
+	name_label.resized.connect(_fit_name)
 	_pointer.space_held_fn = Callable(self, "_never")
 	_pointer.tap.connect(_on_pointer_tap)
 	gui_input.connect(_on_gui_input)
 	mouse_exited.connect(_release_glyph)
 	_motion = StopMarkMotion.new(_stop_glyph, self)
+	_party_glyph_slot.item_rect_changed.connect(_place_glyph)
+	item_rect_changed.connect(_place_glyph)
+	item_rect_changed.connect(_hold_out_drop)
 
-## Side of the stop glyph in px. The glyph keeps its 1 px inset from the card corner.
+## Side of the stop glyph in px.
 func set_stop_glyph_px(px: float) -> void:
 	_stop_glyph.custom_minimum_size = Vector2(px, px)
-	_stop_glyph.offset_right = _stop_glyph.offset_left + px
-	_stop_glyph.offset_bottom = _stop_glyph.offset_top + px
+	# The slot also holds the waiting ring, which reaches past the glyph on each side, so the ring never covers the label.
+	_party_glyph_slot.custom_minimum_size = Vector2(px + 2.0 * _ring_reach(), px)
+	_place_glyph()
+
+
+func _ring_reach() -> float:
+	return -_wait_ring.offset_left
+
+
+## An Echo's glyph sits at the bottom left corner, 1 px in. It goes further down only so far as the initials need.
+func _echo_glyph_top(card_h: float, px: float) -> float:
+	var font := portrait_label.get_theme_font("font")
+	var font_px := portrait_label.get_theme_font_size("font_size")
+	# The portrait is centred in the card, and the initials in the portrait.
+	var baseline := ceilf((card_h + font.get_ascent(font_px) - font.get_descent(font_px)) * 0.5)
+	return maxf(card_h - 1.0 - px, baseline)
+
+
+## The party card keeps a slot for the glyph beside the label, so the card does not change width when the mark appears.
+func _place_glyph() -> void:
+	var px := _stop_glyph.custom_minimum_size.x
+	var at := Vector2(1.0, _echo_glyph_top(size.y, px))
+	if _is_party:
+		at = _party_glyph_slot.global_position - global_position + Vector2(_ring_reach(), 0.0)
+	_stop_glyph.offset_right = at.x + px
+	_stop_glyph.offset_bottom = at.y + px
+	_stop_glyph.offset_left = at.x
+	_stop_glyph.offset_top = at.y
 
 
 ## Shows the stop glyph for `kind`, or hides it for "" or an unknown kind. Only a card that holds a
@@ -112,8 +190,9 @@ func set_stop_glyph(kind: String, accessible_name: String = "") -> void:
 	_stop_glyph.texture = tex
 	_stop_glyph.visible = tex != null
 	_stop_glyph.modulate = Color.WHITE
-	focus_mode = Control.FOCUS_ALL if tex != null or _is_party else Control.FOCUS_NONE
-	accessibility_name = party_label.text if _is_party else (accessible_name if tex != null else "")
+	_motion.wait(_wait_ring, false, presentation)
+	focus_mode = Control.FOCUS_ALL if tex != null or _is_party or opens_details else Control.FOCUS_NONE
+	accessibility_name = party_label.text if _is_party else (accessible_name if tex != null else _out_accessible_name())
 
 
 ## Same holder, new mark: the old shape fades out, the new one is swapped in unseen and settles at its beat.
@@ -141,6 +220,8 @@ func setup_party(label: String) -> void:
 	_is_party = true
 	_actor_id = ""
 	portrait_label.visible = false
+	_portrait.color = Color.TRANSPARENT
+	_party_glyph_slot.visible = true
 	_token_disc.visible = true
 	hp_bar.visible = false
 	name_label.visible = false
@@ -149,10 +230,232 @@ func setup_party(label: String) -> void:
 	party_label.text = label
 	focus_mode = Control.FOCUS_ALL
 	accessibility_name = label
+	_place_glyph()
+
+
+## "2 Trusted, 1 Tense": `levels` is data.party_preview[].bond_levels, in its order. The level names come from the snapshot.
+static func levels_line(levels: Array) -> String:
+	var parts: PackedStringArray = []
+	for g_v in levels:
+		if g_v is Dictionary:
+			parts.append("%d %s" % [int((g_v as Dictionary).get("count", 0)), str((g_v as Dictionary).get("tier_name", ""))])
+	return ", ".join(parts)
+
+
+## A card that shows a pill hides the bond tags.
+static func tags_hidden_by_pill(kind: String) -> bool:
+	return kind == "out" or kind == "needs_help"
+
+
+## `tags` is the row's bond_tags: { friend, rival }, a key only for a count above 0. A chip is an icon (a heart for friends,
+## crossed swords for rivals: the shape is the cue) and the count. The level counts (`levels`, the row's bond_levels) live in the
+## tooltip and the accessible name through tag_line(); the card never types a bond word.
+## Both sides show, friends first. When they do not fit beside the status word, both drop together (see _fit_row).
+func set_bond_tags(tags: Dictionary, levels: Array = []) -> void:
+	_bond_tag_counts = tags
+	_bond_levels = levels
+	var friends := int(tags.get("friend", 0))
+	var rivals := int(tags.get("rival", 0))
+	if friends > 0:
+		_friend_tag_label.text = str(friends)
+	if rivals > 0:
+		_rival_tag_label.text = str(rivals)
+	tooltip_text = tag_line()
+	if not _is_party and not has_stop_glyph():
+		accessibility_name = _out_accessible_name()
+	_fit_row()
+
+
+## The width the status row may use. It comes from the assigned card width, not from the row's own size: the row
+## grows with its content, so a measure of it would accept what it already holds.
+func _row_room() -> float:
+	if custom_minimum_size.x <= 0.0:
+		return _status_row.size.x
+	var chrome := get_theme_stylebox("panel").get_minimum_size().x + float(_body_margin.get_theme_constant("margin_left")) \
+		+ float(_body_margin.get_theme_constant("margin_right")) + _portrait.custom_minimum_size.x + float(_body_row.get_theme_constant("separation"))
+	return custom_minimum_size.x - chrome
+
+
+## The status word is never cut: what sits beside it yields when the row is too narrow. The Out pill loses its icon
+## first (the word stays). The Needs help pill sits beside the word, else on the name row when the first whole word of the
+## name leaves room for it, else it drops (the ring, the bar, the tooltip and the accessible name keep the cue). Tags drop together.
+func _fit_row() -> void:
+	if _fitting or _status_row == null:
+		return
+	_fitting = true
+	var friends := int(_bond_tag_counts.get("friend", 0)) > 0
+	var rivals := int(_bond_tag_counts.get("rival", 0)) > 0
+	var sep := float(_status_row.get_theme_constant("separation"))
+	var room := _row_room()
+	var measured := room >= 1.0 and _status_row.size.x >= 1.0
+	var left := room - (status_label.get_minimum_size().x if status_label.visible else 0.0)
+	_out_pill.visible = pill_kind == "out"
+	_out_pill_icon.visible = true
+	if _out_pill.visible and measured and left < sep + _out_pill.get_combined_minimum_size().x:
+		_out_pill_icon.visible = false
+	var help_wanted := pill_kind == "needs_help" and measured
+	var beside := help_wanted and sep + _help_pill.get_combined_minimum_size().x <= left
+	var on_name := false
+	if help_wanted and not beside and name_label.visible and not _full_name.is_empty():
+		var first := _full_name.split(" ", false)[0]
+		var first_w := name_label.get_theme_font("font").get_string_size(first, HORIZONTAL_ALIGNMENT_LEFT, -1, name_label.get_theme_font_size("font_size")).x
+		on_name = first_w + float(_name_row.get_theme_constant("separation")) + _help_pill_name.get_combined_minimum_size().x <= room
+	_help_pill.visible = beside
+	_help_pill_name.visible = on_name
+	# What a taller name row takes, the status row gives back (tags are hidden with this pill), so the card keeps its height.
+	var taken := maxf(0.0, _help_pill_name.get_combined_minimum_size().y - name_label.get_combined_minimum_size().y) if on_name else 0.0
+	_status_row.custom_minimum_size.y = maxf(0.0, _row_floor - taken)
+	# Friend and rival are equal: every present tag shows, or none does. The count stays in the tooltip and the accessible name.
+	var show_tags := false
+	if measured and not tags_hidden_by_pill(pill_kind) and (friends or rivals):
+		var gap := float(_bond_tags.get_theme_constant("separation"))
+		var need := (_friend_tag.get_combined_minimum_size().x if friends else 0.0) + (_rival_tag.get_combined_minimum_size().x if rivals else 0.0) \
+			+ (gap if friends and rivals else 0.0)
+		show_tags = sep + need <= left
+	var show_friend := show_tags and friends
+	var show_rival := show_tags and rivals
+	_friend_tag.visible = show_friend
+	_rival_tag.visible = show_rival
+	_bond_tags.visible = show_friend or show_rival
+	_fitting = false
+	_fit_name()
+
+
+## The name is never cut inside a word: trailing words shrink to an initial ("Emmanuel A."), then drop, until the line fits.
+## The first word always stays whole.
+## The full name stays in the tooltip and in display_name(). A single word wider than the room is the only case the label clips.
+func _fit_name() -> void:
+	var room := _row_room()
+	if _help_pill_name.visible:
+		room -= float(_name_row.get_theme_constant("separation")) + _help_pill_name.get_combined_minimum_size().x
+	if room < 1.0 or _full_name.is_empty():
+		return
+	var font := name_label.get_theme_font("font")
+	var font_size := name_label.get_theme_font_size("font_size")
+	var shown := fit_words(_full_name, room, func(t: String) -> float: return font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+	name_label.text = shown
+	name_label.tooltip_text = _full_name if shown != _full_name else ""
+
+
+## The longest form of `full` whose measured width fits `room`: the name, then trailing words as an initial, then the
+## first word alone. `measure` maps text to its width. Never cuts inside a word. Shared by the card and the choice bar.
+static func fit_words(full: String, room: float, measure: Callable) -> String:
+	var words := full.split(" ", false)
+	var shown := full
+	var k := words.size()
+	while k > 1 and float(measure.call(shown)) > room:
+		k -= 1
+		var parts := PackedStringArray()
+		for i in words.size():
+			parts.append(words[i] if i < k else words[i].substr(0, 1) + ".")
+		shown = " ".join(parts)
+	if words.size() > 1 and float(measure.call(shown)) > room:
+		shown = words[0]
+	return shown
+
+
+## Sets the pill the card shows and applies the hide rule again. "out" also gives the card the Out look:
+## ink edge, grey portrait, dim health, the pill and its drop. Colour alone is never the cue: the pill word is.
+func set_pill(kind: String) -> void:
+	pill_kind = kind
+	var out := kind == "out"
+	_out_pill.visible = out
+	_help_pill.visible = kind == "needs_help"
+	if kind == "needs_help":
+		_help_pill_label.text = StageWhyText.text("ui", "pill_needs_help")
+		_help_pill_name_label.text = _help_pill_label.text
+	theme_type_variation = &"EchoCardOut" if out else &""
+	_portrait.color = _out_portrait_color() if out else _portrait_rest
+	# self_modulate dims the bar only: the health text stays full ink, so it keeps its contrast (D-162).
+	hp_bar.self_modulate.a = _OUT_HP_ALPHA if out else 1.0
+	if out:
+		_out_pill_label.text = StageWhyText.text("ui", "pill_out")
+	accessibility_name = _out_accessible_name()
+	_fit_row()
+	_hold_out_drop()
+
+
+## The portrait with its hue taken out, mixed a quarter toward the card fill (the mockup's 75 percent grey).
+func _out_portrait_color() -> Color:
+	var grey := Color.from_hsv(0.0, 0.0, _portrait_rest.get_luminance())
+	var fill := (get_theme_stylebox("panel") as StyleBoxFlat).bg_color
+	return grey.lerp(Color(fill, 1.0), _OUT_PORTRAIT_MIX)
+
+
+## The card's spoken name: the name, the pill word and the side counts. "" for a plain card without tags.
+func _out_accessible_name() -> String:
+	var tags := tag_line()
+	if _is_party or (pill_kind == "" and tags.is_empty()):
+		return ""
+	var parts: PackedStringArray = [_full_name]
+	if pill_kind != "":
+		parts.append(_out_pill_label.text if pill_kind == "out" else _help_pill_label.text)
+	if not tags.is_empty():
+		parts.append(tags)
+	return ", ".join(parts)
+
+
+## The bond counts by level as one line. "" when the card has none.
+func tag_line() -> String:
+	return levels_line(_bond_levels)
+
+
+## Pill text and seat icon sides in px (a share of the logical height, set by RealmShell), and the drop of the Out card.
+func set_out_px(text_px: int, icon_px: float, drop_px: float) -> void:
+	_out_pill_label.add_theme_font_size_override("font_size", text_px)
+	_help_pill_label.add_theme_font_size_override("font_size", text_px)
+	_help_pill_name_label.add_theme_font_size_override("font_size", text_px)
+	_out_pill_icon.custom_minimum_size = Vector2(icon_px, icon_px)
+	out_drop_px = drop_px
+	_hold_row_height()
+	_hold_out_drop()
+
+
+## The parent container puts every card at the top of its row. The Out card sits lower, same size, so the
+## drop is written after each sort. Writing the same value again does nothing, so this cannot loop.
+func _hold_out_drop() -> void:
+	var want := out_drop_px * _drop_share if pill_kind == "out" else 0.0
+	if want == 0.0 and not _drop_held:
+		return
+	_drop_held = want != 0.0
+	if get_parent() is Container and position.y != want:
+		position.y = want
+
+
+## Tag text and icon size in px (a share of the logical height, set by RealmShell).
+func set_bond_tag_px(px: int, icon_px: float) -> void:
+	_friend_tag_label.add_theme_font_size_override("font_size", px)
+	_rival_tag_label.add_theme_font_size_override("font_size", px)
+	for tag: Control in [_friend_tag, _rival_tag]:
+		(tag.find_children("*", "TextureRect", true, false)[0] as Control).custom_minimum_size = Vector2(icon_px, icon_px)
+		# 3 px above and below the icon, so it does not fill its chip.
+		tag.custom_minimum_size.y = icon_px + 6.0
+	_hold_row_height()
+	_fit_row()
+
+
+## The status row keeps one height, chip shown or not, so a card does not grow when a tag or a pill appears. 24 holds the
+## largest tag (18 icon) and keeps the card at 76.
+func _hold_row_height() -> void:
+	var tallest := 24.0
+	for chip: Control in [_friend_tag, _rival_tag, _out_pill, _help_pill]:
+		tallest = maxf(tallest, chip.get_combined_minimum_size().y)
+	_row_floor = tallest
+	_status_row.custom_minimum_size.y = tallest
 
 
 func stop_glyph_rect() -> Rect2:
 	return _stop_glyph.get_global_rect()
+
+
+## The mark waits for the Keeper's answer: a ring round the glyph. Only a card that holds a glyph shows it.
+func set_stop_waiting(on: bool) -> void:
+	_wait_ring.self_modulate = _WAIT_INK if _is_party else _WAIT_GOLD
+	_motion.wait(_wait_ring, on and _stop_glyph.visible, presentation)
+
+
+func is_stop_waiting() -> bool:
+	return _wait_ring.visible
 
 
 func has_stop_glyph() -> bool:
@@ -196,6 +499,25 @@ func stop_motion() -> void:
 	stop_pulse()
 	_motion.stop()
 	settle_feedback()
+	_kill(_drop_tween)
+	_set_drop(1.0)
+
+
+## The Out look, with the card sliding down to its drop over `seconds` (mockup v4). Reduced motion: at once.
+func play_out_drop(seconds: float) -> void:
+	_kill(_drop_tween)
+	if StopMarkMotion.reduced or seconds <= 0.0:
+		set_pill("out")
+		return
+	_drop_share = 0.0
+	set_pill("out")
+	_drop_tween = create_tween()
+	_drop_tween.tween_method(_set_drop, 0.0, 1.0, seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _set_drop(share: float) -> void:
+	_drop_share = share
+	_hold_out_drop()
 
 
 ## An effect is about to fire: the card keeps the word it had, and the health from before when `hp_before` is given
@@ -381,7 +703,19 @@ func _set_hp_label(hp: int) -> void:
 
 func _show_status(status: String) -> void:
 	status_label.text = EmotionPresentation.display_name(status)
-	status_label.theme_type_variation = EmotionPresentation.text_theme(status)
+	status_label.theme_type_variation = &"RealmModalBody" if _on_dark else EmotionPresentation.text_theme(status)
+
+
+## The one place for the colours of a dark card. Only the ally and spirit cards override the panel, and their fill is dark.
+func _apply_card_colours() -> void:
+	_on_dark = has_theme_stylebox_override("panel")
+	name_label.theme_type_variation = &"RealmModalBody" if _on_dark else &""
+	if _on_dark:
+		hp_bar.add_theme_stylebox_override("background", _DARK_HP_BACK)
+	else:
+		hp_bar.remove_theme_stylebox_override("background")
+	if _status != "":
+		_show_status(_status)
 
 
 func _set_dim(q: float) -> void:
@@ -414,7 +748,7 @@ func actor_id() -> String:
 
 
 func display_name() -> String:
-	return name_label.text
+	return _full_name
 
 
 func _draw() -> void:
@@ -465,10 +799,13 @@ func setup(actor: Dictionary) -> void:
 	# Reset any accent stylebox left over from a prior setup_ally()/setup_spirit() call on a
 	# reused card instance, so a plain setup() is fully back to the default panel look.
 	remove_theme_stylebox_override("panel")
+	_apply_card_colours()
 
 	_actor_id = str(actor.get("id", ""))
 	var name_str := str(actor.get("name", "?"))
+	_full_name = name_str
 	name_label.text     = name_str
+	_fit_name()
 	portrait_label.text = name_str.substr(0, 2).to_upper()
 
 	if actor.has("hp") and actor.has("max_hp"):
@@ -497,6 +834,18 @@ func setup(actor: Dictionary) -> void:
 	# per-encounter ALLY badge below, which is applied via setup_ally() and never both at once.
 	ally_badge.visible = false
 	companion_tag.visible = str(actor.get("origin", "")) == "recruited_ally"
+	var tags_v: Variant = actor.get("bond_tags", {})
+	var levels_v: Variant = actor.get("bond_levels", [])
+	set_bond_tags(tags_v if tags_v is Dictionary else {}, levels_v if levels_v is Array else [])
+	# A benched Echo is drawn as the Out card. A row with no status field (the fight bar's benched row) shows no word: normalize() would invent one.
+	var benched := bool(actor.get("benched", false))
+	if benched:
+		status_label.visible = str(actor.get("emotional_status", "")).strip_edges() != ""
+		set_pill("out")
+	else:
+		status_label.visible = true
+		if pill_kind == "out":
+			set_pill("")
 
 ## Applies the base card bind, then promotes the card to the distinct GUIDE_SPIRIT ally
 ## slot: reveals the gold badge + objective-progress line and paints the gold accent border.
@@ -509,6 +858,7 @@ func setup_spirit(actor: Dictionary, progress_text: String) -> void:
 	progress_label.text    = progress_text
 	# Gold left-border accent — authored as EchoCardSpiritAccent.tres, toggled on here only.
 	add_theme_stylebox_override("panel", _SPIRIT_PANEL_STYLE)
+	_apply_card_colours()
 
 ## Applies the base card bind, then promotes the card to the combat RECRUITED_ALLY slot:
 ## reveals the Mist Blue "⊕ ALLY" badge and paints the Mist Blue accent border. Unlike the
@@ -519,3 +869,4 @@ func setup_ally(actor: Dictionary) -> void:
 	ally_badge.visible = true
 	# Mist Blue left-border accent — authored as EchoCardAllyAccent.tres, toggled on here only.
 	add_theme_stylebox_override("panel", _ALLY_PANEL_STYLE)
+	_apply_card_colours()

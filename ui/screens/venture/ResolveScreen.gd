@@ -41,6 +41,8 @@ const PacePresentation    := preload("res://ui/components/PacePresentation.gd")
 const PayoutCausePresentation := preload("res://ui/components/PayoutCausePresentation.gd")
 const CarriedHomePresentation := preload("res://ui/components/CarriedHomePresentation.gd")
 const StandoffPresentation := preload("res://ui/components/StandoffPresentation.gd")
+const ActorStatusLineScene := preload("res://ui/components/ActorStatusLine.tscn")
+const BondChangeRowScene := preload("res://ui/components/BondChangeRow.tscn")
 
 # Seconds. Pacing from the approved motion mockup (stage-flow-motion.html, Direction E).
 @export var home_start_delay: float = 0.5
@@ -58,6 +60,9 @@ const StandoffPresentation := preload("res://ui/components/StandoffPresentation.
 const LEDGER_SEEN_ACTION := { "type": "resolve.ledger.mark_seen" }
 ## Height of the compact card without an item row: the ResultCard offsets of ResolveScreen.tscn (-238 to 238).
 const CARD_BASE_HEIGHT := 476.0
+## CardMargin left and right (24 each), and the room a scroll bar takes.
+const BODY_SIDE_MARGINS := 48.0
+const SCROLLBAR_ROOM := 16.0
 ## Tile flow width used only while the row has no layout yet (size 0): the 680 card less its 24 unit side margins.
 const ITEM_WIDTH_FALLBACK := 632.0
 
@@ -78,6 +83,9 @@ const ITEM_WIDTH_FALLBACK := 632.0
 @onready var _objective_line:    Label         = %ObjectiveLine
 @onready var _intel_line:        Label         = %IntelLine
 @onready var _home_note:         Label         = %HomeNoteLabel
+@onready var _marked_row:        HBoxContainer = %MarkedRow
+@onready var _marked_icon:       TextureRect   = %MarkedIcon
+@onready var _marked_line:       Label         = %MarkedLine
 @onready var _thread_line:       Label         = %ThreadLine
 @onready var _rank_chip:         PanelContainer = %RankChip
 @onready var _enemies_chip:      PanelContainer = %EnemiesChip
@@ -115,6 +123,10 @@ const ITEM_WIDTH_FALLBACK := 632.0
 # CardContent — parent of all card sections, used for dynamic vow nodes.
 @onready var _card_content:            VBoxContainer = %CardContent
 # V2-VOW-002: vow outcome section nodes (authored in .tscn).
+@onready var _bond_section:            VBoxContainer = %BondChangesSection
+@onready var _bond_title:              Label         = %BondChangesTitle
+@onready var _bond_list:               VBoxContainer = %BondChangesList
+@onready var _bond_more:               Label         = %BondChangesMoreLabel
 @onready var _vow_section:             VBoxContainer = %VowOutcomeSection
 @onready var _vow_outcome_header:      Label         = %VowOutcomeHeader
 @onready var _vow_list:                VBoxContainer = %VowOutcomeList
@@ -133,13 +145,16 @@ var _ledger_open := false
 # the mark_seen dispatch, and that re-render must keep the ledger as the player left it.
 var _result_key: int = 0
 var _has_result_key := false
+var _same_result := false  ## the card being drawn is the one already shown (a re-render); no second pulse
 var _motion: Tween = null
 var _awaiting_seen := false
 var _motion_final: Callable = Callable()
 # The retreat and standoff cards have no body: the card shrinks to its header and button.
 var _compact_card := false
+var _above_bar := false  # a scout return card ends above the party bar, so its Echo cards show
 var _compact_size := Vector2(600, 320)
 var _item_lines := 0
+var _card_width := 680.0
 
 
 # ─────────────────────────────────────────────────────────────
@@ -154,6 +169,7 @@ func set_snapshot(snap: Dictionary) -> void:
 	var same_result := _has_result_key and key == _result_key
 	_has_result_key = true
 	_result_key = key
+	_same_result = same_result
 	_clear()
 	_render(data, snap.get("actions", {}))
 	_present_items(data, same_result)
@@ -185,6 +201,7 @@ func _clear() -> void:
 	_outcome_line.visible = false
 	_standoff_lines.visible = false
 	_compact_card = false
+	_above_bar = false
 	_body_viewport.visible = true
 	_header_separator.visible = true
 	_stop_motion()
@@ -193,6 +210,8 @@ func _clear() -> void:
 	_home_count.visible = false
 	_emotion_header.text = "Echo Emotion"
 	_story_lines.visible = false
+	_marked_row.visible = false
+	_emotion_list.remove_theme_constant_override("separation")
 	for line in [_change_line, _objective_line, _intel_line, _thread_line, _home_note]:
 		line.visible = false
 	_ase_total.remove_theme_font_size_override("font_size")
@@ -225,6 +244,11 @@ func _clear() -> void:
 	for child in _effects_rail.get_children():
 		child.queue_free()
 	_effects_rail.visible = false
+	_bond_section.visible = false
+	_bond_more.visible = false
+	for child in _bond_list.get_children():
+		_bond_list.remove_child(child)
+		child.queue_free()
 	# V2-VOW-002: reset template-based vow sections
 	_vow_section.visible = false
 	_vow_outcome_header.remove_theme_color_override("font_color")
@@ -238,7 +262,7 @@ func _clear() -> void:
 func _render(data: Dictionary, actions: Dictionary) -> void:
 	# V2-ECONOMY-001: scout_return path — partial Ase, no rank/vow/next_stage
 	var run_type := str(data.get("run_type", ""))
-	if run_type == "scout_return":
+	if run_type == "scout_return" or run_type == "all_benched":
 		_render_scout_return(data, actions)
 		return
 	if run_type == "standoff":
@@ -329,6 +353,9 @@ func _render(data: Dictionary, actions: Dictionary) -> void:
 			_bark_lbl.modulate.a = 0.0  # starts invisible for stagger animation
 			_emotion_list.add_child(_bark_lbl)
 			_bark_rows.append(_bark_lbl)
+
+	_add_out_rows(data)
+	_build_bond_changes(data)
 
 	# V2-VOICE-001: staggered fade-in of arrival bark labels (0.3s each, 0.6s stagger).
 	if not _bark_rows.is_empty():
@@ -438,16 +465,10 @@ func _render_situation_result(data: Dictionary, actions: Dictionary) -> void:
 
 func _populate_emotion_row_extras(row: Node, entry: Dictionary) -> void:
 	# Token: first letter of name, colored by direction
-	var token_label_node: Node = row.get_node_or_null("%TokenLabel")
-	if token_label_node is Label:
-		var name_str := str(entry.get("name", ""))
-		(token_label_node as Label).text = name_str.left(1).to_upper() if not name_str.is_empty() else "?"
-	var token_circle: Node = row.get_node_or_null("TokenCircle")
-	if token_circle is PanelContainer:
-		(token_circle as PanelContainer).self_modulate = _token_color_for_direction(
-			str(entry.get("direction", "")),
-			str(entry.get("tag", ""))
-		)
+	var token_node: Node = row.get_node_or_null("TokenCircle")
+	if token_node is EchoToken:
+		(token_node as EchoToken).set_echo(str(entry.get("name", "")),
+			_token_color_for_direction(str(entry.get("direction", "")), str(entry.get("tag", ""))))
 
 	# Direction cue label
 	var dir_node: Node = row.get_node_or_null("%DirectionCueLabel")
@@ -696,7 +717,8 @@ func _build_midstage(data: Dictionary) -> void:
 	_thread_line.visible = data.get("thread_whole", false) == true
 	var lines: Array = [_change_line, _objective_line, _intel_line, _thread_line].filter(func(l: Label) -> bool: return l.visible)
 	_story_lines.visible = not lines.is_empty()
-	var nodes: Array = _echo_rows() + lines
+	var out_rows: Array = _emotion_list.get_children().filter(func(n: Node) -> bool: return n is ActorStatusLine)
+	var nodes: Array = _echo_rows() + out_rows + lines
 	if nodes.is_empty() or StopMarkMotion.reduced or not is_inside_tree():
 		return
 	_motion_final = func() -> void:
@@ -956,7 +978,8 @@ func _render_contact_result(data: Dictionary, actions: Dictionary) -> void:
 # ─────────────────────────────────────────────────────────────
 
 func _render_scout_return(data: Dictionary, actions: Dictionary) -> void:
-	_banner.text = "Scout Return"
+	var all_benched := str(data.get("run_type", "")) == "all_benched"
+	_banner.text = CarriedHomePresentation.RETREAT_TITLE if all_benched else "Scout Return"
 	_banner.add_theme_color_override("font_color", Color("#315E6D"))  # Deep Mist Blue on warm panel
 
 	var intel := int(data.get("intel_count", 0))
@@ -977,21 +1000,17 @@ func _render_scout_return(data: Dictionary, actions: Dictionary) -> void:
 	_outcome_line.text = settle_text
 	_outcome_line.visible = not settle_text.is_empty()
 
-	# Actor preview — show name + emotional state (no pre/post arc on scout return)
-	var actors_v: Variant = data.get("actors", [])
-	var actors: Array = actors_v if actors_v is Array else []
-	for actor_v in actors:
-		if not actor_v is Dictionary:
-			continue
-		var actor: Dictionary = actor_v
-		var nm := str(actor.get("name", ""))
-		var es := str(actor.get("emotional_status", ""))
-		var lbl := Label.new()
-		lbl.text = "%s — [%s]" % [nm, EmotionPresentation.display_name(es)] if es != "" else nm
-		if es != "":
-			lbl.theme_type_variation = EmotionPresentation.text_theme(es)
-		lbl.add_theme_font_size_override("font_size", 14)
-		_emotion_list.add_child(lbl)
+	# Actor preview: name and emotional state on every row; no arc on a scout return.
+	for actor in _actor_rows(data):
+		_add_actor_line(actor)
+
+	_above_bar = true
+	if all_benched:
+		_change_line.text = CarriedHomePresentation.ALL_BENCHED_LINE
+		_change_line.visible = true
+		_marked_line.text = CarriedHomePresentation.THREAD_MARKED_LINE
+		_marked_row.visible = data.get("thread_marked", false) == true
+		_story_lines.visible = true
 
 	if actions.has("cta.continue"):
 		var act_v: Variant = actions["cta.continue"]
@@ -999,6 +1018,82 @@ func _render_scout_return(data: Dictionary, actions: Dictionary) -> void:
 			_sanctum_action = act_v
 			_sanctum_button.text    = str(act_v.get("label", "Return to Sanctum"))
 			_sanctum_button.visible = true
+
+
+func _actor_rows(data: Dictionary) -> Array:
+	var rows_v: Variant = data.get("actors", [])
+	var rows: Array = []
+	if rows_v is Array:
+		for row_v in (rows_v as Array):
+			if row_v is Dictionary:
+				rows.append(row_v)
+	return rows
+
+
+func _add_actor_line(actor: Dictionary, show_token: bool = false) -> void:
+	var line := ActorStatusLineScene.instantiate() as ActorStatusLine
+	_emotion_list.add_child(line)
+	line.set_actor(str(actor.get("name", "")), str(actor.get("emotional_status", "")), actor.get("out", false) == true)
+	if show_token:
+		line.show_token(_token_color_for_direction("", ""))
+	_apply_out_sizes()
+
+
+## A fight gives a benched Echo no seat, so core appends her row (D-110, D-112): read `out`, never `faction`.
+func _add_out_rows(data: Dictionary) -> void:
+	for actor in _actor_rows(data):
+		if actor.get("out", false) == true:
+			_add_actor_line(actor, true)
+
+
+## The fight card's changed pairs (D-115). No key, no section and no title.
+func _build_bond_changes(data: Dictionary) -> void:
+	var rows_v: Variant = data.get("bond_changes", null)
+	if not (rows_v is Array) or (rows_v as Array).is_empty():
+		return
+	_bond_title.text = StageWhyText.text("ui", "resolve_bonds_title")
+	for change_v in (rows_v as Array):
+		if change_v is Dictionary:
+			var row := BondChangeRowScene.instantiate() as BondChangeRow
+			_bond_list.add_child(row)
+			row.set_change(change_v, _same_result)
+	var more := int(data.get("bond_changes_more", 0))
+	_bond_more.visible = more > 0
+	_bond_more.text = StageWhyText.text("ui", "bond_choice_close_more").replace("{n}", str(more))
+	_bond_section.visible = _bond_list.get_child_count() > 0
+	_apply_bond_sizes()
+
+
+## Bond row height, reason text and row gap as shares of the logical height; the reason wraps at the card body width (D-111 Q8).
+func _apply_bond_sizes() -> void:
+	var height := _logical_height()
+	var row_px := ShareSize.px({}, "bond_row", height, 0.0667, 48.0, 64.0)
+	var reason_px := int(ShareSize.px({}, "bond_reason_text", height, 0.0194, 14.0, 16.0))
+	var wrap_px := maxf(0.0, _card_width - BODY_SIDE_MARGINS - SCROLLBAR_ROOM)
+	_bond_list.add_theme_constant_override("separation", int(ShareSize.px({}, "bond_row_gap", height, 0.0111, 6.0, 12.0)))
+	for child in _bond_list.get_children():
+		if child is BondChangeRow:
+			(child as BondChangeRow).set_sizes(row_px, reason_px, wrap_px)
+
+
+func _logical_height() -> float:
+	var size_v: Variant = _layout.get("logical_size", Vector2(1280, 720))
+	return (size_v as Vector2).y if size_v is Vector2 else 720.0
+
+
+## Out pill text, row gap and the marked-Thread icon as shares of the logical height (D-111 Q8: literals, no config).
+func _apply_out_sizes() -> void:
+	var height := _logical_height()
+	var has_out := false
+	for child in _emotion_list.get_children():
+		if child is ActorStatusLine:
+			(child as ActorStatusLine).set_pill_text_px(int(ShareSize.px({}, "out_pill_text", height, 0.0194, 14.0, 14.0)))
+			(child as ActorStatusLine).set_token_px(ShareSize.px({}, "out_token", height, 0.0306, 22.0, 22.0))
+			has_out = has_out or (child as ActorStatusLine).is_out()
+	if has_out:
+		_emotion_list.add_theme_constant_override("separation", int(ShareSize.px({}, "out_row_gap", height, 0.0111, 6.0, 12.0)))
+	var icon := ShareSize.px({}, "marked_icon", height, 0.0389, 24.0, 32.0)
+	_marked_icon.custom_minimum_size = Vector2(icon, icon)
 
 
 # ─────────────────────────────────────────────────────────────
@@ -1199,6 +1294,8 @@ func _item_line_count() -> int:
 func _apply_profile_size() -> void:
 	if _result_card == null or _body_viewport == null:
 		return
+	_apply_out_sizes()
+	_apply_bond_sizes()
 	var profile: StringName = _layout.get("profile", &"compact")
 	if _compact_card:
 		_set_result_card_size(_compact_size)
@@ -1219,6 +1316,25 @@ func _apply_profile_size() -> void:
 		_:
 			_set_result_card_size(Vector2(680, CARD_BASE_HEIGHT + items_grow))
 			_body_viewport.custom_minimum_size = Vector2(0, 210.0 + items_grow)
+	if _above_bar:
+		_fit_above_bar()
+
+## Moves the card up, and takes height from the body only if it must, so it ends above the party bar (`bottom_bar_height`, from
+## the shell). The gap under the card is the safe margin.
+func _fit_above_bar() -> void:
+	var bar := float(_layout.get("bottom_bar_height", 0.0))
+	if bar <= 0.0:
+		return
+	var screen_h: float = (_layout.get("logical_size", size) as Vector2).y
+	var top := float(_safe_frame.get_theme_constant("margin_top"))
+	var bottom := float(_safe_frame.get_theme_constant("margin_bottom"))
+	var height := _result_card.offset_bottom - _result_card.offset_top
+	var room := screen_h - bar - bottom - top
+	var fitted := minf(height, room)
+	var from_centre := floorf((room - fitted) * 0.5) - (screen_h - top - bottom) * 0.5
+	_result_card.offset_top = from_centre
+	_result_card.offset_bottom = from_centre + fitted
+	_body_viewport.custom_minimum_size.y -= height - fitted
 
 ## Card growth for `lines` lines of item tiles: `line_units` each, at most `room` (the safe frame less the base
 ## card), never below 0. The card body scrolls for the rest. Pure.
@@ -1229,6 +1345,7 @@ static func grow_for(lines: int, line_units: float, room: float) -> float:
 
 
 func _set_result_card_size(card_size: Vector2) -> void:
+	_card_width = card_size.x
 	_result_card.offset_left = -card_size.x * 0.5
 	_result_card.offset_top = -card_size.y * 0.5
 	_result_card.offset_right = card_size.x * 0.5

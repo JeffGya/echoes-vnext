@@ -17,8 +17,9 @@ static func display_name(status: String) -> String:
 	return normalize(status).capitalize()
 
 
+## The bright status colour, for dots, fills and tokens. Words use text_theme().
 static func color(status: String) -> Color:
-	return LIVING_TREE_THEME.get_color(&"font_color", text_theme(status))
+	return LIVING_TREE_THEME.get_color(&"font_color", StringName("EmotionStatus%s" % display_name(status)))
 
 
 ## `neutral_border` picks the flash variation: the same fill and label, a neutral grey border instead of the word's own.
@@ -31,4 +32,4 @@ static func chip_label_theme(status: String) -> StringName:
 
 
 static func text_theme(status: String) -> StringName:
-	return StringName("EmotionStatus%s" % display_name(status))
+	return StringName("EmotionStatusInk%s" % display_name(status))

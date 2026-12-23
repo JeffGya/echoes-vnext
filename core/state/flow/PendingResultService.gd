@@ -507,7 +507,13 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 			_copy_dict(stored.get("objective_state", {}))
 		)
 	if stored.has("actors"):
-		ResolveSnapshotBuilder.add_actors(data, _copy_array(stored.get("actors", [])))
+		var actor_rows := _copy_array(stored.get("actors", []))
+		# Health reads back from JSON as float.
+		for row_v in actor_rows:
+			for key: String in ["hp", "current_hp", "max_hp"]:
+				if row_v is Dictionary and (row_v as Dictionary).has(key):
+					(row_v as Dictionary)[key] = int((row_v as Dictionary)[key])
+		ResolveSnapshotBuilder.add_actors(data, actor_rows)
 	if stored.has("ase_awarded"):
 		ResolveSnapshotBuilder.add_ledger(
 			data,
@@ -518,8 +524,15 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 		# Live value: the stored copy may predate the player's first look at a ledger.
 		ResolveSnapshotBuilder.add_ledger_seen(data, SaveSchema.ledger_seen(flow_ctx.save_data))
 	if stored.has("stage_payout_rows"):
+		var payout_rows: Array = _copy_array(stored.get("stage_payout_rows", []))
+		for row_v in payout_rows:  # a save file read gives floats; the live memo row holds ints
+			if row_v is Dictionary and str((row_v as Dictionary).get("cause", "")) == "rescue_lost":
+				var memo: Dictionary = (row_v as Dictionary).get("params", {})
+				memo["lost_ase"] = int(memo.get("lost_ase", 0))
+				memo["lost_ekwan"] = int(memo.get("lost_ekwan", 0))
+				(row_v as Dictionary)["delta"] = int((row_v as Dictionary).get("delta", 0))
 		ResolveSnapshotBuilder.add_stage_payout(
-			data, _copy_array(stored.get("stage_payout_rows", [])),
+			data, payout_rows,
 			int(stored.get("stage_payout_ase", 0)), int(stored.get("stage_payout_ekwan", 0)))
 	if stored.has("ekwan_awarded"):
 		ResolveSnapshotBuilder.add_ekwan(data, int(stored.get("ekwan_awarded", 0)))
@@ -577,6 +590,15 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 			_copy_array(stored.get("calmed_names", [])),
 			bool(stored.get("fight_returns", true))
 		)
+	if stored.has("bond_changes"):
+		var bond_rows: Array = _copy_array(stored.get("bond_changes", []))
+		for row_v in bond_rows:  # a save file read gives floats; the live card holds ints
+			if row_v is Dictionary:
+				(row_v as Dictionary)["tier_from"] = int((row_v as Dictionary).get("tier_from", 0))
+				(row_v as Dictionary)["tier_to"] = int((row_v as Dictionary).get("tier_to", 0))
+		ResolveSnapshotBuilder.add_bond_changes(data, bond_rows, int(stored.get("bond_changes_more", 0)))
+	if stored.has("thread_marked"):
+		ResolveSnapshotBuilder.add_forced_leave(data, bool(stored.get("thread_marked", false)))
 	if stored.has("pickup_result"):
 		ResolveSnapshotBuilder.add_pickup_result(data, _copy_dict(stored.get("pickup_result", {})))
 	if stored.has("role"):

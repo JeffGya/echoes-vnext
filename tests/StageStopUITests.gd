@@ -1,12 +1,12 @@
 extends RefCounted
 class_name StageStopUITests
 
-## V2-DIRECTIVE-002 B+C frontend, structure and data only: the stop glyph, the party card, the why card,
+## V2-DIRECTIVE-002 B+C frontend, structure and data only: the stop glyph, the party card, the popover's Why section,
 ## the step row, the Directive badge and the presentation reads. Each test mounts the real .tscn.
 
 const RealmShellScene := preload("res://ui/shells/RealmShell.tscn")
 const StageScene := preload("res://ui/screens/venture/StageExploreScreen.tscn")
-const WhyCardScene := preload("res://ui/components/StageWhyCard.tscn")
+const WhySectionScene := preload("res://ui/components/WhySection.tscn")
 const CardScene := preload("res://ui/components/EchoCardItem.tscn")
 const PARTY: Array[String] = ["Ama", "Kofi", "Yaa"]
 
@@ -16,6 +16,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/glyph_on_named_card_for_all_seven_kinds", Callable(StageStopUITests, "_t_glyph_per_kind"))
 	runner.register_test("stage_stop_ui/glyph_matches_by_id_when_names_repeat", Callable(StageStopUITests, "_t_glyph_by_id"))
 	runner.register_test("stage_stop_ui/glyph_on_party_card_when_no_echo_named", Callable(StageStopUITests, "_t_party_glyph_alone"))
+	runner.register_test("stage_stop_ui/echo_card_glyph_and_tags_have_room", Callable(StageStopUITests, "_t_echo_glyph_and_tag_room"))
+	runner.register_test("stage_stop_ui/echo_card_glyph_moves_no_card", Callable(StageStopUITests, "_t_echo_glyph_moves_no_card"))
 	runner.register_test("stage_stop_ui/no_mark_without_a_stop_kind", Callable(StageStopUITests, "_t_no_mark_without_kind"))
 	runner.register_test("stage_stop_ui/why_card_has_no_digit_and_no_id", Callable(StageStopUITests, "_t_why_card_clean"))
 	runner.register_test("stage_stop_ui/why_card_unknown_token_shows_nothing", Callable(StageStopUITests, "_t_why_unknown_token"))
@@ -30,7 +32,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/motion_mark_hidden_until_beat_then_tappable", Callable(StageStopUITests, "_t_motion_shell_mark"))
 	runner.register_test("stage_stop_ui/motion_press_and_pulse_values", Callable(StageStopUITests, "_t_motion_press_pulse"))
 	runner.register_test("stage_stop_ui/motion_leaves_snapshot_untouched_and_frees_tweens", Callable(StageStopUITests, "_t_motion_no_leak"))
-	runner.register_test("stage_stop_ui/party_card_first_pinned_gap_32_echo_cards_scroll", Callable(StageStopUITests, "_t_party_pinned"))
+	runner.register_test("stage_stop_ui/party_card_first_gap_12_whole_party_fits_the_band", Callable(StageStopUITests, "_t_party_pinned"))
 	runner.register_test("stage_stop_ui/glyph_on_exactly_one_card_seven_kinds_both_cases", Callable(StageStopUITests, "_t_glyph_one_card"))
 	runner.register_test("stage_stop_ui/party_card_tap_rules", Callable(StageStopUITests, "_t_party_tap"))
 	runner.register_test("stage_stop_ui/cards_never_shift_when_glyph_shows_or_hides", Callable(StageStopUITests, "_t_no_shift"))
@@ -38,11 +40,14 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/advance_ready_when_walk_ends_beats_never_block", Callable(StageStopUITests, "_t_lock_walk_end"))
 	runner.register_test("stage_stop_ui/press_in_stop_beats_cuts_them_one_advance", Callable(StageStopUITests, "_t_press_in_beats"))
 	runner.register_test("stage_stop_ui/step_row_crossed_is_budget_minus_commitment_depth", Callable(StageStopUITests, "_t_step_row_depth"))
-	runner.register_test("stage_stop_ui/glyph_sits_on_portrait_top_left_corner", Callable(StageStopUITests, "_t_glyph_corner"))
-	runner.register_test("stage_stop_ui/why_card_above_icon_inside_safe_area_above_advance_bar", Callable(StageStopUITests, "_t_why_place"))
+	runner.register_test("stage_stop_ui/glyph_sits_on_portrait_corner_party_glyph_beside_label", Callable(StageStopUITests, "_t_glyph_corner"))
+	runner.register_test("stage_stop_ui/path_bar_sanctum_left_advance_right_sizes_by_share", Callable(StageStopUITests, "_t_path_bar"))
+	runner.register_test("stage_stop_ui/party_card_fitted_share_height_glyph_slot_holds_width", Callable(StageStopUITests, "_t_party_card_fitted"))
+	runner.register_test("stage_stop_ui/top_left_card_has_no_panel_outlined_text_vignette_by_share", Callable(StageStopUITests, "_t_hud_bare"))
+	runner.register_test("stage_stop_ui/why_popover_above_holder_tail_on_holder_inside_safe_area", Callable(StageStopUITests, "_t_why_place"))
 	runner.register_test("stage_stop_ui/overlay_opens_after_the_mark_lands", Callable(StageStopUITests, "_t_overlay_after_mark"))
-	runner.register_test("stage_stop_ui/token_tap_closes_open_why_card", Callable(StageStopUITests, "_t_token_tap_closes"))
-	runner.register_test("stage_stop_ui/hidden_shell_closes_why_card_and_leaves_cancel", Callable(StageStopUITests, "_t_hidden_shell"))
+	runner.register_test("stage_stop_ui/token_tap_closes_open_why_popover", Callable(StageStopUITests, "_t_token_tap_closes"))
+	runner.register_test("stage_stop_ui/hidden_shell_closes_popover_and_leaves_cancel", Callable(StageStopUITests, "_t_hidden_shell"))
 	runner.register_test("stage_stop_ui/token_tap_rules", Callable(StageStopUITests, "_t_token_tap_rules"))
 	runner.register_test("stage_stop_ui/same_holder_old_glyph_fades_then_new_settles", Callable(StageStopUITests, "_t_same_holder_fade"))
 	runner.register_test("stage_stop_ui/no_directive_id_literal_in_ui", Callable(StageStopUITests, "_t_no_directive_literal"))
@@ -82,6 +87,9 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/unstable_hold_gets_its_own_line", Callable(StageStopUITests, "_t_unstable_hold"))
 	runner.register_test("stage_stop_ui/held_up_mark_on_party_card", Callable(StageStopUITests, "_t_held_up_party"))
 	runner.register_test("stage_stop_ui/pick_ignores_underscore_tokens", Callable(StageStopUITests, "_t_pick_underscore"))
+	runner.register_test("stage_stop_ui/answered_bond_stop_shows_no_glyph_waiting_one_on_party_card", Callable(StageStopUITests, "_t_answered_bond_no_glyph"))
+	runner.register_test("stage_stop_ui/party_wait_ring_clears_the_label_inside_the_card", Callable(StageStopUITests, "_t_party_ring_clear"))
+	runner.register_test("stage_stop_ui/token_shadow_is_the_mockup_ellipse", Callable(StageStopUITests, "_t_token_shadow"))
 
 
 static func _mount(scene: PackedScene, view_size := Vector2i(1280, 720)) -> Array:
@@ -126,7 +134,7 @@ static func _cards(shell: Control) -> Array:
 
 
 static func _t_scenes_load() -> Dictionary:
-	for scene in [RealmShellScene, StageScene, WhyCardScene, CardScene]:
+	for scene in [RealmShellScene, StageScene, WhySectionScene, CardScene]:
 		var m := _mount(scene)
 		var ok: bool = m[1] != null
 		m[0].free()
@@ -183,6 +191,86 @@ static func _t_party_glyph_alone() -> Dictionary:
 	return { "ok": ok, "error": "the party card must hold the glyph alone, at least 48 x 48" }
 
 
+## An Echo's own card draws a larger stop glyph at its bottom left corner and stays 76 high; a bond tag keeps room around its icon.
+## Mutations: give the Echo card the party glyph size, or drop the tag chip's minimum height -> red. Put the glyph back at the
+## top left, place it 1 px inside at every size (initials covered), always clip the scroll (cut at 1080), or move it in settle -> red.
+static func _t_echo_glyph_and_tag_room() -> Dictionary:
+	var glyphs := [28.0, 36.0, 46.0]
+	var overlaps := [Vector2(23, 11), Vector2(31, 14), Vector2(40, 14)]
+	for i in 3:
+		var size: Vector2 = [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)][i]
+		var snap := _party_snap("capacity_spent", "Echo 1", 3)
+		# A real path card has a health bar, which makes it 76 high.
+		for row: Dictionary in snap["data"]["party_preview"]:
+			row.merge({ "hp": 10, "max_hp": 12 })
+		(snap["data"]["party_preview"] as Array)[0]["bond_tags"] = { "friend": 2 }
+		var m := BondChoiceBarUITests._shell(size, snap)
+		var shell := m[1] as RealmShell
+		_settle_layout(shell)
+		var holder := _cards(shell)[1] as EchoCardItem
+		var glyph := holder.stop_glyph_rect()
+		var box := holder.get_global_rect()
+		if not holder.has_stop_glyph() or glyph.size.x != glyphs[i] or absf(holder.size.y - 76.0) > 0.5:
+			return _fail(m, "%s: glyph %s, want %s on a 76 card %s" % [str(size), str(glyph), str(glyphs[i]), str(holder.size)])
+		if absf(glyph.position.x - box.position.x - 1.0) > 0.5 or glyph.end.y < box.end.y - 1.5:
+			return _fail(m, "%s: glyph %s must sit at the bottom left corner of %s" % [str(size), str(glyph), str(box)])
+		var label := holder.get_node("%PortraitLabel") as Label
+		var font := label.get_theme_font("font")
+		var px := label.get_theme_font_size("font_size")
+		var baseline := label.get_global_rect().get_center().y + (font.get_ascent(px) - font.get_descent(px)) * 0.5
+		var covered := glyph.intersection((holder.get_node("%PortraitPanel") as Control).get_global_rect()).size
+		if glyph.position.y < baseline - 0.5 or (covered - overlaps[i]).length() > 1.0:
+			return _fail(m, "%s: glyph top %s below the initials %s, portrait overlap %s, want %s" % [str(size), str(glyph.position.y), str(baseline), str(covered), str(overlaps[i])])
+		# Name, status word, tags and pill all sit in the info column.
+		if glyph.end.x > (holder.name_label.get_parent().get_parent() as Control).get_global_rect().position.x:
+			return _fail(m, "%s: glyph %s must stay left of the info column" % [str(size), str(glyph)])
+		var clip := (shell.get_node("%EchoBarScroll") as Control).get_global_rect()
+		var cut := (shell.get_node("%EchoBarScroll") as Control).clip_contents and not clip.grow(0.5).encloses(glyph)
+		if cut or glyph.end.y > size.y or glyph.position.x < 0.0:
+			return _fail(m, "%s: glyph %s clipped by the bar %s or off the screen" % [str(size), str(glyph), str(clip)])
+		var mark := holder.get_node("%StopGlyph") as Control
+		var placed := Vector2(mark.offset_left, mark.offset_top)
+		holder.settle_stop_glyph({})
+		if Vector2(mark.offset_left, mark.offset_top) != placed or mark.pivot_offset != mark.size * 0.5:
+			return _fail(m, "%s: the mark beat must land on the corner, about its own centre" % str(size))
+		var card := _cards(shell)[0] as EchoCardItem
+		var tag := card.get_node("%FriendTag") as Control
+		var icon := tag.find_children("*", "TextureRect", true, false)[0] as Control
+		if tag.custom_minimum_size.y < icon.custom_minimum_size.y + 6.0:
+			return _fail(m, "%s: the tag %s must leave room around its icon %s" % [str(size), str(tag.custom_minimum_size.y), str(icon.custom_minimum_size.y)])
+		# A 960 card has no room for tags beside the status word.
+		if size.y >= 700.0 and not tag.visible:
+			return _fail(m, "%s: a card with no pill shows its tag, card %s" % [str(size), str(card.size)])
+		m[0].free()
+	return { "ok": true }
+
+
+## The stop glyph on an Echo card moves no card: the party card and the Echo cards keep one rectangle with and without it,
+## and the party card stays centred on the Echo cards' row. Mutations: grow the bar frame, or a card, for the glyph -> red.
+static func _t_echo_glyph_moves_no_card() -> Dictionary:
+	for size: Vector2 in [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]:
+		for inset in [0.0, 48.0]:
+			var seen: Array = []
+			var where := "%s inset %d" % [str(size), int(inset)]
+			for named in ["", "Echo 1"]:
+				var snap := _party_snap("capacity_spent", named, 3)
+				for row: Dictionary in snap["data"]["party_preview"]:
+					row.merge({ "hp": 10, "max_hp": 12 })
+				var m := BondChoiceBarUITests._shell(size, snap)
+				var shell := m[1] as RealmShell
+				shell.set_layout({ "profile": &"standard", "logical_size": size, "safe_insets": Vector4(inset, inset, inset, inset) })
+				_settle_layout(shell)
+				var party := (shell.get_node("%PartyCard") as Control).get_global_rect()
+				var frame := (shell.get_node("%EchoBarFrame") as Control).get_global_rect()
+				seen.append([party] + _cards(shell).map(func(c: Node) -> Rect2: return (c as Control).get_global_rect()))
+				if absf(party.get_center().y - frame.get_center().y) > 1.0 or party.end.y > size.y - inset + 0.5:
+					return _fail(m, "%s named '%s': party card %s must stay centred in the bar %s, above the inset" % [where, named, str(party), str(frame)])
+				m[0].free()
+			if seen[0] != seen[1]:
+				return { "ok": false, "error": "%s: cards moved with the Echo glyph: %s vs %s" % [where, str(seen[0]), str(seen[1])] }
+	return { "ok": true }
+
+
 static func _settle_layout(shell: Control) -> void:
 	for pass_index in range(4):
 		shell.propagate_notification(Control.NOTIFICATION_RESIZED)
@@ -219,28 +307,21 @@ static func _t_party_pinned() -> Dictionary:
 					return _fail(m, "%s: the party card must be the first child of the bar frame" % where)
 				if not card.visible or not view.encloses(rect):
 					return _fail(m, "%s: party card %s outside view %s" % [where, str(rect), str(view)])
-				if rect.size.x < 160.0 or rect.size.x > 176.0 or absf(rect.size.y - 58.0) > 1.0:
-					return _fail(m, "%s: party card must be about 168 x 58, got %s" % [where, str(rect.size)])
-				if absf((first.position.x - rect.end.x) - 32.0) > 1.0:
-					return _fail(m, "%s: gap to the first Echo card must be 32, got %f" % [where, first.position.x - rect.end.x])
-				if not is_equal_approx(rect.position.y, first.position.y):
-					return _fail(m, "%s: party card must sit on the card row" % where)
-				var scrolls := scroll.get_h_scroll_bar().max_value > scroll.get_h_scroll_bar().page + 0.5
-				if (count == 5) != scrolls:
-					return _fail(m, "%s: the Echo cards must scroll only with 5 Echoes" % where)
-				if scrolls:
-					scroll.scroll_horizontal = 400
-					_settle_layout(shell)
-					if card.get_global_rect() != rect:
-						return _fail(m, "%s: the party card moved when the Echo cards scrolled" % where)
-					if absf(rect.position.x - frame.get_global_rect().position.x) > 0.5:
-						return _fail(m, "%s: a scrolling party must pin the party card at the frame left edge" % where)
-					scroll.scroll_horizontal = 0
+				if rect.size.x < 150.0 or rect.size.x > 176.0 or absf(rect.size.y - 52.0) > 1.0:
+					return _fail(m, "%s: party card must be about 161 x 52, got %s" % [where, str(rect.size)])
+				# Mockup v4 (D-94): one 12-unit gap, the cards narrow so the whole party fits the band; no scroll bar at 1280x720.
+				if absf((first.position.x - rect.end.x) - 12.0) > 1.0:
+					return _fail(m, "%s: gap to the first Echo card must be 12, got %f" % [where, first.position.x - rect.end.x])
+				if absf(rect.get_center().y - frame.get_global_rect().get_center().y) > 1.0:
+					return _fail(m, "%s: party card must be centred in the bar" % where)
+				if scroll.get_h_scroll_bar().visible or (_cards(shell).back() as Control).get_global_rect().end.x > view.end.x + 0.5:
+					return _fail(m, "%s: the whole party fits the band without a scroll bar" % where)
 				for c in _cards(shell):
-					if (c as Control).size.x < 280.0 - 0.1:
-						return _fail(m, "%s: card under 280 wide" % where)
-				if (_bar_gap(shell) != 16.0):
-					return _fail(m, "%s: Echo cards must sit 16 apart" % where)
+					var want := 280.0 if count <= 3 else PathHudSizes.card_width({}, 720.0, float(shell.get("_frame_width")) - rect.size.x - 12.0, count, 12.0)
+					if absf((c as Control).size.x - want) > 0.5 or want < 176.0:
+						return _fail(m, "%s: card %s wide, want %s (280 when the party fits, else narrower, floor 176)" % [where, str((c as Control).size.x), str(want)])
+				if (_bar_gap(shell) != 12.0):
+					return _fail(m, "%s: Echo cards must sit 12 apart" % where)
 	m[0].free()
 	return { "ok": true }
 
@@ -271,10 +352,12 @@ static func _t_glyph_one_card() -> Dictionary:
 	return { "ok": true }
 
 
+## The Why section (D-96, Jeff 2026-12-18) sits in the popover of the card that holds the glyph, first; with no glyph, the party card holds the
+## last journey entry. A card without it shows Bonds only; the party card without it opens nothing.
 static func _t_party_tap() -> Dictionary:
 	var m := _mount(RealmShellScene)
 	var shell := m[1] as RealmShell
-	var why := shell.get_node("%StageWhyCard") as StageWhyCard
+	var pop := shell.get_node("%EchoPopover") as EchoPopover
 	var party := shell.get_node("%PartyCard") as EchoCardItem
 	var cases := {
 		"glyph on the party card": [_party_snap("capacity_spent", "", 3), true],
@@ -290,15 +373,16 @@ static func _t_party_tap() -> Dictionary:
 		_feed(shell, cases[name][0])
 		_settle_layout(shell)
 		party.card_pressed.emit("")
-		if why.is_open() != cases[name][1]:
-			return _fail(m, "%s: the why card open state must be %s" % [name, str(cases[name][1])])
-		if why.is_open():
-			var rect := why.get_global_rect()
-			if absf(rect.get_center().x - party.get_global_rect().get_center().x) > 1.0 and rect.position.x > 17.0:
-				return _fail(m, "%s: the why card must sit above the party card" % name)
+		if pop.is_open() != cases[name][1]:
+			return _fail(m, "%s: the party popover open state must be %s" % [name, str(cases[name][1])])
+		if pop.is_open():
+			if pop.section_titles() != [StageWhyText.text("ui", "popover_why_title")] or pop.header_name() != party.party_label.text:
+				return _fail(m, "%s: the party popover holds the Why section only, got %s" % [name, str(pop.section_titles())])
+			if absf(pop.tail_rect().get_center().x - party.get_global_rect().get_center().x) > 1.0 or pop.frame_rect().end.y > party.get_global_rect().position.y:
+				return _fail(m, "%s: the popover must sit above the party card, its tail on the card centre" % name)
 			party.card_pressed.emit("")
-			if why.is_open():
-				return _fail(m, "%s: a second tap must close the card" % name)
+			if pop.is_open():
+				return _fail(m, "%s: a second tap must close the popover" % name)
 	_feed(shell, _party_snap("capacity_spent", "Echo 1", 3))
 	_settle_layout(shell)
 	var named: EchoCardItem
@@ -306,19 +390,20 @@ static func _t_party_tap() -> Dictionary:
 		if (c as EchoCardItem).has_stop_glyph():
 			named = c
 	shell.call("_on_echo_card_pressed", "e1", named)
-	var rect := why.get_global_rect()
-	if not why.is_open() or absf(rect.get_center().x - named.get_global_rect().get_center().x) > 1.0:
-		return _fail(m, "a tap on the named card must open the why card above that card")
+	var why_bonds := [StageWhyText.text("ui", "popover_why_title"), StageWhyText.text("ui", "popover_bonds_title")]
+	if not pop.is_open() or pop.section_titles() != why_bonds or absf(pop.tail_rect().get_center().x - named.get_global_rect().get_center().x) > 1.0:
+		return _fail(m, "a tap on the named card must open its popover above that card, Why first then Bonds: %s" % str(pop.section_titles()))
 	shell.call("_on_echo_card_pressed", "e1", named)
-	if why.is_open():
-		return _fail(m, "a second tap on the named card must close the card")
+	if pop.is_open():
+		return _fail(m, "a second tap on the named card must close the popover")
 	var other: EchoCardItem = _cards(shell)[0] if _cards(shell)[0] != named else _cards(shell)[2]
 	shell.call("_on_echo_card_pressed", other.actor_id(), other)
-	if why.is_open():
-		return _fail(m, "a card without a glyph must not open the why card")
+	if not pop.is_open() or pop.section_titles() != [StageWhyText.text("ui", "popover_bonds_title")]:
+		return _fail(m, "a card without the glyph opens its popover with no Why section: %s" % str(pop.section_titles()))
+	pop.hide_now()
 	party.card_pressed.emit("")
-	if not why.is_open():
-		return _fail(m, "named stop: the party card has no mark but the last entry exists, so it opens")
+	if pop.is_open():
+		return _fail(m, "named stop: the Why sits on the named card, so the party card has nothing to open")
 	m[0].free()
 	return { "ok": true }
 
@@ -377,18 +462,24 @@ static func _t_glyph_corner() -> Dictionary:
 		var glyph := holder.stop_glyph_rect()
 		var portrait := (holder.get_node("%PortraitPanel") as Control).get_global_rect()
 		var name_left := portrait.end.x
-		if glyph.size.x != 24.0 or glyph.size.y != 24.0:
-			error = "glyph must be 24 px at 1280x720 (3 percent is 21.6, floor 24), got %s" % str(glyph.size)
-		elif glyph.get_center().distance_to(portrait.position) > 14.0 or glyph.get_center().x > portrait.get_center().x:
-			error = "glyph centre %s must sit near the top-left portrait corner %s" % [str(glyph.get_center()), str(portrait.position)]
-		elif not holder.get_global_rect().encloses(glyph):
-			error = "glyph must stay inside the card"
+		# An Echo's own card: 5 percent of 720. The party card: the snapshot default, floor 24.
+		var side := 24.0 if holder == shell.get_node("%PartyCard") else 36.0
+		if glyph.size.x != side or glyph.size.y != side:
+			error = "glyph must be %s px at 1280x720, got %s" % [str(side), str(glyph.size)]
+		elif holder == shell.get_node("%PartyCard"):
+			var label := (holder.get_node("%PartyLabel") as Control).get_global_rect()
+			if glyph.position.x < label.position.x or glyph.get_center().y < label.position.y or glyph.get_center().y > label.end.y:
+				error = "party glyph %s must sit beside the party label %s" % [str(glyph), str(label)]
+		elif glyph.get_center().x > portrait.get_center().x or glyph.get_center().y < portrait.get_center().y:
+			error = "glyph centre %s must sit at the bottom left of the portrait %s" % [str(glyph.get_center()), str(portrait)]
 		if error != "":
 			break
 	m[0].free()
 	return { "ok": error == "", "error": error }
 
 
+## The popover that holds the Why section sits above the glyph holder (its tail on the holder centre), inside the safe area, with the
+## popover gap and tail between it and the card. It is the shared Echo popover: an overlay over the action row, as in mockup v4.
 static func _t_why_place() -> Dictionary:
 	for view_size in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
 		for count in [3, 5]:
@@ -403,32 +494,33 @@ static func _t_why_place() -> Dictionary:
 				shell.set_snapshot(snap)
 				_settle_layout(shell)
 				shell.call("_on_stop_beat", &"mark")
-				var card := shell.get_node("%StageWhyCard") as StageWhyCard
-				var screen := shell.get("_active_overlay") as Control
-				var holder := shell.get("_stop_holder") as Control
+				var pop := shell.get_node("%EchoPopover") as EchoPopover
+				var holder := shell.get("_stop_holder") as EchoCardItem
 				var where := "%s party %d source %s" % [str(view_size), count, source]
 				if holder == null:
 					return _fail(m, "%s: no mark holder" % where)
 				match source:
-					"party", "named": shell.call("_toggle_why", holder)
+					"party", "named": shell.call("_toggle_popover", holder)
 					_: shell.call("_on_why_requested")
-				if not card.is_open():
-					return _fail(m, "%s: the card did not open" % where)
-				var rect := card.get_global_rect()
+				if not pop.is_open() or shell.get("_popover_card") != holder or pop.section_titles().is_empty() \
+						or pop.section_titles()[0] != StageWhyText.text("ui", "popover_why_title"):
+					return _fail(m, "%s: the holder's popover did not open with the Why section first" % where)
+				var h := float(view_size.y)
+				var gap := ShareSize.px({}, "echo_popover_gap", h, 0.0111, 6.0, 12.0)
+				var tail := ShareSize.px({}, "echo_popover_tail", h, 0.0125, 9.0, 14.0)
+				var rect := pop.frame_rect()
 				var icon := holder.get_global_rect()
-				var bar_top: float = screen.call("advance_bar_top")
 				var safe := Rect2(Vector2(16, 16), Vector2(view_size) - Vector2(32, 32))
-				var centred := absf(rect.get_center().x - icon.get_center().x) < 1.0
-				var clamped := absf(rect.position.x - safe.position.x) < 1.0 or absf(rect.end.x - safe.end.x) < 1.0
 				var error := ""
-				if absf(rect.end.y - (bar_top - 8.0)) > 1.0:
-					error = "bottom %f must be 8 px above the Advance bar top %f" % [rect.end.y, bar_top]
-				elif not (centred or clamped):
-					error = "card centre %f must match icon centre %f" % [rect.get_center().x, icon.get_center().x]
+				if absf(rect.end.y + tail + gap - icon.position.y) > 1.0:
+					error = "frame bottom %f + tail %f + gap %f must meet the card top %f" % [rect.end.y, tail, gap, icon.position.y]
+				elif absf(pop.tail_rect().get_center().x - icon.get_center().x) > 1.0:
+					error = "tail centre %f must match the holder centre %f" % [pop.tail_rect().get_center().x, icon.get_center().x]
 				elif not safe.encloses(rect):
-					error = "card %s outside the safe area" % str(rect)
-				elif rect.intersects((screen.get_node("%AdvanceButton") as Control).get_global_rect()) or rect.intersects((screen.get_node("%ReturnButton") as Control).get_global_rect()):
-					error = "card covers the Advance or Return button"
+					error = "popover %s outside the safe area" % str(rect)
+				elif rect.size.y > h * 0.5 or pop.get_node("%Scroll").get_v_scroll_bar().visible:
+					# A wrapped row measured at width 0 made the popover fill the screen; the Why rows are short.
+					error = "popover %s is taller than half the screen or scrolls" % str(rect.size)
 				if error != "":
 					return _fail(m, "%s: %s" % [where, error])
 				m[0].free()
@@ -438,7 +530,7 @@ static func _t_why_place() -> Dictionary:
 static func _t_token_tap_rules() -> Dictionary:
 	var m := _mount(RealmShellScene)
 	var shell := m[1] as RealmShell
-	var card := shell.get_node("%StageWhyCard") as StageWhyCard
+	var card := shell.get_node("%EchoPopover") as EchoPopover
 	var empty := _snap("", "")
 	empty["data"]["travel_why"] = {}
 	var cases := {
@@ -451,7 +543,9 @@ static func _t_token_tap_rules() -> Dictionary:
 		shell.call("_on_why_requested")
 		if card.is_open() != cases[name][1]:
 			return _fail(m, "token tap, %s: open state must be %s" % [name, str(cases[name][1])])
-		card.close()
+		if card.is_open() and (shell.get("_popover_card") != shell.get_node("%PartyCard") or card.section_titles() != [StageWhyText.text("ui", "popover_why_title")]):
+			return _fail(m, "token tap, %s: the party card's popover with the Why section must open" % name)
+		card.hide_now()
 	m[0].free()
 	return { "ok": true }
 
@@ -459,7 +553,7 @@ static func _t_token_tap_rules() -> Dictionary:
 static func _t_token_tap_closes() -> Dictionary:
 	var m := _mount(RealmShellScene)
 	var shell := m[1] as RealmShell
-	var card := shell.get_node("%StageWhyCard") as StageWhyCard
+	var card := shell.get_node("%EchoPopover") as EchoPopover
 	_feed(shell, _snap("capacity_spent", ""))
 	shell.call("_on_why_requested")
 	if not card.is_open():
@@ -471,7 +565,7 @@ static func _t_token_tap_closes() -> Dictionary:
 	shell.call("_input", press)
 	shell.call("_on_why_requested")
 	if card.is_open():
-		return _fail(m, "second token tap (press closes, release taps) must leave the card closed")
+		return _fail(m, "second token tap (press closes, release taps) must leave the popover closed")
 	m[0].free()
 	return { "ok": true }
 
@@ -479,14 +573,14 @@ static func _t_token_tap_closes() -> Dictionary:
 static func _t_hidden_shell() -> Dictionary:
 	var m := _mount(RealmShellScene)
 	var shell := m[1] as RealmShell
-	var card := shell.get_node("%StageWhyCard") as StageWhyCard
+	var card := shell.get_node("%EchoPopover") as EchoPopover
 	_feed(shell, _snap("capacity_spent", ""))
 	shell.call("_on_why_requested")
 	if not card.is_open():
 		return _fail(m, "the card must open before the shell is hidden")
 	shell.visible = false  # AppRoot hides non-target shells the same way
 	if card.is_open():
-		return _fail(m, "hiding the shell must close the why card")
+		return _fail(m, "hiding the shell must close the popover")
 	var cancel := InputEventAction.new()
 	cancel.action = "ui_cancel"
 	cancel.pressed = true
@@ -557,10 +651,10 @@ const _WHY_ROWS: Array[String] = ["%RowCause", "%RowPurpose", "%RowRoute", "%Row
 
 
 static func _t_why_card_clean() -> Dictionary:
-	var m := _mount(WhyCardScene)
-	var card := m[1] as StageWhyCard
+	var m := _mount(WhySectionScene)
+	var card := m[1] as WhySection
 	for echo in ["", "Ama"]:
-		card.open({ "cause": "echo", "purpose_family": "read", "route_character": "skirted", "stop_kind": "paused_to_read",
+		card.fill({ "cause": "echo", "purpose_family": "read", "route_character": "skirted", "stop_kind": "paused_to_read",
 			"named_echo_name": echo, "echo_reason_class": "fear" if echo != "" else "" })
 		var shown := 0
 		for text in _visible_texts(card):
@@ -577,7 +671,7 @@ static func _t_why_card_clean() -> Dictionary:
 					return _fail(m, "empty row visible: " + row)
 		if shown > 4 or shown == 0:
 			return _fail(m, "rows shown: %d" % shown)
-	card.open({ "cause": "echo", "purpose_family": "advance", "route_character": "direct", "named_echo_name": "Ama", "echo_reason_class": "fear",
+	card.fill({ "cause": "echo", "purpose_family": "advance", "route_character": "direct", "named_echo_name": "Ama", "echo_reason_class": "fear",
 		"hazard_note": "burned", "hazard_log": "missed_burning", "known_slowing": true })
 	var worst := 0
 	for row in _WHY_ROWS:
@@ -593,9 +687,9 @@ static func _t_why_card_clean() -> Dictionary:
 
 
 static func _t_why_unknown_token() -> Dictionary:
-	var m := _mount(WhyCardScene)
-	var card := m[1] as StageWhyCard
-	card.open({ "cause": "e_0142", "purpose_family": "_status", "route_character": "7", "stop_kind": "nope", "named_echo_name": "", "echo_reason_class": "" })
+	var m := _mount(WhySectionScene)
+	var card := m[1] as WhySection
+	card.fill({ "cause": "e_0142", "purpose_family": "_status", "route_character": "7", "stop_kind": "nope", "named_echo_name": "", "echo_reason_class": "" })
 	var texts := _visible_texts(card).filter(func(t: String) -> bool: return not t.is_empty() and t != "✕")
 	m[0].free()
 	return { "ok": texts.is_empty(), "error": "unknown tokens must show nothing, got %s" % str(texts) }
@@ -947,7 +1041,7 @@ static func _t_motion_shell_mark() -> Dictionary:
 		if (card as EchoCardItem).has_stop_glyph():
 			holder = card
 	var glyph := holder.get_node("%StopGlyph") as Control
-	var why := shell.get_node("%StageWhyCard") as StageWhyCard
+	var why := shell.get_node("%EchoPopover") as EchoPopover
 	if glyph.modulate.a != 0.0:
 		return _fail(m, "the mark must be invisible before its beat")
 	holder.card_pressed.emit(holder.actor_id())
@@ -958,8 +1052,8 @@ static func _t_motion_shell_mark() -> Dictionary:
 	if settle == null or not settle.is_valid():
 		return _fail(m, "the mark must settle on its beat")
 	holder.card_pressed.emit(holder.actor_id())
-	if not why.is_open():
-		return _fail(m, "a tap must open the why card from the first visible frame")
+	if not why.is_open() or why.section_titles().is_empty() or why.section_titles()[0] != StageWhyText.text("ui", "popover_why_title"):
+		return _fail(m, "a tap must open the popover with its Why section from the first visible frame")
 	settle.custom_step(0.239)
 	var over := glyph.scale.x
 	settle.custom_step(0.5001)
@@ -1048,7 +1142,7 @@ static func _t_no_svg_glyph() -> Dictionary:
 
 static func _t_glyph_filter() -> Dictionary:
 	var card := CardScene.instantiate() as Control
-	var why := WhyCardScene.instantiate() as Control
+	var why := WhySectionScene.instantiate() as Control
 	var ok: bool = (card.get_node("%StopGlyph") as TextureRect).texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS \
 		and (why.get_node("%HeaderGlyph") as TextureRect).texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	card.free()
@@ -1307,8 +1401,10 @@ const _GLYPH_TOKENS := { "glyph_card_share": 0.03, "glyph_card_floor_px": 24.0, 
 
 ## Hand-computed round(share x height), then floor and cap. Card: 540 -> 16.2 floor 24; 720 -> 21.6 floor 24; 864 -> 25.92 -> 26;
 ## 1080 -> 32.4 -> 26 (cap 26; 32.4 is above it). Mutation: drop the floor clamp in StopGlyphs.size_px -> 540 gives 16 -> red.
+## The Echo card has its own size, not from the config: 5 percent, floor 28, cap 46.
 static func _t_card_glyph_share() -> Dictionary:
 	var want := { 540: 24.0, 720: 24.0, 864: 26.0, 1080: 26.0, 1500: 26.0 }
+	var want_echo := { 540: 28.0, 720: 36.0, 864: 43.0, 1080: 46.0, 1500: 46.0 }
 	for h in want:
 		var m := _mount(RealmShellScene)
 		var shell := m[1] as RealmShell
@@ -1320,12 +1416,19 @@ static func _t_card_glyph_share() -> Dictionary:
 		var got := (shell.get_node("%PartyCard") as EchoCardItem).stop_glyph_rect().size
 		var echo_got: Vector2 = (_cards(shell)[0] as EchoCardItem).get_node("%StopGlyph").custom_minimum_size
 		m[0].free()
-		if got != Vector2(want[h], want[h]) or echo_got != Vector2(want[h], want[h]):
-			return { "ok": false, "error": "height %d: party glyph %s, Echo glyph %s, wanted %s" % [h, str(got), str(echo_got), str(want[h])] }
+		if got != Vector2(want[h], want[h]) or echo_got != Vector2(want_echo[h], want_echo[h]):
+			return { "ok": false, "error": "height %d: party glyph %s want %s, Echo glyph %s want %s" % [h, str(got), str(want[h]), str(echo_got), str(want_echo[h])] }
 	return { "ok": true }
 
 
-## Why card: 540 -> 21.6 floor 28; 720 -> 28.8 -> 29; 864 -> 34.56 -> 35; 1080 -> 43.2 cap 40.
+## The glyph opens the party card's popover and reads its Why section header glyph.
+static func _why_glyph(shell: RealmShell) -> Vector2:
+	shell.call("_toggle_popover", shell.get_node("%PartyCard"))
+	var why := (shell.get_node("%EchoPopover") as EchoPopover).section_content(0) as WhySection
+	return (why.get_node("%HeaderGlyph") as Control).custom_minimum_size if why != null else Vector2.ZERO
+
+
+## Why section glyph: 540 -> 21.6 floor 28; 720 -> 28.8 -> 29; 864 -> 34.56 -> 35; 1080 -> 43.2 cap 40.
 ## Mutation: swap the why floor and cap keys in StopGlyphs.size_px -> 1080 gives 43 -> red.
 static func _t_why_glyph_share() -> Dictionary:
 	var want := { 540: 28.0, 720: 29.0, 864: 35.0, 1080: 40.0, 1500: 40.0 }
@@ -1336,7 +1439,7 @@ static func _t_why_glyph_share() -> Dictionary:
 		var snap := _party_snap("held_up", "", 3)
 		snap["data"]["presentation"] = _GLYPH_TOKENS.duplicate()
 		_feed(shell, snap)
-		var got := (shell.get_node("%StageWhyCard/Margin/Column/Header/HeaderGlyph") as Control).custom_minimum_size
+		var got := _why_glyph(shell)
 		m[0].free()
 		if got != Vector2(want[h], want[h]):
 			return { "ok": false, "error": "height %d: why glyph %s, wanted %s" % [h, str(got), str(want[h])] }
@@ -1368,7 +1471,7 @@ static func _t_glyph_config_read() -> Dictionary:
 		snap["data"]["presentation"] = (c[1] as Dictionary).duplicate()
 		_feed(shell, snap)
 		var card_got: Vector2 = (shell.get_node("%PartyCard") as EchoCardItem).get_node("%StopGlyph").custom_minimum_size
-		var why_got: Vector2 = (shell.get_node("%StageWhyCard/Margin/Column/Header/HeaderGlyph") as Control).custom_minimum_size
+		var why_got: Vector2 = _why_glyph(shell)
 		m[0].free()
 		if card_got != Vector2(c[2], c[2]) or why_got != Vector2(c[3], c[3]):
 			return { "ok": false, "error": "height %d config %s: card glyph %s wanted %s, why glyph %s wanted %s" % [c[0], str(c[1]), str(card_got), str(c[2]), str(why_got), str(c[3])] }
@@ -1432,9 +1535,9 @@ static func _t_hazard_approved() -> Dictionary:
 
 ## The text of the one row that holds a hazard line, or "<hidden>". The rows are positional, so the label is not the test.
 static func _hazard_row(note: String, named: String) -> String:
-	var m := _mount(WhyCardScene)
-	var card := m[1] as StageWhyCard
-	card.open({ "cause": "terrain", "purpose_family": "advance", "route_character": "direct", "stop_kind": "held_up",
+	var m := _mount(WhySectionScene)
+	var card := m[1] as WhySection
+	card.fill({ "cause": "terrain", "purpose_family": "advance", "route_character": "direct", "stop_kind": "held_up",
 		"named_echo_name": named, "echo_reason_class": "", "hazard_note": note })
 	var all := ["spots bad ground", "Nobody saw", "given way", "restricts", "burns", "shifts"]
 	var out := "<hidden>"
@@ -1514,9 +1617,9 @@ const _PREVIEW: Array = [{ "id": "e_a", "name": "Ama" }, { "id": "e_k", "name": 
 
 ## The visible, non-empty row texts of a why card opened on `why` (the close mark is not a row).
 static func _rows_of(why: Dictionary) -> Array[String]:
-	var m := _mount(WhyCardScene)
-	var card := m[1] as StageWhyCard
-	card.open(why)
+	var m := _mount(WhySectionScene)
+	var card := m[1] as WhySection
+	card.fill(why)
 	var out: Array[String] = []
 	for t in _visible_texts(card):
 		if not t.is_empty() and t != "\u2715":
@@ -1644,8 +1747,8 @@ static func _t_worst_case_rows() -> Dictionary:
 	var r := _expect_rows(rows, want, "worst case")
 	if not r["ok"]:
 		return r
-	var m := _mount(WhyCardScene)
-	var count: int = (m[1] as StageWhyCard).get("_rows").size()
+	var m := _mount(WhySectionScene)
+	var count: int = (m[1] as WhySection).get("_rows").size()
 	m[0].free()
 	return { "ok": count == 7, "error": "the card needs 7 row labels for 6 rows plus the dropped slot, has %d" % count }
 
@@ -1723,3 +1826,163 @@ static func _t_has_entry() -> Dictionary:
 	var ok := not StageWhyText.has_entry({ "cause": "", "known_slowing": false, "hazard_log": "", "beat_missed": true, "noticing_name": "Ama", "hazard_log_echo_id": "e_k" }) \
 		and StageWhyText.has_entry({ "known_slowing": true }) and StageWhyText.has_entry({ "hazard_log": "missed_binding" })
 	return { "ok": ok, "error": "has_entry must ignore false flags and the derived beat keys" }
+
+
+## Logical sizes the three supported windows give: 960x540 compact, 1280x720 standard, 1920x1080 wide (scaled to 1536x864).
+const _LOGICAL: Array[Vector2i] = [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(1536, 864)]
+## Expected [primary height, quiet height, Advance width, Return width, party card height] for each size above. At 540 the share (38.9)
+## is below the 48 floor; the card content (40 + 2 x 4) is 48 too since the card margins match the mockup's 76 card (D-96).
+const _PATH_SIZES: Array = [[56.0, 48.0, 160.0, 140.0, 48.0], [56.0, 48.0, 170.0, 150.0, 52.0], [56.0, 56.0, 204.0, 180.0, 62.0]]
+
+
+## Return (quiet, left) then the slot, then Advance (right). Sizes follow the share, floor and cap at each size; every target is 48 or more.
+static func _t_path_bar() -> Dictionary:
+	for i in range(_LOGICAL.size()):
+		var m := _mount(StageScene, _LOGICAL[i])
+		var screen := m[1] as Control
+		screen.call("set_layout", { "profile": &"standard", "logical_size": Vector2(_LOGICAL[i]), "safe_insets": Vector4.ZERO })
+		SanctumLayoutTests._force_control_layout(screen)
+		var bar := screen.get_node("%ActionBar") as Control
+		var ret := screen.get_node("%ReturnButton") as Button
+		var adv := screen.get_node("%AdvanceButton") as Button
+		var slot := screen.get_node("%BarSlot") as Control
+		var want: Array = _PATH_SIZES[i]
+		var where := str(_LOGICAL[i])
+		var error := ""
+		if not (ret.get_index() < slot.get_index() and slot.get_index() < adv.get_index()):
+			error = "%s: bar order must be Return, slot, Advance" % where
+		elif ret.theme_type_variation != &"ButtonQuietOutline":
+			error = "%s: Return must be the quiet outline button" % where
+		elif adv.custom_minimum_size != Vector2(want[2], want[0]) or ret.custom_minimum_size != Vector2(want[3], want[1]):
+			error = "%s: Advance %s Return %s, want %s and %s" % [where, str(adv.custom_minimum_size), str(ret.custom_minimum_size), str(Vector2(want[2], want[0])), str(Vector2(want[3], want[1]))]
+		elif ret.custom_minimum_size.y < 48.0 or adv.custom_minimum_size.y < 56.0:
+			error = "%s: touch targets below 48 and 56" % where
+		elif ret.get_global_rect().position.x > adv.get_global_rect().position.x - 8.0 - ret.get_global_rect().size.x:
+			error = "%s: Return must sit left of Advance with 8 or more between" % where
+		elif absf(adv.get_global_rect().end.x - bar.get_global_rect().end.x) > 0.5 or absf(ret.get_global_rect().position.x - bar.get_global_rect().position.x) > 0.5:
+			error = "%s: Return must touch the left edge and Advance the right edge of the bar" % where
+		m[0].free()
+		if error != "":
+			return { "ok": false, "error": error }
+	return { "ok": true }
+
+
+## The party card is as high as its share says and as wide as its content. The glyph slot keeps the width when the mark shows.
+static func _t_party_card_fitted() -> Dictionary:
+	for i in range(_LOGICAL.size()):
+		var m := _mount(RealmShellScene, _LOGICAL[i])
+		var shell := m[1] as RealmShell
+		shell.set_layout({ "profile": &"standard", "logical_size": Vector2(_LOGICAL[i]), "safe_insets": Vector4.ZERO })
+		var card := shell.get_node("%PartyCard") as EchoCardItem
+		var widths: Array[float] = []
+		for kind in ["", "capacity_spent"]:
+			_feed(shell, _party_snap(kind, "", 3))
+			_settle_layout(shell)
+			widths.append(card.get_global_rect().size.x)
+		var want_h: float = (_PATH_SIZES[i] as Array)[4]
+		var label := card.get_node("%PartyLabel") as Label
+		var error := ""
+		if absf(card.get_global_rect().size.y - want_h) > 0.5:
+			error = "%s: party card height %f, want %f" % [str(_LOGICAL[i]), card.get_global_rect().size.y, want_h]
+		elif widths[0] != widths[1] or widths[0] > 200.0 or widths[0] < 48.0:
+			error = "%s: party card width %s must be fitted (under 200) and the same with and without the mark" % [str(_LOGICAL[i]), str(widths)]
+		elif not label.visible or label.get_global_rect().size.x < 20.0:
+			error = "%s: the party label must not be clipped away" % str(_LOGICAL[i])
+		elif card.get_global_rect().size.y < 48.0:
+			error = "%s: party card below the 48 touch target" % str(_LOGICAL[i])
+		m[0].free()
+		if error != "":
+			return { "ok": false, "error": error }
+	return { "ok": true }
+
+
+## Expected [vignette width, vignette height, outline px] at each size above (share 0.778 and 0.264 of height, floors 480 and 150, caps 840 and 285; outline 0.0028 of height, floor 2, cap 4).
+const _HUD_SIZES: Array = [[480.0, 150.0, 2], [560.0, 190.0, 2], [672.0, 228.0, 2]]
+
+
+## The top-left card has an empty panel, cream outlined text and a soft vignette sized by share; the vignette ignores the pointer.
+static func _t_hud_bare() -> Dictionary:
+	var theme := load("res://assets/theme/LivingTreeSystem.tres") as Theme
+	for i in range(_LOGICAL.size()):
+		var m := _mount(StageScene, _LOGICAL[i])
+		var screen := m[1] as Control
+		screen.call("set_layout", { "profile": &"standard", "logical_size": Vector2(_LOGICAL[i]), "safe_insets": Vector4.ZERO })
+		screen.call("set_snapshot", _snap("", ""))
+		SanctumLayoutTests._force_control_layout(screen)
+		var strip := screen.get_node("HudStrip") as PanelContainer
+		var vig := screen.get_node("%HudVignette") as Control
+		var turn := screen.get_node("%TurnLabel") as Label
+		var want: Array = _HUD_SIZES[i]
+		var where := str(_LOGICAL[i])
+		var error := ""
+		if not (theme.get_stylebox("panel", strip.theme_type_variation) is StyleBoxEmpty):
+			error = "%s: the top-left card must have no panel background" % where
+		elif theme.get_color("font_color", turn.theme_type_variation).get_luminance() < 0.85 or theme.get_color("font_outline_color", turn.theme_type_variation).get_luminance() > 0.2:
+			error = "%s: the text must be cream with a dark outline" % where
+		elif turn.get_theme_constant("outline_size") != int(want[2]):
+			error = "%s: outline %d px, want %d" % [where, turn.get_theme_constant("outline_size"), int(want[2])]
+		elif not vig.visible or vig.mouse_filter != Control.MOUSE_FILTER_IGNORE or vig.get_index() > strip.get_index():
+			error = "%s: the vignette must show, ignore the pointer and sit behind the card" % where
+		elif vig.get_global_rect().position != Vector2.ZERO or vig.size != Vector2(want[0], want[1]):
+			error = "%s: vignette %s at %s, want %s at the corner" % [where, str(vig.size), str(vig.get_global_rect().position), str(Vector2(want[0], want[1]))]
+		m[0].free()
+		if error != "":
+			return { "ok": false, "error": error }
+	return { "ok": true }
+
+
+## Mockup v4 (D-96): a bond stop (travel_why cause "party") shows its glyph on the party card only while data.bond_interrupt waits.
+## After the answer data.stop still names the Echo, also after a reload, but no card shows a glyph. A non-bond named stop keeps its glyph.
+static func _t_answered_bond_no_glyph() -> Dictionary:
+	var m := _mount(RealmShellScene)
+	var shell := m[1] as RealmShell
+	var party := shell.get_node("%PartyCard") as EchoCardItem
+	var snap := _party_snap("held_up", "Echo 1", 3)
+	snap["data"]["travel_why"]["cause"] = "party"
+	snap["data"]["bond_interrupt"] = { "echo_id": "e1", "name": "Echo 1", "cause": "damage", "candidates": [] }
+	_feed(shell, snap)
+	var holders := _cards(shell).filter(func(c: Node) -> bool: return (c as EchoCardItem).has_stop_glyph())
+	if not party.has_stop_glyph() or not holders.is_empty() or not party.is_stop_waiting():
+		return _fail(m, "a waiting bond stop puts the glyph and the ring on the party card only")
+	snap["data"].erase("bond_interrupt")
+	_feed(shell, snap)
+	holders = _cards(shell).filter(func(c: Node) -> bool: return (c as EchoCardItem).has_stop_glyph())
+	if party.has_stop_glyph() or not holders.is_empty() or shell.get("_stop_holder") != null:
+		return _fail(m, "an answered bond stop shows no glyph on any card")
+	var plain := _party_snap("held_up", "Echo 1", 3)
+	_feed(shell, plain)
+	holders = _cards(shell).filter(func(c: Node) -> bool: return (c as EchoCardItem).has_stop_glyph())
+	if holders.size() != 1 or (holders[0] as EchoCardItem).display_name() != "Echo 1":
+		return _fail(m, "a named stop that is not a bond stop keeps its glyph on the named card")
+	m[0].free()
+	return { "ok": true }
+
+
+## The party card's slot holds the glyph and its waiting ring: the ring never covers the label and stays inside the card (mockup v4).
+static func _t_party_ring_clear() -> Dictionary:
+	for h in [540, 720, 1080]:
+		var m := _mount(RealmShellScene, Vector2i(int(h * 16.0 / 9.0), h))
+		var shell := m[1] as RealmShell
+		shell.set_layout({ "profile": &"standard", "logical_size": Vector2(h * 16.0 / 9.0, h), "safe_insets": Vector4.ZERO })
+		var snap := _party_snap("held_up", "", 3)
+		snap["data"]["bond_interrupt"] = { "echo_id": "e1", "name": "Echo 1", "cause": "damage", "candidates": [] }
+		_feed(shell, snap)
+		_settle_layout(shell)
+		var party := shell.get_node("%PartyCard") as EchoCardItem
+		var ring := (party.get_node("%WaitRing") as Control).get_global_rect()
+		var label := (party.get_node("%PartyLabel") as Control).get_global_rect()
+		var label_ink := Rect2(label.position, Vector2((party.get_node("%PartyLabel") as Label).get_minimum_size().x, label.size.y))
+		if not party.is_stop_waiting() or ring.position.x < label_ink.end.x or not party.get_global_rect().encloses(ring):
+			return _fail(m, "%d: ring %s must sit right of the label text %s and inside the card %s" % [h, str(ring), str(label_ink), str(party.get_global_rect())])
+		m[0].free()
+	return { "ok": true }
+
+
+## Mockup v4 bond-kit.js: a 40 x 16 ground ellipse, 20 below the centre of a 50 token, black at 38 percent. Same ratios on the board token.
+static func _t_token_shadow() -> Dictionary:
+	var layer: GDScript = load("res://ui/screens/venture/PartyTokenLayer.gd")
+	var r: Rect2 = layer.call("shadow_rect")
+	var d: float = layer.get("TOKEN_RADIUS") * 2.0
+	var ok := r.size.is_equal_approx(Vector2(0.8 * d, 0.32 * d)) and r.get_center().is_equal_approx(Vector2(0.0, 0.4 * d)) \
+		and is_equal_approx((layer.get("SHADOW_COLOR") as Color).a, 0.38)
+	return { "ok": ok, "error": "shadow %s for a token of %s" % [str(r), str(d)] }

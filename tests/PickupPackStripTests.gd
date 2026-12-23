@@ -210,11 +210,13 @@ static func _t_position() -> Dictionary:
 		if fx.is_empty():
 			return _fail(fx, "mount failed at %s" % str(profile_case[0]))
 		(fx["combat"] as CombatBoardScreen).call("_place_pickup_strip")
-		var frame := (fx["realm"] as Node).get_node("%EchoBarFrame") as Control
-		var bar: Rect2 = frame.get_global_rect()
+		# The fight draws the bottom band (D-94, mockup s2-fight); the strip sits above the band, whose height is a screen share.
+		var band := (fx["realm"] as Node).get_node("%PathBand") as Control
+		var bar: Rect2 = band.get_global_rect()
 		var rect: Rect2 = _strip(fx).panel_global_rect()
-		if absf(bar.size.y - 88.0) > 0.5:
-			errors.append("%s: layout not settled, bar height %s" % [str(profile_case[0]), str(bar.size.y)])
+		var band_h := PathHudSizes.band_height({}, float(profile_case[0].y))
+		if absf(bar.size.y - band_h) > 0.5:
+			errors.append("%s: layout not settled, band height %s, want %s" % [str(profile_case[0]), str(bar.size.y), str(band_h)])
 		if absf((bar.position.y - rect.end.y) - _GAP) > 1.0:
 			errors.append("%s: gap is %s, want %s" % [str(profile_case[0]), str(bar.position.y - rect.end.y), str(_GAP)])
 		if rect.intersects(bar):

@@ -183,9 +183,10 @@ static func lost_share(held: int, share: float, round_up: bool) -> int:
 ## Writes ONE negative `loss` row: a share of the open packs (`plan()` sums, base units) is lost. The payers then
 ## pay less, a leave settles the row with the others, a defeat marks it lost with the others. Writes nothing
 ## when the id exists or the share comes to 0 (an empty pack loses 0). Never refuses for poverty.
-## Returns { ase, ekwan, ase_held, ekwan_held } in base units.
+## Returns { ase, ekwan, ase_held, ekwan_held } in base units. A non-empty `shown` ({ ase, ekwan }, the SCALED numbers
+## the player saw) is kept on the row as `shown_ase` and `shown_ekwan`. No total, sum or hash reads them.
 static func lose_pack_share(stage: Dictionary, id: String, kind: String, ase_share: float, ekwan_share: float,
-		reward_cfg: Dictionary, logger: StructuredLogger = null, t: int = 0) -> Dictionary:
+		reward_cfg: Dictionary, logger: StructuredLogger = null, t: int = 0, shown: Dictionary = {}) -> Dictionary:
 	var held := plan(stage, reward_cfg)
 	var out := { "ase": 0, "ekwan": 0, "ase_held": maxi(0, int(held["scaled_ase"])), "ekwan_held": maxi(0, int(held["scaled_ekwan"])) }
 	if id.is_empty() or has_row(stage, id):
@@ -195,10 +196,27 @@ static func lose_pack_share(stage: Dictionary, id: String, kind: String, ase_sha
 	if int(out["ase"]) <= 0 and int(out["ekwan"]) <= 0:
 		return out
 	var rows := rows_of(stage)
-	rows.append(make_row(id, SOURCE_LOSS, kind, -int(out["ase"]), -int(out["ekwan"])))
+	var loss_row := make_row(id, SOURCE_LOSS, kind, -int(out["ase"]), -int(out["ekwan"]))
+	if not shown.is_empty():
+		loss_row["shown_ase"] = int(shown.get("ase", 0))
+		loss_row["shown_ekwan"] = int(shown.get("ekwan", 0))
+	rows.append(loss_row)
 	stage["earnings"] = rows
 	if logger != null:
 		logger.info(t, "earnings.pack_lost", "A share of the packs was lost", { "id": id, "kind": kind }.merged(out))
+	return out
+
+
+## The SCALED numbers the rescues showed on the choice bar: { ase, ekwan }, both >= 0. It sums `shown_ase` and
+## `shown_ekwan` over the open `loss` rows of kind "rescue". A settled or lost row is not open, so it adds nothing. A row
+## without the fields adds 0: the number is never guessed. Pure.
+static func rescue_lost(stage: Dictionary) -> Dictionary:
+	var out := { "ase": 0, "ekwan": 0 }
+	for r_v in unsettled(rows_of(stage)):
+		var r: Dictionary = r_v
+		if str(r.get("source", "")) == SOURCE_LOSS and str(r.get("kind", "")) == "rescue":
+			out["ase"] = int(out["ase"]) + maxi(0, int(r.get("shown_ase", 0)))
+			out["ekwan"] = int(out["ekwan"]) + maxi(0, int(r.get("shown_ekwan", 0)))
 	return out
 
 

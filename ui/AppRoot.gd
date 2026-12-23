@@ -23,6 +23,12 @@ const CombatObjectiveLabelTestsScript := preload("res://tests/CombatObjectiveLab
 const PaceUITestsScript := preload("res://tests/PaceUITests.gd")
 const ResolvePayoutUITestsScript := preload("res://tests/ResolvePayoutUITests.gd")
 const StageStopUITestsScript := preload("res://tests/StageStopUITests.gd")
+const CardBarkUITestsScript := preload("res://tests/CardBarkUITests.gd")
+const EchoPopoverUITestsScript := preload("res://tests/EchoPopoverUITests.gd")
+const TwoChoiceButtonsUITestsScript := preload("res://tests/TwoChoiceButtonsUITests.gd")
+const EchoOutCardUITestsScript := preload("res://tests/EchoOutCardUITests.gd")
+const ResolveBondUITestsScript := preload("res://tests/ResolveBondUITests.gd")
+const BondChoiceBarUITestsScript := preload("res://tests/BondChoiceBarUITests.gd")
 
 @onready var snapshot_view: RichTextLabel = %SnapshotView
 @onready var renderer: UISnapshotRenderer = %UISnapshotRenderer
@@ -315,6 +321,13 @@ func _on_debug_command(command: String) -> void:
 		return
 
 	# -------------------------
+	# bonds (V2-BOND-004, debug only)
+	# -------------------------
+	if head == "bond":
+		_run_bond_command(parts)
+		return
+
+	# -------------------------
 	# emotion (EMOTION-001)
 	# -------------------------
 	if head == "emotion":
@@ -406,7 +419,7 @@ func _on_debug_command(command: String) -> void:
 		return
 
 	_debug_print("Unknown command: " + cmd)
-	_debug_print("Try: tests | ase show | ase add 10 [reason] | ase spend 5 [reason] | ekwan show | ekwan add 1 | ekwan spend 1 | emotion [echo_id] | emotion set <echo_id> <fear|fear_base|morale> <0-100> | stopshort [on|off] | hero_info <echo_id> | combat_objective <combat|purify_shrine|recover|protect|endure|pursue|guide_spirit|show> (guide_spirit also takes [protect|escort] [join|nojoin]) | vow unlock <vow_id> | institution unlock <hearth|training_grounds|all> | spawn_ally | force_claimant_combat | force_charge_pressure [on|off] | force_recruit <success|fail|clear> | guide <hold|advance|protect|withdraw|engage|show|clear> [subject_id] | rankup [echo_id] | realm select <realm.01|realm.02> | realm show | recipe check|pay <type_id> <grade|ungraded> [make|upgrade] | inventory produce [direct|gather|event|arm] | pickup scene check|apply <event_now|arm> [yes] | thread grant <count> [virtue] [clean|compromised|broken] | thread age [steps] [trigger_id] (the thread commands are TEMPORARY: remove when V2-SANCTUM-004 wires the clock)")
+	_debug_print("Try: tests | ase show | ase add 10 [reason] | ase spend 5 [reason] | ekwan show | ekwan add 1 | ekwan spend 1 | emotion [echo_id] | emotion set <echo_id> <fear|fear_base|morale> <0-100> | bond set <echo> <echo> <friend|close|none|number|level name, e.g. rival> | bond set party <word> | bond list | stopshort [on|off] | hero_info <echo_id> | combat_objective <combat|purify_shrine|recover|protect|endure|pursue|guide_spirit|show> (guide_spirit also takes [protect|escort] [join|nojoin]) | vow unlock <vow_id> | institution unlock <hearth|training_grounds|all> | spawn_ally | force_claimant_combat | force_charge_pressure [on|off] | force_recruit <success|fail|clear> | guide <hold|advance|protect|withdraw|engage|show|clear> [subject_id] | rankup [echo_id] | realm select <realm.01|realm.02> | realm show | recipe check|pay <type_id> <grade|ungraded> [make|upgrade] | inventory produce [direct|gather|event|arm] | pickup scene check|apply <event_now|arm> [yes] | thread grant <count> [virtue] [clean|compromised|broken] | thread age [steps] [trigger_id] (the thread commands are TEMPORARY: remove when V2-SANCTUM-004 wires the clock)")
 	
 	_flush_logs_to_console()
 	
@@ -614,6 +627,12 @@ func _run_tests(parts: Array) -> void:
 	ResolvePayoutUITestsScript.register(runner)
 	InventoryUITests.register(runner)  # V2-ITEM-001a step 8: inventory UI
 	StageStopUITestsScript.register(runner)
+	CardBarkUITestsScript.register(runner)
+	EchoPopoverUITestsScript.register(runner)
+	TwoChoiceButtonsUITestsScript.register(runner)
+	EchoOutCardUITestsScript.register(runner)
+	ResolveBondUITestsScript.register(runner)
+	BondChoiceBarUITestsScript.register(runner)
 	RetreatTests.register(runner)        # UI-004
 	ArchetypeTests.register(runner)      # 9-archetype personality system
 	MaturityExpressionTests.register(runner)  # V2-PROG-006
@@ -1588,6 +1607,28 @@ func _run_emotion_set_command(parts: Array) -> void:
 		"type": "debug.emotion.set", "echo_id": str(parts[2]), "field": str(parts[3]), "value": int(str(parts[4])),
 	})
 	_render_snapshot(snap)
+	_flush_logs_to_console()
+
+
+# bond set <echo> <echo> <value> | bond set party <value> | bond list — see DebugController.handle_bond_set.
+func _run_bond_command(parts: Array) -> void:
+	var action: Dictionary = {}
+	if parts.size() == 2 and str(parts[1]) == "list":
+		action = { "type": "debug.bond.list" }
+	elif parts.size() == 4 and str(parts[1]) == "set" and str(parts[2]) == "party":
+		action = { "type": "debug.bond.set", "party": true, "value": str(parts[3]) }
+	elif parts.size() == 5 and str(parts[1]) == "set":
+		action = { "type": "debug.bond.set", "a": str(parts[2]), "b": str(parts[3]), "value": str(parts[4]) }
+	else:
+		_debug_print(DebugController.BOND_USAGE)
+		_flush_logs_to_console()
+		return
+	var start_idx := logger.get_logs().size()
+	_render_snapshot(runtime.dispatch(action))
+	var logs := logger.get_logs()
+	for i in range(start_idx, logs.size()):
+		if str(logs[i].get("type", "")).begins_with("debug.bond."):
+			_debug_print(str((logs[i].get("data", {}) as Dictionary).get("message", "")))
 	_flush_logs_to_console()
 
 

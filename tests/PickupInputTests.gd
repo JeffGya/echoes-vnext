@@ -1018,16 +1018,18 @@ static func _t_fit_wins() -> Dictionary:
 	var snap := _snap("many", "idle", "none")
 	if snap.is_empty():
 		return { "ok": false, "error": "no snapshot" }
-	var fx := PickupPackStripTests._mount_at(snap, Vector2i(800, 450), &"compact")
+	# 16:9 below the smallest supported size. The band sits on the screen edge (D-94), 16 px lower than the old inset bar, so
+	# 800 x 450 now fits the box; 768 x 432 gives the old 800 x 450 room (bar top 344 against 346).
+	var fx := PickupPackStripTests._mount_at(snap, Vector2i(768, 432), &"compact")
 	if fx.is_empty():
 		return { "ok": false, "error": "mount failed" }
 	var combat := fx["combat"] as CombatBoardScreen
 	var layer := combat.get_node("%PickupFindsLayer") as PickupFindsLayer
 	var errors: Array = []
 	combat.frame_pickup_camera(false)
-	var view := Rect2(Vector2.ZERO, Vector2(800, 450))
+	var view := Rect2(Vector2.ZERO, Vector2(768, 432))
 	if combat._pickup_fit_cap == INF:
-		errors.append("no conflict at 800 x 450: floor %f, zoom %f" % [combat._pickup_floor_derived, combat.camera.zoom.x])
+		errors.append("no conflict at 768 x 432: floor %f, zoom %f" % [combat._pickup_floor_derived, combat.camera.zoom.x])
 	else:
 		if absf(combat._pickup_zoom_floor - combat._pickup_fit_cap) > 0.0001 or combat._pickup_zoom_floor >= combat._pickup_floor_derived:
 			errors.append("the camera floor %f must give way to the fit %f (finds ask %f)" % [combat._pickup_zoom_floor, combat._pickup_fit_cap, combat._pickup_floor_derived])

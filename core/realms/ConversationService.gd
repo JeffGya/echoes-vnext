@@ -709,11 +709,16 @@ static func _pick_response_text(
 	return "The Echo meets the moment with what they have."
 
 
+## The one rule for which pronoun an Echo takes: only "male" is he/him.
+static func uses_he(gender: String) -> bool:
+	return gender == "male"
+
+
 # Runtime pronoun substitution.
 # Content uses "She/her" as canonical. For male echoes, replace with "He/his/him/himself".
 # First-person "I" lines and "The [Calling] says:" lines are unaffected.
 static func _substitute_pronouns(text: String, gender: String) -> String:
-	if gender != "male":
+	if not uses_he(gender):
 		return text
 	return text \
 		.replace("She says:", "He says:") \

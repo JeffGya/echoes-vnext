@@ -5,12 +5,19 @@ signal row_pressed(actor_id: String)
 
 @onready var _name_label: Label = %NameLabel
 @onready var _action_label: Label = %ActionLabel
+@onready var _emotion_label: Label = %EmotionLabel
 
 var _actor_id: String = ""
 
 
 func _ready() -> void:
 	gui_input.connect(_on_gui_input)
+
+
+## Outline width of the three texts, in px. The caller derives it from the screen height.
+func set_outline_size(px: int) -> void:
+	for label: Label in [_name_label, _action_label, _emotion_label]:
+		label.add_theme_constant_override("outline_size", px)
 
 
 func set_actor_id(actor_id: String) -> void:
@@ -47,4 +54,4 @@ func setup_row(actor_name: String, action_text: String, is_active: bool, is_dead
 	else:
 		_name_label.text = "   %s" % actor_name
 		_name_label.add_theme_color_override("font_color", Color.WHITE)
-		_action_label.add_theme_color_override("font_color", Color(0.65, 0.65, 0.65))
+		_action_label.add_theme_color_override("font_color", Color(1.0, 0.973, 0.863, 0.8))

@@ -91,7 +91,7 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 			bond_cfg
 		)
 
-		echo_entries.append({
+		var entry: Dictionary = {
 			"id":                    str(e.get("id", "")),
 			"name":                  str(e.get("name", "")),
 			"calling_origin":        str(e.get("calling_origin", "Uncalled")),
@@ -126,7 +126,11 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 			"calling_description":   _get_calling_description(str(e.get("calling", "")), calling_cfg),
 			"skill_slots":           _resolve_skill_slots(e, skill_defs),
 			"bond_entries":          bond_entries,
-		})
+		}
+		var lines: Array = BondService.left_behind_lines(bonds, str(e.get("id", "")), roster)
+		if not lines.is_empty():
+			entry["left_behind_lines"] = lines
+		echo_entries.append(entry)
 
 	var echo_count: int = echo_entries.size()
 	return {

@@ -52,6 +52,7 @@ const StagePartyStanceScript           := preload("res://core/movement/StagePart
 const StageStopPolicyScript            := preload("res://core/movement/StageStopPolicy.gd")
 const StageHazardServiceScript         := preload("res://core/realms/StageHazardService.gd")
 const StageBondInterruptScript         := preload("res://core/realms/StageBondInterrupt.gd")
+const StageBarksScript                 := preload("res://core/realms/StageBarks.gd")
 
 var flow_ctx: FlowContext
 var config_service: ConfigService
@@ -157,6 +158,8 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 		logger.debug(t, "stage.advance.bond_pending", "advance_turn: a bond stop waits for an answer", {})
 		return "bond_pending"
 
+	# A card bark lasts until the next accepted Advance; a refused one (above) keeps it.
+	StageBarksScript.clear_card_barks(explore_map)
 	explore_map["hazard_beats"] = []
 	explore_map["hazard_damage"] = []
 

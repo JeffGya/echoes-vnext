@@ -1488,11 +1488,9 @@ static func _t_realm_modal_dismiss_then_resize_does_not_represent() -> Dictionar
 	return { "ok": true }
 
 static func _t_hidden_shell_resize_does_not_refresh_modal() -> Dictionary:
-	var scene := preload("res://ui/shells/RealmShell.tscn")
-	var shell := scene.instantiate() as RealmShell
-	if shell == null:
-		return { "ok": false, "error": "Failed to instantiate RealmShell" }
-	shell.set("_echo_bar", shell.get_node("%EchoBar"))
+	# In the tree: the modal layout reads the party band, which _ready finds.
+	var m := StageStopUITests._mount(EchoPopoverUITests.RealmShellScene, Vector2i(1600, 900))
+	var shell := m[1] as RealmShell
 	var emitted: Array = []
 	shell.modal_requested.connect(func(modal_id: StringName, payload: Dictionary) -> void:
 		emitted.append({ "id": modal_id, "payload": payload.duplicate(true) })
@@ -1501,19 +1499,19 @@ static func _t_hidden_shell_resize_does_not_refresh_modal() -> Dictionary:
 	shell.visible = false
 	shell.set_layout({ "profile": &"wide", "logical_size": Vector2(1600, 900), "safe_insets": Vector4.ZERO })
 	if emitted.size() != 0:
-		shell.queue_free()
+		m[0].free()
 		return { "ok": false, "error": "Hidden RealmShell resize emitted stale modal refresh" }
 	shell.visible = true
 	shell.set_layout({ "profile": &"wide", "logical_size": Vector2(1700, 900), "safe_insets": Vector4(0, 0, 0, 12) })
 	if emitted.size() != 1 or emitted[0].get("id", &"") != &"realm.resolve":
-		shell.queue_free()
+		m[0].free()
 		return { "ok": false, "error": "Visible RealmShell resize did not refresh active modal request" }
 	var payload: Dictionary = emitted[0].get("payload", {})
 	var layout: Dictionary = payload.get("layout", {})
 	if layout.get("logical_size", Vector2.ZERO) != Vector2(1700, 900):
-		shell.queue_free()
+		m[0].free()
 		return { "ok": false, "error": "Visible RealmShell modal refresh did not carry updated layout" }
-	shell.queue_free()
+	m[0].free()
 	return { "ok": true }
 
 static func _t_prebattle_modal_route_and_resolve_structure() -> Dictionary:
@@ -2588,11 +2586,11 @@ static func _t_stage_explore_in_tree_vertical_regions() -> Dictionary:
 				or stage_info.visible or stage_info.mouse_filter != Control.MOUSE_FILTER_IGNORE:
 			viewport.free()
 			return { "ok": false, "error": "Explore entry left a stale preview panel or failed to show its authored HUD cluster" }
-		if hud_card.theme_type_variation != &"RealmExploreHudCard" \
+		if hud_card.theme_type_variation != &"RealmExploreHudBare" \
 				or not is_equal_approx(hud_rect.size.x, float(case["hud_width"])) \
 				or not is_equal_approx(hud_rect.size.y, 56.0):
 			viewport.free()
-			return { "ok": false, "error": "StageExplore HUD is not the capped Living Tree card at %s: %s" % [str(case["name"]), str(hud_rect)] }
+			return { "ok": false, "error": "StageExplore HUD is not the capped panel-less card at %s: %s" % [str(case["name"]), str(hud_rect)] }
 		if hud_rect.position.x < safe_left - 0.5 \
 				or hud_rect.position.y < safe_top - 0.5 \
 				or badge_rect.end.x > float(viewport_size.x) - safe_right + 0.5:
@@ -2619,20 +2617,22 @@ static func _t_stage_explore_in_tree_vertical_regions() -> Dictionary:
 				or party_state_label.text != "Exploring":
 			viewport.free()
 			return { "ok": false, "error": "StageExplore HUD lost one of its three canonical information fields" }
-		var hud_style := hud_card.get_theme_stylebox("panel") as StyleBoxFlat
-		if hud_style == null:
+		# The card has no panel: text reads through its outline. The test viewport has no theme, so read the theme resource.
+		var living_tree := load("res://assets/theme/LivingTreeSystem.tres") as Theme
+		if not (living_tree.get_stylebox("panel", hud_card.theme_type_variation) is StyleBoxEmpty):
 			viewport.free()
-			return { "ok": false, "error": "StageExplore HUD Living Tree style did not resolve" }
+			return { "ok": false, "error": "StageExplore HUD must have no panel background" }
 		for label in [turn_label, objectives_label, party_state_label]:
-			var contrast := _realm_contrast_ratio(label.get_theme_color("font_color"), hud_style.bg_color)
-			if label.get_theme_font_size("font_size") < 15 or contrast < 4.5:
+			var contrast := _realm_contrast_ratio(living_tree.get_color("font_color", label.theme_type_variation), living_tree.get_color("font_outline_color", label.theme_type_variation))
+			if living_tree.get_font_size("font_size", label.theme_type_variation) < 15 or contrast < 7.0 or label.get_theme_constant("outline_size") < 2:
 				viewport.free()
 				return {
 					"ok": false,
-					"error": "StageExplore HUD label %s is unreadable; size=%d contrast=%.2f" % [
+					"error": "StageExplore HUD label %s is unreadable; size=%d outline contrast=%.2f outline=%d" % [
 						label.name,
-						label.get_theme_font_size("font_size"),
+						living_tree.get_font_size("font_size", label.theme_type_variation),
 						contrast,
+						label.get_theme_constant("outline_size"),
 					],
 				}
 		if bottom_rect.end.y > echo_top - 12.0 + 0.5:
@@ -3264,6 +3264,13 @@ static func _t_realm_target_minima_and_spatial_caps() -> Dictionary:
 	if stage_explore == null:
 		return { "ok": false, "error": "Failed to instantiate StageExploreScreen" }
 	stage_explore.set("_hud_strip", stage_explore.get_node("HudStrip"))
+	stage_explore.set("_hud_vignette", stage_explore.get_node("%HudVignette"))
+	stage_explore.set("_turn_label", stage_explore.get_node("%TurnLabel"))
+	stage_explore.set("_objectives_label", stage_explore.get_node("%ObjectivesLabel"))
+	stage_explore.set("_party_state_label", stage_explore.get_node("%PartyStateLabel"))
+	stage_explore.set("_advance_btn", stage_explore.get_node("%AdvanceButton"))
+	stage_explore.set("_stage_complete_btn", stage_explore.get_node("%StageCompleteButton"))
+	stage_explore.set("_return_btn", stage_explore.get_node("%ReturnButton"))
 	stage_explore.set("_pack_hud", stage_explore.get_node("%PackHudButton"))
 	stage_explore.set("_stage_info", stage_explore.get_node("StageInfoPanel"))
 	stage_explore.set("_back_btn", stage_explore.get_node("%BackButton"))
@@ -3490,6 +3497,11 @@ static func _t_hidden_realm_chrome_does_not_block_sanctum_nav() -> Dictionary:
 	}
 	sanctum.set_layout(layout)
 	realm.set_layout(layout)
+	# The bottom band sizes the frame to its cards (D-94), so the Realm needs a party for its bar to cover the Party target.
+	var party: Array = []
+	for index in range(5):
+		party.append({ "name": "Echo %d" % index, "rank": 1, "calling_origin": "Warden", "emotional_status": "Steady" })
+	realm.call("_update_echo_bar", { "type": "flow.stage", "data": { "party_preview": party } })
 	sanctum.set_snapshot({
 		"type": "flow.sanctum",
 		"meta": { "t": 1 },
@@ -3651,16 +3663,19 @@ static func _t_echo_bar_safe_geometry_matrix() -> Dictionary:
 		var frame_rect := frame.get_global_rect()
 		var safe_left := maxf(16.0, ceilf(insets.x))
 		var safe_right := maxf(16.0, ceilf(insets.z))
-		var safe_bottom := maxf(16.0, ceilf(insets.w))
 		var available_width := float(viewport_size.x) - safe_left - safe_right
 		var expected_width := minf(1440.0, available_width)
 		var expected_left := safe_left + maxf(0.0, (available_width - expected_width) * 0.5)
+		# Mockup v4 (D-94): on a stage snapshot the cards sit in the full-width bottom band, centred, above the bottom inset only.
+		var band_rect := (realm.get_node("%PathBand") as Control).get_global_rect()
+		var band_h := PathHudSizes.band_height({}, float(viewport_size.y))
 		var expected_rect := Rect2(
-			Vector2(expected_left, float(viewport_size.y) - safe_bottom - 88.0),
-			Vector2(expected_width, 88.0)
+			Vector2(expected_left, band_rect.position.y),
+			Vector2(expected_width, band_h)
 		)
-		if not frame_rect.position.is_equal_approx(expected_rect.position) \
-				or not frame_rect.size.is_equal_approx(expected_rect.size):
+		if not is_equal_approx(frame_rect.position.x, expected_rect.position.x) or not is_equal_approx(frame_rect.size.x, expected_rect.size.x) \
+				or not band_rect.is_equal_approx(Rect2(0.0, float(viewport_size.y) - ceilf(insets.w) - band_h, float(viewport_size.x), band_h + ceilf(insets.w))) \
+				or frame_rect.position.y < band_rect.position.y - 0.1 or frame_rect.end.y > float(viewport_size.y) - ceilf(insets.w) + 0.1:
 			viewport.free()
 			return {
 				"ok": false,
@@ -3673,7 +3688,7 @@ static func _t_echo_bar_safe_geometry_matrix() -> Dictionary:
 		var scroll_rect := scroll.get_global_rect()
 		if scroll_rect.position.x < safe_left - 0.1 \
 				or scroll_rect.end.x > float(viewport_size.x) - safe_right + 0.1 \
-				or scroll_rect.end.y > float(viewport_size.y) - safe_bottom + 0.1:
+				or scroll_rect.end.y > float(viewport_size.y) - ceilf(insets.w) + 0.1:
 			viewport.free()
 			return { "ok": false, "error": "EchoBar clipped viewport escaped safe rect at %s" % str(case["name"]) }
 		var cards := echo_bar.get_children().filter(func(c: Node) -> bool: return c is EchoCardItem)

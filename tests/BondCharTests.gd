@@ -34,6 +34,18 @@ const _TESTS: Array = [
 	"judgment_bond_support_and_density",
 	"combat_bond_bias_and_style_pressure",
 	"tier_table_and_bond_type",
+	"card_rows_friend_rises_across_a_tier",
+	"card_rows_rival_falls_across_a_tier",
+	"card_rows_cap_up_and_cap_down_words",
+	"card_rows_floor_holds_without_a_tier_change",
+	"card_rows_skip_unchanged_tier_and_no_clamp",
+	"card_rows_no_change_adds_no_key",
+	"card_rows_cap_four_strongest_first",
+	"card_rows_read_only_and_saved_bonds_equal",
+	"card_rows_double_build_stable",
+	"card_rows_skip_non_roster_pairs",
+	"card_rows_cap_reason_follows_net_direction",
+	"card_rows_ignore_old_events_in_the_ring",
 ]
 
 const _StagePartyStance := preload("res://core/movement/StagePartyStance.gd")
@@ -991,4 +1003,248 @@ static func _t_tier_table_and_bond_type() -> Dictionary:
 	_eq(errs, "type at tier 1", BondService.get_bond_type(10, thr), "neutral")
 	_eq(errs, "type at -10 (tier -1)", BondService.get_bond_type(-10, thr), "neutral")
 	_eq(errs, "empty thresholds use 30 and -30", [BondService.get_bond_type(30, {}), BondService.get_bond_type(-30, {})], ["friend", "rival"])
+	return _res(errs)
+
+
+# ── 15. Resolve card Bonds rows (D3b-3, D-111) ──────────────────────────────
+
+const _ROSTER: Array = [
+	{ "id": "a", "name": "Ama" }, { "id": "b", "name": "Bo" }, { "id": "c", "name": "Cy" }, { "id": "d", "name": "Di" },
+	{ "id": "e", "name": "Eko" }, { "id": "f", "name": "Fia" }, { "id": "g", "name": "Gus" }, { "id": "h", "name": "Hal" },
+]
+
+
+## { before, after, cfg, card }: pairs from [a, b, strength] rows, then `changes` applied with an automatic event key,
+## so the real limits (cap 25, floor -60) bind. The card is the read of the two arrays.
+static func _card_case(rows: Array, changes: Array, roster: Array = _ROSTER) -> Dictionary:
+	var cs := _cs()
+	var cfg: Dictionary = ConfigService.get_bond_cfg(cs)
+	var before: Array = _bonds(cs, rows)
+	var after: Array = before.duplicate(true)
+	var budget: Dictionary = {}
+	var list: Array = []
+	for c_v: Variant in changes:
+		var c: Array = c_v
+		list.append({ "a": str(c[0]), "b": str(c[1]), "delta": int(c[2]), "reason": "test", "event_key": "fight.test" })
+	after = BondService.apply_pair_changes(after, list, cfg, null, 5, budget)
+	return { "before": before, "after": after, "cfg": cfg, "card": BondCardChanges.rows_between(before, after, roster, cfg) }
+
+
+static func _t_card_rows_friend_rises_across_a_tier() -> Dictionary:
+	var errs: Array = []
+	var res := _card_case([["a", "b", 28]], [["a", "b", 4]])
+	var card: Dictionary = res["card"]
+	var rows: Array = card["rows"]
+	_eq(errs, "one row", rows.size(), 1)
+	_eq(errs, "no more", card["more"], 0)
+	if rows.size() == 1:
+		var r: Dictionary = rows[0]
+		_eq(errs, "ids and names", [r["a_id"], r["b_id"], r["a_name"], r["b_name"]], ["a", "b", "Ama", "Bo"])
+		_eq(errs, "tiers", [r["tier_from"], r["tier_to"]], [1, 2])
+		_eq(errs, "tier words from the service", [r["tier_from_name"], r["tier_to_name"]], [BondService.get_tier_name(1), BondService.get_tier_name(2)])
+		_eq(errs, "friend, crossed, no reason", [r["bond_type"], r["crossed"], r.has("reason"), r.has("reason_text")], ["friend", true, false, false])
+	return _res(errs)
+
+
+static func _t_card_rows_rival_falls_across_a_tier() -> Dictionary:
+	var errs: Array = []
+	var res := _card_case([["c", "d", -49]], [["c", "d", -3]])
+	var rows: Array = res["card"]["rows"]
+	_eq(errs, "one row", rows.size(), 1)
+	if rows.size() == 1:
+		var r: Dictionary = rows[0]
+		_eq(errs, "tiers", [r["tier_from"], r["tier_to"]], [-2, -3])
+		_eq(errs, "tier words", [r["tier_from_name"], r["tier_to_name"]], [BondService.get_tier_name(-2), BondService.get_tier_name(-3)])
+		_eq(errs, "rival and crossed", [r["bond_type"], r["crossed"]], ["rival", true])
+	return _res(errs)
+
+
+static func _t_card_rows_cap_up_and_cap_down_words() -> Dictionary:
+	var errs: Array = []
+	var up := _card_case([["e", "f", 0], ["g", "h", 92]], [["e", "f", 40], ["g", "h", 40]])
+	var rows: Array = up["card"]["rows"]
+	_eq(errs, "cap up rows", rows.size(), 2)
+	for r_v: Variant in rows:
+		var r: Dictionary = r_v
+		_eq(errs, "%s cap up reason" % r["a_id"], [r["reason"], r["reason_text"]], ["cap", BondService.REASON_WORDS["cap_up"]])
+	if rows.size() == 2:
+		_eq(errs, "e|f crosses, g|h stays at the top tier", [(rows[0] as Dictionary)["crossed"], (rows[1] as Dictionary)["crossed"]], [true, false])
+	var down := _card_case([["e", "f", -20]], [["e", "f", -40]])
+	var drows: Array = down["card"]["rows"]
+	_eq(errs, "cap down rows", drows.size(), 1)
+	if drows.size() == 1:
+		_eq(errs, "cap down text", [(drows[0] as Dictionary)["reason"], (drows[0] as Dictionary)["reason_text"]], ["cap", BondService.REASON_WORDS["cap_down"]])
+	_eq(errs, "words are non-empty", BondService.REASON_WORDS.values().all(func(v: Variant) -> bool: return str(v) != ""), true)
+	return _res(errs)
+
+
+static func _t_card_rows_floor_holds_without_a_tier_change() -> Dictionary:
+	var errs: Array = []
+	var res := _card_case([["a", "b", -70]], [["a", "b", -5]])
+	var rows: Array = res["card"]["rows"]
+	_eq(errs, "one row", rows.size(), 1)
+	if rows.size() == 1:
+		var r: Dictionary = rows[0]
+		_eq(errs, "floor reason", [r["reason"], r["reason_text"]], ["floor", BondService.REASON_WORDS["floor"]])
+		_eq(errs, "not crossed, same tier", [r["crossed"], r["tier_from"], r["tier_to"], r["bond_type"]], [false, -4, -4, "rival"])
+	return _res(errs)
+
+
+static func _t_card_rows_skip_unchanged_tier_and_no_clamp() -> Dictionary:
+	var res := _card_case([["a", "b", 12]], [["a", "b", 3]])
+	var errs: Array = []
+	_eq(errs, "no row", (res["card"]["rows"] as Array).size(), 0)
+	_eq(errs, "no more", res["card"]["more"], 0)
+	return _res(errs)
+
+
+static func _t_card_rows_no_change_adds_no_key() -> Dictionary:
+	var errs: Array = []
+	var res := _card_case([["a", "b", 12]], [])
+	_eq(errs, "no rows", (res["card"]["rows"] as Array).size(), 0)
+	var data: Dictionary = { "victory": true }
+	ResolveSnapshotBuilder.add_bond_changes(data, res["card"]["rows"], int(res["card"]["more"]))
+	_eq(errs, "no bond_changes key", data.has("bond_changes"), false)
+	_eq(errs, "no bond_changes_more key", data.has("bond_changes_more"), false)
+	return _res(errs)
+
+
+static func _t_card_rows_cap_four_strongest_first() -> Dictionary:
+	var errs: Array = []
+	var rows_in: Array = []
+	var changes: Array = []
+	var deltas: Array = [4, 7, 4, 5, 3, 6]
+	var roster: Array = []
+	for i in range(deltas.size()):
+		rows_in.append(["p%da" % i, "p%db" % i, 9])
+		changes.append(["p%da" % i, "p%db" % i, deltas[i]])
+		roster.append({ "id": "p%da" % i, "name": "A%d" % i })
+		roster.append({ "id": "p%db" % i, "name": "B%d" % i })
+	var res := _card_case(rows_in, changes, roster)
+	var rows: Array = res["card"]["rows"]
+	var ids: Array = []
+	for r_v: Variant in rows:
+		ids.append((r_v as Dictionary)["a_id"])
+	_eq(errs, "four rows, strongest first, tie keeps bonds array order", ids, ["p1a", "p5a", "p3a", "p0a"])
+	_eq(errs, "two left out", res["card"]["more"], 2)
+	var data: Dictionary = {}
+	ResolveSnapshotBuilder.add_bond_changes(data, rows, int(res["card"]["more"]))
+	_eq(errs, "card keys", [(data["bond_changes"] as Array).size(), data["bond_changes_more"]], [4, 2])
+	var exact := _card_case(rows_in.slice(0, 4), changes.slice(0, 4), roster)
+	_eq(errs, "exactly four: no more", [(exact["card"]["rows"] as Array).size(), exact["card"]["more"]], [4, 0])
+	var d2: Dictionary = {}
+	ResolveSnapshotBuilder.add_bond_changes(d2, exact["card"]["rows"], int(exact["card"]["more"]))
+	_eq(errs, "exactly four: no more key", d2.has("bond_changes_more"), false)
+	return _res(errs)
+
+
+## The card read writes nothing: the saved bonds and their event rings are byte-equal to a fight run that never asks.
+static func _t_card_rows_read_only_and_saved_bonds_equal() -> Dictionary:
+	var errs: Array = []
+	var cs := _cs()
+	var actors: Array = [_actor("a"), _actor("b")]
+	var plain := _combat(cs, actors.duplicate(true), _bonds(cs, [["a", "b", 8]]))
+	(plain["svc"] as BondConsequenceService).apply_combat_bond_triggers(_T, "win")
+	var read := _combat(cs, actors.duplicate(true), _bonds(cs, [["a", "b", 8]]))
+	for fx: Dictionary in [plain, read]:
+		for r: Dictionary in ((fx["fc"] as FlowContext).save_data["sanctum"] as Dictionary)["roster"]:
+			r["name"] = str(r["id"]).to_upper()
+	var svc := read["svc"] as BondConsequenceService
+	var before: Array = svc.bonds_copy()
+	svc.apply_combat_bond_triggers(_T, "win")
+	var written: String = JSON.stringify(_bonds_of(read), "", true)
+	var card: Dictionary = svc.card_bond_changes(before)
+	svc.card_bond_changes(before)
+	_eq(errs, "saved bonds equal a run with no card read", JSON.stringify(_bonds_of(read), "", true), JSON.stringify(_bonds_of(plain), "", true))
+	_eq(errs, "the card read changed nothing", JSON.stringify(_bonds_of(read), "", true), written)
+	_eq(errs, "whole sanctum equal", JSON.stringify((read["fc"] as FlowContext).save_data, "", true), JSON.stringify((plain["fc"] as FlowContext).save_data, "", true))
+	_eq(errs, "the win crossed the tier line (8 -> 12)", (card["rows"] as Array).size(), 1)
+	var edge: Dictionary = BondService.get_edge(_bonds_of(read), "a", "b")
+	if (card["rows"] as Array).size() == 1:
+		_eq(errs, "tier_to equals the saved tier", (card["rows"][0] as Dictionary)["tier_to"], BondService.get_tier(int(edge["strength"]), ConfigService.get_bond_cfg(cs)["tier_cuts"]))
+	return _res(errs)
+
+
+static func _t_card_rows_double_build_stable() -> Dictionary:
+	var errs: Array = []
+	var res := _card_case([["a", "b", 28], ["a", "c", -70]], [["a", "b", 4], ["a", "c", -5]])
+	var first: Dictionary = BondCardChanges.rows_between(res["before"], res["after"], _ROSTER, res["cfg"])
+	var second: Dictionary = BondCardChanges.rows_between(res["before"], res["after"], _ROSTER, res["cfg"])
+	_eq(errs, "same rows twice", JSON.stringify(first), JSON.stringify(second))
+	var d1: Dictionary = {}
+	var d2: Dictionary = {}
+	ResolveSnapshotBuilder.add_bond_changes(d1, first["rows"], int(first["more"]))
+	ResolveSnapshotBuilder.add_bond_changes(d2, second["rows"], int(second["more"]))
+	_eq(errs, "same card data twice", JSON.stringify(d1), JSON.stringify(d2))
+	_eq(errs, "two rows", (first["rows"] as Array).size(), 2)
+	return _res(errs)
+
+
+static func _t_card_rows_skip_non_roster_pairs() -> Dictionary:
+	var errs: Array = []
+	var res := _card_case([["a", "b", 9], ["a", "guide_spirit_01", 9], ["c", "ally_x", 9], ["d", "e", 9]],
+		[["a", "b", 14], ["a", "guide_spirit_01", 14], ["c", "ally_x", 14], ["d", "e", 14]])
+	var rows: Array = res["card"]["rows"]
+	var ids: Array = []
+	for r_v: Variant in rows:
+		ids.append((r_v as Dictionary)["a_id"] + "|" + (r_v as Dictionary)["b_id"])
+	_eq(errs, "roster pairs only", ids, ["a|b", "d|e"])
+	_eq(errs, "skipped pairs are not counted in more", res["card"]["more"], 0)
+	var nameless := BondCardChanges.rows_between(res["before"], res["after"], [{ "id": "a", "name": "Ama" }, { "id": "b", "name": " " }], res["cfg"])
+	_eq(errs, "an empty roster name is skipped", (nameless["rows"] as Array).size(), 0)
+	var many_in: Array = []
+	var many_ch: Array = []
+	var roster: Array = []
+	for i in range(6):
+		many_in.append(["q%da" % i, "q%db" % i, 9])
+		many_ch.append(["q%da" % i, "q%db" % i, 14])
+		if i < 5:
+			roster.append({ "id": "q%da" % i, "name": "A" })
+			roster.append({ "id": "q%db" % i, "name": "B" })
+	var many := _card_case(many_in, many_ch, roster)
+	_eq(errs, "5 roster pairs: 4 rows, more 1 (skipped sixth ignored)", [(many["card"]["rows"] as Array).size(), many["card"]["more"]], [4, 1])
+	return _res(errs)
+
+
+static func _t_card_rows_cap_reason_follows_net_direction() -> Dictionary:
+	var errs: Array = []
+	var cases: Array = [
+		["friend side, net up", [["a", "b", 5]], [["a", "b", 30], ["a", "b", -10]], "cap_up"],
+		["friend side, net down", [["a", "b", 40]], [["a", "b", -30], ["a", "b", 10]], "cap_down"],
+		["rival side, net down", [["c", "d", -35]], [["c", "d", -30], ["c", "d", 10]], "cap_down"],
+		["rival side, net up", [["c", "d", -40]], [["c", "d", 30], ["c", "d", -10]], "cap_up"],
+	]
+	for c: Array in cases:
+		var res := _card_case(c[1], c[2])
+		var rows: Array = res["card"]["rows"]
+		if rows.size() != 1:
+			errs.append("%s: %d rows" % [c[0], rows.size()])
+			continue
+		_eq(errs, str(c[0]), (rows[0] as Dictionary)["reason_text"], BondService.REASON_WORDS[c[3]])
+	return _res(errs)
+
+
+## Old clamped events in the BEFORE ring must not read as this fight's.
+static func _t_card_rows_ignore_old_events_in_the_ring() -> Dictionary:
+	var errs: Array = []
+	var cs := _cs()
+	var cfg: Dictionary = ConfigService.get_bond_cfg(cs)
+	var old: Array = [{ "a": "a", "b": "b", "delta": -5, "reason": "old", "event_key": "old.floor" }]
+	var start: Array = _bonds(cs, [["a", "b", -75]])
+	start = BondService.apply_pair_changes(start, old, cfg, null, 1, {})
+	var edge: Dictionary = BondService.get_edge(start, "a", "b")
+	_eq(errs, "fixture holds an old floor event", ((edge["events"] as Array).back() as Dictionary).has("clamped"), true)
+	var after: Array = BondService.apply_pair_changes(start.duplicate(true), [{ "a": "a", "b": "b", "delta": 3, "reason": "new", "event_key": "new.small" }], cfg, null, 5, {})
+	_eq(errs, "small change, same tier, old floor event: no row", (BondCardChanges.rows_between(start, after, _ROSTER, cfg)["rows"] as Array).size(), 0)
+
+	# A full ring (12) drops its oldest entries when one event is added.
+	var full: Array = _bonds(cs, [["a", "b", -75]])
+	for i in range(14):
+		full = BondService.apply_pair_changes(full, [{ "a": "a", "b": "b", "delta": -1, "reason": "old", "event_key": "old.%d" % i }], cfg, null, 1, {})
+	var ring: Array = (BondService.get_edge(full, "a", "b")["events"] as Array)
+	_eq(errs, "ring is full", ring.size(), 12)
+	var after2: Array = BondService.apply_pair_changes(full.duplicate(true), [{ "a": "a", "b": "b", "delta": 3, "reason": "new", "event_key": "new.small" }], cfg, null, 5, {})
+	var ring2: Array = (BondService.get_edge(after2, "a", "b")["events"] as Array)
+	_eq(errs, "ring dropped its oldest", [ring2.size(), ring2[0] == ring[0]], [12, false])
+	_eq(errs, "full ring, old floor events: no row", (BondCardChanges.rows_between(full, after2, _ROSTER, cfg)["rows"] as Array).size(), 0)
 	return _res(errs)

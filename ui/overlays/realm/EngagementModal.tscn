@@ -1,7 +1,9 @@
-[gd_scene load_steps=4 format=3 uid="uid://realm_engagement_modal"]
+[gd_scene load_steps=5 format=3 uid="uid://realm_engagement_modal"]
 
 [ext_resource type="Script" path="res://ui/overlays/realm/EngagementModal.gd" id="1_script"]
 [ext_resource type="Script" path="res://ui/components/SafeAreaContainer.gd" id="2_safe"]
+
+[ext_resource type="PackedScene" path="res://ui/components/TwoChoiceButtons.tscn" id="3_buttons"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
 content_margin_left = 24.0
@@ -104,21 +106,6 @@ custom_minimum_size = Vector2(260, 56)
 layout_mode = 2
 theme_type_variation = &"RealmModalPrimaryButton"
 
-[node name="ButtonRow" type="HBoxContainer" parent="SafeFrame/Center/Card/Content"]
-layout_mode = 2
-alignment = 1
-theme_override_constants/separation = 12
-
-[node name="PassButton" type="Button" parent="SafeFrame/Center/Card/Content/ButtonRow"]
+[node name="ButtonRow" parent="SafeFrame/Center/Card/Content" instance=ExtResource("3_buttons")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 56)
 layout_mode = 2
-theme_type_variation = &"RealmModalSecondaryButton"
-text = "Pass"
-
-[node name="EnterButton" type="Button" parent="SafeFrame/Center/Card/Content/ButtonRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(140, 56)
-layout_mode = 2
-theme_type_variation = &"RealmModalPrimaryButton"
-text = "Enter"

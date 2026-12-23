@@ -505,6 +505,8 @@ static func _board(flow_ctx: FlowContext) -> Dictionary:
 			held_v = (last_v as Dictionary).get("actors", []) if last_v is Dictionary else []
 		if held_v is Array:
 			actors = (held_v as Array).duplicate(true)
+			# An out row (D-110) is a Resolve-card row, not a board actor.
+			actors = actors.filter(func(r: Variant) -> bool: return not (r is Dictionary and bool((r as Dictionary).get("out", false))))
 	for a: Variant in actors:
 		if a is Dictionary:
 			(a as Dictionary)["bark_line"] = ""

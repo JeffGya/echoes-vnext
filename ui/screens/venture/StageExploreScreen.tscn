@@ -1,5 +1,6 @@
 [gd_scene format=3 uid="uid://ddswlhwr2yiyy"]
 
+[ext_resource type="PackedScene" path="res://ui/components/TopLeftVignette.tscn" id="vig_topleft"]
 [ext_resource type="Script" uid="uid://t160frrrl5lf" path="res://ui/screens/venture/StageExploreScreen.gd" id="1_script"]
 [ext_resource type="TileSet" path="res://ui/shared/BoardTileSet.tres" id="2_tileset"]
 [ext_resource type="Script" uid="uid://dc3crtsdxar0j" path="res://ui/screens/venture/PartyTokenLayer.gd" id="3_ptl"]
@@ -15,6 +16,10 @@
 [ext_resource type="Texture2D" path="res://assets/sanctum/tiles/hazard/cues/board_cue_burning_plain_128x96.png" id="12_cue_burn_plain"]
 
 [ext_resource type="Shader" path="res://ui/shared/hazard_face_mask.gdshader" id="13_face_mask"]
+[ext_resource type="PackedScene" path="res://ui/components/BondChoiceBar.tscn" id="14_choicebar"]
+[ext_resource type="PackedScene" path="res://ui/components/PathNotice.tscn" id="17_notice"]
+[ext_resource type="Script" path="res://ui/components/ButtonPairIcon.gd" id="15_pairicon"]
+[ext_resource type="Texture2D" path="res://assets/ui/path_icons/icon_pause.svg" id="16_pause"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_face_mask"]
 shader = ExtResource("13_face_mask")
@@ -389,6 +394,10 @@ zoom_to_pointer = true
 space_drag_pan = false
 zoom_levels = PackedFloat32Array(0.5, 1, 1.5, 2, 2.5)
 
+[node name="HudVignette" parent="." instance=ExtResource("vig_topleft")]
+unique_name_in_owner = true
+visible = false
+
 [node name="PackHudButton" parent="." instance=ExtResource("99_packhud")]
 unique_name_in_owner = true
 visible = false
@@ -408,7 +417,7 @@ offset_top = 16.0
 offset_right = 536.0
 offset_bottom = 72.0
 mouse_filter = 2
-theme_type_variation = &"RealmExploreHudCard"
+theme_type_variation = &"RealmExploreHudBare"
 
 [node name="HudContent" type="HBoxContainer" parent="HudStrip" unique_id=15854928]
 layout_mode = 2
@@ -419,16 +428,15 @@ theme_override_constants/separation = 24
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
-theme_type_variation = &"RealmExploreHudPrimary"
+theme_type_variation = &"RealmHudOutlinePrimary"
 text = "Turn 0"
 vertical_alignment = 1
 
 [node name="ObjectivesLabel" type="Label" parent="HudStrip/HudContent" unique_id=1513406042]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
 mouse_filter = 2
-theme_type_variation = &"RealmExploreHudMeta"
+theme_type_variation = &"RealmHudOutlineMeta"
 text = "Objectives: 0 / 0"
 vertical_alignment = 1
 
@@ -436,9 +444,8 @@ vertical_alignment = 1
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
-theme_type_variation = &"RealmExploreHudState"
+theme_type_variation = &"RealmHudOutlineState"
 text = "Exploring"
-horizontal_alignment = 2
 vertical_alignment = 1
 
 [node name="BottomHudRegion" type="Control" parent="." unique_id=5100000000]
@@ -494,29 +501,44 @@ grow_vertical = 0
 mouse_filter = 0
 theme_override_constants/separation = 12
 
+[node name="ReturnButton" type="Button" parent="BottomHudRegion/ActionBar" unique_id=123045742]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 48)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"ButtonQuietOutline"
+text = "To the Sanctum"
+
+[node name="BarSlot" type="Control" parent="BottomHudRegion/ActionBar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
 [node name="StageCompleteButton" type="Button" parent="BottomHudRegion/ActionBar" unique_id=1357924680]
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(180, 56)
 layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"ButtonPrimary"
+theme_type_variation = &"RealmModalPrimaryButton"
 text = "Stage Complete"
 
 [node name="AdvanceButton" type="Button" parent="BottomHudRegion/ActionBar" unique_id=176855801]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(160, 56)
+custom_minimum_size = Vector2(170, 56)
 layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"ButtonPrimary"
+theme_type_variation = &"RealmModalPrimaryButton"
 text = "Advance →"
 
-[node name="ReturnButton" type="Button" parent="BottomHudRegion/ActionBar" unique_id=123045742]
+[node name="AdvancePairIcon" type="TextureRect" parent="BottomHudRegion/ActionBar/AdvanceButton"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(140, 56)
-layout_mode = 2
-theme_type_variation = &"ButtonGhost"
-text = "To the Sanctum"
+visible = false
+layout_mode = 0
+mouse_filter = 2
+texture = ExtResource("16_pause")
+expand_mode = 1
+stretch_mode = 5
+script = ExtResource("15_pairicon")
 
 [node name="BeginButton" type="Button" parent="BottomHudRegion/ActionBar" unique_id=174936907]
 unique_name_in_owner = true
@@ -573,10 +595,15 @@ theme_override_colors/font_color = Color(0.816, 0.753, 0.627, 1.0)
 text = "Directive"
 vertical_alignment = 1
 
+[node name="BondNotice" parent="." instance=ExtResource("17_notice")]
+unique_name_in_owner = true
+layout_mode = 0
+
 [node name="TravelSnippetLabel" type="Label" parent="." unique_id=5100000020]
 unique_name_in_owner = true
 visible = false
 modulate = Color(1, 1, 1, 0)
+accessibility_live = 1
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
@@ -607,6 +634,10 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+
+[node name="BondChoiceBar" parent="TransientLayer/TransientRoot" instance=ExtResource("14_choicebar")]
+unique_name_in_owner = true
+layout_mode = 0
 
 [node name="BarkPopupLayer" parent="TransientLayer/TransientRoot" instance=ExtResource("7_barklayer") unique_id=5100000030]
 unique_name_in_owner = true

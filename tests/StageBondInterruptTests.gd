@@ -73,7 +73,7 @@ const _TESTS: Array = [
 	"c6_loss_table_and_rounding",
 	"c6_handler_loss_by_band",
 	"c6_empty_pack_still_rescues",
-	"c6_damage_tick_min_and_cap",
+	"c6_rescue_costs_no_health",
 	"c6_band_and_discount",
 	"c6_tending_advance_is_a_pause",
 	"c6_turn_count_and_escape_seed",
@@ -118,15 +118,79 @@ const _TESTS: Array = [
 	"c8_bench_survives_save",
 	"c8_partial_bench_keeps_the_path",
 	"c8_all_benched_forced_leave",
+	"d162_forced_leave_rows_carry_health",
+	"d3b1_out_mark_only_on_the_benched_echo",
+	"d3b1_victory_card_adds_the_benched_echo_out_row",
+	"d3b1_no_bench_no_out_key",
+	"d3b1_thread_marked_read_from_the_segment",
+	"d3b1_out_and_thread_marked_double_build_stable",
+	"d3b5_memo_row_equals_the_bar_number",
+	"d3b5_memo_equals_the_bar_at_other_scales",
+	"d3b5_memo_row_changes_no_total",
+	"d3b5_no_memo_without_a_loss_or_on_abandon",
+	"d3b5_override_rescue_carries_the_memo",
+	"d3b5_memo_survives_a_quit",
+	"d3b5_rounding_difference_example",
+	"d3b5_two_rescues_sum_the_bar_numbers",
+	"d3b5_missing_field_and_settled_row_give_no_memo",
 	"c8_all_benched_packs_match_player_leave",
 	"c8_all_benched_deterministic_double_run",
 	"c8_flag_off_changes_nothing",
 	"c8_no_rng_in_bench_code",
+	"d0e_no_bench_no_key_and_byte_equal",
+	"d0e_key_on_exactly_the_benched_echo_after_abandon",
+	"d0e_key_absent_after_the_bench_clears",
+	"d0e_second_echo_benched_and_deterministic",
+	"d0e_no_rng_in_the_party_preview_bench_code",
 	"c9_guards_reset_after_return_home",
 	"c9_guards_reset_on_sanctum_entry",
 	"c9_stale_stop_dropped",
 	"c9_replay_loss_row_base_and_paid",
+	"d3a_card_number_equals_the_bar_number",
 	"c9_defeat_marks_rescue_loss_row_lost",
+	"d2_costs_absent_without_a_stop_and_built_only_while_pending",
+	"d2_rescue_costs_equal_the_real_rescue",
+	"d2_replay_costs_are_scaled_and_equal_the_real_loss",
+	"d2_discount_shows_the_lower_band",
+	"d2_empty_pack_shows_zero",
+	"d2_abandon_costs_benched_and_thinner",
+	"d2_costs_deterministic_pure_and_no_rng",
+	"d2_tending_flag_follows_the_rescue",
+	"d2_tending_flag_pure_and_no_rng",
+	"d3c1_only_an_abandon_writes_the_mark",
+	"d3c1_nothing_clears_the_mark",
+	"d3c1_no_new_key_without_a_mark",
+	"d3c1_mark_and_lines_survive_save_and_load_then_show",
+	"d4_cell_before_the_present_cell",
+	"d4_step_back_after_a_walk",
+	"d4_step_back_one_cell_walk",
+	"d4_step_back_stays_after_a_slip",
+	"d4_step_back_stays_on_a_blocked_target",
+	"d4_step_back_stays_with_a_held_popup",
+	"d4_abandon_moves_nobody",
+	"d4_override_steps_back",
+	"d4_advance_after_the_tending_one_has_no_backward_heading",
+	"d4_reload_keeps_the_cell_and_drops_the_answer",
+	"d4_bond_answer_only_on_the_answer",
+	"d4_answer_cost_equals_the_preview",
+	"d4_answer_names_reluctant_and_bond_change",
+	"d4_lines_rescue_both_genders",
+	"d4_lines_abandon_both_genders",
+	"d5_left_behind_line_by_cause",
+	"d5_last_echo_stops_without_a_friend",
+	"d5_last_echo_go_back_reload_without_sanctum",
+	"d5_last_echo_reload_through_sanctum",
+	"d5_friend_line_only_from_a_candidate",
+	"d5_scout_return_rows_carry_faction",
+	"d5_last_echo_go_back_costs_as_a_normal_rescue",
+	"d5_last_echo_keep_going_ends_the_path",
+	"d4_lines_no_friend_and_benched_friend",
+	"d4_lines_one_reluctant_echo_speaks",
+	"d4_lines_reluctant_strongest_friend",
+	"d4_lines_friend_is_read_before_the_answer",
+	"d4_lines_turn_back",
+	"d4_lines_reload_then_advance",
+	"d4_lines_all_benched_writes_none",
 ]
 
 const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
@@ -642,7 +706,7 @@ static func _set_fear_at_refusal(runtime: FlowRuntime, i: int) -> void:
 static func _t_stop_config_keys() -> Dictionary:
 	var errs: Array = []
 	var bi: Dictionary = (_data()["stages"] as Dictionary)["bond_interrupt"]
-	_eq(errs, "enabled ships false", bi["enabled"], false)
+	_eq(errs, "enabled ships true (D5)", bi["enabled"], true)
 	_eq(errs, "cooldown_advances", int(bi["cooldown_advances"]), 3)
 	var cs := ConfigService.new()
 	cs.load_balance()
@@ -1115,7 +1179,7 @@ static func _t_no_second_stop_after_resolve() -> Dictionary:
 static func _t_dispatch_count_and_action_listed() -> Dictionary:
 	var errs: Array = []
 	var labels: Array = FlowTransactionTests._dispatch_action_labels()
-	_eq(errs, "count", [labels.size(), FlowTransactionTests.EXPECTED_ACTION_COUNT], [96, 96])
+	_eq(errs, "count", [labels.size(), FlowTransactionTests.EXPECTED_ACTION_COUNT], [98, 98])
 	_eq(errs, "listed once", labels.count("stage.bond_interrupt.resolve"), 1)
 	return _res(errs)
 
@@ -1313,7 +1377,7 @@ static func _t_c5_abandon_by_type_and_witnesses() -> Dictionary:
 	_eq(errs, "friend witness -5 / +4", _emo(rt, 1), [55, 24])
 	_eq(errs, "other witnesses -1 / +1", [_emo(rt, 2), _emo(rt, 3)], [[59, 21], [59, 21]])
 	_eq(errs, "marks on every pair with the abandoned Echo", [_edge_of(rt, 0, 1)["marks"], _edge_of(rt, 0, 2)["marks"], _edge_of(rt, 0, 3)["marks"]],
-		[["left_behind"], ["left_behind"], ["left_behind"]])
+		[[BondService.left_behind_mark(_id(rt, 0))], [BondService.left_behind_mark(_id(rt, 0))], [BondService.left_behind_mark(_id(rt, 0))]])
 	_eq(errs, "no mark between the others", _edge_of(rt, 1, 2).get("marks", []), [])
 	_eq(errs, "no gains key on abandon", _map(rt).has(StageBondInterruptScript.GAINS_KEY), false)
 	return _res(errs)
@@ -1330,14 +1394,17 @@ static func _t_c5_left_behind_mark_survives_save() -> Dictionary:
 	var loaded: Dictionary = SaveService.load_from_file(path, null, 0)["data"]
 	TestSaveHarness.remove_save_artifacts(path)
 	var edge := BondService.get_edge(loaded["sanctum"]["bonds"], _id(rt, 0), _id(rt, 1))
-	_eq(errs, "mark after reload", edge.get("marks", []), ["left_behind"])
+	_eq(errs, "mark after reload", edge.get("marks", []), [BondService.left_behind_mark(_id(rt, 0))])
 	# Later bond writes leave the mark alone: a rescue, a combat-style change, a vow break.
 	var bonds: Array = loaded["sanctum"]["bonds"]
 	var cfg := ConfigService.get_bond_cfg(rt.config_service)
 	BondService.apply_pair_changes(bonds, [{ "a": _id(rt, 0), "b": _id(rt, 1), "delta": 20, "reason": "x", "event_key": "combat.triggers" }], cfg)
 	BondService.apply_pair_changes(bonds, BondService.resolve("vow_break", { "bond_delta": -30 }, bonds, cfg)["pair_changes"], cfg)
-	BondService.apply_marks(bonds, [{ "a": _id(rt, 1), "b": _id(rt, 0), "mark": "left_behind" }])
-	_eq(errs, "mark kept once", BondService.get_edge(bonds, _id(rt, 0), _id(rt, 1))["marks"], ["left_behind"])
+	var mark_key: String = BondService.left_behind_mark(_id(rt, 0))
+	var stamp_before: Variant = BondService.get_edge(bonds, _id(rt, 0), _id(rt, 1))["mark_seq"][mark_key]
+	BondService.apply_marks(bonds, [{ "a": _id(rt, 1), "b": _id(rt, 0), "mark": mark_key }])
+	_eq(errs, "mark kept once", BondService.get_edge(bonds, _id(rt, 0), _id(rt, 1))["marks"], [mark_key])
+	_eq(errs, "stamp written once, not moved", BondService.get_edge(bonds, _id(rt, 0), _id(rt, 1))["mark_seq"][mark_key], stamp_before)
 	return _res(errs)
 
 
@@ -1500,14 +1567,14 @@ static func _t_c6_cost_config_block() -> Dictionary:
 	var d := _data()
 	var c := StageBondInterruptScript.cost_cfg(d)
 	_eq(errs, "shares", c["pack_share"], { "light": 0.10, "heavy": 0.15, "severe": 0.25 })
-	_eq(errs, "damage, tending", [c["damage_share"], c["tending_advances"]], [0.03, 1])
+	_eq(errs, "tending", c["tending_advances"], 1)
 	_eq(errs, "discount", [c["traits_needed"], c["anchor_family"], c["steady_statuses"], c["standing_min"]], [2, "anchor", ["grounded", "whole", "radiant"], 6])
-	_eq(errs, "flag still off (D-75)", d["stages"]["bond_interrupt"]["enabled"], false)
-	var wild := { "stages": { "bond_interrupt": { "cost": { "pack_share": { "light": -1, "severe": 4 }, "damage_share": 0.5, "tending_advances": 9,
+	_eq(errs, "flag on since D5", d["stages"]["bond_interrupt"]["enabled"], true)
+	var wild := { "stages": { "bond_interrupt": { "cost": { "pack_share": { "light": -1, "severe": 4 }, "tending_advances": 9,
 		"discount": { "traits_needed": 0 } } } } }
 	var w := StageBondInterruptScript.cost_cfg(wild)
-	_eq(errs, "clamps", [w["pack_share"]["light"], w["pack_share"]["heavy"], w["pack_share"]["severe"], w["damage_share"], w["tending_advances"], w["traits_needed"]],
-		[0.0, 0.15, 1.0, 0.05, 3, 1])
+	_eq(errs, "clamps", [w["pack_share"]["light"], w["pack_share"]["heavy"], w["pack_share"]["severe"], w["tending_advances"], w["traits_needed"]],
+		[0.0, 0.15, 1.0, 3, 1])
 	_eq(errs, "missing block reads p1 defaults", StageBondInterruptScript.cost_cfg({}), c)
 	return _res(errs)
 
@@ -1544,14 +1611,14 @@ static func _t_c6_handler_loss_by_band() -> Dictionary:
 	return _res(errs)
 
 
-## An empty pack loses 0 and writes no row; the rescue still goes through, with the damage tick and the tending.
+## An empty pack loses 0 and writes no row; the rescue still goes through, with the tending.
 static func _t_c6_empty_pack_still_rescues() -> Dictionary:
 	var errs: Array = []
 	var rt := _rt_c6(0, 0, "both")
 	_eq(errs, "no error", _answer(rt, "rescue").error_code, "")
 	_eq(errs, "no row", _stage(rt)["earnings"], [])
 	_eq(errs, "stop ended", _map(rt).has(StageBondInterruptScript.PENDING_KEY), false)
-	_eq(errs, "damage tick still taken", int(_map(rt)["stage_damage"][_id(rt, 0)]) > 30, true)
+	_eq(errs, "no health cost", int(_map(rt)["stage_damage"][_id(rt, 0)]), 30)
 	_eq(errs, "tending still armed", _map(rt).get(StageBondInterruptScript.TENDING_KEY, 0), 1)
 	var rt2 := _rt_c6(0, 5, "fear")
 	_answer(rt2, "rescue")
@@ -1559,26 +1626,29 @@ static func _t_c6_empty_pack_still_rescues() -> Dictionary:
 	return _res(errs)
 
 
-## The rescued Echo alone takes ceil(0.03 x max health), at least 1, never past max health minus 1 (D-57).
-static func _t_c6_damage_tick_min_and_cap() -> Dictionary:
+## A rescue costs no health (D-152), for each cause; the pack share and the tending Advance still apply.
+static func _t_c6_rescue_costs_no_health() -> Dictionary:
 	var errs: Array = []
-	var rt := _rt_c6(10, 0)
-	var mhp := _max_hp(rt, 0)
-	_answer(rt, "rescue")
-	_eq(errs, "tick on the rescued Echo", int(_map(rt)["stage_damage"][_id(rt, 0)]), 30 + maxi(1, int(ceil(float(mhp) * 0.03 - 0.000001))))
-	_eq(errs, "no tick on the rescuer", (_map(rt)["stage_damage"] as Dictionary).has(_id(rt, 1)), false)
-	for row: Array in [[mhp - 2, mhp - 1], [mhp - 1, mhp - 1]]:
-		var rt2 := _rt_c6(10, 0)
-		_map(rt2)["stage_damage"][_id(rt2, 0)] = int(row[0])
-		_answer(rt2, "rescue")
-		_eq(errs, "nearly dead %d: capped" % row[0], int(_map(rt2)["stage_damage"][_id(rt2, 0)]), int(row[1]))
-	var rt3 := _rt_c6(10, 0)
-	(rt3.flow_ctx.save_data["sanctum"]["roster"][0]["stats"] as Dictionary)["max_hp"] = 10
-	_map(rt3)["stage_damage"][_id(rt3, 0)] = 2
-	var small := _max_hp(rt3, 0)
-	_answer(rt3, "rescue")
-	_eq(errs, "small Echo: at least 1", int(_map(rt3)["stage_damage"][_id(rt3, 0)]), 2 + maxi(1, int(ceil(float(small) * 0.03 - 0.000001))))
+	for row: Array in [["fear", [16, 1]], ["damage", [24, 2]], ["both", [39, 4]]]:
+		var cause := str(row[0])
+		var rt := _rt_c6(156, 18, cause)
+		var before := _health(rt)
+		_eq(errs, "%s: no error" % cause, _answer(rt, "rescue").error_code, "")
+		_eq(errs, "%s: stage damage and health" % cause, _health(rt), before)
+		_eq(errs, "%s: pack share" % cause, _packs(rt), [156 - int(row[1][0]), 18 - int(row[1][1])])
+		_eq(errs, "%s: tending armed" % cause, _map(rt).get(StageBondInterruptScript.TENDING_KEY, 0), 1)
+		var pos := JSON.stringify(_map(rt)["party_pos"])
+		_adv(rt, 6)
+		_eq(errs, "%s: the tending Advance takes no step" % cause, JSON.stringify(_map(rt)["party_pos"]), pos)
+		_eq(errs, "%s: health after the tending Advance" % cause, _health(rt), before)
 	return _res(errs)
+
+
+## `stage_damage`, and each party Echo's spawn health, as one string.
+static func _health(rt: FlowRuntime) -> String:
+	var actors := SanctumService.get_party_actors_static(rt.flow_ctx.save_data).map(
+		func(a: Dictionary) -> Array: return [a["id"], a["current_hp"], a["stats"]["max_hp"]])
+	return JSON.stringify([_map(rt)["stage_damage"], actors])
 
 
 ## Band by cause, and the discount: two of three traits drop one band; light is the floor; the rescued Echo is not
@@ -1732,9 +1802,8 @@ static func _t_c6_outcome_info_cost() -> Dictionary:
 	var cost: Dictionary = out["info"].get("cost", {})
 	var keys: Array = cost.keys()
 	keys.sort()
-	_eq(errs, "keys", keys, ["ase_held", "ase_lost", "band", "base_band", "damage", "damage_echo_id", "discounted", "ekwan_held", "ekwan_lost", "tending", "traits"])
-	_eq(errs, "numbers", [cost["band"], cost["ase_lost"], cost["ekwan_lost"], cost["tending"], cost["damage_echo_id"], cost["damage"] >= 1],
-		["heavy", 24, 2, 1, _id(rt, 0), true])
+	_eq(errs, "keys", keys, ["ase_held", "ase_lost", "band", "base_band", "discounted", "ekwan_held", "ekwan_lost", "tending", "traits"])
+	_eq(errs, "numbers", [cost["band"], cost["ase_lost"], cost["ekwan_lost"], cost["tending"]], ["heavy", 24, 2, 1])
 	var ab: Dictionary = rt._venture_controller()._bond_interrupt_outcome(rec, "abandon", stage, _map(rt), 6)
 	_eq(errs, "abandon has no cost info", (ab["info"] as Dictionary).has("cost"), false)
 	return _res(errs)
@@ -1818,7 +1887,7 @@ static func _t_c7_weak_obeys() -> Dictionary:
 	_stage(rt)["earnings"] = [EarningsService.make_row("found:c7", EarningsService.SOURCE_FOUND, "money", 156, 18)]
 	_eq(errs, "no error", _answer(rt, "abandon").error_code, "")
 	_eq(errs, "abandon: friend -10", _str(rt, 0, 1), 25)
-	_eq(errs, "left_behind mark", _edge_of(rt, 0, 1)["marks"], ["left_behind"])
+	_eq(errs, "left_behind mark", _edge_of(rt, 0, 1)["marks"], [BondService.left_behind_mark(_id(rt, 0))])
 	_eq(errs, "no override spent", _override_keys(rt), {})
 	_eq(errs, "no cost", [_packs(rt), _map(rt).has(StageBondInterruptScript.TENDING_KEY)], [[156, 18], false])
 	var info: Dictionary = _answer_info(_rt_c7([_WEAK]), "abandon")["info"]
@@ -1892,7 +1961,7 @@ static func _t_c7_reluctant_medium_does_not_override() -> Dictionary:
 	_eq(errs, "fixture: reluctant, band medium or strong", [bool(bands[0][1]), str(bands[0][0]) in ["medium", "strong"]], [true, true])
 	_eq(errs, "stop is for Echo 0", _pending(rt).get("echo_id", ""), _id(rt, 0))
 	_answer(rt, "abandon")
-	_eq(errs, "abandon went through", [_str(rt, 0, 1), _edge_of(rt, 0, 1)["marks"]], [85, ["left_behind"]])
+	_eq(errs, "abandon went through", [_str(rt, 0, 1), _edge_of(rt, 0, 1)["marks"]], [85, [BondService.left_behind_mark(_id(rt, 0))]])
 	_eq(errs, "no override spent", _override_keys(rt), {})
 	return _res(errs)
 
@@ -1930,7 +1999,7 @@ static func _t_c7_ceiling_one_per_echo_per_path() -> Dictionary:
 			_eq(errs, "third: keys", _override_keys(rt), { "override:" + _id(rt, 1): 1, "override:" + _id(rt, 3): 1 })
 		else:
 			_eq(errs, "two: abandon goes through (70, -2 obeyer price at stop 1, -10)", [info["situation"], info.has("override"), _str(rt, 1, 2), _edge_of(rt, 1, 2)["marks"]],
-				["distress_abandon", false, 58, ["left_behind"]])
+				["distress_abandon", false, 58, [BondService.left_behind_mark(_id(rt, 2))]])
 			_map(rt)["party_state"] = StageExploreModel.STATE_ESCAPED
 			StageExploreStateScript._reset_session_state(rt.flow_ctx, 40)
 			_eq(errs, "two: ceiling reset by a return home", _override_keys(rt), {})
@@ -2369,8 +2438,10 @@ static func _t_c8_round_snapshot_benched_only_while_benched() -> Dictionary:
 	_setup_fight(a)
 	var rows: Array = EncounterSnapshotBuilder.build_round_snapshot(a.flow_ctx, 4)["data"].get("benched", [])
 	var max_hp := _max_hp(a, 1)
+	# D-162: the out card shows the status word, from the reader the other rows use.
 	_eq(errs, "one out card", rows, [{ "id": _id(a, 1), "name": str(a.flow_ctx.save_data["sanctum"]["roster"][1]["name"]),
-		"hp": max_hp - 30, "max_hp": max_hp, "calling_origin": "", "seat": 1 }])
+		"hp": max_hp - 30, "max_hp": max_hp, "calling_origin": "", "seat": 1,
+		"emotional_status": EmotionStatusLean.status_of(EchoActor.from_echo(a.flow_ctx.save_data["sanctum"]["roster"][1])) }])
 	return _res(errs)
 
 
@@ -2511,6 +2582,136 @@ static func _t_c8_all_benched_forced_leave() -> Dictionary:
 	_eq(errs, "turn_count unchanged", int(_map(rt)["turn_count"]), turn)
 	_eq(errs, "both benched until the path ends", _bench(rt), [_id(rt, 0), _id(rt, 1)])
 	_eq(errs, "one-shot fields cleared after publish", [rt.flow_ctx.pending_scout_return_ase, rt.flow_ctx.pending_scout_return_settle_outcome], [0, ""])
+	_eq(errs, "both Echoes out on the card", _out_ids(snap["data"]), [_id(rt, 0), _id(rt, 1)])
+	_eq(errs, "thread_marked read from the compromised segment", snap["data"].get("thread_marked"), true)
+	return _res(errs)
+
+
+## D-162: the forced-leave rows carry the health the fight bar would show, and a reload gives it back as int.
+## Other leave cards carry none.
+static func _t_d162_forced_leave_rows_carry_health() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_second_stop(2, 1)
+	rt.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": "abandon" })
+	var damage: Dictionary = _map(rt).get("stage_damage", {})
+	var want: Array = []
+	for i in 2:
+		var max_hp := _max_hp(rt, i)
+		var hp := maxi(1, max_hp - int(damage.get(_id(rt, i), 0)))
+		want.append([hp, hp, max_hp])
+	_eq(errs, "fixture: an Echo is hurt", want[0][0] < want[0][2], true)
+	_eq(errs, "live card", _row_health(rt.flow_ctx.last_snapshot["data"]), want)
+	rt.flow_ctx.save_data["flow"]["pending_result"] = JSON.parse_string(JSON.stringify(PendingResultService.read(rt.flow_ctx.save_data)))
+	var replay: Dictionary = PendingResultService.build_snapshot(rt.flow_ctx, 9)["data"]
+	_eq(errs, "replayed card", _row_health(replay), want)
+	for row: Dictionary in replay["actors"]:
+		for key: String in ["hp", "current_hp", "max_hp"]:
+			_eq(errs, "replayed %s is int" % key, typeof(row.get(key)), TYPE_INT)
+	var leave: Dictionary = VentureResolveSnapshotBuilder.build_scout_return_snapshot(_rt_out_mixed().flow_ctx, 6)["data"]
+	_eq(errs, "a player leave card has no health", (leave["actors"] as Array).any(func(a: Dictionary) -> bool: return a.has("hp")), false)
+	return _res(errs)
+
+
+static func _row_health(card_data: Dictionary) -> Array:
+	return (card_data.get("actors", []) as Array).map(func(a: Dictionary) -> Array:
+		return [a.get("hp"), a.get("current_hp"), a.get("max_hp")])
+
+
+static func _out_ids(card_data: Dictionary) -> Array:
+	var ids: Array = []
+	for a_v in card_data.get("actors", []):
+		if (a_v as Dictionary).has("out"):
+			ids.append(str((a_v as Dictionary)["id"]))
+	return ids
+
+
+## A 3-Echo path where Echo 0 is benched, then a player leave. Friend pair (0,1) and rival pairs (0,2), (1,2).
+static func _rt_out_mixed() -> FlowRuntime:
+	var rt := _rt_c5(3, [[0, 1, 50], [0, 2, -50], [1, 2, -50]])
+	_obey(rt)
+	_answer(rt, "abandon")
+	return rt
+
+
+## D-110: the leave card marks the benched Echo out; the others carry no `out` key; no `thread_marked` off the forced leave.
+static func _t_d3b1_out_mark_only_on_the_benched_echo() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_out_mixed()
+	_eq(errs, "fixture: Echo 0 benched", _bench(rt), [_id(rt, 0)])
+	StageBondInterruptScript.finish(_map(rt), rt.config_service)
+	(rt.config_service._balance["data"]["stages"] as Dictionary)["escape_base_threshold"] = 0
+	var data: Dictionary = rt._venture_controller().handle_return_home({}, 30).replacement_snapshot.get("data", {})
+	_eq(errs, "player leave card", str(data.get("run_type", "")), "scout_return")
+	_eq(errs, "three party rows", (data["actors"] as Array).size(), 3)
+	_eq(errs, "only the benched Echo is out", _out_ids(data), [_id(rt, 0)])
+	_eq(errs, "out is true", ((data["actors"] as Array)[0] as Dictionary).get("out"), true)
+	_eq(errs, "no thread_marked on a player leave", data.has("thread_marked"), false)
+	return _res(errs)
+
+
+## D-110: a fight gives a benched Echo no seat, so the fight card has no row for her (EncounterSetupService.gd:219-234;
+## the actors are projected from the fight actors). The builder adds a row with the party-preview fields plus `out`.
+static func _t_d3b1_victory_card_adds_the_benched_echo_out_row() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_out_mixed()
+	_eq(errs, "fixture: Echo 0 benched", _bench(rt), [_id(rt, 0)])
+	var ectx := _setup_fight(rt)
+	_eq(errs, "fixture: the fight has no actor for her", ectx.actors.any(func(a: Dictionary) -> bool: return str(a.get("id", "")) == _id(rt, 0)), false)
+	ectx.combat_result = { "victory": true }
+	var card: Dictionary = FlowEncounterState.build_final_snapshot(rt.flow_ctx, 6)["data"]
+	_eq(errs, "only the benched Echo is out", _out_ids(card), [_id(rt, 0)])
+	for a_v in card["actors"]:
+		var a: Dictionary = a_v
+		if str(a["id"]) == _id(rt, 0):
+			var keys: Array = a.keys()
+			keys.sort()
+			_eq(errs, "added row fields", keys, ["calling_origin", "emotional_status", "id", "name", "out"])
+		else:
+			_eq(errs, "fighter %s has no out key" % str(a["id"]), a.has("out"), false)
+	_eq(errs, "fighters unchanged: two echo rows with a faction", (card["actors"] as Array).filter(
+		func(a: Dictionary) -> bool: return str(a.get("faction", "")) == "echo").size(), 2)
+	_eq(errs, "survivor count unchanged (benched counts home)", int(card.get("echoes_survived", -1)), 3)
+	return _res(errs)
+
+
+static func _t_d3b1_no_bench_no_out_key() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt(3, [[0, 1, 50], [0, 2, -50]], {})
+	var ectx := _setup_fight(rt)
+	ectx.combat_result = { "victory": true }
+	var card: Dictionary = FlowEncounterState.build_final_snapshot(rt.flow_ctx, 6)["data"]
+	_eq(errs, "fight card: no out key", _out_ids(card), [])
+	var leave: Dictionary = VentureResolveSnapshotBuilder.build_scout_return_snapshot(rt.flow_ctx, 6)["data"]
+	_eq(errs, "leave card: no out key", _out_ids(leave), [])
+	_eq(errs, "leave card: no thread_marked", leave.has("thread_marked"), false)
+	return _res(errs)
+
+
+## D-110: `thread_marked` follows the stored segment. A replayed earlier path writes no segment, so it is false.
+static func _t_d3b1_thread_marked_read_from_the_segment() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_second_stop(2, 1)
+	rt.flow_ctx.save_data["realms"]["realm.01"]["current_stage_index"] = 1
+	rt.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": "abandon" })
+	var data: Dictionary = rt.flow_ctx.last_snapshot["data"]
+	var pr := PendingResultService.read(rt.flow_ctx.save_data)
+	_eq(errs, "forced leave card", str(data.get("run_type", "")), "all_benched")
+	_eq(errs, "fixture: no segment written for the skipped stage", (pr.get("thread_outcome", {}) as Dictionary).get("segment", {}), {})
+	_eq(errs, "thread_marked present and false", data.get("thread_marked", "absent"), false)
+	var rt2 := _rt_second_stop(2, 1)
+	rt2.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": "abandon" })
+	_eq(errs, "compromised segment: true", rt2.flow_ctx.last_snapshot["data"].get("thread_marked", "absent"), true)
+	return _res(errs)
+
+
+## The leave builder is pure: two builds of the forced-leave card are byte-equal, and the party stays unmarked.
+static func _t_d3b1_out_and_thread_marked_double_build_stable() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_second_stop(2, 1)
+	var a := JSON.stringify(VentureResolveSnapshotBuilder.build_scout_return_snapshot(rt.flow_ctx, 9, "all_benched", true), "", true)
+	var b := JSON.stringify(VentureResolveSnapshotBuilder.build_scout_return_snapshot(rt.flow_ctx, 9, "all_benched", true), "", true)
+	_eq(errs, "double build", a == b, true)
+	_eq(errs, "no mark leaked into the party", JSON.stringify(rt.flow_ctx.save_data["sanctum"]).contains("\"out\""), false)
 	return _res(errs)
 
 
@@ -2589,6 +2790,82 @@ static func _t_c8_no_rng_in_bench_code() -> Dictionary:
 	return _res(errs)
 
 
+# ── D0e-data: `benched: true` on the party_preview row (D-36) ───────────────
+
+static func _pp(rt: FlowRuntime) -> Array:
+	return StageExploreSnapshotBuilder.build(rt.flow_ctx, 9)["data"]["party_preview"]
+
+
+static func _t_d0e_no_bench_no_key_and_byte_equal() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c8(3)
+	var before := JSON.stringify(StageExploreSnapshotBuilder.build(rt.flow_ctx, 9))
+	for row: Dictionary in _pp(rt):
+		_eq(errs, "no key on %s" % row["id"], row.has("benched"), false)
+	_map(rt)[StageBondInterruptScript.BENCH_KEY] = []
+	_eq(errs, "an empty bench list changes no byte", JSON.stringify(StageExploreSnapshotBuilder.build(rt.flow_ctx, 9)), before)
+	return _res(errs)
+
+
+static func _t_d0e_key_on_exactly_the_benched_echo_after_abandon() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c8(3)
+	var plain := _pp(rt)
+	_answer(rt, "abandon")
+	var rows := _pp(rt)
+	_eq(errs, "three rows", rows.size(), 3)
+	for i in rows.size():
+		var row: Dictionary = rows[i]
+		_eq(errs, "row %d benched key" % i, row.has("benched"), i == 0)
+		if i == 0:
+			_eq(errs, "value is true", row["benched"], true)
+		else:
+			var kept: Dictionary = row.duplicate()
+			kept.erase("bond_tags")  # the abandon itself adds the directed left-behind mark
+			kept.erase("bond_levels")
+			kept.erase("bonds")
+			_eq(errs, "row %d is the old row apart from bond fields" % i, JSON.stringify(kept), JSON.stringify(plain[i]))
+	return _res(errs)
+
+
+static func _t_d0e_key_absent_after_the_bench_clears() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c8(3)
+	_answer(rt, "abandon")
+	FlowSanctumState.new().enter(rt.flow_ctx, 8)
+	for row: Dictionary in _pp(rt):
+		_eq(errs, "no key after the Sanctum", row.has("benched"), false)
+	var rt2 := _rt_c8(3)
+	_answer(rt2, "abandon")
+	_map(rt2)["party_state"] = StageExploreModel.STATE_ESCAPED
+	StageExploreStateScript._reset_session_state(rt2.flow_ctx, 7)
+	for row: Dictionary in _pp(rt2):
+		_eq(errs, "no key after a return home", row.has("benched"), false)
+	return _res(errs)
+
+
+static func _t_d0e_second_echo_benched_and_deterministic() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_second_stop(3, 1)
+	_answer(rt, "abandon", 11)
+	var flags: Array = _pp(rt).map(func(r: Dictionary) -> bool: return r.has("benched"))
+	_eq(errs, "two of three benched", flags, [true, true, false])
+	_eq(errs, "bench order is the save order", _bench(rt), [_id(rt, 0), _id(rt, 1)])
+	_eq(errs, "same input, same bytes", JSON.stringify(StageExploreSnapshotBuilder.build(rt.flow_ctx, 9)), JSON.stringify(StageExploreSnapshotBuilder.build(rt.flow_ctx, 9)))
+	return _res(errs)
+
+
+static func _t_d0e_no_rng_in_the_party_preview_bench_code() -> Dictionary:
+	var errs: Array = []
+	var src := FileAccess.get_file_as_string("res://core/state/flow/states/venture/StageExploreSnapshotBuilder.gd")
+	var i := src.find("var pp_benched")
+	var body := src.substr(i, src.find("var is_exploring", i) - i)
+	_eq(errs, "block found", body.length() > 100, true)
+	for bad: String in ["randf", "randi", "EchoFactory", "CampaignSeed", "get_rng", "RandomNumberGenerator", "turn_count"]:
+		_eq(errs, "block names %s" % bad, body.contains(bad), false)
+	return _res(errs)
+
+
 # ── C9 fix: the Sanctum is a reset point (D-82) ─────────────────────────────
 
 ## Rescue ends the stop for Echo 0, then a return home and a re-entry: the guard is gone, a non-bond key stays, a stop fires again.
@@ -2656,14 +2933,14 @@ static func _t_c9_stale_stop_dropped() -> Dictionary:
 	return _res(errs)
 
 
-## Replay stage (run_count 1, factor 0.35): the loss row holds BASE units; the paid amount is scaled once.
+## Replay stage (run_count 1, factor 0.35): the loss row holds BASE units; the card shows the scaled loss; the paid amount is scaled once.
 static func _t_c9_replay_loss_row_base_and_paid() -> Dictionary:
 	var errs: Array = []
 	var rt := _rt_c6(100, 0, "damage")
 	rt.flow_ctx.save_data["realms"]["realm.01"]["run_count"] = 1
 	var info: Dictionary = _answer_info(rt, "rescue")["info"]
 	var loss: Dictionary = (_stage(rt)["earnings"] as Array).back()
-	_eq(errs, "card shows base units lost", info["cost"]["ase_lost"], 15)
+	_eq(errs, "card shows the scaled loss (base 15)", info["cost"]["ase_lost"], 5)
 	_eq(errs, "loss row holds base units", [loss["source"], loss["ase"]], ["loss", -15])
 	var fx := ActiveStageService.get_payout_factors(rt.flow_ctx, rt.config_service)
 	_eq(errs, "replay factor", fx["replay_factor"], 0.35)
@@ -2692,4 +2969,1009 @@ static func _t_c9_defeat_marks_rescue_loss_row_lost() -> Dictionary:
 	_eq(errs, "nothing left to pay", EarningsService.sums(EarningsService.unsettled(_stage(rt)["earnings"]))["scaled_ase"], 0)
 	_eq(errs, "reported loss is the scaled net amount", rt.flow_ctx.encounter_ctx.packs_lost.get("lost_ase", -1), want)
 	_eq(errs, "a repeat marks nothing", ActiveStageService.lose_unsettled_packs(rt.flow_ctx, 10), 0)
+	return _res(errs)
+
+
+## D3a: the Resolve card's loss numbers equal the choice bar's, on a first run and a replay, with a friend bond and
+## with a friend plus a rival (a rival alone raises no stop).
+static func _t_d3a_card_number_equals_the_bar_number() -> Dictionary:
+	var errs: Array = []
+	for bonds: Array in [[[0, 1, 50]], [[0, 1, 50], [0, 2, -50]]]:
+		for runs: int in [0, 1]:
+			var rt := _rt_c5(bonds.size() + 1, bonds)
+			_stage(rt)["earnings"] = [EarningsService.make_row("found:d3a", EarningsService.SOURCE_FOUND, "money", 100, 40)]
+			(_map(rt)[StageBondInterruptScript.PENDING_KEY] as Dictionary)["cause"] = "damage"
+			rt.flow_ctx.save_data["realms"]["realm.01"]["run_count"] = runs
+			var bar: Dictionary = _costs(rt)["rescue"]
+			var info: Dictionary = _answer_info(rt, "rescue")["info"]
+			var tag := "%d bond(s), run_count %d" % [bonds.size(), runs]
+			_eq(errs, tag + ": card equals bar", [info["cost"]["ase_lost"], info["cost"]["ekwan_lost"]], [bar["ase"], bar["ekwan"]])
+			_eq(errs, tag + ": the bar loses something", int(bar["ase"]) > 0 and int(bar["ekwan"]) > 0, true)
+			if runs == 0:
+				var row: Dictionary = (_stage(rt)["earnings"] as Array).back()
+				_eq(errs, tag + ": first run card equals base loss row", info["cost"]["ase_lost"], -int(row["ase"]))
+	return _res(errs)
+
+
+# ── D2: the cost of each answer on the stop snapshot (D-51, D-93e, D-94) ─────
+
+static func _costs(rt: FlowRuntime) -> Dictionary:
+	var snap := StageExploreSnapshotBuilder.build(rt.flow_ctx, 9)
+	return (snap["data"] as Dictionary).get("bond_interrupt", {}).get("costs", {})
+
+
+## What a real rescue takes, read from the settle preview and the stage counters: [ase, ekwan, health, tending, band].
+static func _real_rescue(rt: FlowRuntime) -> Array:
+	var before := StageSettlementService.settle_plan(rt.flow_ctx, rt.config_service)
+	var dmg0 := int(_map(rt)["stage_damage"].get(_id(rt, 0), 0))
+	var info: Dictionary = _answer_info(rt, "rescue")["info"]
+	var after := StageSettlementService.settle_plan(rt.flow_ctx, rt.config_service)
+	return [int(before["ase"]) - int(after["ase"]), int(before["ekwan"]) - int(after["ekwan"]),
+		int(_map(rt)["stage_damage"].get(_id(rt, 0), 0)) - dmg0, int(_map(rt).get(StageBondInterruptScript.TENDING_KEY, 0)), str(info["cost"]["band"])]
+
+
+static func _t_d2_costs_absent_without_a_stop_and_built_only_while_pending() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt(3, [[0, 1, 50]], { 0: 30 })
+	var idle := StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+	_eq(errs, "idle: no costs text anywhere", JSON.stringify(idle).contains("costs"), false)
+	var rt2 := _rt_c6(100, 10, "damage")
+	_eq(errs, "stop: costs key", _costs(rt2).keys(), ["rescue", "abandon"])
+	_eq(errs, "rescue keys", (_costs(rt2)["rescue"] as Dictionary).keys(), ["ase", "ekwan", "tending", "band"])
+	_eq(errs, "abandon keys", (_costs(rt2)["abandon"] as Dictionary).keys(), ["benched", "bond", "ends_path"])
+	_answer(rt2, "rescue")
+	_eq(errs, "answered: no bond_interrupt, no costs text", JSON.stringify(StageExploreSnapshotBuilder.build(rt2.flow_ctx, 10)).contains("costs"), false)
+	var src := FileAccess.get_file_as_string("res://core/state/flow/states/venture/StageExploreSnapshotBuilder.gd")
+	var fn := src.substr(src.find("static func _project_bond_interrupt("))
+	_eq(errs, "the plan runs after the empty return", fn.find("cost_preview") > fn.find("if raw.is_empty()"), true)
+	_eq(errs, "nothing else calls the plan", src.count("cost_preview"), 1)
+	return _res(errs)
+
+
+static func _t_d2_rescue_costs_equal_the_real_rescue() -> Dictionary:
+	var errs: Array = []
+	var cases: Array = [[22, 2, "fear"], [156, 18, "damage"], [408, 48, "both"], [156, 18, "both"]]
+	for c: Array in cases:
+		var rt := _rt_c6(int(c[0]), int(c[1]), str(c[2]))
+		var r: Dictionary = _costs(rt)["rescue"]
+		var shown := [r["ase"], r["ekwan"], 0, r["tending"], r["band"]]
+		_eq(errs, "%s: shown equals real, no health taken" % str(c), _real_rescue(rt), shown)
+	return _res(errs)
+
+
+static func _t_d2_replay_costs_are_scaled_and_equal_the_real_loss() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(100, 40, "damage")
+	rt.flow_ctx.save_data["realms"]["realm.01"]["run_count"] = 1
+	var r: Dictionary = _costs(rt)["rescue"]
+	_eq(errs, "base loss is 15 and 6; the shown loss is scaled", [r["ase"], r["ekwan"]], [5, 2])
+	_eq(errs, "shown equals the real drop of the settle preview", _real_rescue(rt).slice(0, 2), [r["ase"], r["ekwan"]])
+	return _res(errs)
+
+
+static func _t_d2_discount_shows_the_lower_band() -> Dictionary:
+	var errs: Array = []
+	var plain := _rt_c6(156, 18, "damage")
+	var disc := _rt_c6(156, 18, "damage", { "anchor": true, "standing": true })
+	_eq(errs, "no discount: heavy", [_costs(plain)["rescue"]["band"], _costs(plain)["rescue"]["ase"]], ["heavy", 24])
+	_eq(errs, "two traits: light", [_costs(disc)["rescue"]["band"], _costs(disc)["rescue"]["ase"], _costs(disc)["rescue"]["ekwan"]], ["light", 16, 1])
+	_eq(errs, "the discounted number equals the real loss", _real_rescue(disc).slice(0, 2), [16, 1])
+	return _res(errs)
+
+
+static func _t_d2_empty_pack_shows_zero() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(0, 0, "both")
+	var r: Dictionary = _costs(rt)["rescue"]
+	_eq(errs, "pack loss", [r["ase"], r["ekwan"]], [0, 0])
+	_eq(errs, "the rest still shows", [r["tending"], r["band"]], [1, "severe"])
+	return _res(errs)
+
+
+static func _t_d2_abandon_costs_benched_and_thinner() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(100, 10, "damage")
+	_eq(errs, "friend pair drops", _costs(rt)["abandon"], { "benched": true, "bond": "thinner", "ends_path": false })
+	var rt2 := _rt_c6(100, 10, "damage")
+	var ab: Dictionary = rt2.config_service._balance["data"]["sanctum"]["bond_situations"]["abandon"]
+	for k: String in ["friend", "neutral", "rival"]:
+		ab[k] = 0
+	_eq(errs, "no pair drops", _costs(rt2)["abandon"], { "benched": true, "bond": "none", "ends_path": false })
+	return _res(errs)
+
+
+static func _t_d2_costs_deterministic_pure_and_no_rng() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(156, 18, "both")
+	var stage_before := JSON.stringify(rt.flow_ctx.save_data)
+	var a := JSON.stringify(_costs(rt))
+	var b := JSON.stringify(_costs(rt))
+	_eq(errs, "same snapshot twice", a, b)
+	_eq(errs, "the save is untouched by the snapshot", JSON.stringify(rt.flow_ctx.save_data), stage_before)
+	var rt2 := _rt_c6(156, 18, "both")
+	_eq(errs, "second run equal", JSON.stringify(_costs(rt2)), a)
+	var src := FileAccess.get_file_as_string("res://core/realms/StageBondInterrupt.gd")
+	var body := _fn_body(src, "static func cost_preview(")
+	_eq(errs, "body found", body.length() > 200, true)
+	for bad: String in ["randf", "randi", "EchoFactory", "CampaignSeed", "get_rng", "RandomNumberGenerator", "turn_count", "request_save", "apply_rescue_cost", "lose_pack_share"]:
+		_eq(errs, "plan names %s" % bad, body.contains(bad), false)
+	return _res(errs)
+
+
+# ── D2 tending: data.tending is present only while the next Advance is the tending one (D-43) ──
+
+static func _tending(rt: FlowRuntime) -> String:
+	return _tending_of(StageExploreSnapshotBuilder.build(rt.flow_ctx, 9))
+
+
+## "absent" when the key is missing, "true" or "false" by value (a String, so _eq never compares across types).
+static func _tending_of(snap: Dictionary) -> String:
+	var d: Dictionary = snap.get("data", {})
+	return str(d["tending"]).to_lower() if d.has("tending") else "absent"
+
+
+static func _t_d2_tending_flag_follows_the_rescue() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c8(2)
+	_eq(errs, "no rescue: absent", _tending(rt), "absent")
+	var out := _answer(rt, "rescue")
+	_eq(errs, "rescue set the counter", int(_map(rt).get(StageBondInterruptScript.TENDING_KEY, 0)) > 0, true)
+	_eq(errs, "after the rescue: true", _tending(rt), "true")
+	var snap: Dictionary = out.replacement_snapshot if out.has_replacement_snapshot else rt.flow_ctx.last_snapshot
+	_eq(errs, "handler snapshot: true", _tending_of(snap), "true")
+	_adv(rt, 6)
+	_eq(errs, "tending Advance taken: absent", _tending(rt), "absent")
+	var rt2 := _rt_c8(3)
+	_answer(rt2, "abandon")
+	_eq(errs, "abandon: absent", _tending(rt2), "absent")
+	var rt3 := _rt_c8(2)
+	_answer(rt3, "rescue")
+	_map(rt3)["party_state"] = StageExploreModel.STATE_ESCAPED
+	var carried: Dictionary = StageExploreStateScript.carry_journey(_map(rt3), true)
+	_eq(errs, "return home: counter dropped", carried.has(StageBondInterruptScript.TENDING_KEY), false)
+	var rt4 := _rt_c8(2)
+	_answer(rt4, "rescue")
+	_map(rt4)["party_state"] = StageExploreModel.STATE_ESCAPED
+	StageExploreStateScript._reset_session_state(rt4.flow_ctx, 7)
+	FlowSanctumState.new().enter(rt4.flow_ctx, 8)
+	_eq(errs, "after Sanctum entry: absent", _tending(rt4), "absent")
+	return _res(errs)
+
+
+static func _t_d2_tending_flag_pure_and_no_rng() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c8(2)
+	_answer(rt, "rescue")
+	var save_before := JSON.stringify(rt.flow_ctx.save_data)
+	var a := JSON.stringify(StageExploreSnapshotBuilder.build(rt.flow_ctx, 9))
+	_eq(errs, "same snapshot twice", JSON.stringify(StageExploreSnapshotBuilder.build(rt.flow_ctx, 9)), a)
+	_eq(errs, "save untouched", JSON.stringify(rt.flow_ctx.save_data), save_before)
+	var src := FileAccess.get_file_as_string("res://core/state/flow/states/venture/StageExploreSnapshotBuilder.gd")
+	var i := src.find("data\"][\"tending\"]")
+	_eq(errs, "line found", i > 0, true)
+	var near := src.substr(maxi(i - 200, 0), 260)
+	for bad: String in ["randf", "randi", "CampaignSeed", "get_rng", "RandomNumberGenerator", "turn_count"]:
+		_eq(errs, "tending lines name %s" % bad, near.contains(bad), false)
+	return _res(errs)
+
+
+# ── D3b-5: the "Lost on rescue" memo row on the payout rows (D-111 Q4) ──────
+
+static func _memo_of(rows: Array) -> Dictionary:
+	for r_v in rows:
+		if (r_v as Dictionary).get("cause", "") == "rescue_lost":
+			return r_v
+	return {}
+
+
+static func _preview(rt: FlowRuntime) -> Dictionary:
+	return StageSettlementService.new(rt.flow_ctx, rt.config_service, null, null).preview()
+
+
+## The memo holds the bar's numbers (D-109) at several realm scales, replay factors and pack sizes.
+static func _t_d3b5_memo_row_equals_the_bar_number() -> Dictionary:
+	var errs: Array = []
+	for packs: Array in [[100, 40], [180, 70], [60, 25]]:
+		for runs: int in [0, 1, 2]:
+			var rt := _rt_c6(int(packs[0]), int(packs[1]), "damage")
+			rt.flow_ctx.save_data["realms"]["realm.01"]["run_count"] = runs
+			var bar: Dictionary = _costs(rt)["rescue"]
+			var info: Dictionary = _answer_info(rt, "rescue")["info"]
+			var memo := _memo_of(_preview(rt)["rows"])
+			var tag := "packs %s run %d" % [str(packs), runs]
+			_eq(errs, tag + ": a memo row exists", memo.is_empty(), false)
+			_eq(errs, tag + ": zero delta, ase currency", [memo.get("delta"), memo.get("currency"), memo.get("label")], [0, "ase", "Lost on rescue"])
+			_eq(errs, tag + ": memo equals the bar", [memo["params"]["lost_ase"], memo["params"]["lost_ekwan"]], [bar["ase"], bar["ekwan"]])
+			_eq(errs, tag + ": memo equals the card", [memo["params"]["lost_ase"], memo["params"]["lost_ekwan"]], [info["cost"]["ase_lost"], info["cost"]["ekwan_lost"]])
+	return _res(errs)
+
+
+## The row is information only: totals and every other row match a twin run that took the same loss with no memo.
+## The stored shown numbers, over scales the test realm cannot reach: the memo equals the bar `cost_preview` gave.
+static func _t_d3b5_memo_equals_the_bar_at_other_scales() -> Dictionary:
+	var errs: Array = []
+	for scale: float in [1.0, 1.25, 1.5, 2.0]:
+		for replay: float in [1.0, 0.7, 0.35]:
+			var rt := _rt_c6(100, 40, "damage")
+			var bar := _take_rescue(rt, scale, replay)
+			var memo := _memo_of(_preview(rt)["rows"])
+			var tag := "scale %s replay %s" % [str(scale), str(replay)]
+			_eq(errs, tag, [memo.get("params", {}).get("lost_ase", -1), memo.get("params", {}).get("lost_ekwan", -1)], [bar["ase"], bar["ekwan"]])
+	return _res(errs)
+
+
+## One real rescue at an explicit scale: the bar is read first, then `apply_rescue_cost` takes it as `shown`.
+static func _take_rescue(rt: FlowRuntime, scale: float, replay: float, turn: int = -1) -> Dictionary:
+	var record := _pending(rt).duplicate(true)
+	if turn >= 0:
+		record["turn"] = turn
+	var bar: Dictionary = StageBondInterruptScript.cost_preview(record, rt.flow_ctx.save_data, _stage(rt), rt.config_service, scale, replay)["rescue"]
+	var lg := StructuredLogger.new()
+	lg.set_level("off")
+	var plan := StageBondInterruptScript.rescue_cost_plan(record, rt.flow_ctx.save_data, ConfigService.get_balance_data(rt.config_service))
+	StageBondInterruptScript.apply_rescue_cost(plan, record, _stage(rt), _map(rt),
+		ConfigService.get_rewards_cfg(rt.config_service), lg, 7, bar)
+	return bar
+
+
+## Two rescues on one stage: the memo is the sum of the two bar numbers, each rounded once.
+static func _t_d3b5_two_rescues_sum_the_bar_numbers() -> Dictionary:
+	var errs: Array = []
+	for replay: float in [1.0, 0.35]:
+		var rt := _rt_c6(100, 40, "damage")
+		var bar1 := _take_rescue(rt, 1.0, replay, 1)
+		var bar2 := _take_rescue(rt, 1.0, replay, 2)
+		var memo := _memo_of(_preview(rt)["rows"])
+		var loss_rows := (_stage(rt)["earnings"] as Array).filter(func(r: Dictionary) -> bool: return r["source"] == "loss")
+		_eq(errs, "replay %s: two loss rows" % str(replay), loss_rows.size(), 2)
+		_eq(errs, "replay %s: sum of the two bars" % str(replay), [memo["params"]["lost_ase"], memo["params"]["lost_ekwan"]],
+			[int(bar1["ase"]) + int(bar2["ase"]), int(bar1["ekwan"]) + int(bar2["ekwan"])])
+	return _res(errs)
+
+
+## A loss row without the shown fields (an older row) adds nothing, and a settled row adds nothing. No guess.
+static func _t_d3b5_missing_field_and_settled_row_give_no_memo() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(100, 40, "damage")
+	_answer(rt, "rescue")
+	var row: Dictionary = (_stage(rt)["earnings"] as Array).back()
+	_eq(errs, "fixture: loss row has the fields", [row["source"], row.has("shown_ase"), row.has("shown_ekwan")], ["loss", true, true])
+	_eq(errs, "memo present", _memo_of(_preview(rt)["rows"]).is_empty(), false)
+	row["settled"] = true
+	_eq(errs, "settled row: no memo", _memo_of(_preview(rt).get("rows", [])).is_empty(), true)
+	row["settled"] = false
+	row.erase("shown_ase")
+	row.erase("shown_ekwan")
+	_eq(errs, "fields absent: no memo", _memo_of(_preview(rt)["rows"]).is_empty(), true)
+	_eq(errs, "fields absent: totals still reduced", _packs(rt), [85, 34])
+	return _res(errs)
+
+
+static func _t_d3b5_memo_row_changes_no_total() -> Dictionary:
+	var errs: Array = []
+	for runs: int in [0, 1]:
+		var rt := _rt_c6(100, 40, "damage")
+		rt.flow_ctx.save_data["realms"]["realm.01"]["run_count"] = runs
+		_answer(rt, "rescue")
+		var p := _preview(rt)
+		var plan := _plan_of(rt)
+		var without: Dictionary = EconomyService.stage_payout_rows(plan["base"], plan["realm_scale"], plan["replay_factor"], plan["counts"],
+			plan["ekwan_base"], plan["echo_home"], plan["settled_ase"], plan["settled_ekwan"], plan["sources"])
+		_eq(errs, "run %d: totals" % runs, [p["ase"], p["ekwan"]], [without["ase"], without["ekwan"]])
+		var rows_with: Array = (p["rows"] as Array).filter(func(r: Dictionary) -> bool: return r["cause"] != "rescue_lost")
+		_eq(errs, "run %d: other rows unchanged" % runs, rows_with, without["breakdown"])
+		_eq(errs, "run %d: sum of deltas is the Ase total" % runs, (p["rows"] as Array).reduce(func(a: int, r: Dictionary) -> int: return a + int(r["delta"]), 0), p["ase"])
+		var paid := EconomyService.new(rt.flow_ctx.save_data).settle_stage_complete(plan["base"], plan["realm_scale"], plan["replay_factor"],
+			StructuredLogger.new(), 9, plan["counts"], plan["ekwan_base"], plan["echo_home"], 0, 0, plan["sources"], plan["rescue_lost"])
+		_eq(errs, "run %d: paid totals equal the preview" % runs, [paid["ase_awarded"], paid["ekwan_awarded"]], [p["ase"], p["ekwan"]])
+	return _res(errs)
+
+
+static func _plan_of(rt: FlowRuntime) -> Dictionary:
+	var realm_model: Dictionary = RealmService.get_active(rt.flow_ctx)
+	var svc := StageSettlementService.new(rt.flow_ctx, rt.config_service, null, null)
+	return svc._plan(realm_model, RealmService.stage_by_index(realm_model, 0), 0, null, 0)
+
+
+static func _t_d3b5_no_memo_without_a_loss_or_on_abandon() -> Dictionary:
+	var errs: Array = []
+	var empty := _rt_c6(0, 0, "damage")
+	_answer(empty, "rescue")
+	_eq(errs, "empty pack: no loss row", (_stage(empty)["earnings"] as Array).size(), 0)
+	_eq(errs, "empty pack: no memo", _memo_of(_preview(empty).get("rows", [])).is_empty(), true)
+	var ab := _rt_c8(3)
+	_stage(ab)["earnings"] = [EarningsService.make_row("found:d3b5", EarningsService.SOURCE_FOUND, "money", 100, 40)]
+	_answer(ab, "abandon")
+	_eq(errs, "abandon: pack untouched", _packs(ab), [100, 40])
+	_eq(errs, "abandon: no memo", _memo_of(_preview(ab).get("rows", [])).is_empty(), true)
+	var fresh := _rt_c6(100, 40, "damage")
+	_eq(errs, "stop pending, nothing answered: no memo", _memo_of(_preview(fresh).get("rows", [])).is_empty(), true)
+	return _res(errs)
+
+
+## FINDING: an override turns Go back into a full rescue, so the pack share IS lost and the memo row appears.
+static func _t_d3b5_override_rescue_carries_the_memo() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7([_MEDIUM])
+	_stage(rt)["earnings"] = [EarningsService.make_row("found:c7", EarningsService.SOURCE_FOUND, "money", 156, 18)]
+	_answer(rt, "abandon")
+	var memo := _memo_of(_preview(rt)["rows"])
+	_eq(errs, "memo present after an override", memo.is_empty(), false)
+	_eq(errs, "memo equals the lost base units at scale 1", memo["params"]["lost_ase"] > 0, true)
+	return _res(errs)
+
+
+## The memo rides inside `stage_payout_rows`; a JSON round trip turns ints into floats and the restore casts them back.
+static func _t_d3b5_memo_survives_a_quit() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(100, 40, "damage")
+	_answer(rt, "rescue")
+	var p := _preview(rt)
+	var data := { "stage_payout_rows": p["rows"], "stage_payout_ase": p["ase"], "stage_payout_ekwan": p["ekwan"] }
+	var back: Variant = JSON.parse_string(JSON.stringify({ "resolve_data": data, "run_type": "" }))
+	rt.flow_ctx.save_data["flow"] = { "pending_result": back }
+	var restored: Dictionary = PendingResultService.build_snapshot(rt.flow_ctx, 11)["data"]
+	var memo := _memo_of(restored["stage_payout_rows"])
+	_eq(errs, "memo restored", memo.is_empty(), false)
+	_eq(errs, "memo equals the live row", memo, _memo_of(p["rows"]))
+	_eq(errs, "ints, not floats", [typeof(memo["delta"]), typeof(memo["params"]["lost_ase"]), typeof(memo["params"]["lost_ekwan"])], [TYPE_INT, TYPE_INT, TYPE_INT])
+	return _res(errs)
+
+
+## The memo is the stored bar number, so a later find cannot move it. Base loss 15, k = 0.35: the bar reads 5 at held 100.
+## A 10 Ase find after the rescue would give 6 if the memo were recomputed (held 110: 39 - 33); the stored number stays 5.
+static func _t_d3b5_rounding_difference_example() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c6(100, 0, "damage")
+	rt.flow_ctx.save_data["realms"]["realm.01"]["run_count"] = 1
+	var bar: Dictionary = _costs(rt)["rescue"]
+	_answer(rt, "rescue")
+	_eq(errs, "bar", bar["ase"], 5)
+	_eq(errs, "memo before the find", _memo_of(_preview(rt)["rows"])["params"]["lost_ase"], 5)
+	(_stage(rt)["earnings"] as Array).append(EarningsService.make_row("found:later", EarningsService.SOURCE_FOUND, "money", 10, 0))
+	_eq(errs, "memo after a 10 Ase find equals the bar", _memo_of(_preview(rt)["rows"])["params"]["lost_ase"], 5)
+	return _res(errs)
+
+
+# ── D3c-1: the directed left-behind mark and what reads it ──────────────────
+
+static func _lb_marks(rt: FlowRuntime) -> Array:
+	return _all_marks(rt).filter(func(m: Variant) -> bool: return str(m).begins_with(BondService.MARK_LEFT_BEHIND_PREFIX))
+
+
+static func _t_d3c1_only_an_abandon_writes_the_mark() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(2, [[0, 1, 50]])
+	_answer(rt, "rescue")
+	_eq(errs, "rescue writes none", _lb_marks(rt), [])
+	var ov := _rt_c7([_STRONG])
+	_answer(ov, "abandon")
+	_eq(errs, "override writes break_away, no left_behind", [_lb_marks(ov), _all_marks(ov).size()], [[], 1])
+	var soft := _rt_second_stop(2, 1)
+	var before: Array = _lb_marks(soft)
+	soft.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": "abandon" })
+	_eq(errs, "soft defeat adds none (the stop had no candidate)", [before.size(), _lb_marks(soft)], [1, before])
+	var sd: Dictionary = BondService.resolve("soft_defeat", { "party_ids": [_id(soft, 0), _id(soft, 1)] }, [], ConfigService.get_bond_cfg(soft.config_service))
+	_eq(errs, "soft defeat outcome has no mark", sd["marks_add"], [])
+	var ab := _rt_c5(2, [[0, 1, 50]])
+	_obey(ab)
+	_answer(ab, "abandon")
+	_eq(errs, "abandon writes one directed mark", _lb_marks(ab), [BondService.left_behind_mark(_id(ab, 0))])
+	return _res(errs)
+
+
+static func _t_d3c1_nothing_clears_the_mark() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(2, [[0, 1, 50]])
+	_obey(rt)
+	_answer(rt, "abandon")
+	var want: Array = [BondService.left_behind_mark(_id(rt, 0))]
+	var stamp: Variant = _edge_of(rt, 0, 1)["mark_seq"].duplicate()
+	_map(rt)["party_state"] = StageExploreModel.STATE_ESCAPED
+	StageExploreStateScript._reset_session_state(rt.flow_ctx, 40)
+	_eq(errs, "return home keeps it", _edge_of(rt, 0, 1)["marks"], want)
+	FlowSanctumState.new().enter(rt.flow_ctx, 41)
+	_eq(errs, "Sanctum entry keeps it", _edge_of(rt, 0, 1)["marks"], want)
+	FlowEchoPartyState.build_snapshot(rt.flow_ctx, 42)
+	var cfg := ConfigService.get_bond_cfg(rt.config_service)
+	BondService.apply_pair_changes(rt.flow_ctx.save_data["sanctum"]["bonds"], [{ "a": _id(rt, 0), "b": _id(rt, 1), "delta": 30, "reason": "x", "event_key": "combat.triggers" }], cfg)
+	_eq(errs, "a later bond change keeps it", _edge_of(rt, 0, 1)["marks"], want)
+	_eq(errs, "and its stamp", _edge_of(rt, 0, 1)["mark_seq"], stamp)
+	return _res(errs)
+
+
+## Every snapshot of a game with no mark carries none of the new keys.
+static func _t_d3c1_no_new_key_without_a_mark() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(2, [[0, 1, 50]])
+	var shots: Array = [
+		JSON.stringify(FlowEchoPartyState.build_snapshot(rt.flow_ctx, 3)),
+		JSON.stringify(SanctumSnapshotBuilder.build(rt.flow_ctx, 3)),
+		JSON.stringify(StageExploreSnapshotBuilder.build(rt.flow_ctx, 3)),
+	]
+	for i in shots.size():
+		_eq(errs, "snapshot %d has no left_behind text" % i, (shots[i] as String).contains("left_behind"), false)
+	_eq(errs, "no stamp key on the pair record", _edge_of(rt, 0, 1).has("mark_seq"), false)
+	return _res(errs)
+
+
+static func _t_d3c1_mark_and_lines_survive_save_and_load_then_show() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(3, [[0, 1, 50], [0, 2, 20]])
+	_obey(rt)
+	_answer(rt, "abandon")
+	var path: String = TestSaveHarness.fresh_save_path("d3c1_left_behind.json")
+	if not SaveService.save_to_file(path, rt.flow_ctx.save_data, null, 0):
+		return { "ok": false, "error": "save refused" }
+	var loaded: Dictionary = SaveService.load_from_file(path, null, 0)["data"]
+	TestSaveHarness.remove_save_artifacts(path)
+	rt.flow_ctx.save_data = loaded
+	var name0: String = str(loaded["sanctum"]["roster"][0]["name"])
+	var party: Array = FlowEchoPartyState.build_snapshot(rt.flow_ctx, 3)["data"]["echoes"]
+	var detail: Array = SanctumSnapshotBuilder.build(rt.flow_ctx, 3)["data"]["echo_detail_roster"]
+	for source: Array in [["party", party], ["drawer", detail]]:
+		var list: Array = source[1]
+		_eq(errs, "%s: abandoned Echo has the was line" % source[0], list[0].get("left_behind_lines", []), [{ "dir": "was", "text": str(BondService.left_behind_words()["was"]).replace("{them}", BondService.them_word(_id(rt, 0), loaded["sanctum"]["roster"])) }])
+		for i in [1, 2]:
+			_eq(errs, "%s: stayer %d names the abandoned Echo" % [source[0], i], list[i].get("left_behind_lines", []),
+				[{ "dir": "left", "text": BondService.left_behind_words()["left"] % name0 }])
+	# The unmet pair (0, 2) shows, with the chip on both rows.
+	_eq(errs, "unmet pair row on the stayer", party[2]["bond_entries"].filter(func(r: Dictionary) -> bool: return r["echo_id"] == _id(rt, 0) and r.get("left_behind", false)).size(), 1)
+	_eq(errs, "unmet pair row on the abandoned Echo", party[0]["bond_entries"].filter(func(r: Dictionary) -> bool: return r["echo_id"] == _id(rt, 2) and r.get("left_behind", false)).size(), 1)
+	return _res(errs)
+
+
+# ── D4-1: Go back moves one cell (D-141) and the one-time answer result ───────
+
+## A runtime stopped for Echo 0 by a walk along row 5 that ends on a hidden burn at (`col`, 5).
+static func _rt_burn(col: int) -> FlowRuntime:
+	var rt := _rt(2, [[0, 1, 50]], { 0: 30 }, true, TraversalModelTests._corridor_terrain(30, 11, 5), [], _cell(0, 5),
+		"directive.seek_signs")
+	(rt.config_service._balance["data"]["stages"]["hazards"]["look"] as Dictionary)["max_notice_share"] = 0.0
+	var em := _map(rt)
+	em["hidden_hazards"] = [StageHazardTrapTests._hz("haz.0", "burning", col, 5)]
+	em["known_hazards"] = []
+	_adv(rt)
+	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+	return rt
+
+
+static func _cell(col: int, row: int) -> Dictionary:
+	return { "col": col, "row": row }
+
+
+static func _answer_data(outcome: FlowActionOutcome) -> Dictionary:
+	return (outcome.replacement_snapshot.get("data", {}) as Dictionary).get("bond_answer", {})
+
+
+## Everything the step must not write.
+static func _untouched(rt: FlowRuntime) -> String:
+	var em := _map(rt)
+	return JSON.stringify([em["turn_count"], em["explored_cells"], em.get("hidden_hazards", []), em.get("known_hazards", []), em["situations"]])
+
+
+static func _t_d4_cell_before_the_present_cell() -> Dictionary:
+	var errs: Array = []
+	var origin := _cell(0, 5)
+	_eq(errs, "no walk", StageBondInterruptScript.cell_before({ "last_traveled_path": [], "last_traveled_origin": origin }), {})
+	_eq(errs, "one cell reads the origin", StageBondInterruptScript.cell_before(
+		{ "last_traveled_path": [_cell(1, 5)], "last_traveled_origin": origin }), origin)
+	_eq(errs, "longer walk reads the entry before the last", StageBondInterruptScript.cell_before(
+		{ "last_traveled_path": [_cell(1, 5), _cell(2, 5), _cell(3, 5)], "last_traveled_origin": origin }), _cell(2, 5))
+	_eq(errs, "no walk: the party stays", StageBondInterruptScript.step_back_refusal({}, { "back": {} }), "no_walk")
+	return _res(errs)
+
+
+static func _t_d4_step_back_after_a_walk() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_burn(3)
+	var em := _map(rt)
+	_eq(errs, "fixture: walk ends on the burn", em["last_traveled_path"], [_cell(1, 5), _cell(2, 5), _cell(3, 5)])
+	_eq(errs, "fixture: note", em["travel_why"].get("hazard_note", ""), "burned")
+	_eq(errs, "record holds the cell", _pending(rt).get("back", {}), _cell(2, 5))
+	var kept := _untouched(rt)
+	var other_hurt := int(em["stage_damage"].get(_id(rt, 1), 0))
+	var answer := _answer_data(_answer(rt, "rescue"))
+	em = _map(rt)
+	_eq(errs, "one cell back", em["party_pos"], _cell(2, 5))
+	_eq(errs, "answer step", answer.get("step", {}), { "from": _cell(3, 5), "to": _cell(2, 5) })
+	_eq(errs, "no turn, fog, hazard or situation write", _untouched(rt), kept)
+	_eq(errs, "no second burn", int(em["stage_damage"].get(_id(rt, 1), 0)), other_hurt)
+	_eq(errs, "walk fields emptied", [em["last_traveled_path"], em["last_traveled_origin"], em["hazard_beats"], em["hazard_damage"], em["last_stop"]],
+		[[], {}, [], [], {}])
+	_eq(errs, "no pending popup", em.get("pending_situation_id", ""), "")
+	return _res(errs)
+
+
+static func _t_d4_step_back_one_cell_walk() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_burn(1)
+	_eq(errs, "fixture: one-cell walk", _map(rt)["last_traveled_path"], [_cell(1, 5)])
+	var answer := _answer_data(_answer(rt, "rescue"))
+	_eq(errs, "back to the origin", [_map(rt)["party_pos"], answer.get("step", {})], [_cell(0, 5), { "from": _cell(1, 5), "to": _cell(0, 5) }])
+	return _res(errs)
+
+
+## After a slip the entry before the slip cell is the unstable cell itself: the party stays.
+static func _t_d4_step_back_stays_after_a_slip() -> Dictionary:
+	var errs: Array = []
+	var cells: Array = [[14, 6]]
+	for c in 30:
+		cells.append([c, 5])
+	var terrain := { "bounds": { "w": 30, "h": 11 }, "plateaus": [{ "col": 0, "row": 0, "w": 30, "h": 11, "cells": cells }], "bridges": [], "islands": [] }
+	var rt := _rt(2, [[0, 1, 50]], { 0: 30 }, true, terrain, [], _cell(12, 5), "directive.seek_signs")
+	(rt.config_service._balance["data"]["stages"]["hazards"]["look"] as Dictionary)["max_notice_share"] = 0.0
+	var em := _map(rt)
+	var explored: Dictionary = {}
+	for cell: Array in cells:
+		if int(cell[0]) <= 16:
+			explored["%d,%d" % [cell[0], cell[1]]] = true
+	em["explored_cells"] = explored
+	em["hidden_hazards"] = [StageHazardTrapTests._hz("haz.0", "unstable", 14, 5)]
+	em["known_hazards"] = []
+	_adv(rt, 1)
+	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+	_eq(errs, "fixture: slip", _map(rt)["last_traveled_path"], [_cell(13, 5), _cell(14, 5), _cell(14, 6)])
+	_eq(errs, "reason", StageBondInterruptScript.step_back_refusal(_map(rt), _pending(rt)), "hazard")
+	var answer := _answer_data(_answer(rt, "rescue"))
+	_eq(errs, "stays", [_map(rt)["party_pos"], answer.get("step"), answer.get("applied")], [_cell(14, 6), {}, "rescue"])
+	return _res(errs)
+
+
+static func _t_d4_step_back_stays_on_a_blocked_target() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_burn(3)
+	var em := _map(rt)
+	var record := _pending(rt).duplicate(true)
+	record["back"] = _cell(2, 5)
+	var refusal := func(situations: Array, hazards: Array, back: Dictionary) -> String:
+		var probe := em.duplicate(true)
+		probe["situations"] = situations
+		probe["known_hazards"] = hazards
+		record["back"] = back
+		return StageBondInterruptScript.step_back_refusal(probe, record)
+	var sit := { "id": "s", "pos": _cell(2, 5), "resolved": false, "passed": false, "revealed": false }
+	_eq(errs, "open situation, hidden or not", refusal.call([sit], [], _cell(2, 5)), "situation")
+	_eq(errs, "passed situation", refusal.call([sit.merged({ "passed": true }, true)], [], _cell(2, 5)), "")
+	_eq(errs, "resolved situation", refusal.call([sit.merged({ "resolved": true }, true)], [], _cell(2, 5)), "")
+	_eq(errs, "known hazard", refusal.call([], [{ "id": "h", "type": "binding", "col": 2, "row": 5 }], _cell(2, 5)), "hazard")
+	_eq(errs, "not walkable", refusal.call([], [], _cell(3, 4)), "blocked")
+	_eq(errs, "not adjacent", refusal.call([], [], _cell(1, 5)), "blocked")
+	# Through the handler: a refused target leaves the party and says so.
+	(_map(rt)[StageBondInterruptScript.PENDING_KEY] as Dictionary)["back"] = _cell(1, 5)
+	var answer := _answer_data(_answer(rt, "rescue"))
+	_eq(errs, "handler stays", [_map(rt)["party_pos"], answer.get("step")], [_cell(3, 5), {}])
+	_eq(errs, "a stay keeps the walk fields", _map(rt)["last_traveled_path"].size(), 3)
+	return _res(errs)
+
+
+static func _t_d4_step_back_stays_with_a_held_popup() -> Dictionary:
+	var errs: Array = []
+	var sit: Dictionary = SituationModel.make("sit.npc", SituationModel.TYPE_NPC, 2, 5, 901, false)
+	sit["revealed"] = true
+	var rt := _rt_stopped([sit], TraversalModelTests._corridor_terrain(30, 11, 5))
+	_eq(errs, "fixture: popup held", _pending(rt).get("deferred_situation_id", ""), "sit.npc")
+	var answer := _answer_data(_answer(rt, "rescue"))
+	var em := _map(rt)
+	_eq(errs, "stays on the situation", [em["party_pos"], answer.get("step"), em["pending_situation_id"]], [_cell(2, 5), {}, "sit.npc"])
+	return _res(errs)
+
+
+static func _t_d4_abandon_moves_nobody() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_burn(3)
+	_obey(rt)
+	var answer := _answer_data(_answer(rt, "abandon"))
+	_eq(errs, "no step", [_map(rt)["party_pos"], answer.get("step")], [_cell(3, 5), {}])
+	_eq(errs, "answer", [answer.get("choice"), answer.get("applied"), answer.get("echo_id")], ["abandon", "abandon", _id(rt, 0)])
+	_eq(errs, "no rescue keys", [answer.has("cost"), answer.has("turned_back")], [false, false])
+	return _res(errs)
+
+
+static func _t_d4_override_steps_back() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7([_MEDIUM])
+	var back: Dictionary = _pending(rt).get("back", {})
+	var from: Dictionary = (_map(rt)["party_pos"] as Dictionary).duplicate()
+	var fear: int = _emo(rt, 1)[1]
+	var answer := _answer_data(_answer(rt, "abandon"))
+	_eq(errs, "answer", [answer.get("choice"), answer.get("applied")], ["abandon", "rescue"])
+	_eq(errs, "steps back", [_map(rt)["party_pos"], answer.get("step")], [back, { "from": from, "to": back }])
+	var turned: Dictionary = (answer.get("turned_back", {}) as Dictionary).duplicate()
+	turned.erase("line")
+	_eq(errs, "fear is the real change", turned, { "echo_id": _id(rt, 1), "fear_delta": int(_emo(rt, 1)[1]) - fear })
+	_eq(errs, "and it rose", int(_emo(rt, 1)[1]) > fear, true)
+	_eq(errs, "cost shown", answer.has("cost"), true)
+	return _res(errs)
+
+
+static func _t_d4_advance_after_the_tending_one_has_no_backward_heading() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_burn(3)
+	_answer(rt, "rescue")
+	_eq(errs, "no heading after the step", ActiveStageService.stage_party_heading(_map(rt)), {})
+	_eq(errs, "tending", [_adv(rt, 6), _map(rt)["last_traveled_path"], _map(rt)["party_pos"]], ["advanced", [], _cell(2, 5)])
+	_eq(errs, "no heading after tending", ActiveStageService.stage_party_heading(_map(rt)), {})
+	_adv(rt, 7)
+	var path: Array = _map(rt)["last_traveled_path"]
+	_eq(errs, "next walk goes forward again", path[0] if not path.is_empty() else {}, _cell(3, 5))
+	return _res(errs)
+
+
+## A reload while the stop waits erases the walk fields: the record still knows the cell.
+static func _t_d4_reload_keeps_the_cell_and_drops_the_answer() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_burn(3)
+	StageExploreStateScript._reset_session_state(rt.flow_ctx, 3)
+	_eq(errs, "fixture: walk fields erased", _map(rt)["last_traveled_path"], [])
+	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 4)
+	_answer(rt, "rescue")
+	_eq(errs, "steps back after a re-entry", _map(rt)["party_pos"], _cell(2, 5))
+	var path: String = TestSaveHarness.fresh_save_path("d4_step_back.json")
+	if not SaveService.save_to_file(path, rt.flow_ctx.save_data, null, 0):
+		return { "ok": false, "error": "save refused" }
+	rt.flow_ctx.save_data = SaveService.load_from_file(path, null, 0)["data"]
+	TestSaveHarness.remove_save_artifacts(path)
+	StageExploreStateScript._reset_session_state(rt.flow_ctx, 5)
+	var data: Dictionary = StageExploreSnapshotBuilder.build(rt.flow_ctx, 6)["data"]
+	_eq(errs, "saved cell", [int(data["party_pos"]["col"]), int(data["party_pos"]["row"])], [2, 5])
+	_eq(errs, "no bond_answer after a reload", data.has("bond_answer"), false)
+	return _res(errs)
+
+
+static func _t_d4_bond_answer_only_on_the_answer() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_burn(3)
+	_eq(errs, "normal Advance: no key", (rt.flow_ctx.last_snapshot["data"] as Dictionary).has("bond_answer"), false)
+	var snap: Dictionary = _answer(rt, "rescue").replacement_snapshot
+	var keys: Array = (snap["data"] as Dictionary).keys()
+	_eq(errs, "answer: key present", keys.has("bond_answer"), true)
+	keys.erase("bond_answer")
+	var again: Dictionary = StageExploreSnapshotBuilder.build(rt.flow_ctx, 9)["data"]
+	_eq(errs, "second build: same keys without it", again.keys(), keys)
+	_eq(errs, "never saved", JSON.stringify(rt.flow_ctx.save_data).contains("bond_answer"), false)
+	return _res(errs)
+
+
+static func _t_d4_answer_cost_equals_the_preview() -> Dictionary:
+	var errs: Array = []
+	for run_count: int in [0, 1]:
+		var rt := _rt_c6(156, 18, "damage")
+		rt.flow_ctx.save_data["realms"]["realm.01"]["run_count"] = run_count
+		var shown: Dictionary = StageExploreSnapshotBuilder.build(rt.flow_ctx, 2)["data"]["bond_interrupt"]["costs"]["rescue"]
+		var cost: Dictionary = _answer_data(_answer(rt, "rescue")).get("cost", {})
+		_eq(errs, "run %d: numbers" % run_count, [cost.get("ase"), cost.get("ekwan"), cost.get("tending")],
+			[shown["ase"], shown["ekwan"], shown["tending"]])
+		_eq(errs, "run %d: a real loss" % run_count, int(cost.get("ase", 0)) > 0, true)
+		_eq(errs, "run %d: keys" % run_count, cost.keys(), ["ase", "ekwan", "tending"])
+	return _res(errs)
+
+
+static func _t_d4_answer_names_reluctant_and_bond_change() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(3, [[0, 1, 50], [0, 2, -50]])
+	var names: Array = (rt.flow_ctx.save_data["sanctum"]["roster"] as Array).map(func(e: Dictionary) -> String: return str(e["name"]))
+	var before: int = _str(rt, 0, 1)
+	var answer := _answer_data(_answer(rt, "rescue"))
+	_eq(errs, "reluctant", answer.get("reluctant_ids"), [_id(rt, 2)])
+	_eq(errs, "fixture: friend gain beats the forced drop", _str(rt, 0, 1) - before > 3, true)
+	_eq(errs, "closer", answer.get("bond_change"),
+		{ "a_id": _id(rt, 0), "b_id": _id(rt, 1), "a_name": names[0], "b_name": names[1], "direction": "closer" })
+	var left := _rt_c5(2, [[0, 1, 50]])
+	_obey(left)
+	_eq(errs, "apart", _answer_data(_answer(left, "abandon")).get("bond_change", {}).get("direction"), "apart")
+	return _res(errs)
+
+
+# ── D4-2: the lines spoken after the answer (D-145) ──────────────────────────
+# Keys, not words: tests/fixtures/BondApprovedCopy.json pins the words.
+
+static func _gender(rt: FlowRuntime, i: int, gender: String) -> void:
+	rt.flow_ctx.save_data["sanctum"]["roster"][i]["gender"] = gender
+
+
+static func _line(rt: FlowRuntime, i: int, text: String) -> Dictionary:
+	return { "echo_id": _id(rt, i), "line": text }
+
+
+static func _said(key: String, them: String = "") -> String:
+	return str(StageBondInterruptScript.ANSWER_LINES[key]).replace("{them}", them)
+
+
+## The snapshot's card_barks after the real handler answered.
+static func _spoken(rt: FlowRuntime, choice: String) -> Array:
+	return (_answer(rt, choice).replacement_snapshot.get("data", {}) as Dictionary).get("card_barks", [])
+
+
+static func _t_d4_lines_rescue_both_genders() -> Dictionary:
+	var errs: Array = []
+	for gender: String in ["female", "male"]:
+		var rt := _rt_c5(2, [[0, 1, 50]])
+		_gender(rt, 0, gender)
+		var want := [_line(rt, 0, _said("rescued")), _line(rt, 1, _said("friend_rescue"))]
+		_eq(errs, "%s: snapshot" % gender, _spoken(rt, "rescue"), want)
+		_eq(errs, "%s: saved" % gender, _map(rt).get("card_barks", []), want)
+	return _res(errs)
+
+
+## The pronoun follows the Echo left behind, not the speaker. That Echo is benched and still speaks.
+static func _t_d4_lines_abandon_both_genders() -> Dictionary:
+	var errs: Array = []
+	for row: Array in [["female", "male", "her"], ["male", "female", "him"]]:
+		var rt := _rt_c5(2, [[0, 1, 50]])
+		_gender(rt, 0, row[0])
+		_gender(rt, 1, row[1])
+		_obey(rt)
+		_eq(errs, "%s: lines" % row[0], _spoken(rt, "abandon"),
+			[_line(rt, 0, _said("left_behind_damage")), _line(rt, 1, _said("friend_abandon", row[2]))])
+		_eq(errs, "%s: the speaker is benched" % row[0], StageBondInterruptScript.benched_ids(_map(rt)), [_id(rt, 0)])
+	return _res(errs)
+
+
+static func _t_d4_lines_no_friend_and_benched_friend() -> Dictionary:
+	var errs: Array = []
+	# The stop needs a friend; lower the pair to willing neutral after it fired.
+	var lone := _rt_c5(2, [[0, 1, 50]])
+	BondService.get_edge(lone.flow_ctx.save_data["sanctum"]["bonds"], _id(lone, 0), _id(lone, 1))["strength"] = 20
+	_eq(errs, "no friend: one row", _spoken(lone, "rescue"), [_line(lone, 0, _said("rescued"))])
+	for choice: String in ["rescue", "abandon"]:
+		var rt := _rt(3, [[0, 1, 80], [0, 2, 50]], { 0: 30 })
+		_map(rt)[StageBondInterruptScript.BENCH_KEY] = [_id(rt, 1)]
+		_adv(rt)
+		rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+		_gender(rt, 0, "female")
+		_obey(rt)
+		var lines := _spoken(rt, choice)
+		_eq(errs, "%s: the next friend speaks" % choice, lines.map(func(l: Dictionary) -> String: return l["echo_id"]), [_id(rt, 0), _id(rt, 2)])
+	return _res(errs)
+
+
+static func _t_d4_lines_one_reluctant_echo_speaks() -> Dictionary:
+	var errs: Array = []
+	# [name, party size, extra pairs, index of the Echo that speaks]
+	for row: Array in [
+			["rival", 3, [[0, 2, -50]], 2],
+			["neutral", 3, [[0, 2, 0]], 2],
+			["two: lower strength", 4, [[0, 2, 0], [0, 3, -50]], 3],
+			["two: tie keeps party order", 4, [[0, 2, -50], [0, 3, -50]], 2]]:
+		var rt := _rt_c5(int(row[1]), [[0, 1, 50]] + (row[2] as Array))
+		_eq(errs, "%s: lines" % row[0], _spoken(rt, "rescue"),
+			[_line(rt, int(row[3]), _said("reluctant")), _line(rt, 1, _said("friend_rescue"))])
+	return _res(errs)
+
+
+## A strong friend whose own fear is at the refusal level is reluctant: it speaks once, and the next friend takes row 2.
+## D-175: the line of the Echo that stays behind says why, by the stop record's cause.
+static func _t_d5_left_behind_line_by_cause() -> Dictionary:
+	var errs: Array = []
+	for row: Array in [["fear", 100, 0], ["damage", 20, 30], ["both", 100, 30]]:
+		var rt := _rt(2, [[0, 1, 50]], { 0: row[2] })
+		(rt.flow_ctx.save_data["sanctum"]["roster"][0]["emotion"] as Dictionary)["fear_current"] = row[1]
+		(rt.flow_ctx.save_data["sanctum"]["roster"][1]["emotion"] as Dictionary)["fear_current"] = 20
+		_adv(rt)
+		rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+		_obey(rt)
+		_eq(errs, "%s: cause" % row[0], _pending(rt).get("cause"), row[0])
+		_eq(errs, "%s: line" % row[0], _spoken(rt, "abandon")[0], _line(rt, 0, _said("left_behind_" + str(row[0]))))
+	return _res(errs)
+
+
+## D-176: Echo 0 is hurt, `out` are Out, Echo 0 has no friend unless `bonds` gives one.
+static func _rt_last(n: int, out: Array, bonds: Array = [], extra: Dictionary = {}) -> FlowRuntime:
+	var rt := _rt(n, bonds, { 0: 30 })
+	if not out.is_empty():
+		_map(rt)[StageBondInterruptScript.BENCH_KEY] = out.map(func(i: int) -> String: return _id(rt, i))
+	for key: String in extra:
+		_map(rt)[key] = extra[key]
+	_adv(rt)
+	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+	return rt
+
+
+static func _t_d5_last_echo_stops_without_a_friend() -> Dictionary:
+	var errs: Array = []
+	var two := _rt_last(2, [1], [[0, 1, 20]])
+	_eq(errs, "bond 20, friend Out: stop", str(_pending(two).get("echo_id", "")), _id(two, 0))
+	_eq(errs, "bond 20: costs", _costs(two)["abandon"], { "benched": false, "bond": "thinner", "ends_path": true })
+	_eq(errs, "two of three Out: stop", _pending(_rt_last(3, [1, 2])).is_empty(), false)
+	_eq(errs, "one of three Out, no friend: none", _pending(_rt_last(3, [1])), {})
+	_eq(errs, "solo party: none", _pending(_rt_last(1, [])), {})
+	_eq(errs, "friendless pair, nobody Out: none", _pending(_rt_last(2, [])), {})
+	var guarded := _rt(2, [], { 0: 30 })
+	_map(guarded)[StageBondInterruptScript.BENCH_KEY] = [_id(guarded, 1)]
+	_map(guarded)["stop_events_seen"] = { StageBondInterruptScript.GUARD_PREFIX + _id(guarded, 0): true }
+	_adv(guarded)
+	_eq(errs, "guard blocks", _pending(guarded), {})
+	_eq(errs, "cooldown blocks", _pending(_rt_last(2, [1], [], { StageBondInterruptScript.COOLDOWN_KEY: 3 })), {})
+	# Every pair at the floor: the shared defeat changes nothing.
+	var floor_v := int((ConfigService.get_bond_cfg(two.config_service)["limits"] as Dictionary)["automatic_floor"])
+	_eq(errs, "at the floor", _costs(_rt_last(2, [1], [[0, 1, floor_v]]))["abandon"]["bond"], "none")
+	# A friend on the bench: the leave is the same.
+	_eq(errs, "friend Out: ends the path", _costs(_rt_last(2, [1], [[0, 1, 50]]))["abandon"]["ends_path"], true)
+	_eq(errs, "normal stop: does not", _costs(_rt_c5(2, [[0, 1, 50]]))["abandon"]["ends_path"], false)
+	return _res(errs)
+
+
+## Saves, loads and enters the path again. `sanctum` adds the two clears of FlowSanctumState.enter, as Continue does.
+static func _reload(rt: FlowRuntime, sanctum: bool) -> bool:
+	var path: String = TestSaveHarness.fresh_save_path("d5_last_echo.json")
+	if not SaveService.save_to_file(path, rt.flow_ctx.save_data, null, 0):
+		return false
+	rt.flow_ctx.save_data = SaveService.load_from_file(path, null, 0)["data"]
+	TestSaveHarness.remove_save_artifacts(path)
+	if sanctum:
+		preload("res://core/realms/StageHazardService.gd").clear_all_stage_damage(rt.flow_ctx.save_data)
+		StageBondInterruptScript.clear_path_state(rt.flow_ctx.save_data)
+	StageExploreStateScript._reset_session_state(rt.flow_ctx, 5)
+	StageBondInterruptScript.drop_stale_stop(_map(rt), rt.flow_ctx.save_data, rt.logger, 5)
+	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 6)
+	return true
+
+
+static func _t_d5_last_echo_go_back_reload_without_sanctum() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_last(2, [1], [[0, 1, 20]])
+	if not _reload(rt, false):
+		return { "ok": false, "error": "save refused" }
+	_eq(errs, "stop kept after a reload", [str(_pending(rt).get("echo_id", "")), _costs(rt)["abandon"]["ends_path"]], [_id(rt, 0), true])
+	_eq(errs, "line", _spoken(rt, "rescue"), [_line(rt, 0, _said("rescued_alone"))])
+	_eq(errs, "no bond change", _str(rt, 0, 1), 20)
+	_eq(errs, "the path goes on", [str(rt.flow_ctx.last_snapshot.get("type", "")), _bench(rt), str(_map(rt)["party_state"])],
+		[FlowStateIds.STAGE_EXPLORE, [_id(rt, 1)], StageExploreModel.STATE_EXPLORING])
+	return _res(errs)
+
+
+## The Sanctum clears the bench, so the friend is back. The stop had no candidate, so the friend still says nothing.
+static func _t_d5_last_echo_reload_through_sanctum() -> Dictionary:
+	var errs: Array = []
+	for choice: String in ["rescue", "abandon"]:
+		var rt := _rt_last(2, [1], [[0, 1, 50]])
+		var cause := str(_pending(rt).get("cause", ""))
+		if not _reload(rt, true):
+			return { "ok": false, "error": "save refused" }
+		_eq(errs, "%s: stop kept, bench gone" % choice, [str(_pending(rt).get("echo_id", "")), _bench(rt)], [_id(rt, 0), []])
+		var costs: Dictionary = _costs(rt)["abandon"]
+		_eq(errs, "%s: normal labels" % choice, [costs["ends_path"], costs["benched"]], [false, true])
+		var key := "rescued_alone" if choice == "rescue" else "left_behind_" + cause
+		_eq(errs, "%s: one line" % choice, _spoken(rt, choice), [_line(rt, 0, _said(key))])
+		_eq(errs, "%s: no bond change" % choice, _str(rt, 0, 1), 50)
+		_eq(errs, "%s: the path goes on" % choice, [str(rt.flow_ctx.last_snapshot.get("type", "")), _bench(rt), str(_map(rt)["party_state"])],
+			[FlowStateIds.STAGE_EXPLORE, [] if choice == "rescue" else [_id(rt, 0)], StageExploreModel.STATE_EXPLORING])
+	return _res(errs)
+
+
+## Echo 1 is Out at the stop and is the stronger friend. After the Sanctum it is back, but it was no candidate.
+static func _t_d5_friend_line_only_from_a_candidate() -> Dictionary:
+	var errs: Array = []
+	for strength: int in [20, 50]:
+		for choice: String in ["rescue", "abandon"]:
+			var rt := _rt_last(3, [1], [[0, 1, 80], [0, 2, strength]])
+			_eq(errs, "fixture: one candidate", (_pending(rt).get("candidates", []) as Array).map(func(c: Dictionary) -> String: return c["echo_id"]), [_id(rt, 2)])
+			if not _reload(rt, true):
+				return { "ok": false, "error": "save refused" }
+			_obey(rt)
+			var want := [_line(rt, 0, _said("rescued" if choice == "rescue" else "left_behind_damage"))]
+			if strength == 50:
+				want.append(_line(rt, 2, _said("friend_rescue" if choice == "rescue" else "friend_abandon", "her")))
+			_gender(rt, 0, "female")
+			_eq(errs, "%d %s: lines" % [strength, choice], _spoken(rt, choice), want)
+	return _res(errs)
+
+
+## The party bar draws a Resolve row by `faction`; a benched row has none and is drawn as the Out card.
+static func _t_d5_scout_return_rows_carry_faction() -> Dictionary:
+	var errs: Array = []
+	for out: Array in [[1], []]:
+		var rt := _rt(3, [], {})
+		if not out.is_empty():
+			_map(rt)[StageBondInterruptScript.BENCH_KEY] = [_id(rt, 1)]
+		rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+		(rt.config_service._balance["data"]["stages"] as Dictionary)["escape_base_threshold"] = 0
+		var snap: Dictionary = rt._venture_controller().handle_return_home({}, 2).replacement_snapshot
+		var rows: Array = (snap.get("data", {}) as Dictionary).get("actors", [])
+		var got: Array = rows.map(func(r: Dictionary) -> Array: return [r["id"], r.get("faction", ""), r.get("out", false)])
+		var want: Array = []
+		for i in 3:
+			var benched := out.has(i)
+			want.append([_id(rt, i), "" if benched else "echo", benched])
+		_eq(errs, "rows, Out %s" % str(out), got, want)
+	return _res(errs)
+
+
+## The same packs and the same cause, with and without the other Echo Out.
+static func _t_d5_last_echo_go_back_costs_as_a_normal_rescue() -> Dictionary:
+	var errs: Array = []
+	var runs: Array = []
+	for out: Array in [[1], []]:
+		var rt := _rt_last(2, out, [[0, 1, 50]])
+		_stage(rt)["earnings"] = [EarningsService.make_row("found:d5", EarningsService.SOURCE_FOUND, "money", 156, 18)]
+		runs.append(_real_rescue(rt))
+	_eq(errs, "last Echo = normal rescue", runs[0], runs[1])
+	_eq(errs, "fixture: a pack loss and a rest Advance", [int(runs[0][0]) > 0, int(runs[0][3])], [true, 1])
+	return _res(errs)
+
+
+static func _t_d5_last_echo_keep_going_ends_the_path() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_last(2, [1], [[0, 1, 20]])
+	var shared := int((ConfigService.get_bond_cfg(rt.config_service)["triggers"] as Dictionary)["stage_defeat_shared"])
+	_stage(rt)["earnings"] = [EarningsService.make_row("found:d5", EarningsService.SOURCE_FOUND, "money", 40, 6)]
+	rt.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": "abandon" })
+	var snap: Dictionary = rt.flow_ctx.last_snapshot
+	_eq(errs, "card", [str(snap.get("type", "")), str(snap["data"].get("run_type", ""))], [FlowStateIds.RESOLVE, "all_benched"])
+	_eq(errs, "soft defeat", _str(rt, 0, 1), 20 + shared)
+	# A second answer must change nothing.
+	rt.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": "abandon" })
+	_eq(errs, "packs settled once", [int(_stage(rt).get("settle_count", 0)), EarningsService.unsettled(_stage(rt)["earnings"]).size()], [1, 0])
+	var index := int(_stage(rt).get("index", -1))
+	var segments: Array = (rt.flow_ctx.save_data["realms"]["realm.01"]["realm_recovery_segments"] as Array) \
+		.filter(func(s: Dictionary) -> bool: return int(s.get("stage_index", -1)) == index)
+	_eq(errs, "one compromised Thread segment", segments.map(func(s: Dictionary) -> String: return str(s.get("quality_tier", ""))), ["compromised"])
+	_eq(errs, "soft defeat once", _str(rt, 0, 1), 20 + shared)
+	return _res(errs)
+
+
+static func _t_d4_lines_reluctant_strongest_friend() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c7([_STRONG, _MEDIUM], [], { 1: -1 })
+	_eq(errs, "fixture: first reluctant, second willing", _bands(rt).map(func(b: Array) -> bool: return b[1]), [true, false])
+	_eq(errs, "two speakers", _spoken(rt, "rescue"), [_line(rt, 1, _said("reluctant")), _line(rt, 2, _said("friend_rescue"))])
+	var alone := _rt_c7([_STRONG], [], { 1: -1 })
+	_eq(errs, "no other friend: one row", _spoken(alone, "rescue"), [_line(alone, 1, _said("reluctant"))])
+	return _res(errs)
+
+
+## Keep going costs a friend pair 10, so a pair at 35 is no friend pair afterwards. The friend still speaks.
+static func _t_d4_lines_friend_is_read_before_the_answer() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(2, [[0, 1, 35]])
+	_gender(rt, 0, "female")
+	_obey(rt)
+	_eq(errs, "lines", _spoken(rt, "abandon"), [_line(rt, 0, _said("left_behind_damage")), _line(rt, 1, _said("friend_abandon", "her"))])
+	_eq(errs, "fixture: no friend pair after", _str(rt, 0, 1) < 30, true)
+	return _res(errs)
+
+
+static func _t_d4_lines_turn_back() -> Dictionary:
+	var errs: Array = []
+	for row: Array in [["female", "her"], ["male", "him"]]:
+		var rt := _rt_c7([_MEDIUM])
+		_gender(rt, 0, row[0])
+		var data: Dictionary = _answer(rt, "abandon").replacement_snapshot["data"]
+		var turned: Dictionary = (data.get("bond_answer", {}) as Dictionary).get("turned_back", {})
+		_eq(errs, "%s: turn-back line" % row[0], [turned.get("echo_id"), turned.get("line")], [_id(rt, 1), _said("turn_back", row[1])])
+		_eq(errs, "%s: the rescue lines settle" % row[0], data.get("card_barks", []),
+			[_line(rt, 0, _said("rescued")), _line(rt, 1, _said("friend_rescue"))])
+		_eq(errs, "%s: the turn-back line is not saved" % row[0], JSON.stringify(rt.flow_ctx.save_data).contains(_said("turn_back", "").trim_suffix(" .")), false)
+	return _res(errs)
+
+
+static func _t_d4_lines_reload_then_advance() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt_c5(2, [[0, 1, 50]])
+	var want := _spoken(rt, "rescue")
+	_eq(errs, "fixture: two lines", want.size(), 2)
+	var path: String = TestSaveHarness.fresh_save_path("d4_lines.json")
+	if not SaveService.save_to_file(path, rt.flow_ctx.save_data, null, 0):
+		return { "ok": false, "error": "save refused" }
+	rt.flow_ctx.save_data = SaveService.load_from_file(path, null, 0)["data"]
+	TestSaveHarness.remove_save_artifacts(path)
+	StageExploreStateScript._reset_session_state(rt.flow_ctx, 5)
+	var data: Dictionary = StageExploreSnapshotBuilder.build(rt.flow_ctx, 6)["data"]
+	_eq(errs, "kept after a reload", data.get("card_barks", []), want)
+	_eq(errs, "no bond_answer", data.has("bond_answer"), false)
+	_eq(errs, "advance accepted", _adv(rt, 7), "advanced")
+	_eq(errs, "cleared", _map(rt).has("card_barks"), false)
+	return _res(errs)
+
+
+static func _t_d4_lines_all_benched_writes_none() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt(2, [[0, 1, 50]], { 0: 30 })
+	_map(rt)[StageBondInterruptScript.BENCH_KEY] = [_id(rt, 1)]
+	_adv(rt)
+	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+	_eq(errs, "no error", _answer(rt, "abandon").error_code, "")
+	_eq(errs, "fixture: all benched", StageBondInterruptScript.benched_ids(_map(rt)).size(), 2)
+	_eq(errs, "no card barks", _map(rt).has("card_barks"), false)
 	return _res(errs)

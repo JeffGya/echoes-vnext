@@ -34,10 +34,16 @@ extends SceneTree
 
 const InventoryUIFixtures := preload("res://tests/fixtures/InventoryUIFixtures.gd")
 const PickupRealBoard := preload("res://tests/fixtures/PickupRealBoard.gd")
+const BondAnswerUITests := preload("res://tests/BondAnswerUITests.gd")
 const HarnessScene := preload("res://scripts/screenshot_harness.tscn")
 const SanctumHarnessScene := preload("res://scripts/screenshot_harness_sanctum.tscn")
 const AppRootScene := preload("res://ui/Approot.tscn")
 const SETTLE_FRAMES := 45
+## The real runtime of a bond fixture: real_bond:before builds it (the stop waits), real_bond:rescue and real_bond:abandon answer through the real handler.
+## before_walk adds a Go back cell so the party steps back; before_turn is a stop where Keep going is overridden. "answer@0.9" shows the
+## moment exactly 0.9 s after the answer: every tween and the token are stepped by hand, then held.
+## The trigger flag is set inside that runtime.
+var _bond_rt: FlowRuntime = null
 
 
 func _initialize() -> void:
@@ -52,15 +58,41 @@ func _run() -> void:
 	var out_dir := str(args[1]) if args.size() > 1 else "user://screenshots"
 	var profile := str(args[2]) if args.size() > 2 else ""
 	var fixtures := _fixtures()
-	if which == "list" or (which != "all" and not fixtures.has(which)):
+	# A comma list renders several fixtures in one run.
+	var names: Array = fixtures.keys() if which == "all" else Array(which.split(","))
+	if which == "list" or names.any(func(n: Variant) -> bool: return not fixtures.has(str(n))):
 		print("Fixtures: all, ", ", ".join(PackedStringArray(fixtures.keys())))
 		quit(0 if which == "list" else 1)
 		return
 	DirAccess.make_dir_recursive_absolute(out_dir)
-	var names: Array = fixtures.keys() if which == "all" else [which]
 	for fixture_name in names:
 		await _render_fixture(str(fixture_name), fixtures[fixture_name], out_dir, profile)
 	quit(0)
+
+
+## _weave("invitation") with data.fallout_preview as WeavingRiteService builds it for the chosen Echo, Efua.
+func _rite_preview(others: Array) -> Dictionary:
+	var cs: ConfigService = WeavingRiteTests._loaded_cfg()
+	cs._balance["data"]["weaving_rite"]["max_candidates"] = others.size() + 1
+	var save: Dictionary = WeavingRiteTests._make_save("courage")
+	var chosen: Dictionary = WeavingRiteTests._make_echo("echo.1", "vanguard", 80, 5)
+	chosen["name"] = "Efua"
+	var roster: Array = [chosen]
+	var bonds: Array = []
+	for i in others.size():
+		var id := "echo.%d" % (i + 2)
+		var echo: Dictionary = WeavingRiteTests._make_echo(id, "protector", 65, 10)
+		echo["name"] = others[i][0]
+		roster.append(echo)
+		bonds.append(WeavingRiteTests._bond(id, others[i][1]))
+	save["sanctum"]["roster"] = roster
+	save["sanctum"]["bonds"] = bonds
+	var snap := _weave("invitation", true, true)
+	var data: Dictionary = snap["data"]
+	data["selected_echo"] = { "id": "echo.1", "name": "Efua", "standing": 2, "calling_origin": "uncalled" }
+	data["echo_candidates"] = roster.map(func(e: Dictionary) -> Dictionary: return { "id": e["id"], "name": e["name"], "calling": "okofor" })
+	data["fallout_preview"] = { "echo.1": WeavingRiteService.preview_non_chosen(WeavingRiteTests._thread(save), "echo.1", save, cs) }
+	return snap
 
 
 func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, profile: String = "") -> void:
@@ -79,7 +111,7 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 		return
 
 	# A fixture of flow.summon snapshots needs the Sanctum shell, which owns that screen.
-	var sanctum_fixture: bool = fixture_name.begins_with("summon_") or fixture_name.begins_with("invs_") or fixture_name.begins_with("weave_")
+	var sanctum_fixture: bool = fixture_name.begins_with("summon_") or fixture_name.begins_with("invs_") or fixture_name.begins_with("weave_") or fixture_name.begins_with("left_behind_") or fixture_name.begins_with("rite_")
 	var harness := (SanctumHarnessScene if sanctum_fixture else HarnessScene).instantiate()
 	root.add_child(harness)
 	var shell := harness.get_node("ContentLayer/SanctumShell" if sanctum_fixture else "ContentLayer/RealmShell") as Control
@@ -122,6 +154,24 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 				if res_parts[1] == "frozen" and (res_event["lost"] as Array).is_empty():
 					push_error("real_resolve:frozen: the chooser did not freeze, so this still is NOT a frozen card")
 				shell.call("set_snapshot", res_snap)
+		elif snap is String and (snap as String).begins_with("real_bond:"):
+			var bond_parts: PackedStringArray = (snap as String).substr(10).split("@")
+			var bond_step := bond_parts[0]
+			if bond_step == "before_walk":
+				_bond_rt = BondAnswerUITests._rt_walk(4)
+			elif bond_step == "before_turn":
+				_bond_rt = BondAnswerUITests._rt_turn()
+			elif bond_step == "before" or _bond_rt == null:
+				_bond_rt = BondChoiceBarUITests._rt_met(4)
+			if bond_step in ["before_walk", "before_turn"]:
+				# Something in the packs, so the rescue has a coin cost to show.
+				StageBondInterruptTests._stage(_bond_rt)["earnings"] = [EarningsService.make_row("found:shot", EarningsService.SOURCE_FOUND, "money", 60, 20)]
+				_bond_rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(_bond_rt.flow_ctx, 1)
+			if not bond_step.begins_with("before"):
+				_bond_rt.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": bond_step })
+			shell.call("set_snapshot", _bond_rt.flow_ctx.last_snapshot)
+			if bond_parts.size() > 1:
+				_hold_at(harness, float(bond_parts[1]))
 		elif snap is String and (snap as String).begins_with("wait:"):
 			for _w in range(int((snap as String).substr(5))):
 				await process_frame
@@ -133,6 +183,16 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 	for _i in range(SETTLE_FRAMES):
 		await process_frame
 
+	if fixture_name.begins_with("bond_choice") and _bond_rt != null:
+		var bar_node := harness.find_child("BondChoiceBar", true, false) as Control
+		var frame_node := harness.find_child("EchoBarFrame", true, false) as Control
+		var steps_node := harness.find_child("StepBudgetRow", true, false) as Control
+		var row_node := harness.find_child("ActionBar", true, false) as Control
+		if bar_node != null and bar_node.visible:
+			for dbg in ["TextArea", "Choices", "SecondaryButton", "BondsLabel", "Row"]:
+				var dn := bar_node.find_child(dbg, true, false) as Control
+				print("MIN %s %s size %s" % [dbg, str(dn.get_combined_minimum_size()), str(dn.size)])
+			print("RECTS bar=%s steps=%s row=%s cards_top=%s" % [str(bar_node.get_global_rect()), str(steps_node.get_global_rect()), str(row_node.get_global_rect()), str(frame_node.get_global_rect().position.y)])
 	var file_name := fixture_name if profile.is_empty() else "%s_%s" % [fixture_name, profile]
 	var path := out_dir.path_join(file_name + ".png")
 	var err := root.get_texture().get_image().save_png(path)
@@ -145,6 +205,25 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 	harness.queue_free()
 	StopMarkMotion.reduced = false
 	await process_frame
+
+
+## Runs a simulated clock for `seconds` in the frame the snapshot arrived, so no real frame has moved anything yet. Every tween is
+## paused and stepped; a tween a beat creates joins on the next step. The token walk is not a tween, so it is stepped too.
+func _hold_at(harness: Node, seconds: float) -> void:
+	var token := harness.find_child("PartyTokenLayer", true, false)
+	token.set_process(false)
+	var t := 0.0
+	while t < seconds - 0.0001:
+		var d := minf(1.0 / 60.0, seconds - t)
+		for tween: Tween in get_processed_tweens():
+			if tween.is_valid():
+				tween.pause()
+				tween.custom_step(d)
+		(token.get("_pstate") as RefCounted).call("advance", d)
+		t += d
+	for tween: Tween in get_processed_tweens():
+		tween.pause()
+	(token as Node2D).queue_redraw()
 
 
 ## The real AppRoot over a real path board, driven through its own buttons. A step that cannot run pushes an error, so a wrong still is never silent.
@@ -296,12 +375,61 @@ func _fixtures() -> Dictionary:
 		"invr_discard_stack": [_combat(6, { "type": "recover" }), { "_modal": { "id": &"inventory.discard", "payload": {
 			"row": fx.stack(2, "consumable", 12, 20, "Test potion C"), "box": "pack", "slot": 2, "stack": true, "count_max": 12, "path": true } } }],
 		"invs_both_full": [fx.sanctum_snap(fx.full_both()), "inv:toggle_sanct", "inv:toggle_pack", "inv:select:pack:1"],
+		# D1: the engagement modal, its Pass and Enter row built from the shared TwoChoiceButtons.
+		"engagement_modal": [_combat(6, { "type": "recover" }), { "_modal": { "id": &"realm.engagement", "payload": {
+			"pending": { "revealed": true, "type": "combat" }, "engage_action": { "type": "stage.engage_situation" }, "ignore_action": { "type": "stage.ignore_situation" } } } }],
+		# D0c-UI: card bark bubbles on the path screen. The lines are test strings, not shipped copy.
+		"card_bark_one": [_card_bark_snap([{ "echo_id": "e1", "line": "Test line, one card." }])],
+		"card_bark_two": [_card_bark_snap([{ "echo_id": "e0", "line": "Test line on the first card." }, { "echo_id": "e2", "line": "Test line on the third card, a bit longer." }])],
+		"card_bark_long": [_card_bark_snap([{ "echo_id": "e2", "line": "Test line that is long enough to wrap onto a second and a third line in the bubble." }])],
+		"card_bark_none": [_card_bark_snap([])],
+		# D0d-UI: bond tags on the cards, and the Echo popover (opened by the step popover:<echo id>). Names and bonds are test data.
+		"bond_tags": [_bond_snap()],
+		# D2-bond-ui: both signs on the cards (friend and rival), a mid-only Echo with no tag, and a stop whose line holds both signs.
+		"bond_tags_mixed": [_mixed_snap(false)],
+		"bond_choice_mixed": [_mixed_snap(true)],
+		"bond_choice_longname": [_hurt_long_name_snap()],
+		"bond_choice_long": [BondChoiceBarUITests._long_names(_mixed_snap(true))],
+		# D3c: the left-behind chip and lines on the party screen and the Sanctum drawer. Names and bonds are test data.
+		"left_behind_party_base": [_left_behind_snap("flow.echo_party")],
+		"left_behind_party_bonds": [_left_behind_snap("flow.echo_party"), "lb_party_bonds", "wait:3", "lb_party_end"],
+		"left_behind_drawer_overview": [_left_behind_snap("flow.sanctum"), "lb_drawer:overview"],
+		"left_behind_drawer_bonds": [_left_behind_snap("flow.sanctum"), "lb_drawer:bonds"],
+		"left_behind_drawer_bonds_end": [_left_behind_snap("flow.sanctum"), "lb_drawer:bonds", "wait:3", "lb_drawer_end"],
+		"popover_two_bonds": [_bond_snap(), "popover:e0"],
+		"popover_no_bonds": [_bond_snap(), "popover:e2"],
+		# D0e-UI: the Out card on the path bar (second row benched) and in the fight bar (seat 1). Names are test data.
+		"out_card_path": [_out_path_snap()],
+		"out_card_path_popover": [_out_path_snap(), "popover:e1"],
+		"out_card_fight": [_out_fight_snap()],
+		# D2: the bond stop's choice bar and waiting mark, from the real runtime (flag on in the fixture runtime only).
+		"bond_choice": ["real_bond:before"],
+		"bond_choice_costs": ["real_bond:before_walk"],
+		"bond_choice_reduced": ["reduced:1", "real_bond:before"],
+		"bond_choice_rescued": ["real_bond:before", "wait:40", "real_bond:rescue@2.6"],
+		"bond_choice_abandoned": ["real_bond:before", "wait:40", "real_bond:abandon@2.0"],
+		# D4-3: the moment after the answer, held at an exact time.
+		"bond_answer_rescue_040": ["real_bond:before_walk", "wait:40", "real_bond:rescue@0.4"],
+		"bond_answer_rescue_090": ["real_bond:before_walk", "wait:40", "real_bond:rescue@0.9"],
+		"bond_answer_rescue_settled": ["real_bond:before_walk", "wait:40", "real_bond:rescue@2.6"],
+		"bond_answer_turnback_line": ["real_bond:before_turn", "wait:40", "real_bond:abandon@0.25"],
+		"bond_answer_turnback_fear": ["real_bond:before_turn", "wait:40", "real_bond:abandon@0.8"],
+		"bond_answer_abandon_settled": ["real_bond:before", "wait:40", "real_bond:abandon@2.0"],
+		"bond_answer_rescue_reduced": ["reduced:1", "real_bond:before_walk", "wait:40", "real_bond:rescue@0.1"],
+		# D-96: the party card's popover with the Why section, and the stopped Echo's popover (Bonds), while the stop waits.
+		# Real time, for a recording (see ECHOES_CLIP_EXTRA below).
+		"bond_answer_play_rescue": ["real_bond:before_walk", "wait:45", "real_bond:rescue"],
+		"bond_answer_play_turnback": ["real_bond:before_turn", "wait:45", "real_bond:abandon"],
+		"bond_answer_play_abandon": ["real_bond:before", "wait:45", "real_bond:abandon"],
+		"bond_choice_why": ["real_bond:before", "popover_party"],
+		"bond_choice_echo_popover": ["real_bond:before", "popover:echo_0001"],
 		"combat_pace_full":    [_combat(3, _with(recover, "pace_state", "full"))],
 		"combat_pace_partial": [_combat(6, _with(recover, "pace_state", "partial"))],
 		"combat_pace_none":    [_combat(9, _with(recover, "pace_state", "none"))],
 		"combat_no_pace":      [_combat(4, endure)],
 		"combat_escort_pace_partial": [_combat(7, _with(escort, "pace_state", "partial"))],
 		"combat_initiative_full": [_combat_initiative(_with(escort, "pace_state", "partial"))],
+		"ally_spirit_cards": [_ally_spirit_snap()],
 		"resolve_escort_win":  [_combat(9, escort),
 			_resolve(true, "spirit_escorted", 9, "S", { "pace_state": "full", "pace_changed_rank": false })],
 		"resolve_pace_win":    [_combat(6, recover),
@@ -317,6 +445,7 @@ func _fixtures() -> Dictionary:
 		"resolve_stage_end": [_combat(6, recover), _payout_stage_end(false), "skip_motion"],
 		"resolve_stage_end_first_view": [_combat(6, recover), _payout_stage_end(false), "freeze_motion"],
 		"resolve_stage_earlier_death": [_combat(6, recover), _payout_stage_earlier_death(), "skip_motion"],
+		"resolve_stage_rescue_lost": [_combat(6, recover), _payout_rescue_lost(), "skip_motion", "focus_cause:4"],
 		"resolve_stage_home_lost": [_combat(6, recover), _payout_stage_end(true), "skip_motion"],
 		"resolve_stage_home_all": [_combat(6, recover), _payout_stage_all_home(), "skip_motion"],
 		"resolve_midstage_win_no_rows": [_combat(6, recover), _payout_midstage_win(), "skip_motion"],
@@ -333,6 +462,16 @@ func _fixtures() -> Dictionary:
 		"resolve_pickup_many": [_combat(6, recover), "real_resolve:eight", "skip_motion", "wait:4", "scroll_top"],
 		"resolve_pickup_reduced": ["reduced:1", _combat(6, recover), "real_resolve:gathered", "wait:4", "scroll_top"],
 		"resolve_defeat_consolation": [_combat(7, recover), _payout_defeat()],
+		# D3b-2: the forced-leave card (all_benched) with and without a marked Thread, and a fight card with one benched Echo.
+		"resolve_forced_leave_marked": [_combat(6, recover), _forced_leave_card(true)],
+		"resolve_forced_leave_unmarked": [_combat(6, recover), _forced_leave_card(false)],
+		"resolve_fight_benched_echo": [_combat(6, recover), _fight_card_benched(), "skip_motion"],
+		# D3b-4: the Bonds section (friend rising, rival falling, floor row, cap row, "and 1 more"). Scroll step brings it into view.
+		"resolve_bond_changes": [_combat(6, recover), _fight_card_bonds(), "skip_motion", "wait:2", "scroll_bonds"],
+		"resolve_bond_changes_reduced": ["reduced:1", _combat(6, recover), _fight_card_bonds(), "skip_motion", "wait:2", "scroll_bonds"],
+		"resolve_bond_changes_end": [_combat(6, recover), _fight_card_bonds(), "skip_motion", "wait:2", "scroll_end"],
+		"resolve_bond_changes_reduced_end": ["reduced:1", _combat(6, recover), _fight_card_bonds(), "skip_motion", "wait:2", "scroll_end"],
+		"resolve_bond_changes_top": [_combat(6, recover), _fight_card_bonds(), "skip_motion", "wait:2", "scroll_top"],
 		"resolve_retreat_zero": [_combat(7, recover), _payout_retreat_zero()],
 		"carry_return_home": [_combat(6, recover), _return_home_modal({ "ase": 4, "ekwan": 2, "overcome": 1, "total": 3, "nothing_new": false })],
 		"carry_return_home_ase_only": [_combat(6, recover), _return_home_modal({ "ase": 4, "ekwan": 0, "overcome": 1, "total": 3, "nothing_new": false })],
@@ -517,11 +656,16 @@ func _fixtures() -> Dictionary:
 		"weave_select_thread":   [_weave_sanctum(), _weave("select", false, true)],
 		"weave_invitation":      [_weave_sanctum(), _weave("invitation", true, true)],
 		"weave_sanctum_threads": [_weave_sanctum_threads()],
+		# The rite preview (D-162), from the real producer. rows: [name, bond strength with the chosen Echo].
+		"rite_preview":          [_weave_sanctum(), _rite_preview([["Sena", 60], ["Kweku", -40]])],
+		"rite_preview_long":     [_weave_sanctum(), _rite_preview([["Adutwumwaa Acheampong", 60], ["Kwabena Ofori-Atta", -40], ["Akosua Frimpomaa", 20], ["Emmanuel Agyapong", -80], ["Ewurabena Boadu", 50]])],
+		"rite_preview_none":     [_weave_sanctum(), _weave("invitation", true, true)],
 		"summon_price_short":    [_summon({ "ase_balance": 100, "batch_affordable_max": 0, "summon_disabled": true, "ase_short_by": 45 })],
 	}
 	for n in ["copy_result_block"]:
 		keeper[n] = [{}]
 	table.merge(keeper)
+	table.merge(_bar_fixtures())
 	return table
 
 
@@ -587,6 +731,15 @@ func _with(d: Dictionary, key: String, value: Variant) -> Dictionary:
 	return out
 
 
+## D-160: one plain, one ally and one spirit card. The ally bar is low and the spirit bar is almost full.
+func _ally_spirit_snap() -> Dictionary:
+	var snap := _combat(6, { "type": "combat" })
+	var actors: Array = snap["data"]["actors"]
+	actors[1].merge({ "is_ally": true, "hp": 4, "current_hp": 4 }, true)
+	actors[2].merge({ "is_spirit": true, "hp": 19, "current_hp": 19 }, true)
+	return snap
+
+
 func _actors() -> Array:
 	return [
 		_actor("e1", "Ama", "echo", 2, 5, 18, 22),
@@ -604,6 +757,131 @@ func _actor(id: String, actor_name: String, faction: String, col: int, row: int,
 		"hp": hp, "current_hp": hp, "max_hp": max_hp,
 		"emotional_status": "grounded",
 	}
+
+
+func _card_bark_snap(barks: Array) -> Dictionary:
+	var rows: Array = []
+	for i in range(3):
+		rows.append({ "id": "e%d" % i, "name": ["Ama", "Kofi", "Yaa"][i], "hp": 9 + i, "max_hp": 12, "rank": 1, "calling_origin": "x", "emotional_status": "grounded" })
+	var data := { "map_width": 6, "map_height": 6, "party_pos": { "col": 2, "row": 2 }, "step_budget": 5, "effective_steps": 5, "situations": [], "terrain": {},
+		"party_preview": rows, "stop": { "kind": "", "col": 2, "row": 2, "echo_id": "" } }
+	if not barks.is_empty():
+		data["card_barks"] = barks
+	return { "type": "flow.stage_explore", "meta": { "t": 1 }, "data": data, "actions": { "cta.advance_turn": { "label": "Advance" } } }
+
+
+func _bond_snap() -> Dictionary:
+	var snap := _card_bark_snap([])
+	var rows: Array = snap["data"]["party_preview"]
+	rows[0]["bond_tags"] = { "friend": 1, "rival": 1 }
+	rows[0]["bonds"] = [
+		{ "echo_id": "e1", "name": "Kofi", "tier": -2, "tier_name": BondService.get_tier_name(-2), "strength": -40, "bond_type": "rival" },
+		{ "echo_id": "e2", "name": "Yaa", "tier": 3, "tier_name": BondService.get_tier_name(3), "strength": 55, "bond_type": "friend", "left_behind": true, "left_behind_word": BondService.left_behind_words()["chip"] },
+	]
+	rows[0]["bond_levels"] = BondService.level_counts(rows[0]["bonds"])
+	rows[1]["bond_tags"] = { "friend": 2 }
+	rows[1]["bond_levels"] = [{ "tier_name": BondService.get_tier_name(2), "count": 2 }]
+	return snap
+
+
+## One Echo with both lines and a friend, a rival and a neutral row (two marked), then one Echo with none.
+func _left_behind_snap(type: String) -> Dictionary:
+	var words := BondService.left_behind_words()
+	var rows: Array = []
+	for r in [["Kwabena Ofori-Atta", -2, "rival", true], ["Yaa", 1, "neutral", false], ["Philomena Acheampong", 3, "friend", true]]:
+		var row := { "echo_id": str(r[0]), "name": r[0], "tier": r[1], "tier_name": BondService.get_tier_name(r[1]), "strength": 0, "bond_type": r[2] }
+		if r[3]:
+			row["left_behind"] = true
+			row["left_behind_word"] = words["chip"]
+		rows.append(row)
+	var echo := { "id": "e0", "name": "Sena", "in_party": true, "calling": "okofor", "standing": 2, "step": 4, "emotional_status": "grounded",
+		"storyweight_to_next": 80, "storyweight_in_step": 120, "storyweight_per_step": 200, "hp_max": 100, "stats": {}, "bond_entries": rows,
+		"left_behind_lines": [{ "dir": "left", "text": words["left"] % "Efua, Kwabena Ofori-Atta, Emmanuel Agyapong and Yaa" }, { "dir": "was", "text": str(words["was"]).replace("{them}", BondService.them_word("e0", [{ "id": "e0" }])) }] }
+	var other := { "id": "e1", "name": "Efua", "emotional_status": "grounded", "stats": {}, "bond_entries": [] }
+	var key := "echoes" if type == "flow.echo_party" else "echo_detail_roster"
+	return { "type": type, "meta": { "t": 1 }, "data": { key: [echo, other] }, "actions": {} }
+
+
+## Five Echoes (so the cards sit at their floor at 960): Efua has a friend and a rival, Yaa only Familiar and Wary ties.
+func _mixed_snap(stop: bool) -> Dictionary:
+	var snap := BondChoiceBarUITests._snap(stop)
+	var rows: Array = snap["data"]["party_preview"]
+	rows.append({ "id": "e4", "name": "Yaa", "hp": 10, "max_hp": 12, "rank": 1, "calling_origin": "x", "emotional_status": "grounded" })
+	rows[0]["emotional_status"] = "whole"
+	rows[1]["emotional_status"] = "radiant"
+	rows[3]["name"] = "Emmanuel Agyapong"
+	rows[3]["emotional_status"] = "grounded"
+	rows[3]["bond_tags"] = { "friend": 1 }
+	rows[2]["bond_tags"] = { "rival": 1 }
+	rows[4]["bonds"] = [
+		{ "echo_id": "e0", "name": "Efua", "tier": 1, "tier_name": BondService.get_tier_name(1), "strength": 12, "bond_type": "neutral" },
+		{ "echo_id": "e1", "name": "Sena", "tier": -1, "tier_name": BondService.get_tier_name(-1), "strength": -9, "bond_type": "neutral" }]
+	if stop:
+		var interrupt: Dictionary = snap["data"]["bond_interrupt"]
+		(interrupt["bonds"] as Array).append({ "echo_id": "e4", "name": "Yaa", "tier": 1, "tier_name": BondService.get_tier_name(1), "phrase": BondService.get_tier_phrase(1), "strength": 12, "bond_type": "neutral" })
+	return snap
+
+
+## One choice bar per D-175 case. `bonds` rows are [name, tier]; the party takes the partners' names.
+func _bar_snap(cause: String, bonds: Array, abandon: Dictionary, rescue: Dictionary = { "ase": 6, "tending": 1 }) -> Dictionary:
+	var snap := BondChoiceBarUITests._snap(true)
+	var rows: Array = snap["data"]["party_preview"]
+	var line_rows: Array = []
+	for i in bonds.size():
+		rows[i + 1]["name"] = bonds[i][0]
+		line_rows.append({ "echo_id": "e%d" % (i + 1), "name": bonds[i][0], "tier": bonds[i][1], "tier_name": BondService.get_tier_name(bonds[i][1]) })
+	var d: Dictionary = snap["data"]["bond_interrupt"]
+	d["cause"] = cause
+	d["bonds"] = BondChoiceBarUITests._phrased(line_rows)
+	d["costs"] = { "rescue": rescue, "abandon": abandon }
+	rows[0]["bonds"] = line_rows
+	return snap
+
+
+## The second Echo's card holds the stop icon; the rows carry health as on a real path.
+func _echo_stop_snap() -> Dictionary:
+	var snap := StageStopUITests._party_snap("capacity_spent", "Echo 1", 3)
+	for row: Dictionary in snap["data"]["party_preview"]:
+		row.merge({ "hp": 10, "max_hp": 12 })
+	return snap
+
+
+func _bar_fixtures() -> Dictionary:
+	var friends := [["Delali Owusu", 2], ["Ebo Addo", 2]]
+	var stays := { "benched": true, "bond": "thinner" }
+	var long := [["Adutwumwaa Acheampong", 2], ["Ewurabena Boadu", 2], ["Emmanuel Agyapong", -4]]
+	var worst := _bar_snap("both", long, stays, { "ase": 45, "ekwan": 12, "tending": 1 })
+	(worst["data"]["party_preview"] as Array)[0]["name"] = "Kwabena Owusu-Ansah"
+	worst["data"]["bond_interrupt"]["name"] = "Kwabena Owusu-Ansah"
+	return {
+		"bond_bar_fear": [_bar_snap("fear", friends, stays)],
+		"bond_bar_damage": [_bar_snap("damage", friends, stays)],
+		"bond_bar_both": [_bar_snap("both", friends, stays)],
+		"bond_bar_mixed": [_bar_snap("fear", friends + [["Kofi Mensah", -4]], stays)],
+		"bond_bar_path_ends": [_bar_snap("both", friends, { "benched": false, "ends_path": true, "bond": "none" })],
+		"bond_bar_worst": [worst],
+		# The stop glyph on an Echo's own card (the second card).
+		"echo_card_stop": [_echo_stop_snap()],
+	}
+
+
+func _hurt_long_name_snap() -> Dictionary:
+	var snap := _mixed_snap(true)
+	(snap["data"]["party_preview"] as Array)[0]["name"] = "Emmanuel Agyapong"
+	snap["data"]["bond_interrupt"]["name"] = "Emmanuel Agyapong"
+	return snap
+
+
+func _out_path_snap() -> Dictionary:
+	var snap := _bond_snap()
+	(snap["data"]["party_preview"] as Array)[1]["benched"] = true
+	return snap
+
+
+func _out_fight_snap() -> Dictionary:
+	var snap := _combat(1, {})
+	snap["data"]["benched"] = [{ "id": "e9", "name": "Efua", "hp": 20, "max_hp": 30, "calling_origin": "x", "seat": 1, "emotional_status": "uncertain" }]
+	return snap
 
 
 func _combat(round_num: int, objective_state: Dictionary) -> Dictionary:
@@ -849,6 +1127,26 @@ func _find_nearest_row(board: Node, layer: PickupFindsLayer) -> int:
 ## A fixture step that is a String acts on the live scene. "focus_cause:N" focuses the Nth (i) button.
 func _run_step(harness: Node, step: String) -> void:
 	var parts := step.split(":")
+	if parts[0].begins_with("lb_"):
+		var on_party := parts[0].begins_with("lb_party")
+		var screen := harness.find_child("EchoPartyScreen" if on_party else "SanctumScreen", true, false)
+		if screen == null:
+			push_error("%s: the screen is not up" % step)
+		elif parts[0] == "lb_party_bonds":
+			(screen.get_node("%TabBonds") as Button).pressed.emit()
+		elif parts[0] == "lb_party_end":
+			((screen.get_node("%DetailPanel") as Control).get_parent() as ScrollContainer).scroll_vertical = 100000
+		elif parts[0] == "lb_drawer":
+			screen.call("open_echo_detail", "e0")
+			screen.call("_on_tab_selected", parts[1])
+		else:
+			(screen.get_node("%DetailPagesScroll") as ScrollContainer).scroll_vertical = 100000
+	if parts[0] == "popover":
+		var realm := harness.get_node("ContentLayer/RealmShell")
+		realm.call("_toggle_popover", realm.call("_card_for_id", parts[1]))
+	if parts[0] == "popover_party":
+		var realm_p := harness.get_node("ContentLayer/RealmShell")
+		realm_p.call("_toggle_popover", realm_p.get_node("%PartyCard"))
 	if parts[0] == "inv":
 		var panels := harness.find_child("InventoryPanels", true, false)
 		if panels == null:
@@ -937,6 +1235,17 @@ func _run_step(harness: Node, step: String) -> void:
 		for node in harness.find_children("ScrollContainer", "ScrollContainer", true, false):
 			if (node as Control).is_visible_in_tree():
 				(node as ScrollContainer).scroll_vertical = 0
+	if parts[0] == "scroll_bonds":
+		# Scrolls the card body so the Bonds title is the top line.
+		for node in harness.find_children("ScrollContainer", "ScrollContainer", true, false):
+			var scroll := node as ScrollContainer
+			var title := harness.find_child("BondChangesTitle", true, false) as Control
+			if scroll.is_visible_in_tree() and title != null and scroll.is_ancestor_of(title):
+				scroll.scroll_vertical = int(title.global_position.y - scroll.global_position.y + scroll.scroll_vertical) - 28
+	if parts[0] == "scroll_end":
+		for node in harness.find_children("ScrollContainer", "ScrollContainer", true, false):
+			if (node as Control).is_visible_in_tree():
+				(node as ScrollContainer).scroll_vertical = 100000
 	if parts[0] == "skip_motion":
 		for node in harness.find_children("*", "Control", true, false):
 			if node.has_method("skip_motion"):
@@ -1009,6 +1318,12 @@ func _payout_stage_end(seen: bool) -> Dictionary:
 	return snap
 
 
+func _payout_rescue_lost() -> Dictionary:
+	var snap := _payout_stage_end(false)
+	snap["data"]["stage_payout_rows"].append(_row("Lost on rescue", 0, "rescue_lost", { "lost_ase": 5, "lost_ekwan": 2 }))
+	return snap
+
+
 func _payout_stage_all_home() -> Dictionary:
 	var snap := _payout_stage_end(true)
 	var rows: Array = snap["data"]["stage_payout_rows"]
@@ -1045,6 +1360,34 @@ func _payout_retreat_zero() -> Dictionary:
 	data["intel_count"] = 0
 	data["actors"] = _actors()
 	return _payout_snap(data)
+
+
+## The forced-leave card as core builds it: run_type all_benched, every party row `out`, `thread_marked`, no rank.
+func _forced_leave_card(marked: bool) -> Dictionary:
+	var data := _payout_data(false, "", "", [_row("Nothing overcome yet", 0, "nothing_overcome_yet")], true)
+	data["run_type"] = "all_benched"
+	data["intel_count"] = 1
+	data["thread_marked"] = marked
+	data["actors"] = [
+		{ "id": "e1", "name": "Sena", "calling_origin": "x", "emotional_status": "grounded", "out": true, "hp": 24, "current_hp": 24, "max_hp": 40 },
+		{ "id": "e2", "name": "Efua", "calling_origin": "x", "emotional_status": "uncertain", "out": true, "hp": 9, "current_hp": 9, "max_hp": 30 },
+		{ "id": "e3", "name": "Kweku", "calling_origin": "x", "emotional_status": "uncertain", "out": true, "hp": 1, "current_hp": 1, "max_hp": 28 },
+	]
+	return _payout_snap(data)
+
+
+## A won fight card where Kweku sat out: core appends his row after the fighters (no faction, no hp).
+func _fight_card_bonds() -> Dictionary:
+	var snap := _payout_midstage_win()
+	snap["data"]["bond_changes"] = ResolveBondUITests.sample_changes()
+	snap["data"]["bond_changes_more"] = 1
+	return snap
+
+
+func _fight_card_benched() -> Dictionary:
+	var snap := _payout_midstage_win()
+	snap["data"]["actors"].append({ "id": "e4", "name": "Kweku", "calling_origin": "x", "emotional_status": "uncertain", "out": true })
+	return snap
 
 
 ## The standoff card, built by the real producer so the fixture follows the contract.

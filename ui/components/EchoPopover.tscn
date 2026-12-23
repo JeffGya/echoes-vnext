@@ -1,0 +1,131 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/components/EchoPopover.gd" id="1_pop"]
+[ext_resource type="Script" path="res://ui/screens/combat/BarkTail.gd" id="2_tail"]
+[ext_resource type="StyleBox" path="res://ui/components/EchoCardDarkHpBack.tres" id="3_hpback"]
+[ext_resource type="StyleBox" path="res://ui/components/EchoCardHpFill.tres" id="4_hpfill"]
+[ext_resource type="FontFile" uid="uid://blbbegiykfr3v" path="res://assets/fonts/MadimiOne-Regular.ttf" id="5_hpfont"]
+[ext_resource type="Script" path="res://ui/components/KeyboardScroll.gd" id="6_kbscroll"]
+
+[node name="EchoPopover" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 0
+mouse_filter = 2
+script = ExtResource("1_pop")
+
+[node name="Frame" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 0
+theme_type_variation = &"EchoPopover"
+
+[node name="Column" type="VBoxContainer" parent="Frame"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Header" type="HBoxContainer" parent="Frame/Column"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Portrait" type="ColorRect" parent="Frame/Column/Header"]
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.172549, 0.180392, 0.211765, 1)
+
+[node name="InitialsLabel" type="Label" parent="Frame/Column/Header/Portrait"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_colors/font_color = Color(0.8117647, 0.7882353, 0.7411765, 1)
+theme_override_font_sizes/font_size = 15
+text = "EC"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="NameCol" type="VBoxContainer" parent="Frame/Column/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = 0
+
+[node name="NameLabel" type="Label" parent="Frame/Column/Header/NameCol"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"RealmExploreHudPrimary"
+text = "Echo"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="StatusLabel" type="Label" parent="Frame/Column/Header/NameCol"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"RealmExploreHudMeta"
+text = "Steady"
+
+[node name="CloseButton" type="Button" parent="Frame/Column/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 48)
+layout_mode = 2
+focus_neighbor_left = NodePath(".")
+focus_neighbor_top = NodePath(".")
+focus_neighbor_right = NodePath(".")
+focus_neighbor_bottom = NodePath(".")
+focus_next = NodePath(".")
+focus_previous = NodePath(".")
+theme_type_variation = &"ItemCloseButton"
+text = "✕"
+
+[node name="HpBar" type="ProgressBar" parent="Frame/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 22)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/background = ExtResource("3_hpback")
+theme_override_styles/fill = ExtResource("4_hpfill")
+value = 100.0
+show_percentage = false
+
+[node name="HpLabel" type="Label" parent="Frame/Column/HpBar"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_fonts/font = ExtResource("5_hpfont")
+theme_override_font_sizes/font_size = 14
+text = "HP 128/128"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Scroll" type="ScrollContainer" parent="Frame/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_scroll_mode = 0
+theme_type_variation = &"KeyboardScroll"
+focus_neighbor_left = NodePath(".")
+focus_neighbor_right = NodePath(".")
+focus_neighbor_bottom = NodePath(".")
+focus_neighbor_top = NodePath("../Header/CloseButton")
+focus_next = NodePath("../Header/CloseButton")
+focus_previous = NodePath("../Header/CloseButton")
+script = ExtResource("6_kbscroll")
+
+[node name="Sections" type="VBoxContainer" parent="Frame/Column/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Tail" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 0
+offset_right = 16.0
+offset_bottom = 9.0
+mouse_filter = 2
+script = ExtResource("2_tail")
+color = Color(0.627451, 0.49019608, 0.24313726, 0.9)

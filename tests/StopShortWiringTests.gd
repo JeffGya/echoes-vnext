@@ -38,6 +38,9 @@ const _TESTS: Array = [
 	"observe_mark_strength_and_overwrite_rules",
 	"actor_projection_marks",
 	"debug_emotion_set",
+	"debug_bond_values",
+	"debug_bond_names_and_denials",
+	"debug_bond_stop_end_to_end",
 	"live_guard_stop_short_contract",
 	"live_off_keeps_empty_stop_short",
 	"live_streak_vetoes_second_stop",
@@ -655,6 +658,105 @@ static func _t_debug_emotion_set() -> Dictionary:
 	_eq(errs, "denied changes nothing", JSON.stringify(roster), before)
 	return _res(errs)
 
+
+
+static func _bond(rt: FlowRuntime, a: String, b: String, value: String) -> void:
+	rt.dispatch({ "type": "debug.bond.set", "a": a, "b": b, "value": value })
+
+
+static func _strength(rt: FlowRuntime, i: int, j: int) -> int:
+	return StageBondInterruptTests._str(rt, i, j)
+
+
+## The words read their numbers from config; a level name sets the first strength of that level; a number is clamped;
+## the pair is met; party does every pair.
+static func _t_debug_bond_values() -> Dictionary:
+	var errs: Array = []
+	var rt := StageBondInterruptTests._rt(3, [], {})
+	var cfg := ConfigService.get_bond_cfg(rt.config_service)
+	var a := StageBondInterruptTests._id(rt, 0)
+	var b := StageBondInterruptTests._id(rt, 1)
+	var close := BondService.sure_override_strength(cfg)
+	_eq(errs, "close is the first strength whose bond term alone is in the override band",
+		[BondService.pull_band(BondService.pull_from_parts({ "bond": close / 100.0 }, cfg), cfg),
+		BondService.pull_band(BondService.pull_from_parts({ "bond": (close - 1) / 100.0 }, cfg), cfg)], ["medium", "weak"])
+	var thresholds: Dictionary = cfg["thresholds"]
+	for row: Array in [["friend", int(thresholds["friend_min"])], ["close", close], ["Rival", -int(cfg["tier_cuts"][3])],
+			["none", 0], ["-100", -100], ["250", 100], ["7", 7]]:
+		# The pair is named in the other order: one record, the same value.
+		_bond(rt, b, a, row[0])
+		_eq(errs, str(row[0]), _strength(rt, 0, 1), row[1])
+	for level: String in BondService.TIER_NAMES:
+		_bond(rt, a, b, level.to_upper())
+		var at := _strength(rt, 0, 1)
+		var nearer: int = BondService.get_tier(at - signi(at), cfg["tier_cuts"])
+		_eq(errs, "%s is the level word" % level, BondService.view(rt.flow_ctx.save_data["sanctum"]["bonds"], cfg, a, b)["tier_name"], level)
+		_eq(errs, "%s is the first strength of its level" % level, at == 0 or BondService.get_tier_name(nearer) != level, true)
+	_bond(rt, a, b, "7")
+	var bonds: Array = rt.flow_ctx.save_data["sanctum"]["bonds"]
+	_eq(errs, "one record, met", [bonds.size(), BondService.has_met(bonds[0])], [1, true])
+	rt.dispatch({ "type": "debug.bond.set", "party": true, "value": "rival" })
+	var rival := -int(cfg["tier_cuts"][3])
+	_eq(errs, "party", [_strength(rt, 0, 1), _strength(rt, 0, 2), _strength(rt, 1, 2)],
+		[rival, rival, rival])
+	return _res(errs)
+
+
+static func _t_debug_bond_names_and_denials() -> Dictionary:
+	var errs: Array = []
+	var rt := StageBondInterruptTests._rt(3, [], {})
+	rt.logger.set_level("debug")
+	var roster: Array = rt.flow_ctx.save_data["sanctum"]["roster"]
+	for i in 3:
+		roster[i]["name"] = ["Abena", "Abeku", "Kofi"][i]
+	_bond(rt, "BEN", "of", "friend")
+	_eq(errs, "name parts, case ignored", _strength(rt, 0, 2), 30)
+	var before := JSON.stringify(rt.flow_ctx.save_data["sanctum"])
+	for row: Array in [["abe", "kofi", "close", "matches"], ["zzz", "kofi", "close", "no Echo"], ["kofi", "kofi", "close", "two different"],
+			["abena", "kofi", "pal", "unknown value"], ["", "kofi", "close", "no Echo"]]:
+		rt.logger.clear()
+		_bond(rt, row[0], row[1], row[2])
+		var said := ""
+		for e: Dictionary in rt.logger.get_logs():
+			if str(e.get("type", "")) == "debug.bond.set.denied":
+				said = str(e["data"]["message"])
+		_eq(errs, "%s %s %s is refused with a message" % [row[0], row[1], row[2]], said.contains(row[3]), true)
+	_eq(errs, "a refusal changes nothing", JSON.stringify(rt.flow_ctx.save_data["sanctum"]), before)
+	rt.logger.clear()
+	rt.dispatch({ "type": "debug.bond.list" })
+	var listed := ""
+	for e: Dictionary in rt.logger.get_logs():
+		if str(e.get("type", "")) == "debug.bond.list":
+			listed = str(e["data"]["message"])
+	_eq(errs, "list shows ids, names and the pair word", [listed.contains(str(roster[0]["id"]) + "  Abena"),
+		listed.contains("Abena - Kofi: 30 Friendly (friend)")], [true, true])
+	# The console gate is the first thing _on_debug_command does, so the release build never reaches `bond`.
+	var source := FileAccess.get_file_as_string("res://ui/AppRoot.gd")
+	var gate := source.find("debug_allowed(OS.is_debug_build())", source.find("func _on_debug_command("))
+	var branch := source.find('if head == "bond":')
+	_eq(errs, "the bond command is behind the debug gate", gate > 0 and branch > gate, true)
+	return _res(errs)
+
+
+## The playtest route: two Echoes, `bond set close`, `emotion set fear`, Advance. Keep going is then refused.
+static func _t_debug_bond_stop_end_to_end() -> Dictionary:
+	var errs: Array = []
+	var rt := StageBondInterruptTests._rt(2, [], {})
+	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+	var a := StageBondInterruptTests._id(rt, 0)
+	var echo: Dictionary = rt.flow_ctx.save_data["sanctum"]["roster"][0]
+	_bond(rt, a, StageBondInterruptTests._id(rt, 1), "close")
+	var shown: Array = rt.flow_ctx.last_snapshot["data"]["party_preview"][0].get("bonds", [])
+	_eq(errs, "the path snapshot shows the bond at once", shown.size(), 1)
+	rt.dispatch({ "type": "debug.emotion.set", "echo_id": a, "field": "fear",
+		"value": int(BondService.distress_of(echo, {}, StageBondInterruptTests._data())["threshold"]) })
+	rt.dispatch({ "type": "stage.advance_turn" })
+	var stop: Dictionary = (rt.flow_ctx.last_snapshot["data"] as Dictionary).get("bond_interrupt", {})
+	_eq(errs, "the stop fires for the afraid Echo", str(stop.get("echo_id", "")), a)
+	rt.dispatch({ "type": "stage.bond_interrupt.resolve", "choice": "abandon" })
+	var answer: Dictionary = (rt.flow_ctx.last_snapshot["data"] as Dictionary).get("bond_answer", {})
+	_eq(errs, "the close friend turns back", [answer.get("choice"), answer.get("applied")], ["abandon", "rescue"])
+	return _res(errs)
 
 
 static func _setup(tag: String, equip: Dictionary, overrides: Dictionary = {}, dev: String = "") -> Dictionary:

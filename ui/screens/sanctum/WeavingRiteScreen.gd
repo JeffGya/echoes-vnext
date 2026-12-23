@@ -20,6 +20,9 @@ signal thread_zoom_requested(action: Dictionary)
 @onready var _outcome_label: Label = %OutcomeLabel
 @onready var _rite_bark_label: Label = %RiteBarkLabel
 
+@onready var _fallout_scroll: KeyboardScroll = %FalloutScroll
+@onready var _fallout_box: RiteFalloutBox = %FalloutBox
+
 @onready var _back_button: Button = %BackButton
 @onready var _begin_rite_button: Button = %BeginRiteButton
 @onready var _confirm_button: Button = %ConfirmButton
@@ -39,12 +42,19 @@ const _TUNING := preload("res://assets/ui/thread/thread_rope_tuning.tres")
 const LOOSE_REASON := ThreadUiText.LOOSE_REASON
 const CHOSEN_MARK := "◆"  # shape plus word, so the choice never rests on colour alone
 const CHOSEN_BUTTON := ThreadUiText.CHOSEN_BUTTON
+# The preview column: a share of the logical height, a floor, a cap, and never more than half the card body.
+const _FALLOUT_HEIGHT_SHARE := 0.72
+const _FALLOUT_FLOOR := 240.0
+const _FALLOUT_CAP := 560.0
+const _FALLOUT_BODY_SHARE := 0.5
+const _ROOT_MARGINS := 32.0
 
 var _window := Vector2i(1280, 720)
 var _screen_left := 0.0
 var _screen_top := 0.0
 var _screen_right := 1280.0
 var _picking := true
+var _fallout_shown: Array = []  # what the box holds, so a repeat snapshot does not rebuild or re-announce it
 
 
 func _ready() -> void:
@@ -116,6 +126,7 @@ func _render() -> void:
 	_render_threads(data)
 	_render_echo_picker(data, phase)
 	_render_invitation(data, phase)
+	_render_fallout(data, phase)
 	_render_resolution(data)
 	_apply_action_slots(actions)
 
@@ -154,6 +165,30 @@ func _sync_thread_host() -> void:
 	_thread_lane.visible = _picking
 	var limit := lane_left - float(_thread_string.gap_to_panel())
 	_root_panel.offset_right = -maxf(0.0, _screen_right - limit) if _picking else 0.0
+	_fallout_scroll.custom_minimum_size.x = fallout_width(_window.y, _screen_right - _screen_left + _root_panel.offset_right - _ROOT_MARGINS)
+	_fallout_box.fit(_window.y, _fallout_scroll.custom_minimum_size.x)
+
+
+static func fallout_width(logical_height: float, body_width: float) -> float:
+	var want := minf(_FALLOUT_CAP, roundf(logical_height * _FALLOUT_HEIGHT_SHARE))
+	return maxf(_FALLOUT_FLOOR, minf(want, floorf(body_width * _FALLOUT_BODY_SHARE)))
+
+
+## Before the rite begins, the preview for the selected Echo. No data, or a loose Thread under inspection: no column.
+func _render_fallout(data: Dictionary, phase: String) -> void:
+	var echo_v: Variant = data.get("selected_echo", {})
+	var echo: Dictionary = echo_v if echo_v is Dictionary else {}
+	var all_v: Variant = data.get("fallout_preview", {})
+	var preview_v: Variant = (all_v as Dictionary).get(str(echo.get("id", "")), {}) if all_v is Dictionary else {}
+	var preview: Dictionary = preview_v if preview_v is Dictionary else {}
+	var shown := phase == "invitation" and _inspect_seq == null and not preview.is_empty()
+	if shown:
+		var chosen := str(echo.get("name", ""))
+		if not _fallout_scroll.visible or _fallout_shown != [chosen, preview]:
+			_fallout_shown = [chosen, preview.duplicate(true)]
+			_fallout_box.set_preview(preview, chosen)
+			_fallout_scroll.scroll_vertical = 0
+	_fallout_scroll.visible = shown
 
 
 ## Marks the inspected loose Thread, else the held Thread the server selected. The name tag follows the mark.
@@ -419,6 +454,7 @@ func _on_thread_bead_pressed(key: int, state: StringName) -> void:
 
 func _refresh_thread_marks(data: Dictionary) -> void:
 	_mark_thread_selection(str(data.get("selected_thread_id", "")))
+	_render_fallout(data, str(data.get("phase", "select")))
 	var actions_v: Variant = _last_snapshot.get("actions", {})
 	_apply_action_slots(actions_v if actions_v is Dictionary else {})
 

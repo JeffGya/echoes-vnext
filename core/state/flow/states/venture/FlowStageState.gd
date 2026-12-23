@@ -81,6 +81,11 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 	var roster_v: Variant = sanctum.get("roster", [])
 	var roster: Array = roster_v if roster_v is Array else []
 
+	var bonds_v: Variant = sanctum.get("bonds", [])
+	var bonds: Array = bonds_v if bonds_v is Array else []
+	# Read only for a save with bonds: without them there are no rows, and a test double is no ConfigService.
+	var bond_cfg: Dictionary = ConfigService.get_bond_cfg(flow_ctx.config_service) if not bonds.is_empty() else {}
+
 	var party_preview: Array = []
 	for echo_id in active_ids:
 		if party_preview.size() >= 5:
@@ -89,13 +94,17 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 			var echo: Dictionary = echo_v if echo_v is Dictionary else {}
 			if str(echo.get("id", "")) == str(echo_id):
 				var _emo_s: Dictionary = echo.get("emotion", {})
-				party_preview.append({
+				var preview_row := {
 					"name":             str(echo.get("name", "")),
 					"rank":             int(echo.get("rank", 1)),
 					"calling_origin":   str(echo.get("calling_origin", "")),
 					# V2-EMOTION-002: unified emotional status.
 					"emotional_status": EmotionStatusLean.status_of_emotion(_emo_s),
-				})
+				}
+				var bond_rows := BondService.shown_rows(str(echo_id), roster, bonds, bond_cfg)
+				if not bond_rows.is_empty():
+					preview_row["bonds"] = bond_rows
+				party_preview.append(preview_row)
 				break
 
 	# V2-STAGE-001: expose explore map dimensions + situation positions for preview

@@ -271,8 +271,7 @@ func _reserve_threads() -> Dictionary:
 	return threads_v if threads_v is Dictionary else {}
 
 
-## Moved verbatim from FlowRuntime._apply_weave_non_chosen_consequences. Applies morale/fear/
-## bond fallout to the resonant echoes who were NOT chosen for the rite.
+## Applies morale/fear/bond fallout to the resonant echoes who were NOT chosen for the rite.
 func _apply_weave_non_chosen_consequences(non_chosen: Array, chosen_id: String, t: int) -> void:
 	if non_chosen.is_empty():
 		return
@@ -282,33 +281,7 @@ func _apply_weave_non_chosen_consequences(non_chosen: Array, chosen_id: String, 
 		return
 	var sanctum: Dictionary = sanctum_v
 
-	var bonds_v: Variant = sanctum.get("bonds", [])
-	var bonds: Array = bonds_v if bonds_v is Array else []
-	var bond_cfg: Dictionary = { "thresholds": ConfigService.get_bond_thresholds_cfg(config_service),
-		"limits": ConfigService.get_bond_cfg(config_service).get("limits", {}) }
-
-	var drift := ConfigService.get_emotion_drift_cfg(config_service)
-	var fear_threshold := int(drift.get("fear_threshold", 80))
-	var band_by_standing := ConfigService.get_maturity_expression_band_by_standing(config_service)
-	var roster_v: Variant = sanctum.get("roster", [])
-	var outcome: Dictionary = BondService.resolve("rite_non_chosen",
-		{ "consequences": non_chosen, "chosen_id": chosen_id, "roster": roster_v if roster_v is Array else [] },
-		bonds, bond_cfg)
-	var applied: int = int((outcome["info"] as Dictionary)["applied"])
-	var bond_budget: Dictionary = {}
-	for step in range(applied):
-		for emotion_v in BondService.entries_at_step(outcome["emotion_deltas"], step):
-			var emotion: Dictionary = emotion_v
-			var echo_ref := SanctumService.find_roster_echo(flow_ctx.save_data, str(emotion["echo_id"]))
-			if int(emotion["morale"]) != 0:
-				EmotionService.apply_morale_delta(echo_ref, int(emotion["morale"]), str(emotion["reason"]), logger, t)
-			if int(emotion["fear"]) != 0:
-				EmotionService.apply_fear_delta(echo_ref, int(emotion["fear"]), str(emotion["reason"]), fear_threshold, logger, t,
-					echo_ref.get("resilience_traits", []) as Array,
-					MaturityExpressionService.get_expression_band_for_echo(echo_ref, band_by_standing))
-		bonds = BondService.apply_pair_changes(bonds, BondService.entries_at_step(outcome["pair_changes"], step), bond_cfg, logger, t, bond_budget)
-
-	sanctum["bonds"] = bonds
+	var applied := WeavingRiteServiceScript.apply_non_chosen(non_chosen, chosen_id, sanctum, config_service, logger, t)
 	flow_ctx.save_data["sanctum"] = sanctum
 
 	if applied > 0:

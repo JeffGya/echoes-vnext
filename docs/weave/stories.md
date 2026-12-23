@@ -63,7 +63,7 @@ Decisions: `docs/stories/v2-weave-003/decisions.md`.
 ### Test plan for Jeff (TEMPORARY commands)
 
 Facts checked on 2026-12-03: `ui/components/DebugPanel.gd` and `DebugController.gd` have no Thread command today.
-The guard `flow_transaction/dispatch_action_count_is_96` (`tests/FlowTransactionTests.gd:296`) counts dispatch labels.
+The guard `flow_transaction/dispatch_action_count_is_98` (`tests/FlowTransactionTests.gd:296`) counts dispatch labels.
 Two new labels move it by +2 (named cause). Exact console syntax is set at build step 4b and written here before hand-over.
 
 | Command (name set at 4b) | What it does |

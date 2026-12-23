@@ -32,6 +32,7 @@ const _RADAR_AXIS_MAX: float = 100.0
 @onready var detail_rank_label: Label = %DetailRank
 @onready var detail_grade_label: Label = %DetailGrade
 @onready var detail_level_label: Label = %DetailLevel
+@onready var detail_left_behind: LeftBehindLines = %DetailLeftBehind
 @onready var detail_xp_bar: ProgressBar = %DetailXPBar
 @onready var detail_xp_label: Label = %DetailXPLabel
 @onready var detail_archetype_label: Label = %DetailArchetype
@@ -57,9 +58,7 @@ const _RADAR_AXIS_MAX: float = 100.0
 @onready var tab_skills: Button = %TabSkills
 @onready var tab_bonds: Button = %TabBonds
 @onready var bonds_tab_content: VBoxContainer = %BondsTabContent
-@onready var bonds_empty_label: Label = %BondsEmptyLabel
-@onready var bonds_list: VBoxContainer = %BondsList
-@onready var bond_entry_template: HBoxContainer = %BondEntryTemplate
+@onready var bonds_section: BondsSection = %BondsSection
 @onready var calling_info_btn: Button = %CallingInfoBtn
 @onready var calling_info_overlay: Control = %CallingInfoOverlay
 @onready var calling_info_title: Label = %CallingInfoTitle
@@ -358,6 +357,9 @@ func _render_detail(e: Dictionary) -> void:
 	if standing_up_eligible:
 		ascend_button.text = "▲ Rise to Standing %d" % (standing + 1)
 
+	var lines_v: Variant = e.get("left_behind_lines", [])
+	detail_left_behind.set_lines(lines_v if lines_v is Array else [])
+
 	var storyweight_in_step: int = int(e.get("storyweight_in_step", 0))
 	var storyweight_per_step: int = int(e.get("storyweight_per_step", 100))
 	if storyweight_to_next > 0:
@@ -407,43 +409,8 @@ func _render_detail(e: Dictionary) -> void:
 
 
 func _rebuild_bonds_tab(e: Dictionary) -> void:
-	for c in bonds_list.get_children():
-		c.queue_free()
-
 	var entries_v: Variant = e.get("bond_entries", [])
-	var entries: Array = entries_v if entries_v is Array else []
-	bonds_empty_label.visible = entries.is_empty()
-
-	for entry_v in entries:
-		if not (entry_v is Dictionary):
-			continue
-		var entry: Dictionary = entry_v
-		var row := bond_entry_template.duplicate() as HBoxContainer
-		row.visible = true
-
-		var name_lbl := row.find_child("BondEchoNameLabel", true, false) as Label
-		if name_lbl != null:
-			name_lbl.text = str(entry.get("name", ""))
-
-		bonds_list.add_child(row)
-
-		var tier := int(entry.get("tier", 0))
-		var tag := row.find_child("BondNameTag", true, false) as Panel
-		if tag != null:
-			var base := tag.get_theme_stylebox("panel") as StyleBoxFlat
-			if base != null:
-				var style := base.duplicate() as StyleBoxFlat
-				if tier >= 2:
-					style.bg_color = Color(0.1, 0.55, 0.22, 1.0)
-				elif tier <= -2:
-					style.bg_color = Color(0.65, 0.12, 0.1, 1.0)
-				else:
-					style.bg_color = Color(0.38, 0.38, 0.38, 1.0)
-				tag.add_theme_stylebox_override("panel", style)
-
-		var bar := row.find_child("BondTierBar", true, false)
-		if bar != null and bar.has_method("set_tier"):
-			bar.set_tier(tier)
+	bonds_section.set_entries(entries_v if entries_v is Array else [])
 
 
 func _on_back_pressed() -> void:

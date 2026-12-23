@@ -8,6 +8,8 @@
 [ext_resource type="Script" path="res://ui/screens/sanctum/ContinuityFlameControl.gd" id="5_contflame"]
 [ext_resource type="Script" path="res://ui/screens/sanctum/ConstellationLines.gd" id="6_constlines"]
 [ext_resource type="PackedScene" path="res://ui/components/thread/ThreadString.tscn" id="9_threadstring"]
+[ext_resource type="PackedScene" path="res://ui/components/LeftBehindLines.tscn" id="9_lblines"]
+[ext_resource type="PackedScene" path="res://ui/components/LeftBehindChip.tscn" id="10_lbchip"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ase_tip"]
 content_margin_left = 6.0
@@ -653,6 +655,10 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
+[node name="DetailLeftBehind" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/OverviewPage" instance=ExtResource("9_lblines")]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="ProgressionHeaderRow" type="HBoxContainer" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/OverviewPage" unique_id=1552182964]
 layout_mode = 2
 theme_override_constants/separation = 8
@@ -925,9 +931,9 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_bond_list")
 
 [node name="BondsListMargin" type="MarginContainer" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/BondsPage/BondsListPanel" unique_id=100100004]
 layout_mode = 2
-theme_override_constants/margin_left = 14
+theme_override_constants/margin_left = 0
 theme_override_constants/margin_top = 14
-theme_override_constants/margin_right = 14
+theme_override_constants/margin_right = 0
 theme_override_constants/margin_bottom = 14
 
 [node name="BondsListStack" type="VBoxContainer" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/BondsPage/BondsListPanel/BondsListMargin" unique_id=100100005]
@@ -956,9 +962,9 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_bond_row")
 
 [node name="BondEntryMargin" type="MarginContainer" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/BondsPage/BondsListPanel/BondsListMargin/BondsListStack/BondsList/BondEntryTemplate" unique_id=100100009]
 layout_mode = 2
-theme_override_constants/margin_left = 18
+theme_override_constants/margin_left = 8
 theme_override_constants/margin_top = 18
-theme_override_constants/margin_right = 18
+theme_override_constants/margin_right = 8
 theme_override_constants/margin_bottom = 18
 
 [node name="BondEntryRow" type="VBoxContainer" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/BondsPage/BondsListPanel/BondsListMargin/BondsListStack/BondsList/BondEntryTemplate/BondEntryMargin" unique_id=100100010]
@@ -971,18 +977,28 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
-[node name="BondEchoNameLabel" type="Label" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/BondsPage/BondsListPanel/BondsListMargin/BondsListStack/BondsList/BondEntryTemplate/BondEntryMargin/BondEntryRow/BondTextColumn" unique_id=100100012]
+[node name="BondNameFlow" type="HFlowContainer" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/BondsPage/BondsListPanel/BondsListMargin/BondsListStack/BondsList/BondEntryTemplate/BondEntryMargin/BondEntryRow/BondTextColumn"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
+
+[node name="BondEchoNameLabel" type="Label" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/BondsPage/BondsListPanel/BondsListMargin/BondsListStack/BondsList/BondEntryTemplate/BondEntryMargin/BondEntryRow/BondTextColumn/BondNameFlow" unique_id=100100012]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"ContentBasePanel"
 text = "Echo"
+
+[node name="LeftBehindChip" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/BondsPage/BondsListPanel/BondsListMargin/BondsListStack/BondsList/BondEntryTemplate/BondEntryMargin/BondEntryRow/BondTextColumn/BondNameFlow" instance=ExtResource("10_lbchip")]
+layout_mode = 2
+size_flags_vertical = 4
 
 [node name="BondTierLabel" type="Label" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/BondsPage/BondsListPanel/BondsListMargin/BondsListStack/BondsList/BondEntryTemplate/BondEntryMargin/BondEntryRow/BondTextColumn" unique_id=100100013]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.356863, 0.25098, 0.14902, 0.86)
 theme_override_font_sizes/font_size = 18
-text = "Indifferent"
+text = ""
 
 [node name="BondDivider" type="PanelContainer" parent="RootMargin/LayoutRoot/EchoDetailPanel/DetailMargin/DetailStack/PanelContainer/DetailBodyRow/ContentRow/PagePanel/PagePanelMargin/PagePanelStack/DetailPages/DetailPagesScroll/DetailPagesStack/BondsPage/BondsListPanel/BondsListMargin/BondsListStack/BondsList/BondEntryTemplate/BondEntryMargin/BondEntryRow" unique_id=100100014]
 visible = false

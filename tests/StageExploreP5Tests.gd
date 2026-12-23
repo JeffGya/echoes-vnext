@@ -29,6 +29,8 @@ const StageExploreModelScript     := preload("res://core/realms/StageExploreMode
 const FlowStageExploreStateScript := preload("res://core/state/flow/states/venture/FlowStageExploreState.gd")
 const StageTerrainScript          := preload("res://core/realms/StageTerrain.gd")
 const EmotionServiceScript        := preload("res://core/emotion/EmotionService.gd")
+const StageBarksScript            := preload("res://core/realms/StageBarks.gd")
+const StageBondInterruptScript    := preload("res://core/realms/StageBondInterrupt.gd")
 
 static var TEST_SAVE_PATH := TestSaveHarness.dir() + "explore_p5_slot.json"
 
@@ -54,6 +56,25 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("explore_p5/situation_pending_choices_combat_empty",     Callable(StageExploreP5Tests, "_t_situation_pending_choices_combat_empty"))
 	runner.register_test("explore_p5/situation_pending_choices_loot_empty",       Callable(StageExploreP5Tests, "_t_situation_pending_choices_loot_empty"))
 	runner.register_test("explore_p5/travel_beat_bark_on_odd_t",                  Callable(StageExploreP5Tests, "_t_travel_beat_bark_on_odd_t"))
+	runner.register_test("explore_p5/travel_bark_projection_keys",                Callable(StageExploreP5Tests, "_t_travel_bark_projection_keys"))
+	runner.register_test("explore_p5/card_barks_absent_when_empty", Callable(StageExploreP5Tests, "_t_card_barks_absent_when_empty"))
+	runner.register_test("explore_p5/card_barks_set_validates_and_caps", Callable(StageExploreP5Tests, "_t_card_barks_set_validates_and_caps"))
+	runner.register_test("explore_p5/card_barks_accepted_advance_clears", Callable(StageExploreP5Tests, "_t_card_barks_accepted_advance_clears"))
+	runner.register_test("explore_p5/card_barks_refused_advance_keeps", Callable(StageExploreP5Tests, "_t_card_barks_refused_advance_keeps"))
+	runner.register_test("explore_p5/card_barks_carry_journey", Callable(StageExploreP5Tests, "_t_card_barks_carry_journey"))
+	runner.register_test("explore_p5/card_barks_save_round_trip", Callable(StageExploreP5Tests, "_t_card_barks_save_round_trip"))
+	runner.register_test("explore_p5/card_barks_no_rng_source", Callable(StageExploreP5Tests, "_t_card_barks_no_rng_source"))
+	runner.register_test("explore_p5/bond_fields_absent_without_bonds", Callable(StageExploreP5Tests, "_t_bond_fields_absent_without_bonds"))
+	runner.register_test("explore_p5/bond_tags_count_shown_partners", Callable(StageExploreP5Tests, "_t_bond_tags_count_shown_partners"))
+	runner.register_test("explore_p5/bond_side_table_tiers_minus5_to_5", Callable(StageExploreP5Tests, "_t_bond_side_table"))
+	runner.register_test("explore_p5/bond_tags_middle_bonds_count_as_neither", Callable(StageExploreP5Tests, "_t_bond_tags_middle_neither"))
+	runner.register_test("explore_p5/bond_tags_counts_both_sides_and_words_from_service", Callable(StageExploreP5Tests, "_t_bond_tags_counts_and_words"))
+	runner.register_test("explore_p5/bond_rows_before_the_path_equal_the_path", Callable(StageExploreP5Tests, "_t_bond_rows_before_the_path"))
+	runner.register_test("explore_p5/bond_stop_rows_strongest_first_both_signs", Callable(StageExploreP5Tests, "_t_bond_stop_rows_order"))
+	runner.register_test("explore_p5/bond_rows_equal_party_screen_rows", Callable(StageExploreP5Tests, "_t_bond_rows_equal_party_screen_rows"))
+	runner.register_test("explore_p5/bond_rows_left_behind_flag", Callable(StageExploreP5Tests, "_t_bond_rows_left_behind_flag"))
+	runner.register_test("explore_p5/bond_fields_deterministic_and_pure", Callable(StageExploreP5Tests, "_t_bond_fields_deterministic_and_pure"))
+	runner.register_test("explore_p5/bond_fields_no_rng_source", Callable(StageExploreP5Tests, "_t_bond_fields_no_rng_source"))
 	runner.register_test("explore_p5/anansi_snippet_on_first_entry",              Callable(StageExploreP5Tests, "_t_anansi_snippet_on_first_entry"))
 	runner.register_test("explore_p5/travel_beat_determinism_same_seed",          Callable(StageExploreP5Tests, "_t_travel_beat_determinism_same_seed"))
 	runner.register_test("explore_p5/travel_beat_gated_on_non_advance_refresh",   Callable(StageExploreP5Tests, "_t_travel_beat_gated_on_non_advance_refresh"))
@@ -586,6 +607,18 @@ static func _t_travel_beat_bark_on_odd_t() -> Dictionary:
 	return { "ok": true }
 
 
+static func _t_travel_bark_projection_keys() -> Dictionary:
+	# Every journey.travel line is a party bark (D-59): the projection carries no about_echo_id.
+	var projected: Dictionary = FlowStageExploreState._project_travel_bark({ "travel_bark": { "actor_name": "A", "line": "L", "extra": 1 } })
+	var keys := projected.keys()
+	keys.sort()
+	if keys != ["actor_name", "line"]:
+		return { "ok": false, "error": "projected travel_bark keys expected [actor_name, line], got %s" % str(keys) }
+	if not FlowStageExploreState._project_travel_bark({}).is_empty():
+		return { "ok": false, "error": "empty travel_bark must project to {}" }
+	return { "ok": true }
+
+
 # ═══════════════════════════════════════════════════════════════════════════
 # Test 10 — Anansi snippets are EVENT-DRIVEN: a fresh stage entry (event
 # "stage_first_entry") fires a snippet, independent of any advance cadence.
@@ -1038,4 +1071,378 @@ static func _t_profileless_directive_advances_with_readiness() -> Dictionary:
 	var d := _snap(runtime)
 	if str((d["stop"] as Dictionary).get("kind", "")).is_empty() or int(d["effective_steps"]) >= int(d["step_budget"]):
 		return { "ok": false, "error": "expected a stop kind and readiness steps below the budget, got %s / %s of %s" % [d["stop"], d["effective_steps"], d["step_budget"]] }
+	return { "ok": true }
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Card barks (StageBarks): lines spoken by one Echo, saved as explore_map.card_barks.
+# ═══════════════════════════════════════════════════════════════════════════
+static func _card_runtime(tag: String) -> FlowRuntime:
+	var rt := _make_travel_runtime(tag)
+	_inject_travel_stage(rt, 42)
+	return rt
+
+
+static func _card_map(rt: FlowRuntime) -> Dictionary:
+	return (rt.flow_ctx.save_data["realms"]["realm.01"]["stages"][0] as Dictionary)["explore_map"]
+
+
+static func _bark(id: String, line: String) -> Dictionary:
+	return { "echo_id": id, "line": line }
+
+
+static func _t_card_barks_absent_when_empty() -> Dictionary:
+	var rt := _card_runtime("cb_absent")
+	var snap := StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)
+	if (snap["data"] as Dictionary).has("card_barks") or _card_map(rt).has("card_barks"):
+		return { "ok": false, "error": "card_barks must be absent from the snapshot and the map when empty" }
+	var before := var_to_str(snap)
+	StageBarksScript.set_card_barks(_card_map(rt), [], rt.flow_ctx.save_data, rt.config_service)
+	StageBarksScript.clear_card_barks(_card_map(rt))
+	if var_to_str(StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)) != before:
+		return { "ok": false, "error": "an empty set and a clear must leave the snapshot byte-equal" }
+	StageBarksScript.set_card_barks(_card_map(rt), [_bark("echo.travel.1", "Hot!")], rt.flow_ctx.save_data, rt.config_service)
+	var data: Dictionary = StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)["data"]
+	if data.get("card_barks", []) != [_bark("echo.travel.1", "Hot!")]:
+		return { "ok": false, "error": "card_barks missing after set: %s" % str(data.get("card_barks")) }
+	return { "ok": true }
+
+
+static func _t_card_barks_set_validates_and_caps() -> Dictionary:
+	var rt := _card_runtime("cb_set")
+	var save: Dictionary = rt.flow_ctx.save_data
+	(save["sanctum"] as Dictionary)["active_party_ids"] = ["a", "b", "c", "d"]
+	var em := _card_map(rt)
+	var turns_before := int(em.get("turn_count", 0))
+	var kept := StageBarksScript.set_card_barks(em, [_bark("a", "One"), _bark("zz", "Not in party"), _bark("b", "  "),
+		_bark("", "No id"), _bark("c", "Two"), _bark("d", "Three"), _bark("a", "Four")], save, rt.config_service)
+	if kept != 3 or (em["card_barks"] as Array).size() != 3 or (em["card_barks"] as Array)[1] != _bark("c", "Two"):
+		return { "ok": false, "error": "default cap 3 and validation failed: %s" % str(em.get("card_barks")) }
+	var cfg := ConfigService.new()
+	cfg._balance = { "data": { "stages": { "card_barks": { "max": 2 } } } }
+	if StageBarksScript.set_card_barks(em, [_bark("a", "x"), _bark("b", "y"), _bark("c", "z")], save, cfg) != 2:
+		return { "ok": false, "error": "config max 2 not applied" }
+	StageBarksScript.set_card_barks(em, [_bark("zz", "x")], save, rt.config_service)
+	if em.has("card_barks") or int(em.get("turn_count", 0)) != turns_before:
+		return { "ok": false, "error": "all-invalid set must erase the key; turn_count must not move" }
+	return { "ok": true }
+
+
+static func _t_card_barks_accepted_advance_clears() -> Dictionary:
+	var rt := _card_runtime("cb_clear")
+	var rt_ref := _card_runtime("cb_clear_ref")
+	StageBarksScript.set_card_barks(_card_map(rt), [_bark("echo.travel.1", "Hot!")], rt.flow_ctx.save_data, rt.config_service)
+	rt.dispatch({ "type": "stage.advance_turn" })
+	rt_ref.dispatch({ "type": "stage.advance_turn" })
+	if _card_map(rt).has("card_barks") or (rt.flow_ctx.last_snapshot["data"] as Dictionary).has("card_barks"):
+		return { "ok": false, "error": "an accepted Advance must clear card_barks from the map and the snapshot" }
+	if int(_card_map(rt)["turn_count"]) != int(_card_map(rt_ref)["turn_count"]) \
+			or _card_map(rt)["party_pos"] != _card_map(rt_ref)["party_pos"]:
+		return { "ok": false, "error": "card_barks must not change turn_count or the walk" }
+	return { "ok": true }
+
+
+static func _t_card_barks_refused_advance_keeps() -> Dictionary:
+	var rt := _card_runtime("cb_keep")
+	var em := _card_map(rt)
+	StageBarksScript.set_card_barks(em, [_bark("echo.travel.1", "Stay with us.")], rt.flow_ctx.save_data, rt.config_service)
+	em[StageBondInterruptScript.PENDING_KEY] = { "echo_id": "echo.travel.1", "cause": "x", "candidates": [] }
+	var turns := int(em.get("turn_count", 0))
+	rt.dispatch({ "type": "stage.advance_turn" })
+	if _card_map(rt).get("card_barks", []) != [_bark("echo.travel.1", "Stay with us.")] or int(_card_map(rt).get("turn_count", 0)) != turns:
+		return { "ok": false, "error": "a refused Advance (bond_pending) must keep card_barks and turn_count" }
+	return { "ok": true }
+
+
+static func _t_card_barks_carry_journey() -> Dictionary:
+	var old := { "card_barks": [_bark("a", "Hi")], "party_state": StageExploreModelScript.STATE_EXPLORING }
+	var kept: Dictionary = FlowStageExploreStateScript.carry_journey(old, true)
+	if kept.get("card_barks", []) != [_bark("a", "Hi")] or is_same(kept["card_barks"], old["card_barks"]):
+		return { "ok": false, "error": "re-entry must keep a deep copy of card_barks: %s" % str(kept) }
+	old["party_state"] = StageExploreModelScript.STATE_ESCAPED
+	if FlowStageExploreStateScript.carry_journey(old, true).has("card_barks"):
+		return { "ok": false, "error": "a return home must drop card_barks" }
+	if FlowStageExploreStateScript.carry_journey({ "party_state": "exploring" }, true).has("card_barks"):
+		return { "ok": false, "error": "a map without card_barks must not gain the key" }
+	return { "ok": true }
+
+
+static func _t_card_barks_save_round_trip() -> Dictionary:
+	var rt := _card_runtime("cb_save")
+	StageBarksScript.set_card_barks(_card_map(rt), [_bark("echo.travel.1", "Efua! Stay with us.")], rt.flow_ctx.save_data, rt.config_service)
+	var back: Variant = JSON.parse_string(JSON.stringify(rt.flow_ctx.save_data["realms"]))
+	var em: Dictionary = (((back as Dictionary)["realm.01"] as Dictionary)["stages"] as Array)[0]["explore_map"]
+	if StageBarksScript.project(em) != [_bark("echo.travel.1", "Efua! Stay with us.")]:
+		return { "ok": false, "error": "card_barks lost in a JSON round trip: %s" % str(em.get("card_barks")) }
+	return { "ok": true }
+
+
+static func _t_card_barks_no_rng_source() -> Dictionary:
+	var text := FileAccess.get_file_as_string("res://core/realms/StageBarks.gd")
+	for token in ["randf", "randi", "randomize", "rand_range", "RandomNumberGenerator", "get_unix_time", "Time.get_", "print("]:
+		if text.contains(token):
+			return { "ok": false, "error": "StageBarksScript.gd contains forbidden token '%s'" % token }
+	return { "ok": true }
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# party_preview bond_tags and bonds (D-58): present only when non-empty.
+# ═══════════════════════════════════════════════════════════════════════════
+static func _bond_runtime(tag: String) -> FlowRuntime:
+	var rt := _card_runtime(tag)
+	var sanctum: Dictionary = rt.flow_ctx.save_data["sanctum"]
+	var roster: Array = []
+	for i in range(5):
+		roster.append({ "id": "p%d" % i, "name": "Echo %d" % i, "rank": 1, "archetype_birth": "canny",
+			"calling_origin": "", "emotion": { "fear_current": 0, "morale_current": 50 } })
+	sanctum["roster"] = roster
+	sanctum["active_party_ids"] = ["p0", "p1", "p2", "p3"]
+	return rt
+
+
+## p0-p1 Friendly (40, met), p0-p2 Tense (-40, met), p0-p3 Friendly but unmet, p0-p4 Tense (-40) shown by a rescue event.
+static func _set_real_bonds(rt: FlowRuntime) -> void:
+	var cfg: Dictionary = ConfigService.get_bond_cfg(rt.config_service)
+	var bonds: Array = []
+	for row_v: Variant in [["p0", "p1", 40], ["p0", "p2", -40], ["p0", "p3", 40], ["p0", "p4", -40]]:
+		var row: Array = row_v
+		bonds = BondService.apply_pair_changes(bonds, [{ "a": str(row[0]), "b": str(row[1]), "delta": int(row[2]),
+			"reason": "t", "event_key": "bond.rescue" if str(row[1]) == "p4" else "" }], cfg, null, 0)
+	bonds = BondService.record_met(bonds, [["p0", "p1"], ["p0", "p2"]], "test", 0)
+	(rt.flow_ctx.save_data["sanctum"] as Dictionary)["bonds"] = bonds
+
+
+static func _preview(rt: FlowRuntime) -> Array:
+	return StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)["data"]["party_preview"]
+
+
+static func _t_bond_fields_absent_without_bonds() -> Dictionary:
+	var rt := _bond_runtime("bf_absent")
+	var before := var_to_str(StageExploreSnapshotBuilder.build(rt.flow_ctx, 0))
+	(rt.flow_ctx.save_data["sanctum"] as Dictionary)["bonds"] = []
+	for row_v in _preview(rt):
+		if (row_v as Dictionary).has("bond_tags") or (row_v as Dictionary).has("bonds"):
+			return { "ok": false, "error": "empty bonds must add no key" }
+	if var_to_str(StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)) != before:
+		return { "ok": false, "error": "no bonds must leave the snapshot byte-equal" }
+	# Met-only strength-0 pair: shown, tier 0, no tag, one row.
+	var bonds: Array = BondService.record_met([], [["p0", "p1"]], "test", 0)
+	(rt.flow_ctx.save_data["sanctum"] as Dictionary)["bonds"] = bonds
+	var row0: Dictionary = _preview(rt)[0]
+	if row0.has("bond_tags") or (row0.get("bonds", []) as Array).size() != 1:
+		return { "ok": false, "error": "a met neutral pair gives a row and no tag: %s" % str(row0) }
+	return { "ok": true }
+
+
+static func _t_bond_tags_count_shown_partners() -> Dictionary:
+	var rt := _bond_runtime("bf_tags")
+	_set_real_bonds(rt)
+	var pv := _preview(rt)
+	var tags0: Dictionary = pv[0].get("bond_tags", {})
+	# p3 is unmet and not counted; p4 is shown by an event and is a rival.
+	if tags0 != { "friend": 1, "rival": 2 }:
+		return { "ok": false, "error": "p0 tags wrong: %s" % str(tags0) }
+	if pv[1].get("bond_tags", {}) != { "friend": 1 } or pv[2].get("bond_tags", {}) != { "rival": 1 }:
+		return { "ok": false, "error": "p1/p2 tags wrong: %s %s" % [str(pv[1].get("bond_tags")), str(pv[2].get("bond_tags"))] }
+	if pv[3].has("bond_tags") or pv[3].has("bonds"):
+		return { "ok": false, "error": "unmet pair must add no key to p3" }
+	for key in (pv[0]["bond_tags"] as Dictionary):
+		if int(pv[0]["bond_tags"][key]) <= 0:
+			return { "ok": false, "error": "a zero count must have no key" }
+	return { "ok": true }
+
+
+static func _t_bond_rows_equal_party_screen_rows() -> Dictionary:
+	var rt := _bond_runtime("bf_rows")
+	_set_real_bonds(rt)
+	var screen: Array = FlowEchoPartyState.build_snapshot(rt.flow_ctx, 0)["data"]["echoes"]
+	var pv := _preview(rt)
+	var checked := 0
+	for p_v in pv:
+		var p: Dictionary = p_v
+		var want: Array = []
+		for e_v in screen:
+			if str((e_v as Dictionary)["id"]) == str(p["id"]):
+				want = (e_v as Dictionary)["bond_entries"]
+		var got: Array = p.get("bonds", [])
+		if got.size() != want.size():
+			return { "ok": false, "error": "%s row count %d vs party screen %d" % [str(p["id"]), got.size(), want.size()] }
+		for i in range(got.size()):
+			var g: Dictionary = got[i]
+			if g != want[i]:
+				return { "ok": false, "error": "%s row %d differs: %s vs %s" % [str(p["id"]), i, str(g), str(want[i])] }
+			checked += 1
+	if checked != 5:
+		return { "ok": false, "error": "fixture too thin, only %d rows compared" % checked }
+	return { "ok": true }
+
+
+static func _t_bond_rows_left_behind_flag() -> Dictionary:
+	var rt := _bond_runtime("bf_left")
+	_set_real_bonds(rt)
+	var sanctum: Dictionary = rt.flow_ctx.save_data["sanctum"]
+	sanctum["bonds"] = BondService.apply_marks(sanctum["bonds"], [{ "a": "p0", "b": "p2", "mark": BondService.left_behind_mark("p2") }])
+	for row_v in _preview(rt)[0]["bonds"]:
+		var row: Dictionary = row_v
+		var want := str(row["echo_id"]) == "p2"
+		if bool(row.get("left_behind", false)) != want or (row.has("left_behind") and not want):
+			return { "ok": false, "error": "left_behind wrong on %s: %s" % [str(row["echo_id"]), str(row)] }
+	var p2_rows: Array = _preview(rt)[2]["bonds"]
+	if not bool((p2_rows[0] as Dictionary).get("left_behind", false)):
+		return { "ok": false, "error": "the mark must show from either side of the pair" }
+	if str((p2_rows[0] as Dictionary).get("left_behind_word", "")) != str(BondService.left_behind_words()["chip"]):
+		return { "ok": false, "error": "the chip word must come from BondService" }
+	return { "ok": true }
+
+
+static func _t_bond_fields_deterministic_and_pure() -> Dictionary:
+	var rt := _bond_runtime("bf_pure")
+	_set_real_bonds(rt)
+	var bonds_before := var_to_str((rt.flow_ctx.save_data["sanctum"] as Dictionary)["bonds"])
+	var a := var_to_str(StageExploreSnapshotBuilder.build(rt.flow_ctx, 0))
+	var b := var_to_str(StageExploreSnapshotBuilder.build(rt.flow_ctx, 0))
+	if a != b:
+		return { "ok": false, "error": "two builds differ" }
+	if var_to_str((rt.flow_ctx.save_data["sanctum"] as Dictionary)["bonds"]) != bonds_before:
+		return { "ok": false, "error": "the build wrote to the bonds" }
+	var row: Dictionary = _preview(rt)[0]["bonds"][0]
+	row["tier"] = 99
+	if int(_preview(rt)[0]["bonds"][0]["tier"]) == 99:
+		return { "ok": false, "error": "snapshot rows alias the save" }
+	return { "ok": true }
+
+
+static func _t_bond_fields_no_rng_source() -> Dictionary:
+	var text := FileAccess.get_file_as_string("res://core/state/flow/states/venture/StageExploreSnapshotBuilder.gd")
+	if text.is_empty():
+		return { "ok": false, "error": "builder file not read" }
+	for token in ["randf", "randi", "randomize", "rand_range", "RandomNumberGenerator", "get_unix_time", "Time.get_", "print("]:
+		if text.contains(token):
+			return { "ok": false, "error": "StageExploreSnapshotBuilder.gd contains forbidden token '%s'" % token }
+	return { "ok": true }
+
+
+# Tier -5..+5 with the default cuts and thresholds: one strength per tier, its word and the side the card tag counts it in.
+static func _t_bond_side_table() -> Dictionary:
+	var rt := _bond_runtime("bf_table")
+	var cfg: Dictionary = ConfigService.get_bond_cfg(rt.config_service)
+	var table: Array = [
+		[-95, -5, "Nemesis", "rival"], [-75, -4, "Rival", "rival"], [-55, -3, "Resentful", "rival"], [-35, -2, "Tense", "rival"],
+		[-15, -1, "Wary", ""], [0, 0, "Indifferent", ""], [15, 1, "Familiar", ""],
+		[35, 2, "Friendly", "friend"], [55, 3, "Trusted", "friend"], [75, 4, "Bonded", "friend"], [95, 5, "Kindred", "friend"],
+	]
+	for row_v in table:
+		var row: Array = row_v
+		var bonds: Array = BondService.apply_pair_changes([], [{ "a": "p0", "b": "p1", "delta": int(row[0]), "reason": "t", "event_key": "" }], cfg, null, 0)
+		var v := BondService.view(bonds, cfg, "p0", "p1")
+		var got := [int(v["tier"]), str(v["tier_name"]), BondService.side_of(str(v["type"]))]
+		if got != [row[1], row[2], row[3]]:
+			return { "ok": false, "error": "strength %d: got %s want %s" % [int(row[0]), str(got), str([row[1], row[2], row[3]])] }
+		if BondService.get_tier_name(int(row[1])) != str(row[2]):
+			return { "ok": false, "error": "tier %d word differs from get_tier_name" % int(row[1]) }
+	return { "ok": true }
+
+
+static func _set_pairs(rt: FlowRuntime, pairs: Array) -> void:
+	var cfg: Dictionary = ConfigService.get_bond_cfg(rt.config_service)
+	var bonds: Array = []
+	var met: Array = []
+	for row_v in pairs:
+		var row: Array = row_v
+		bonds = BondService.apply_pair_changes(bonds, [{ "a": str(row[0]), "b": str(row[1]), "delta": int(row[2]), "reason": "t", "event_key": "" }], cfg, null, 0)
+		met.append([str(row[0]), str(row[1])])
+	(rt.flow_ctx.save_data["sanctum"] as Dictionary)["bonds"] = BondService.record_met(bonds, met, "test", 0)
+
+
+## The stage map and the stage screen send the path's `bonds` rows, a friend and a rival; no bonds, no key; no tags.
+static func _t_bond_rows_before_the_path() -> Dictionary:
+	var rt := _bond_runtime("bf_overview")
+	_set_pairs(rt, [["p0", "p1", 40], ["p0", "p2", -40]])
+	var path: Array = StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)["data"]["party_preview"]
+	var types: Array = (path[0].get("bonds", []) as Array).map(func(b: Dictionary) -> String: return str(b["bond_type"]))
+	if types != ["rival", "friend"]:
+		return { "ok": false, "error": "fixture: path rows %s" % str(types) }
+	for screen: Array in [["map", FlowStageMapState.build_snapshot(rt.flow_ctx, 0)], ["stage", FlowStageState.build_snapshot(rt.flow_ctx, 0)]]:
+		var preview: Array = screen[1]["data"].get("party_preview", [])
+		if preview.size() != 4:
+			return { "ok": false, "error": "%s: %d cards" % [screen[0], preview.size()] }
+		for i in 4:
+			var row: Dictionary = preview[i]
+			if row.has("bonds") != path[i].has("bonds") or row.get("bonds", []) != path[i].get("bonds", []):
+				return { "ok": false, "error": "%s card %d: %s, path %s" % [screen[0], i, str(row.get("bonds")), str(path[i].get("bonds"))] }
+			if row.has("bond_tags") or row.has("bond_levels"):
+				return { "ok": false, "error": "%s card %d has tags" % [screen[0], i] }
+		if (preview[3] as Dictionary).has("bonds"):
+			return { "ok": false, "error": "%s: the Echo with no bond has the key" % screen[0] }
+	return { "ok": true }
+
+
+## Familiar (+15) and Wary (-15) sit near the middle: rows show, the tag and the words do not.
+static func _t_bond_tags_middle_neither() -> Dictionary:
+	var rt := _bond_runtime("bf_mid")
+	_set_pairs(rt, [["p0", "p1", 15], ["p0", "p2", -15], ["p0", "p3", 0]])
+	var snap := StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)
+	var row0: Dictionary = (snap["data"]["party_preview"] as Array)[0]
+	if row0.has("bond_tags") or (row0.get("bonds", []) as Array).size() != 3:
+		return { "ok": false, "error": "middle bonds: three rows and no tag expected: %s" % str(row0) }
+	if row0.has("bond_levels"):
+		return { "ok": false, "error": "no tag anywhere: bond_levels must be absent" }
+	return { "ok": true }
+
+
+static func _t_bond_tags_counts_and_words() -> Dictionary:
+	var rt := _bond_runtime("bf_both")
+	_set_pairs(rt, [["p0", "p1", 35], ["p0", "p2", 90], ["p0", "p3", -35], ["p0", "p4", -90], ["p1", "p3", -95]])
+	var snap := StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)
+	var pv: Array = snap["data"]["party_preview"]
+	if pv[0].get("bond_tags", {}) != { "friend": 2, "rival": 2 }:
+		return { "ok": false, "error": "p0 tags: %s" % str(pv[0].get("bond_tags")) }
+	if pv[1].get("bond_tags", {}) != { "friend": 1, "rival": 1 } or pv[2].get("bond_tags", {}) != { "friend": 1 } or pv[3].get("bond_tags", {}) != { "rival": 2 }:
+		return { "ok": false, "error": "p1..p3 tags: %s" % str([pv[1].get("bond_tags"), pv[2].get("bond_tags"), pv[3].get("bond_tags")]) }
+	var level := func(name: String, n: int) -> Dictionary: return { "tier_name": name, "count": n }
+	# Both sides, a friend only, and two rival levels; friend levels first, the strongest first on each side.
+	var want := [
+		[level.call("Kindred", 1), level.call("Friendly", 1), level.call("Nemesis", 1), level.call("Tense", 1)],
+		[level.call("Friendly", 1), level.call("Nemesis", 1)],
+		[level.call("Kindred", 1)],
+		[level.call("Nemesis", 1), level.call("Tense", 1)]]
+	for i in want.size():
+		if pv[i].get("bond_levels", []) != want[i]:
+			return { "ok": false, "error": "p%d levels %s, want %s" % [i, str(pv[i].get("bond_levels")), str(want[i])] }
+	var row := func(tier: int, type: String) -> Dictionary: return { "tier": tier, "bond_type": type }
+	var counted := BondService.level_counts([row.call(-2, "rival"), row.call(-2, "rival"), row.call(-5, "rival"), row.call(2, "friend"), row.call(4, "friend"), row.call(0, "neutral")])
+	if counted != [level.call("Bonded", 1), level.call("Friendly", 1), level.call("Nemesis", 1), level.call("Tense", 2)]:
+		return { "ok": false, "error": "level_counts on hand rows: %s" % str(counted) }
+	if var_to_str(snap) != var_to_str(StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)):
+		return { "ok": false, "error": "two builds differ" }
+	return { "ok": true }
+
+
+## The stopped Echo's rows: best bond first, tier 0 left out, each with its phrase; the two pronoun words follow the gender.
+static func _t_bond_stop_rows_order() -> Dictionary:
+	var rt := _bond_runtime("bf_order")
+	_set_pairs(rt, [["p0", "p1", -55], ["p0", "p2", -40], ["p0", "p3", 40], ["p0", "p4", 15], ["p0", "p5", 0]])
+	_card_map(rt)["pending_bond_interrupt"] = { "echo_id": "p0", "cause": "damage", "candidates": [{ "echo_id": "p1", "band": "medium", "reluctant": false }],
+		"col": 0, "row": 0, "turn": 1 }
+	var bi: Dictionary = StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)["data"].get("bond_interrupt", {})
+	var ids: Array = (bi.get("bonds", []) as Array).map(func(b: Dictionary) -> String: return str(b["echo_id"]))
+	if ids != ["p3", "p2", "p1"]:
+		return { "ok": false, "error": "stop rows order %s, want p3 p2 p1 (party members only, no tier 0)" % str(ids) }
+	var said: Array = (bi.get("bonds", []) as Array).map(func(b: Dictionary) -> String: return "%s %s" % [b.get("phrase"), b["name"]])
+	if said != ["Friendly with Echo 3", "Tense with Echo 2", "Resentful of Echo 1"]:
+		return { "ok": false, "error": "stop row phrases %s" % str(said) }
+	for words: Array in [["female", "her", "her"], ["male", "him", "his"]]:
+		rt.flow_ctx.save_data["sanctum"]["roster"][0]["gender"] = words[0]
+		var again: Dictionary = StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)["data"]["bond_interrupt"]
+		if [again.get("object_word"), again.get("possessive_word")] != [words[1], words[2]]:
+			return { "ok": false, "error": "%s pronouns: %s" % [words[0], str(again)] }
+	var tied: Array = [{ "echo_id": "a", "strength": -40 }, { "echo_id": "b", "strength": 40 }, { "echo_id": "c", "strength": 40 }]
+	var best: Array = BondService.best_first(tied).map(func(b: Dictionary) -> String: return str(b["echo_id"]))
+	if best != ["b", "c", "a"]:
+		return { "ok": false, "error": "best_first ties: %s" % str(best) }
+	var rows: Array = [{ "echo_id": "a", "strength": -40 }, { "echo_id": "b", "strength": 40 }, { "echo_id": "c", "strength": 5 }]
+	var fwd: Array = BondService.strongest_first(rows).map(func(b: Dictionary) -> String: return str(b["echo_id"]))
+	var rev: Array = BondService.strongest_first([rows[1], rows[0], rows[2]]).map(func(b: Dictionary) -> String: return str(b["echo_id"]))
+	if fwd != ["a", "b", "c"] or rev != ["b", "a", "c"]:
+		return { "ok": false, "error": "equal strength must keep input order: %s %s" % [str(fwd), str(rev)] }
 	return { "ok": true }

@@ -15,7 +15,7 @@
 #     FlowRuntime.dispatch() via flow_ctx.request_save().
 #   - No UI or scene-tree reference.
 #
-# Owns 15 actions: debug.seed.show, debug.seed.set, debug.seed.reset, debug.echo.gen_test,
+# Owns 17 actions: debug.bond.set, debug.bond.list, debug.seed.show, debug.seed.set, debug.seed.reset, debug.echo.gen_test,
 # debug.ally.spawn, debug.claimant.force_combat, debug.charge_pressure.set, debug.guidance.set,
 # debug.progression.force_rank_up (temporary instrumentation for the progress.rank_up bark
 # rewrite — see handle_force_rank_up below), debug.emotion.set, debug.stop_short.set and
@@ -67,6 +67,9 @@ extends RefCounted
 const ContactModelScript          := preload("res://core/realms/ContactModel.gd")
 const FlowEchoPartyStateScript     := preload("res://core/state/flow/states/sanctum/FlowEchoPartyState.gd")
 const SanctumSnapshotBuilderScript := preload("res://core/state/flow/states/sanctum/SanctumSnapshotBuilder.gd")
+const StageExploreSnapshotBuilderScript := preload("res://core/state/flow/states/venture/StageExploreSnapshotBuilder.gd")
+
+const BOND_USAGE := "Usage: bond set <echo> <echo> <friend|close|none|-100..100|level> | bond set party <word> | bond list. Levels: nemesis rival resentful tense wary indifferent familiar friendly trusted bonded kindred"
 
 var flow_ctx: FlowContext
 var config_service: ConfigService
@@ -393,6 +396,123 @@ func handle_emotion_set(action: Dictionary, t: int) -> FlowActionOutcome:
 		"echo_id": echo_id, "field": field, "value": int(action.get("value", 0)),
 	})
 	return FlowActionOutcome.snapshot_outcome(flow_ctx.last_snapshot).with_save_reason("debug.emotion.set")
+
+
+## debug.bond.set — { a, b, value } or { party: true, value }. `a` and `b` are an Echo id or a name part;
+## `value` is friend, close, none, a number or a level name (the first strength of that level). The pair is marked met. No floor or cap applies: the change
+## carries no event key. Every denial writes nothing. `message` in the log is what the console prints.
+func handle_bond_set(action: Dictionary, t: int) -> FlowActionOutcome:
+	var sanctum: Dictionary = flow_ctx.save_data.get("sanctum", {})
+	var roster: Array = sanctum.get("roster", [])
+	var bond_cfg := ConfigService.get_bond_cfg(config_service)
+	var word := str(action.get("value", "")).strip_edges().to_lower()
+	var target := 0
+	match word:
+		"friend":
+			target = int(bond_cfg.get("thresholds", {}).get("friend_min", BondService.DEFAULT_FRIEND_MIN))
+		"close":
+			target = BondService.sure_override_strength(bond_cfg)
+		"none":
+			target = 0
+		_:
+			var level: int = BondService.TIER_NAMES.map(func(n: String) -> String: return n.to_lower()).find(word)
+			if level >= 0:
+				target = BondService.tier_entry_strength(level - 5, bond_cfg)
+			elif word.is_valid_int():
+				target = clampi(int(word), -100, 100)
+			else:
+				return _bond_denied("bond: unknown value '%s'. %s" % [word, BOND_USAGE], t)
+
+	var pairs: Array = []
+	if bool(action.get("party", false)):
+		var party: Array = sanctum.get("active_party_ids", [])
+		for i in party.size():
+			for j in range(i + 1, party.size()):
+				pairs.append([str(party[i]), str(party[j])])
+		if pairs.is_empty():
+			return _bond_denied("bond: the active party has fewer than two Echoes", t)
+	else:
+		var ids: Array = []
+		for key: String in ["a", "b"]:
+			var found := _match_echo(roster, str(action.get(key, "")))
+			if found.has("error"):
+				return _bond_denied(str(found["error"]), t)
+			ids.append(found["id"])
+		if ids[0] == ids[1]:
+			return _bond_denied("bond: name two different Echoes", t)
+		pairs.append(ids)
+
+	var bonds: Array = sanctum.get("bonds", [])
+	var lines: PackedStringArray = []
+	for pair: Array in pairs:
+		var delta := target - int(BondService.get_edge(bonds, pair[0], pair[1]).get("strength", 0))
+		bonds = BondService.apply_pair_changes(bonds, [{ "a": pair[0], "b": pair[1], "delta": delta, "reason": "debug.bond.set" }],
+			bond_cfg, logger, t)
+		bonds = BondService.record_met(bonds, [pair], "debug", t)
+		lines.append(_pair_line(roster, bonds, bond_cfg, pair[0], pair[1]))
+	sanctum["bonds"] = bonds
+	logger.info(t, "debug.bond.set", "Dev bond set", { "value": target, "pairs": pairs, "message": "\n".join(lines) })
+
+	var snap: Dictionary = flow_ctx.last_snapshot
+	match str(snap.get("type", "")):
+		FlowStateIds.SANCTUM:
+			snap = SanctumSnapshotBuilderScript.build(flow_ctx, t)
+		FlowStateIds.ECHO_PARTY:
+			snap = FlowEchoPartyStateScript.build_snapshot(flow_ctx, t)
+		FlowStateIds.STAGE_EXPLORE:
+			snap = StageExploreSnapshotBuilderScript.build(flow_ctx, t)
+	return FlowActionOutcome.snapshot_outcome(snap).with_save_reason("debug.bond.set")
+
+
+## debug.bond.list — the active party and its pairs, as log `message`. Read-only.
+func handle_bond_list(t: int) -> FlowActionOutcome:
+	var sanctum: Dictionary = flow_ctx.save_data.get("sanctum", {})
+	var roster: Array = sanctum.get("roster", [])
+	var bonds: Array = sanctum.get("bonds", [])
+	var party: Array = sanctum.get("active_party_ids", [])
+	var bond_cfg := ConfigService.get_bond_cfg(config_service)
+	var lines: PackedStringArray = []
+	for id_v in party:
+		lines.append("%s  %s" % [str(id_v), str(SanctumService.find_roster_echo(flow_ctx.save_data, str(id_v)).get("name", "?"))])
+	for i in party.size():
+		for j in range(i + 1, party.size()):
+			lines.append(_pair_line(roster, bonds, bond_cfg, str(party[i]), str(party[j])))
+	if lines.is_empty():
+		lines.append("bond: the active party is empty")
+	logger.info(t, "debug.bond.list", "Dev bond list", { "message": "\n".join(lines) })
+	return FlowActionOutcome.handled_outcome()
+
+
+## { id } for an exact id, or for the one roster name that contains `token` (case ignored); else { error }.
+func _match_echo(roster: Array, token: String) -> Dictionary:
+	var needle := token.strip_edges()
+	var hits: Array = []
+	for echo: Dictionary in roster:
+		if str(echo.get("id", "")) == needle:
+			return { "id": needle }
+		if not needle.is_empty() and str(echo.get("name", "")).containsn(needle):
+			hits.append(echo)
+	if hits.size() == 1:
+		return { "id": str(hits[0].get("id", "")) }
+	if hits.is_empty():
+		return { "error": "bond: no Echo matches '%s'" % needle }
+	return { "error": "bond: '%s' matches %s. Use more of the name or the id." % [needle,
+		", ".join(hits.map(func(e: Dictionary) -> String: return "%s (%s)" % [str(e.get("name", "")), str(e.get("id", ""))]))] }
+
+
+func _pair_line(roster: Array, bonds: Array, bond_cfg: Dictionary, a: String, b: String) -> String:
+	var view := BondService.view(bonds, bond_cfg, a, b)
+	var names: Array = [a, b]
+	for echo: Dictionary in roster:
+		var i := names.find(str(echo.get("id", "")))
+		if i >= 0:
+			names[i] = str(echo.get("name", ""))
+	return "%s - %s: %d %s (%s)" % [names[0], names[1], view["strength"], view["tier_name"], view["type"]]
+
+
+func _bond_denied(message: String, t: int) -> FlowActionOutcome:
+	logger.info(t, "debug.bond.set.denied", "Bond set denied", { "message": message })
+	return FlowActionOutcome.handled_outcome()
 
 
 ## debug.stop_short.set — mode "on" or "off" overrides data.actor.stop_short.enabled from the

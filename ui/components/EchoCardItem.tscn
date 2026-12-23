@@ -5,6 +5,10 @@
 [ext_resource type="FontFile" uid="uid://chwi6asl8nb0w" path="res://assets/fonts/IosevkaCharon-Regular.ttf" id="3_5bj6p"]
 [ext_resource type="FontFile" uid="uid://duxvkgd0jcs8h" path="res://assets/fonts/Spectral-SemiBoldItalic.ttf" id="4_qal5b"]
 [ext_resource type="PackedScene" uid="uid://dahk08c2p4mgn" path="res://ui/components/EmotionChip.tscn" id="5_chip"]
+[ext_resource type="Texture2D" path="res://assets/ui/path_icons/icon_seat.svg" id="6_seat"]
+[ext_resource type="Texture2D" path="res://assets/ui/path_icons/icon_bond_friend.svg" id="7_friend"]
+[ext_resource type="Texture2D" path="res://assets/ui/path_icons/icon_bond_rival.svg" id="8_rival"]
+[ext_resource type="StyleBox" path="res://ui/components/EchoCardHpFill.tres" id="9_hpfill"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_token"]
 bg_color = Color(0.2, 0.45, 0.9, 1)
@@ -18,22 +22,22 @@ corner_radius_top_right = 17
 corner_radius_bottom_right = 17
 corner_radius_bottom_left = 17
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hpfill"]
-resource_local_to_scene = true
-content_margin_left = 2.0
-content_margin_top = 2.0
-content_margin_right = 2.0
-content_margin_bottom = 2.0
-bg_color = Color(1, 1, 1, 0.4)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_wait_ring"]
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 64
+corner_radius_top_right = 64
+corner_radius_bottom_right = 64
+corner_radius_bottom_left = 64
 
 [node name="EchoCardItem" type="PanelContainer" unique_id=470777062]
 custom_minimum_size = Vector2(280, 0)
 offset_right = 130.0
-offset_bottom = 80.0
+offset_bottom = 76.0
 size_flags_vertical = 0
 mouse_filter = 1
 script = ExtResource("1_echocard")
@@ -43,11 +47,12 @@ layout_mode = 2
 theme_override_constants/separation = 0
 
 [node name="BodyMargin" type="MarginContainer" parent="VBoxContainer" unique_id=494246466]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/margin_left = 6
-theme_override_constants/margin_top = 6
+theme_override_constants/margin_top = 4
 theme_override_constants/margin_right = 6
-theme_override_constants/margin_bottom = 6
+theme_override_constants/margin_bottom = 4
 
 [node name="BodyRow" type="HBoxContainer" parent="VBoxContainer/BodyMargin" unique_id=1991509182]
 unique_name_in_owner = true
@@ -58,6 +63,7 @@ theme_override_constants/separation = 8
 unique_name_in_owner = true
 custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
+size_flags_vertical = 4
 mouse_filter = 2
 color = Color(0.172549, 0.180392, 0.211765, 1)
 
@@ -69,6 +75,9 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme_override_colors/font_color = Color(0.81, 0.79, 0.74, 1)
+theme_override_fonts/font = ExtResource("3_5bj6p")
+theme_override_font_sizes/font_size = 15
 text = "✕"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -119,16 +128,16 @@ color = Color(0.07058824, 0.05490196, 0.047058824, 0)
 [node name="InfoCol" type="VBoxContainer" parent="VBoxContainer/BodyMargin/BodyRow" unique_id=1491086745]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 2
+alignment = 1
+theme_override_constants/separation = 1
 
 [node name="HpBar" type="ProgressBar" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol" unique_id=334035574]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 20)
 layout_mode = 2
 mouse_filter = 2
-theme_override_styles/fill = SubResource("StyleBoxFlat_hpfill")
+theme_override_styles/fill = ExtResource("9_hpfill")
 value = 100.0
-fill_mode = 1
 show_percentage = false
 
 [node name="HpLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/HpBar" unique_id=1121921990]
@@ -151,8 +160,7 @@ visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_fonts/font = ExtResource("3_5bj6p")
-theme_override_font_sizes/font_size = 14
-clip_text = true
+theme_override_font_sizes/font_size = 16
 
 [node name="SpiritBadge" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol" unique_id=300100001]
 unique_name_in_owner = true
@@ -174,7 +182,13 @@ theme_override_fonts/font = ExtResource("2_gnycu")
 theme_override_font_sizes/font_size = 11
 text = "⊕ ALLY"
 
-[node name="NameLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol" unique_id=457191916]
+[node name="NameRow" type="HBoxContainer" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="NameLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/NameRow" unique_id=457191916]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -182,6 +196,20 @@ theme_override_fonts/font = ExtResource("3_5bj6p")
 theme_override_font_sizes/font_size = 16
 text = "[EchoName]"
 clip_text = true
+
+[node name="HelpPillName" type="PanelContainer" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/NameRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"EchoPillHelp"
+
+[node name="HelpPillNameLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/NameRow/HelpPillName"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"EchoPillHelpLabel"
+text = "Needs help"
 
 [node name="CompanionTag" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol" unique_id=300100004]
 unique_name_in_owner = true
@@ -193,13 +221,128 @@ theme_override_fonts/font = ExtResource("2_gnycu")
 theme_override_font_sizes/font_size = 11
 text = "⊕ Companion"
 
-[node name="StatusLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol" unique_id=2021664904]
+[node name="StatusRow" type="HBoxContainer" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="StatusLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow" unique_id=2021664904]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_fonts/font = ExtResource("4_qal5b")
 theme_override_font_sizes/font_size = 14
 text = "Shaken"
+
+[node name="BondTags" type="HBoxContainer" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="FriendTag" type="PanelContainer" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow/BondTags"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"EchoTagChip"
+
+[node name="FriendTagRow" type="HBoxContainer" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow/BondTags/FriendTag"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="FriendTagIcon" type="TextureRect" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow/BondTags/FriendTag/FriendTagRow"]
+unique_name_in_owner = true
+self_modulate = Color(0.23921569, 0.15686275, 0.09019608, 1)
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("7_friend")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="FriendTagLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow/BondTags/FriendTag/FriendTagRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"EchoTagChipLabel"
+text = "2"
+
+[node name="RivalTag" type="PanelContainer" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow/BondTags"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"EchoTagChip"
+
+[node name="RivalTagRow" type="HBoxContainer" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow/BondTags/RivalTag"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="RivalTagIcon" type="TextureRect" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow/BondTags/RivalTag/RivalTagRow"]
+unique_name_in_owner = true
+self_modulate = Color(0.23921569, 0.15686275, 0.09019608, 1)
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("8_rival")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="RivalTagLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow/BondTags/RivalTag/RivalTagRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"EchoTagChipLabel"
+text = "1"
+
+[node name="OutPill" type="PanelContainer" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"EchoPillOut"
+
+[node name="OutPillRow" type="HBoxContainer" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow/OutPill"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="OutPillIcon" type="TextureRect" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow/OutPill/OutPillRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("6_seat")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="OutPillLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow/OutPill/OutPillRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"EchoPillOutLabel"
+text = "Out"
+
+[node name="HelpPill" type="PanelContainer" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"EchoPillHelp"
+
+[node name="HelpPillLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow/HelpPill"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"EchoPillHelpLabel"
+text = "Needs help"
 
 [node name="ProgressLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol" unique_id=300100002]
 unique_name_in_owner = true
@@ -211,6 +354,14 @@ theme_override_fonts/font = ExtResource("2_gnycu")
 theme_override_font_sizes/font_size = 12
 text = "Protect"
 
+
+[node name="PartyGlyphSlot" type="Control" parent="VBoxContainer/BodyMargin/BodyRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
 
 [node name="GlyphOverlay" type="Control" parent="."]
 layout_mode = 2
@@ -230,6 +381,23 @@ mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
 texture_filter = 4
+
+[node name="WaitRing" type="Panel" parent="GlyphOverlay/StopGlyph"]
+unique_name_in_owner = true
+visible = false
+show_behind_parent = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -6.0
+offset_top = -6.0
+offset_right = 6.0
+offset_bottom = 6.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_wait_ring")
 
 [node name="FeedbackOverlay" type="Control" parent="."]
 layout_mode = 2

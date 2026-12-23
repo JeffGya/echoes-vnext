@@ -23,6 +23,7 @@ class_name StageExploreScreen
 extends Control
 
 const EmotionPresentation := preload("res://ui/components/EmotionPresentation.gd")
+const BondAnswerMoment := preload("res://ui/screens/venture/BondAnswerMoment.gd")
 
 signal action_requested(action: Dictionary)
 signal modal_requested(modal_id: StringName, payload: Dictionary)
@@ -41,6 +42,9 @@ signal hazard_effect_planned
 ## The effect fires now (push settled, or impact). RealmShell plays the dim pulse and the chip on every Echo card. It carries no
 ## hazard type: the chip shows the card's own status word.
 signal hazard_effect_fired
+## A beat of the moment after a bond stop answer (BondAnswerMoment), plus `end` (finished early) and `gone` (screen freed).
+## RealmShell draws the card side; `answer` is data.bond_answer.
+signal bond_answer_beat(beat: StringName, answer: Dictionary)
 
 # ─── Tile constants ───────────────────────────────────────────────────────────
 const _TILE_SOURCE_ID:    int      = 0
@@ -51,7 +55,6 @@ const _TILE_VISUAL_TOP := 64.0
 const _TILE_VISUAL_RIGHT := 64.0
 const _TILE_VISUAL_BOTTOM := 32.0
 const _CONTENT_EDGE := 16.0
-const _PERSISTENT_CHROME_HEIGHT := 88.0
 const _CHROME_SEPARATION := 12.0
 const _BOTTOM_HUD_HEIGHT := 100.0
 const _TOP_HUD_HEIGHT := 56.0
@@ -90,6 +93,8 @@ var _cached_back_action:    Dictionary = {}
 var _cached_stage_complete_action: Dictionary = {}
 var _cached_advance_action: Dictionary = {}
 var _cached_return_action:  Dictionary = {}
+# The two answers of a waiting bond stop, from the snapshot's cta slots: choice id -> slot. Empty when no stop waits.
+var _bond_actions: Dictionary = {}
 var _cached_carry_preview:  Dictionary = {}
 # The standoff card asked for the return confirmation: it opens once per request, not on every refresh.
 var _return_confirm_opened := false
@@ -126,6 +131,8 @@ var _last_played_snippet: String = ""
 # Baseline step budget for this turn (the diamonds the bar draws).
 var _step_budget: int = 0
 var _advance_pending: bool = false
+# From a travel snapshot until the walk gives input back: a later snapshot must not enable Advance in the middle of it.
+var _walk_holds_advance := false
 # Type of the currently-pending situation, used to gate the pre-combat transition beat.
 var _pending_sit_type: String = ""
 # Ambush hand-off (D-98): the id the screen already engaged, the banner delay, and the input lock.
@@ -151,6 +158,19 @@ var _stop_plan:               Dictionary = {}
 var _advance_allowed:         bool       = true
 var _pending_overlay_data:    Dictionary = {}
 var _pending_overlay_actions: Dictionary = {}
+
+# ─── Bond stop answer (D4-3) ──────────────────────────────────────────────────
+var _moment := BondAnswerMoment.new()
+var _answer: Dictionary = {}
+# True while snapshots carry data.bond_answer: a refresh repeats it, and it plays once.
+var _answer_seen := false
+# Step diamonds spent after the answer. A refresh shows them again.
+var _answer_spent := 0
+var _answer_tending := false
+var _answer_open_overlay := true
+# A press that began while the moment ran finishes it and sends nothing.
+var _swallow_advance := false
+var _tend_tween: Tween
 
 # ─── Board repaint guard ──────────────────────────────────────────────────────
 # Single composite key that encodes every dimension that can change the painted
@@ -217,13 +237,16 @@ var _cam_focus := Vector2.ZERO
 # Hidden, pooled Slot nodes authored in the scene. The script sets texture region, position, modulate and visible only.
 @onready var _hazard_fx:          Node2D         = %HazardFx
 @onready var _hud_strip:          PanelContainer = $HudStrip
+@onready var _hud_vignette:       TopLeftVignette = %HudVignette
 @onready var _pack_hud:           Control        = %PackHudButton
 @onready var _turn_label:         Label          = %TurnLabel
 @onready var _objectives_label:   Label          = %ObjectivesLabel
 @onready var _party_state_label:  Label          = %PartyStateLabel
 @onready var _stage_complete_btn: Button         = %StageCompleteButton
 @onready var _advance_btn:        Button         = %AdvanceButton
+@onready var _advance_icon:       ButtonPairIcon = %AdvancePairIcon
 @onready var _return_btn:         Button         = %ReturnButton
+@onready var _bar_slot:           Control        = %BarSlot
 @onready var _begin_btn:          Button         = %BeginButton
 @onready var _bottom_hud_region:  Control        = %BottomHudRegion
 @onready var _action_bar:         HBoxContainer  = %ActionBar
@@ -253,12 +276,14 @@ var _cam_focus := Vector2.ZERO
 @onready var _step_progress_bar:  Control        = %StepProgressBar
 @onready var _directive_badge:    PanelContainer = %DirectiveBadge
 @onready var _travel_snippet_lbl: Label          = %TravelSnippetLabel
+@onready var _bond_notice:        PathNotice     = %BondNotice
 @onready var _bark_layer:         Control        = %BarkPopupLayer
 @onready var _choice_container:   VBoxContainer  = %ChoiceButtonsContainer
 @onready var _choice_btn_0:       Button         = %ChoiceButton0
 @onready var _choice_btn_1:       Button         = %ChoiceButton1
 @onready var _transition_flash:   ColorRect      = %TransitionFlash
 @onready var _transient_layer:    CanvasLayer    = $TransientLayer
+@onready var _choice_bar:         BondChoiceBar  = %BondChoiceBar
 
 # ─── Contact conversation @onready refs ──────────────────────────────────────
 @onready var _dim_overlay:             ColorRect      = $DimOverlay
@@ -293,6 +318,9 @@ var _board_span_px: Vector2 = Vector2(1280.0, 640.0)
 var _party_cell: Vector2i = Vector2i(-1, -1)
 # situation_id → cell, for the revealed situations of the latest explore snapshot.
 var _situation_cells: Dictionary = {}
+# Keeps the icon's room on the button; %AdvancePairIcon draws the pause beside the word.
+const _BLANK_ICON := preload("res://ui/components/ButtonPairIconBlank.tres")
+@onready var _advance_text: String = _advance_btn.text
 var _last_bark_anchor: Vector2 = Vector2.INF
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -328,7 +356,13 @@ func _ready() -> void:
 
 	_stage_complete_btn.pressed.connect(_on_stage_complete_pressed)
 	_advance_btn.pressed.connect(_on_advance_pressed)
+	_advance_btn.button_down.connect(func() -> void: _swallow_advance = _moment.running())
 	_return_btn.pressed.connect(_on_return_pressed)
+	_choice_bar.answered.connect(_on_bond_answered)
+	_action_bar.item_rect_changed.connect(_place_choice_bar)
+	_bar_slot.item_rect_changed.connect(_place_choice_bar)
+	for neighbour: Control in [_hud_strip, _pack_hud, _directive_badge]:
+		neighbour.item_rect_changed.connect(_replace_bond_notice)
 	_pack_hud.set_on_dark(true)
 	_pack_hud.toggle_requested.connect(func() -> void:
 		if not _ambush_locked:
@@ -341,11 +375,15 @@ func _ready() -> void:
 	_disengage_btn.pressed.connect(_on_disengage_pressed)
 	_confirm_selection_btn.pressed.connect(_on_confirm_selection_pressed)
 	visibility_changed.connect(_sync_world_visibility)
+	visibility_changed.connect(_end_bond_answer_when_hidden)
 	_sync_world_visibility()
 
 func set_layout(layout: Dictionary) -> void:
+	if not _layout.is_empty() and layout.get("logical_size") != _layout.get("logical_size"):
+		finish_bond_answer()
 	_layout = layout.duplicate(true)
 	_apply_responsive_layout()
+	_place_choice_bar()
 	# Preview is a fit-to-safe-body composition, so live profile changes refit it.
 	if _current_mode == &"preview" and _current_map_size.x > 0 and _current_map_size.y > 0:
 		_build_preview(_current_map_size.x, _current_map_size.y)
@@ -355,6 +393,8 @@ func set_layout(layout: Dictionary) -> void:
 		var min_zoom := _min_zoom_for_span(_board_span_px)
 		camera.configure_zoom_range(min_zoom, _ZOOM_MAX, clampf(camera.zoom.x, min_zoom, _ZOOM_MAX))
 		camera.reclamp()
+	# Last: a layout can arrive before the nodes, and the refit above must still run.
+	_replace_bond_notice()
 
 
 # The bark bubble is screen-space, so it follows the token only if it is re-anchored when the token
@@ -379,6 +419,8 @@ func _pres(key: String, fallback: float) -> float:
 
 
 func set_snapshot(snap: Dictionary) -> void:
+	# The new snapshot draws its own popups, so the old moment opens none.
+	finish_bond_answer(false)
 	var snap_type := str(snap.get("type", ""))
 	var data: Dictionary    = snap.get("data", {})
 	var pres_v: Variant = data.get("presentation", {})
@@ -408,10 +450,14 @@ func _enter_preview_mode(data: Dictionary, actions: Dictionary) -> void:
 	_cancel_preview_transition()
 	_is_zooming = false
 	_current_mode = &"preview"
+	_answer_seen = false
 	# Coming back to preview means the next explore entry is a first entry again.
 	_last_party_col = -1
 	_last_party_row = -1
 	_pointer.reset()
+	_bond_actions = {}
+	_choice_bar.dismiss()
+	_party_layer.call("set_waiting", false)
 	_sync_world_visibility()
 	_stage_info.modulate = Color.WHITE
 	_stage_info.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -470,12 +516,14 @@ func _enter_preview_mode(data: Dictionary, actions: Dictionary) -> void:
 	_cached_back_action  = back_v if back_v is Dictionary else {}
 
 	_hud_strip.hide()
+	_hud_vignette.hide()
 	_pack_hud.hide()
 	_hud_strip.modulate = Color.WHITE
 	_hud_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage_complete_btn.hide()
 	_advance_btn.hide()
 	_return_btn.hide()
+	_bar_slot.hide()
 	_begin_btn.show()
 	_begin_btn.disabled = _cached_start_action.is_empty()
 	_stage_info.show()
@@ -489,6 +537,8 @@ func _enter_preview_mode(data: Dictionary, actions: Dictionary) -> void:
 	_step_budget_row.hide()
 	_directive_badge.hide()
 	_travel_snippet_lbl.hide()
+	if _bond_notice != null:
+		_bond_notice.clear()
 	_choice_container.visible = false
 	_transition_flash.modulate = Color(1, 1, 1, 0)
 	_prev_revealed_ids = {}
@@ -518,6 +568,17 @@ func _enter_preview_mode(data: Dictionary, actions: Dictionary) -> void:
 
 func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 	_cancel_preview_transition()
+	var bond_pending := not _dict_or_empty(data.get("bond_interrupt", {})).is_empty()
+	var answer := _dict_or_empty(data.get("bond_answer", {}))
+	var new_answer := not answer.is_empty() and not _answer_seen
+	_answer_seen = not answer.is_empty()
+	if new_answer:
+		_answer = answer
+		_choice_bar.fade_out(_pres("reduced_motion_fade_seconds", 0.15) if StopMarkMotion.reduced else _pres("bond_answer_bar_fade_seconds", 0.2))
+	if not bond_pending:
+		_bond_actions = {}
+		_choice_bar.dismiss()
+		_party_layer.call("set_waiting", false)
 	_current_mode = &"explore"
 	_stage_info.hide()
 	_stage_info.modulate = Color.WHITE
@@ -541,7 +602,8 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 	var party_cell := Vector2i(pcol, prow)
 	var prev_cell := Vector2i(_last_party_col, _last_party_row)
 	var is_first_entry := (_last_party_col < 0)
-	var is_travel := (not is_first_entry) and party_cell != prev_cell
+	# Go back moves the party (D-141): that is the answer's walk, not an Advance.
+	var is_travel := (not is_first_entry) and party_cell != prev_cell and answer.is_empty()
 	# Before the board is painted: a hit hazard stays an old tile until its beat releases it.
 	_plan_hazard_beats(data, is_travel)
 	_fill_board(cols, rows, data, "explore")
@@ -575,6 +637,7 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 		_cut_effects()
 		_stop_plan = _build_stop_plan(data)
 		travel_started.emit()
+		_walk_holds_advance = true
 
 		# An Advance locks the camera on the party. The lock stays after the walk, until the player
 		# taps away.
@@ -668,7 +731,7 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 		_travel_tween.tween_callback(_begin_stop_beats)
 
 		# The mark lands first: an overlay opens when the stop beats end, and never before the hold.
-		if _explore_requests_modal(data, actions):
+		if _explore_requests_modal(data, actions) or bond_pending:
 			_travel_tween.tween_interval(maxf(_pres("overlay_hold_seconds", 0.0), float(_stop_plan["ready_at"])))
 		_pending_overlay_data    = data
 		_pending_overlay_actions = actions
@@ -685,7 +748,13 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 		# _maybe_play_travel_snippet so it still presents here — not just during travel —
 		# while the exactly-once guard skips lingering/unchanged text on later rebuilds.
 		_maybe_play_travel_snippet(str(data.get("travel_snippet", "")))
-		_apply_overlay_from(data, actions)
+		# A snapshot in the middle of a walk replaces what the walk's end will show. A popup or an ambush that comes with
+		# the answer waits for the ready beat.
+		if _is_travelling() or (new_answer and (_explore_requests_modal(data, actions) or not _ambush_to_handle(data, actions).is_empty())):
+			_pending_overlay_data = data
+			_pending_overlay_actions = actions
+		else:
+			_apply_overlay_from(data, actions)
 	_push_camera_follow_target()
 
 	# ── V2-STAGE-004 Phase 5: directive badge (HUD) ──────────────────────────
@@ -696,14 +765,23 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 
 	# Step row: baseline diamonds, every step the Advance cannot use crossed out. The walk dims them
 	# tile by tile; on a travel snapshot the crosses appear in the stop beat.
+	var spent_before := int(_step_progress_bar.call("spent"))
 	_step_budget = int(data.get("step_budget", 0))
 	if _step_budget > 0:
 		_step_budget_row.visible = true
-		_step_progress_bar.call("set_budget", _step_budget, _step_counts(data)[2])
+		# set_budget clears the spent steps and shows the crosses: a walk in progress keeps its row.
+		if is_travel or not _is_travelling():
+			_step_progress_bar.call("set_budget", _step_budget, _step_counts(data)[2])
 		if is_travel and float(_stop_plan.get("cross_at", -1.0)) >= 0.0:
 			_step_progress_bar.call("hide_crosses")
 	else:
 		_step_budget_row.visible = false
+	# The steps walked stay marked after the answer, one fewer after the step back (mockup X.ST.set(3)).
+	if new_answer:
+		_answer_spent = maxi(spent_before - (0 if _dict_or_empty(answer.get("step", {})).is_empty() else 1), 0)
+		_step_progress_bar.call("set_spent", spent_before)
+	elif not answer.is_empty():
+		_step_progress_bar.call("set_spent", _answer_spent)
 
 	_turn_label.text       = "Turn %d" % int(data.get("turn_count", 0))
 	_objectives_label.text = "Objectives: %d / %d" % [
@@ -716,8 +794,11 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 	var adv: Dictionary  = adv_v if adv_v is Dictionary else {}
 	_advance_allowed = not bool(adv.get("disabled", false))
 	_ambush_locked = not _ambush_to_handle(data, actions).is_empty()
-	_advance_btn.disabled = not _advance_allowed or is_travel or _ambush_locked
-	_return_btn.disabled = _ambush_locked
+	_advance_btn.disabled = not _advance_allowed or is_travel or _ambush_locked or (_walk_holds_advance and _is_travelling())
+	_return_btn.disabled = _ambush_locked or bond_pending
+	_answer_tending = bool(data.get("tending", false))
+	# During the answer's moment the button reads Advance; "Rest here" arrives with the ready beat (mockup v4).
+	_show_advance_state(bond_pending, _answer_tending and not new_answer)
 	_cached_advance_action = { "type": "stage.advance_turn" }
 	_cached_return_action  = { "type": "stage.return_home" }
 	_cached_carry_preview  = _dict_or_empty(data.get("carry_home_preview", {}))
@@ -730,6 +811,7 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 	_hud_strip.modulate = Color.WHITE
 	_hud_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_strip.show()
+	_hud_vignette.show()
 	var inventory_v: Variant = data.get("inventory", {})
 	_pack_hud.visible = inventory_v is Dictionary and not (inventory_v as Dictionary).is_empty()
 	if _pack_hud.visible:
@@ -737,17 +819,132 @@ func _enter_explore_mode(data: Dictionary, actions: Dictionary) -> void:
 	_stage_complete_btn.show() if not _cached_stage_complete_action.is_empty() else _stage_complete_btn.hide()
 	_advance_btn.show()
 	_return_btn.show()
+	_bar_slot.show()
 	_begin_btn.hide()
 	_stage_info.hide()
 	_back_btn.hide()
 	_directive_overlay.hide()
 	_apply_responsive_layout()
 	_sync_return_confirm(data)
-	if not _explore_requests_modal(data, actions):
+	if not new_answer and not _explore_requests_modal(data, actions):
 		if _stage_complete_btn.visible and not _stage_complete_btn.disabled:
-			_stage_complete_btn.grab_focus()
+			FocusReturn.give(_stage_complete_btn)
 		elif _advance_btn.visible and not _advance_btn.disabled:
-			_advance_btn.grab_focus()
+			FocusReturn.give(_advance_btn)
+	if new_answer:
+		_start_bond_answer()
+
+
+# ─── After a bond stop answer (D4-3) ──────────────────────────────────────────
+
+func _start_bond_answer() -> void:
+	_answer_open_overlay = true
+	var from := _answer_cell("from")
+	if from.x >= 0:
+		_party_layer.call("init_position", _board.map_to_local(from))
+	_moment.start(self, BondAnswerMoment.plan(_answer, _presentation, StopMarkMotion.reduced), _on_answer_beat)
+
+
+## The `from` or `to` cell of data.bond_answer.step; (-1, -1) when the party stayed.
+func _answer_cell(end: String) -> Vector2i:
+	var cell := _dict_or_empty(_dict_or_empty(_answer.get("step", {})).get(end, {}))
+	return Vector2i(-1, -1) if cell.is_empty() else Vector2i(int(cell.get("col", 0)), int(cell.get("row", 0)))
+
+
+func _on_answer_beat(beat: StringName) -> void:
+	match beat:
+		&"walk":
+			if _answer_cell("to").x >= 0:
+				var to := _board.map_to_local(_answer_cell("to"))
+				if StopMarkMotion.reduced:
+					_party_layer.call("init_position", to)
+				else:
+					_party_layer.call("set_party_position", to, _pres("bond_answer_walk_seconds", 0.35))
+			_step_progress_bar.call("set_spent", _answer_spent)
+		&"settle":
+			_show_bond_line()
+		&"ready":
+			_show_advance_state(false, _answer_tending)
+			var opens := not _pending_overlay_data.is_empty()
+			# A hidden screen opens nothing: the next snapshot carries the pending popup again.
+			if opens and _answer_open_overlay and _ancestors_visible():
+				_apply_pending_overlay()
+			elif opens:
+				_pending_overlay_data = {}
+				_pending_overlay_actions = {}
+			if not opens and _advance_btn.is_visible_in_tree() and not _advance_btn.disabled and get_viewport().gui_get_focus_owner() == null:
+				FocusReturn.give(_advance_btn)
+	bond_answer_beat.emit(beat, _answer)
+
+
+## Ends the moment in its end state. No-op when none runs.
+func finish_bond_answer(open_overlay: bool = true) -> void:
+	if not _moment.running():
+		return
+	_answer_open_overlay = open_overlay
+	_moment.finish()
+	_choice_bar.finish_fade()
+	_party_layer.call("init_position", _board.map_to_local(_party_cell))
+	bond_answer_beat.emit(&"end", _answer)
+
+
+## Not is_visible_in_tree(): while a parent handles its own hide (RealmShell ends the moment there), that still reads true.
+func _ancestors_visible() -> bool:
+	var node: Node = self
+	while node is CanvasItem:
+		if not (node as CanvasItem).visible:
+			return false
+		node = node.get_parent()
+	return true
+
+
+func _end_bond_answer_when_hidden() -> void:
+	if is_visible_in_tree() or not _answer_seen:
+		return
+	finish_bond_answer()
+	_bond_notice.drop_moving()
+
+
+## The one line that names the bond change (D-143), as a notification: Anansi says nothing here (D-169).
+func _show_bond_line() -> void:
+	var change := _dict_or_empty(_answer.get("bond_change", {}))
+	var direction := str(change.get("direction", ""))
+	var line := StageWhyText.text("ui", "answer_bond_" + direction) \
+		.replace("{a}", str(change.get("a_name", ""))).replace("{b}", str(change.get("b_name", "")))
+	if change.is_empty() or line.is_empty():
+		return
+	var tone: String = str({ "closer": "positive", "apart": "negative" }.get(direction, "neutral"))
+	_bond_notice.show_line(line, tone, StopMarkMotion.reduced, _presentation)
+	_place_bond_notice()
+
+
+## Its neighbours size themselves late, so it follows them. A screen that is not ready has no notice yet.
+func _replace_bond_notice() -> void:
+	if _bond_notice != null and _bond_notice.visible:
+		_place_bond_notice()
+
+
+func _place_bond_notice() -> void:
+	var screen_v: Variant = _layout.get("logical_size", size)
+	_bond_notice.place(screen_v, _hud_strip.get_global_rect(), _pack_hud.get_global_rect(), _directive_badge.get_global_rect())
+
+
+## "Rest here" answers its press with a small pulse (mockup tend()).
+func _pulse_tend() -> void:
+	_kill_tend_pulse()
+	if StopMarkMotion.reduced:
+		return
+	_advance_btn.pivot_offset = _advance_btn.size * 0.5
+	var half := _pres("bond_answer_tend_seconds", 0.2) * 0.5
+	_tend_tween = create_tween()
+	_tend_tween.tween_property(_advance_btn, "scale", Vector2.ONE * _pres("bond_answer_tend_scale", 0.97), half)
+	_tend_tween.tween_property(_advance_btn, "scale", Vector2.ONE, half)
+
+
+func _kill_tend_pulse() -> void:
+	if _tend_tween != null and _tend_tween.is_valid():
+		_tend_tween.kill()
+		_advance_btn.scale = Vector2.ONE
 
 
 # ─── Overlay helpers ─────────────────────────────────────────────────────────
@@ -759,6 +956,7 @@ func _apply_pending_overlay() -> void:
 
 
 func _apply_overlay_from(data: Dictionary, actions: Dictionary) -> void:
+	_sync_choice_bar(data, actions)
 	# Contact conversation takes priority over all other overlays
 	var cp_v: Variant = data.get("contact_pending", {})
 	var cp: Dictionary = cp_v if cp_v is Dictionary else {}
@@ -818,6 +1016,62 @@ func _apply_overlay_from(data: Dictionary, actions: Dictionary) -> void:
 		_sit_overlay.hide()
 		_ignore_btn.visible = false
 		_choice_container.visible = false
+
+
+# ─── Bond stop choice (D-07) ─────────────────────────────────────────────────
+
+## The choice bar shows while the snapshot holds data.bond_interrupt and leaves when a snapshot does not. Nothing here uses a timer,
+## so no hold cap can cut the stop (D-13). It is an overlay on layer 30: it moves no layout, camera or HUD rect.
+func _sync_choice_bar(data: Dictionary, actions: Dictionary) -> void:
+	var bond := _dict_or_empty(data.get("bond_interrupt", {}))
+	var rescue := _dict_or_empty(actions.get("cta.bond_rescue", {}))
+	var abandon := _dict_or_empty(actions.get("cta.bond_abandon", {}))
+	if bond.is_empty() or rescue.is_empty() or abandon.is_empty():
+		_bond_actions = {}
+		_choice_bar.dismiss()
+		_party_layer.call("set_waiting", false)
+		return
+	_party_layer.call("set_waiting", true)
+	_bond_actions = { BondChoiceBar.RESCUE: rescue, BondChoiceBar.ABANDON: abandon }
+	_choice_bar.presentation = _presentation
+	var rows_v: Variant = data.get("party_preview", [])
+	_choice_bar.present(bond, rows_v if rows_v is Array else [], str(rescue.get("label", "")), str(abandon.get("label", "")))
+	_place_choice_bar()
+
+
+## Mockup v4 (D-94): the bar fills the slot between the quiet Sanctum button and Advance, centred on the row. Both buttons stay in view.
+func _place_choice_bar() -> void:
+	if _choice_bar == null or not _choice_bar.is_shown() or _action_bar.size.x < 1.0:
+		return
+	_choice_bar.place(_bar_slot.get_global_rect(), _action_bar.get_global_rect().get_center().y, _logical_height())
+
+
+## The clear space above the band: the mockup's room for the card barks and the choice bar while exploring; the preview has
+## neither, so its Begin row keeps the plain chrome gap.
+func _band_gap(logical_height: float) -> float:
+	return _CHROME_SEPARATION if _current_mode == &"preview" else PathHudSizes.band_gap(_presentation, logical_height)
+
+
+func _logical_height() -> float:
+	var size_v: Variant = _layout.get("logical_size", Vector2.ZERO)
+	return (size_v as Vector2).y if size_v is Vector2 and (size_v as Vector2).y > 0.0 else get_viewport_rect().size.y
+
+
+## While a bond stop waits, Advance stays in view, disabled, with the pause icon and the waiting word (mockup v4, D-11). After a
+## rescue the next Advance is the tending one (data.tending, D-43): it reads "Rest here" with the pause icon. The action is the same.
+func _show_advance_state(waiting: bool, tending: bool) -> void:
+	_advance_btn.theme_type_variation = &"PathAdvanceWaiting" if waiting else (&"PathAdvanceRest" if tending else &"RealmModalPrimaryButton")
+	_advance_btn.icon = _BLANK_ICON if waiting or tending else null
+	_advance_btn.text = StageWhyText.text("ui", "advance_waiting") if waiting \
+		else (StageWhyText.text("ui", "advance_rest_here") if tending else _advance_text)
+	_advance_icon.follow()
+
+
+func _on_bond_answered(choice: String) -> void:
+	var slot: Dictionary = _dict_or_empty(_bond_actions.get(choice, {}))
+	if slot.is_empty():
+		return
+	action_requested.emit({ "type": str(slot.get("type", "")), "choice": str(slot.get("choice", choice)) })
 
 
 # ─── Ambush hand-off (D-97, D-98) ────────────────────────────────────────────
@@ -1416,15 +1670,15 @@ func _preview_safe_rect() -> Rect2:
 	var edge_left := maxf(_CONTENT_EDGE, ceilf(insets.x))
 	var edge_top := maxf(_CONTENT_EDGE, ceilf(insets.y))
 	var edge_right := maxf(_CONTENT_EDGE, ceilf(insets.z))
-	var edge_bottom := maxf(_CONTENT_EDGE, ceilf(insets.w))
 	# Derive the field boundary from the actual laid-out banner so the authored
 	# preview card and map fit cannot drift apart as profiles change.
 	var preview_top := maxf(edge_top, _stage_info.offset_bottom) + _PREVIEW_INFO_SEPARATION
 	var preview_bottom := (
-		edge_bottom
-		+ _PERSISTENT_CHROME_HEIGHT
+		ceilf(insets.w)
+		+ PathHudSizes.band_height(_presentation, logical_size.y)
 		+ _CHROME_SEPARATION
 		+ 56.0
+		+ _CHROME_SEPARATION
 	)
 	return Rect2(
 		Vector2(edge_left, preview_top),
@@ -1559,12 +1813,18 @@ func _on_stage_complete_pressed() -> void:
 
 ## The compute blocks the main thread, so the pressed state must be drawn once before it starts.
 func _on_advance_pressed() -> void:
+	if _swallow_advance or _moment.running():
+		_swallow_advance = false
+		finish_bond_answer()
+		return
 	if _cached_advance_action.is_empty() or _advance_pending:
 		return
 	_advance_pending = true
 	_ambush_latch = ""
 	_advance_btn.disabled = true
 	_cut_effects()
+	if _advance_btn.theme_type_variation == &"PathAdvanceRest":
+		_pulse_tend()
 	advance_started.emit()
 	await RenderingServer.frame_post_draw
 	if is_inside_tree():
@@ -2115,8 +2375,7 @@ func _apply_responsive_layout() -> void:
 	var top := maxf(_CONTENT_EDGE, float(ceilf(insets.y)))
 	var left := maxf(_CONTENT_EDGE, float(ceilf(insets.x)))
 	var right := maxf(_CONTENT_EDGE, float(ceilf(insets.z)))
-	var bottom_edge := maxf(_CONTENT_EDGE, float(ceilf(insets.w)))
-	var chrome_exclusion := bottom_edge + _PERSISTENT_CHROME_HEIGHT
+	var chrome_exclusion := ceilf(insets.w)
 	var logical_size_v: Variant = _layout.get("logical_size", Vector2.ZERO)
 	var logical_size: Vector2 = logical_size_v if logical_size_v is Vector2 else Vector2.ZERO
 	if logical_size.x <= 0.0 or logical_size.y <= 0.0:
@@ -2178,12 +2437,40 @@ func _apply_responsive_layout() -> void:
 		_vow_hint_label.custom_minimum_size.x = vow_summary_width
 	_bottom_hud_region.offset_left = left
 	_bottom_hud_region.offset_right = -right
-	_bottom_hud_region.offset_bottom = -chrome_exclusion - _CHROME_SEPARATION
+	_bottom_hud_region.offset_bottom = -chrome_exclusion - PathHudSizes.band_height(_presentation, logical_size.y) - _band_gap(logical_size.y)
 	_bottom_hud_region.offset_top = _bottom_hud_region.offset_bottom - _BOTTOM_HUD_HEIGHT
+	_apply_action_bar_sizes(logical_size.y)
+	# A layout can arrive before the nodes.
+	if _bar_slot == null:
+		return
+	# Explore: the row is the mockup's compact centred group (Sanctum, bar slot, Advance). Preview: Begin spans the region.
+	var spare := maxf(0.0, logical_size.x - left - right - _action_bar.get_combined_minimum_size().x) * 0.5 if _bar_slot.visible else 0.0
+	_action_bar.offset_left = spare
+	_action_bar.offset_right = -spare
+	_apply_hud_text_sizes(logical_size.y)
 	_directive_badge.offset_right = -right
 	_directive_badge.offset_left = _directive_badge.offset_right - _DIRECTIVE_BADGE_WIDTH
 	_directive_badge.offset_top = top + (_TOP_HUD_HEIGHT - _DIRECTIVE_BADGE_HEIGHT) * 0.5
 	_directive_badge.offset_bottom = _directive_badge.offset_top + _DIRECTIVE_BADGE_HEIGHT
+
+## Top-left card without a panel: the outline width and the vignette are shares of the logical height, with a floor and a cap.
+func _apply_hud_text_sizes(logical_height: float) -> void:
+	var outline := int(ShareSize.px(_presentation, "hud_outline", logical_height, 0.0028, 2.0, 4.0))
+	for label: Label in [_turn_label, _objectives_label, _party_state_label]:
+		label.add_theme_constant_override("outline_size", outline)
+	_hud_vignette.fit(_presentation, "hud_vignette", logical_height, Vector3(0.778, 480.0, 840.0), Vector3(0.264, 150.0, 285.0))
+
+
+## Path button widths, the bar slot and the quiet button height: a share of the logical height, with a floor and a cap. The primary height
+## stays 56 (the project CTA height): the bottom region is 32 step row + 12 gap + 56, and the camera frame reads that budget.
+func _apply_action_bar_sizes(logical_height: float) -> void:
+	var quiet_h := ShareSize.px(_presentation, "path_quiet_height", logical_height, 0.0667, 48.0, 56.0)
+	_advance_btn.custom_minimum_size.x = ShareSize.px(_presentation, "path_advance_width", logical_height, 0.236, 160.0, 260.0)
+	_stage_complete_btn.custom_minimum_size.x = ShareSize.px(_presentation, "path_complete_width", logical_height, 0.25, 180.0, 300.0)
+	_return_btn.custom_minimum_size = Vector2(ShareSize.px(_presentation, "path_quiet_width", logical_height, 0.208, 140.0, 220.0), quiet_h)
+	if _bar_slot != null:
+		_bar_slot.custom_minimum_size.x = PathHudSizes.bar_width(_presentation, logical_height)
+
 
 func _explore_requests_modal(data: Dictionary, actions: Dictionary) -> bool:
 	if bool(data.get("return_confirm_requested", false)):
@@ -2202,6 +2489,13 @@ func _explore_requests_modal(data: Dictionary, actions: Dictionary) -> bool:
 		return true
 	return data.has("situation_overlay")
 
+
+## The shell hands focus back here after a card bubble is dismissed.
+func focus_advance() -> void:
+	if _advance_btn.is_visible_in_tree() and not _advance_btn.disabled:
+		FocusReturn.give(_advance_btn)
+
+
 func _explore_spatial_rect(layout: Dictionary) -> Rect2:
 	var logical_size: Vector2 = layout.get("logical_size", Vector2.ZERO)
 	if logical_size.x <= 0.0 or logical_size.y <= 0.0:
@@ -2210,14 +2504,13 @@ func _explore_spatial_rect(layout: Dictionary) -> Rect2:
 	var left := maxf(_CONTENT_EDGE, ceilf(insets.x))
 	var top := maxf(_CONTENT_EDGE, ceilf(insets.y)) + _TOP_HUD_HEIGHT + _TOP_HUD_SEPARATION
 	var right := maxf(_CONTENT_EDGE, ceilf(insets.z))
-	var bottom_edge := maxf(_CONTENT_EDGE, ceilf(insets.w))
 	var bottom := (
 		logical_size.y
-		- bottom_edge
-		- _PERSISTENT_CHROME_HEIGHT
-		- _CHROME_SEPARATION
+		- ceilf(insets.w)
+		- PathHudSizes.band_height(_presentation, logical_size.y)
+		- PathHudSizes.band_gap(_presentation, logical_size.y)
 		- _BOTTOM_HUD_HEIGHT
-		- 12.0
+		- _CHROME_SEPARATION
 	)
 	return Rect2(
 		Vector2(left, top),
@@ -2251,6 +2544,15 @@ func _notification(what: int) -> void:
 
 ## Counts fingers for the pinch rule. Never marks the event handled.
 func _input(event: InputEvent) -> void:
+	# The Advance key is not lost while the moment runs, although the button has no focus yet.
+	if _moment.running() and is_visible_in_tree() and event.is_action_pressed("ui_accept"):
+		var owner_node := get_viewport().gui_get_focus_owner()
+		if owner_node == null or owner_node == _advance_btn:
+			# The shell never sees this key, and the moment's end gives focus back.
+			FocusReturn.note(event, owner_node)
+			finish_bond_answer()
+			get_viewport().set_input_as_handled()
+			return
 	if _current_mode == &"explore" and is_visible_in_tree():
 		_pointer.note_touch(event)
 
@@ -2423,9 +2725,10 @@ func _play_cross_beat() -> void:
 
 
 func _on_input_ready() -> void:
+	_walk_holds_advance = false
 	_advance_btn.disabled = not _advance_allowed or _ambush_locked
 	if _advance_btn.visible and not _advance_btn.disabled and get_viewport().gui_get_focus_owner() == null:
-		_advance_btn.grab_focus()
+		FocusReturn.give(_advance_btn)
 
 
 ## Stops every stop effect and puts the board back to rest. The snippet fades out fast.
@@ -2436,6 +2739,7 @@ func _cut_effects() -> void:
 	if camera != null:
 		camera.cancel_shake()
 	_step_progress_bar.call("show_crosses")
+	_bond_notice.cut(_pres("reduced_motion_fade_seconds", 0.15))
 	if _snippet_tween != null and _snippet_tween.is_valid():
 		_snippet_tween.kill()
 		if _travel_snippet_lbl.visible and _travel_snippet_lbl.modulate.a > 0.0:
@@ -2447,6 +2751,10 @@ func _cut_effects() -> void:
 
 
 func _exit_tree() -> void:
+	if _moment.running():
+		_moment.cancel()
+		bond_answer_beat.emit(&"gone", _answer)
+	_kill_tend_pulse()
 	for t in [_travel_tween, _stop_tween, _cross_tween, _snippet_tween, _ambush_tween] + _fx_tweens:
 		if t != null and t.is_valid():
 			t.kill()

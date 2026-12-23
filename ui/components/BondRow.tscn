@@ -1,0 +1,93 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/components/BondRow.gd" id="1_row"]
+[ext_resource type="PackedScene" uid="uid://bond_tier_bar" path="res://ui/components/BondTierBar.tscn" id="2_bar"]
+[ext_resource type="FontFile" uid="uid://bfsq2e35nr6sd" path="res://assets/fonts/Spectral-Bold.ttf" id="3_bold"]
+[ext_resource type="PackedScene" path="res://ui/components/LeftBehindChip.tscn" id="4_chip"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bond_tag"]
+bg_color = Color(0.38, 0.38, 0.38, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+content_margin_left = 6.0
+content_margin_right = 6.0
+content_margin_top = 3.0
+content_margin_bottom = 3.0
+
+[node name="BondRow" type="BoxContainer"]
+vertical = true
+theme_override_constants/separation = 8
+script = ExtResource("1_row")
+
+[node name="Divider" type="ColorRect" parent="."]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+color = Color(0.627451, 0.49019608, 0.24313726, 0.3)
+
+[node name="Head" type="HBoxContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="BondNameTag" type="Panel" parent="Head"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(112, 28)
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 4
+theme_override_styles/panel = SubResource("StyleBoxFlat_bond_tag")
+
+[node name="BondEchoNameLabel" type="Label" parent="Head/BondNameTag"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "Echo Name"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="CompactTierLabel" type="Label" parent="Head"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.43, 0.35, 0.23, 1)
+theme_override_font_sizes/font_size = 15
+text = ""
+
+[node name="ChangeWords" type="HBoxContainer" parent="Head"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 6
+
+[node name="ChangeFromLabel" type="Label" parent="Head/ChangeWords"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.43, 0.35, 0.23, 1)
+theme_override_font_sizes/font_size = 15
+text = ""
+
+[node name="ChangeToLabel" type="Label" parent="Head/ChangeWords"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.43, 0.35, 0.23, 1)
+theme_override_fonts/font = ExtResource("3_bold")
+theme_override_font_sizes/font_size = 15
+text = ""
+
+[node name="LeftBehindChip" parent="Head" instance=ExtResource("4_chip")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="BondTierBar" parent="." instance=ExtResource("2_bar")]
+unique_name_in_owner = true
+layout_mode = 2
