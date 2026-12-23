@@ -23,7 +23,12 @@ const ANSWER_LINES: Dictionary = {
 	"rescued": "Thanks. I need to rest.",
 	"friend_rescue": "We've got you.",
 	"reluctant": "All right. We go back.",
-	"left_behind": "Keep going. I will see you at the Sanctum.",
+	# Go back with no Echo who helped. APPROVED (Jeff 2026-12-23, D-176).
+	"rescued_alone": "I need to rest.",
+	# By the stop record's cause. APPROVED (Jeff 2026-12-23, D-175).
+	"left_behind_fear": "My nerves are shot. Go on without me.",
+	"left_behind_damage": "The ground burned me. Go on without me.",
+	"left_behind_both": "I'm burned and my nerves are shot. Go on without me.",
 	"friend_abandon": "I hate leaving {them} here.",
 	"turn_back": "No. We don't go without {them}.",
 }
@@ -59,17 +64,20 @@ static func after_walk(explore_map: Dictionary, save_data: Dictionary, config_se
 	var bonds: Array = sanctum.get("bonds", []) if sanctum.get("bonds", []) is Array else []
 	var bond_cfg := ConfigService.get_bond_cfg(config_service)
 	# Guarded or friendless Echoes are dropped before the fold, so one of them cannot hide a bonded Echo for the whole path.
+	# The last Echo that is not Out needs no friend (D-176). A solo party gets no stop: `distressed_ids` needs 2 Echoes.
+	var benched := benched_ids(explore_map)
+	var standing: Array = party.map(func(e: Dictionary) -> String: return str(e.get("id", ""))) \
+		.filter(func(id: String) -> bool: return not benched.has(id))
 	var eligible: Array = []
 	for id_v in distressed:
 		var id := str(id_v)
-		if not seen.has(GUARD_PREFIX + id) and _has_friend(id, party, bonds, bond_cfg):
+		if not seen.has(GUARD_PREFIX + id) and (_has_friend(id, party, bonds, bond_cfg) or standing == [id]):
 			eligible.append(id)
 	var ctx := { "party": party, "bonds": bonds, "cfg_data": cfg_data, "stage_damage": damage }
 	var echo_id := BondService.strongest_distress(eligible, party, ctx, bond_cfg)
 	if echo_id.is_empty():
 		return {}
-	# A benched friend still lets the stop fire (else the last Echo could never be benched), but it is no candidate.
-	var benched := benched_ids(explore_map)
+	# A benched Echo is no candidate, though a benched friend still lets a stop fire.
 	var candidates: Array = []
 	for row_v in BondService.pulls_for(echo_id, party, ctx, bond_cfg):
 		var row: Dictionary = row_v
@@ -186,9 +194,10 @@ static func spoken_line(key: String, distressed_id: String, party: Array) -> Str
 
 ## Who speaks after the answer: [{ echo_id, line }] for StageBarks. `info` is the outcome info and `bonds` the records
 ## from BEFORE the answer. A forced Echo (lowest strength) speaks instead of the rescued one, and then not as the friend.
-## The friend is the strongest one not in `benched`. Ties keep party order.
+## The friend is the strongest candidate of the stop `record` not in `benched`; ties keep party order. An Echo that was
+## Out at the stop never speaks, even when a Sanctum entry has cleared the bench since (D-82, D-176).
 static func answer_lines(info: Dictionary, distressed_id: String, party: Array, bonds: Array, bond_cfg: Dictionary,
-		benched: Array) -> Array:
+		benched: Array, record: Dictionary) -> Array:
 	var rescue := str(info.get("situation", "")) == "distress_rescue"
 	var forced: Array = (info.get("rescuers", []) as Array) \
 		.filter(func(r: Dictionary) -> bool: return r["result"] == "forced") \
@@ -203,18 +212,21 @@ static func answer_lines(info: Dictionary, distressed_id: String, party: Array, 
 		if reluctant.is_empty() or strength < lowest:
 			reluctant = id
 			lowest = strength
+	var candidates: Array = (record.get("candidates", []) as Array).map(func(c: Dictionary) -> String: return str(c["echo_id"]))
 	var friend := ""
 	var highest := 0
 	for e_v in party:
 		var id := str((e_v as Dictionary).get("id", ""))
-		if id == distressed_id or id == reluctant or benched.has(id):
+		if not candidates.has(id) or id == reluctant or benched.has(id):
 			continue
 		var pair: Dictionary = BondService.view(bonds, bond_cfg, id, distressed_id)
 		if str(pair["type"]) == "friend" and (friend.is_empty() or int(pair["strength"]) > highest):
 			friend = id
 			highest = int(pair["strength"])
 	var first := distressed_id
-	var first_key := "rescued" if rescue else "left_behind"
+	var first_key := "left_behind_" + str(record.get("cause", ""))
+	if rescue:
+		first_key = "rescued_alone" if (info.get("rescuers", []) as Array).is_empty() else "rescued"
 	if not reluctant.is_empty():
 		first = reluctant
 		first_key = "reluctant"
@@ -505,12 +517,26 @@ static func cost_preview(record: Dictionary, save_data: Dictionary, stage: Dicti
 	var ekwan := RewardCalc.round_payout(float(held_ekwan) * k) - RewardCalc.round_payout(float(held_ekwan - EarningsService.lost_share(held_ekwan, share, false)) * k)
 	var sanctum: Dictionary = save_data.get("sanctum", {}) if save_data.get("sanctum", {}) is Dictionary else {}
 	var bonds: Array = sanctum.get("bonds", []) if sanctum.get("bonds", []) is Array else []
-	var fall: Dictionary = BondService.resolve("distress_abandon", { "record": record, "party": party_of(save_data) },
-		bonds, ConfigService.get_bond_cfg(config_service))
-	var thinner := (fall["pair_changes"] as Array).any(func(c: Dictionary) -> bool: return int(c["delta"]) < 0)
+	var bond_cfg := ConfigService.get_bond_cfg(config_service)
+	# Keep going on the last Echo that is not Out ends the path, and the shared defeat changes the bonds (D-176).
+	var out_ids := benched_ids(stage.get("explore_map", {}))
+	var ends_path := _party_ids(save_data).all(func(id: String) -> bool:
+		return id == str(record.get("echo_id", "")) or out_ids.has(id))
+	var thinner := false
+	if ends_path:
+		# Run on a copy, so the floor and the cap answer as they will at the leave.
+		var defeat: Array = BondService.resolve("soft_defeat", { "party_ids": _party_ids(save_data) }, bonds, bond_cfg)["pair_changes"]
+		var after := BondService.apply_pair_changes(bonds.duplicate(true), defeat, bond_cfg)
+		for c: Dictionary in defeat:
+			var was := int(BondService.get_edge(bonds, c["a"], c["b"]).get("strength", 0))
+			thinner = thinner or int(BondService.get_edge(after, c["a"], c["b"]).get("strength", 0)) < was
+	else:
+		var fall: Dictionary = BondService.resolve("distress_abandon", { "record": record, "party": party_of(save_data) },
+			bonds, bond_cfg)
+		thinner = (fall["pair_changes"] as Array).any(func(c: Dictionary) -> bool: return int(c["delta"]) < 0)
 	return {
 		"rescue": { "ase": maxi(ase, 0), "ekwan": maxi(ekwan, 0), "tending": int(plan["tending"]), "band": str(plan["band"]) },
-		"abandon": { "benched": true, "bond": "thinner" if thinner else "none" },
+		"abandon": { "benched": not ends_path, "bond": "thinner" if thinner else "none", "ends_path": ends_path },
 	}
 
 

@@ -1455,12 +1455,12 @@ Records: `docs/stories/v2-bond-004/decisions.md`. Core: `core/realms/StageBondIn
 - While a stop waits, `cta.advance_turn` and `cta.return_home` are disabled, and `cta.proceed_to_stage_map` is absent.
 - While a stop waits, `stage.advance_turn` does nothing. `stage.engage_situation`, `stage.ignore_situation`, `stage.resolve_situation_choice`, `stage.return_home` and `flow.complete_stage` return `bond_pending`.
 
-**`data.bond_interrupt`** (only while a stop waits): `{ echo_id, name, cause, candidates, costs, bonds }`.
+**`data.bond_interrupt`** (only while a stop waits): `{ echo_id, name, cause, candidates, costs, bonds, object_word, possessive_word }`. `object_word` (`her`/`him`) and `possessive_word` (`her`/`his`) are the stopped Echo's pronouns (`ConversationService.uses_he`: only `male` is he). A stop needs a friend in the party, except for the last Echo that is not Out (D-176).
 - `cause`: `"fear"`, `"damage"` or `"both"`.
 - `candidates`: `[{ echo_id, name, band, reluctant }]`, in party order. Benched Echoes are left out.
-- `bonds`: the bond rows of the stopped Echo with the party (the `party_preview[i].bonds` shape). No tier-0 row. Strongest first.
+- `bonds`: the bond rows of the stopped Echo with the party (the `party_preview[i].bonds` shape plus `phrase`, from `BondService.TIER_PHRASES`, D-175). No tier-0 row. Best bond first (strength high to low, ties in party order). `name` is the full name.
 - `costs.rescue`: `{ ase: int, ekwan: int, tending: int, band: "light"|"heavy"|"severe" }`. `ase` and `ekwan` are the drop of the return-home preview (realm scale x replay factor). `band` includes the discount. A rescue costs no health (D-152).
-- `costs.abandon`: `{ benched: true, bond: "thinner"|"none" }`. It does not include an override.
+- `costs.abandon`: `{ benched: bool, bond: "thinner"|"none", ends_path: bool }`. `ends_path` is true when Keep going causes the forced leave; then `benched` is false and `bond` reads the shared-defeat trigger. It does not include an override.
 - `StageBondInterrupt.cost_preview` (pure) builds `costs`. It holds ids and numbers only, no player words.
 - An absent bond stop key leaves the snapshot key set as it was, so it changes no fingerprint.
 

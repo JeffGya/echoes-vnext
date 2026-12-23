@@ -268,8 +268,10 @@ static func _t_pill_places() -> Dictionary:
 				var tag := "%s, %s, width %s: " % [status, names[i], str(width)]
 				if got != want:
 					return StageStopUITests._fail(m, tag + "the pill is '%s', want '%s'" % [got, want])
-				if not _word_fits(card) or absf(card.size.y - 76.0) > 0.5:
-					return StageStopUITests._fail(m, tag + "the word stays whole and the card stays 76 high")
+				if not _word_fits(card):
+					return StageStopUITests._fail(m, tag + "the word stays whole, label width %s" % str(card.status_label.size.x))
+				if absf(card.size.y - 76.0) > 0.5:
+					return StageStopUITests._fail(m, tag + "the card stays 76 high, got %s (name row %s, pill %s, status row %s)" % [str(card.size.y), str((card.get_node("%NameRow") as Control).size.y), str((card.get_node("%HelpPillName") as Control).get_combined_minimum_size().y), str((card.get_node("%StatusRow") as Control).size.y)])
 				if on_name and (card.name_label.text.split(" ")[0] != names[i].split(" ")[0] or card.display_name() != names[i]):
 					return StageStopUITests._fail(m, tag + "the name keeps its first whole word and the full name: '%s'" % card.name_label.text)
 				if card.hp_bar.get_global_rect() != hp_before or (card.get_node("%PortraitPanel") as Control).get_global_rect() != portrait_before or next.get_global_rect() != next_before:

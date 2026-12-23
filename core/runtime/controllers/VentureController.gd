@@ -527,7 +527,7 @@ func handle_bond_interrupt_resolve(action: Dictionary, t: int) -> FlowActionOutc
 	var distressed_id := str(record.get("echo_id", ""))
 	var party := StageBondInterruptScript.party_of(flow_ctx.save_data)
 	StageBarks.set_card_barks(explore_map, StageBondInterruptScript.answer_lines(info, distressed_id, party, bonds_before,
-		ConfigService.get_bond_cfg(config_service), StageBondInterruptScript.benched_ids(explore_map)), flow_ctx.save_data, config_service)
+		ConfigService.get_bond_cfg(config_service), StageBondInterruptScript.benched_ids(explore_map), record), flow_ctx.save_data, config_service)
 	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.bond_interrupt.resolve")
 	var snap := StageExploreSnapshotBuilder.build(flow_ctx, t)

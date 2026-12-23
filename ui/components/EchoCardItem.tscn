@@ -129,7 +129,7 @@ color = Color(0.07058824, 0.05490196, 0.047058824, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 alignment = 1
-theme_override_constants/separation = 2
+theme_override_constants/separation = 1
 
 [node name="HpBar" type="ProgressBar" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol" unique_id=334035574]
 unique_name_in_owner = true
@@ -258,7 +258,7 @@ theme_override_constants/separation = 2
 [node name="FriendTagIcon" type="TextureRect" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow/BondTags/FriendTag/FriendTagRow"]
 unique_name_in_owner = true
 self_modulate = Color(0.23921569, 0.15686275, 0.09019608, 1)
-custom_minimum_size = Vector2(12, 12)
+custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -287,7 +287,7 @@ theme_override_constants/separation = 2
 [node name="RivalTagIcon" type="TextureRect" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow/BondTags/RivalTag/RivalTagRow"]
 unique_name_in_owner = true
 self_modulate = Color(0.23921569, 0.15686275, 0.09019608, 1)
-custom_minimum_size = Vector2(12, 12)
+custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -316,7 +316,7 @@ theme_override_constants/separation = 4
 
 [node name="OutPillIcon" type="TextureRect" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/StatusRow/OutPill/OutPillRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(14, 14)
+custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2

@@ -19,7 +19,7 @@ var _rise := 0.0
 func fill(text: String, show_icon: bool, show_arrow: bool, p: Dictionary, logical_height: float) -> Vector2:
 	stop()
 	_p = p
-	var icon := ShareSize.px(p, "bond_answer_chip_icon", logical_height, 0.022, 14.0, 22.0)
+	var icon := ShareSize.px(p, "bond_answer_chip_icon", logical_height, 0.025, 15.0, 26.0)
 	_icon.visible = show_icon
 	_icon.custom_minimum_size = Vector2(icon, icon)
 	_arrow.visible = show_arrow

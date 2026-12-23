@@ -484,14 +484,17 @@ func _apply_glyph_sizes() -> void:
 	var card_px := StopGlyphs.size_px(_pres, "glyph_card", height)
 	_party_card.set_stop_glyph_px(card_px)
 	_party_card.custom_minimum_size.y = ShareSize.px(_pres, "path_party_card_height", height, 0.072, 48.0, 64.0)
+	# An Echo's own card has a larger glyph than the party card. It is an overlay, so it does not size the card.
+	var echo_px := roundf(ShareSize.px(_pres, "echo_card_stop_glyph", height, 0.05, 28.0, 46.0))
 	var tag_px := int(ShareSize.px(_pres, "bond_tag_text", height, 0.0194, 14.0, 14.0))
+	var tag_icon := ShareSize.px(_pres, "bond_tag_icon", height, 0.025, 15.0, 18.0)
 	var pill_px := int(ShareSize.px(_pres, "pill_text", height, 0.0167, 12.0, 12.0))
-	var pill_icon := ShareSize.px(_pres, "out_pill_icon", height, 0.0194, 14.0, 14.0)
+	var pill_icon := ShareSize.px(_pres, "out_pill_icon", height, 0.025, 15.0, 18.0)
 	var out_drop := ShareSize.px(_pres, "out_card_drop", height, 0.0069, 4.0, 8.0)
 	for child in _echo_bar.get_children():
 		if child is EchoCardItem:
-			(child as EchoCardItem).set_stop_glyph_px(card_px)
-			(child as EchoCardItem).set_bond_tag_text_px(tag_px)
+			(child as EchoCardItem).set_stop_glyph_px(echo_px)
+			(child as EchoCardItem).set_bond_tag_px(tag_px, tag_icon)
 			(child as EchoCardItem).set_out_px(pill_px, pill_icon, out_drop)
 	_why_glyph_px = StopGlyphs.size_px(_pres, "glyph_why", height)
 	_place_echo_bar()

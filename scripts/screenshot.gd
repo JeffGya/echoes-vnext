@@ -189,7 +189,7 @@ func _render_fixture(fixture_name: String, snapshots: Array, out_dir: String, pr
 		var steps_node := harness.find_child("StepBudgetRow", true, false) as Control
 		var row_node := harness.find_child("ActionBar", true, false) as Control
 		if bar_node != null and bar_node.visible:
-			for dbg in ["Who", "Choices", "SecondaryButton", "BondsLabel", "InitialBox", "Row"]:
+			for dbg in ["TextArea", "Choices", "SecondaryButton", "BondsLabel", "Row"]:
 				var dn := bar_node.find_child(dbg, true, false) as Control
 				print("MIN %s %s size %s" % [dbg, str(dn.get_combined_minimum_size()), str(dn.size)])
 			print("RECTS bar=%s steps=%s row=%s cards_top=%s" % [str(bar_node.get_global_rect()), str(steps_node.get_global_rect()), str(row_node.get_global_rect()), str(frame_node.get_global_rect().position.y)])
@@ -665,6 +665,7 @@ func _fixtures() -> Dictionary:
 	for n in ["copy_result_block"]:
 		keeper[n] = [{}]
 	table.merge(keeper)
+	table.merge(_bar_fixtures())
 	return table
 
 
@@ -817,8 +818,51 @@ func _mixed_snap(stop: bool) -> Dictionary:
 		{ "echo_id": "e1", "name": "Sena", "tier": -1, "tier_name": BondService.get_tier_name(-1), "strength": -9, "bond_type": "neutral" }]
 	if stop:
 		var interrupt: Dictionary = snap["data"]["bond_interrupt"]
-		(interrupt["bonds"] as Array).append({ "echo_id": "e4", "name": "Yaa", "tier": 1, "tier_name": BondService.get_tier_name(1), "strength": 12, "bond_type": "neutral" })
+		(interrupt["bonds"] as Array).append({ "echo_id": "e4", "name": "Yaa", "tier": 1, "tier_name": BondService.get_tier_name(1), "phrase": BondService.get_tier_phrase(1), "strength": 12, "bond_type": "neutral" })
 	return snap
+
+
+## One choice bar per D-175 case. `bonds` rows are [name, tier]; the party takes the partners' names.
+func _bar_snap(cause: String, bonds: Array, abandon: Dictionary, rescue: Dictionary = { "ase": 6, "tending": 1 }) -> Dictionary:
+	var snap := BondChoiceBarUITests._snap(true)
+	var rows: Array = snap["data"]["party_preview"]
+	var line_rows: Array = []
+	for i in bonds.size():
+		rows[i + 1]["name"] = bonds[i][0]
+		line_rows.append({ "echo_id": "e%d" % (i + 1), "name": bonds[i][0], "tier": bonds[i][1], "tier_name": BondService.get_tier_name(bonds[i][1]) })
+	var d: Dictionary = snap["data"]["bond_interrupt"]
+	d["cause"] = cause
+	d["bonds"] = BondChoiceBarUITests._phrased(line_rows)
+	d["costs"] = { "rescue": rescue, "abandon": abandon }
+	rows[0]["bonds"] = line_rows
+	return snap
+
+
+## The second Echo's card holds the stop icon; the rows carry health as on a real path.
+func _echo_stop_snap() -> Dictionary:
+	var snap := StageStopUITests._party_snap("capacity_spent", "Echo 1", 3)
+	for row: Dictionary in snap["data"]["party_preview"]:
+		row.merge({ "hp": 10, "max_hp": 12 })
+	return snap
+
+
+func _bar_fixtures() -> Dictionary:
+	var friends := [["Delali Owusu", 2], ["Ebo Addo", 2]]
+	var stays := { "benched": true, "bond": "thinner" }
+	var long := [["Adutwumwaa Acheampong", 2], ["Ewurabena Boadu", 2], ["Emmanuel Agyapong", -4]]
+	var worst := _bar_snap("both", long, stays, { "ase": 45, "ekwan": 12, "tending": 1 })
+	(worst["data"]["party_preview"] as Array)[0]["name"] = "Kwabena Owusu-Ansah"
+	worst["data"]["bond_interrupt"]["name"] = "Kwabena Owusu-Ansah"
+	return {
+		"bond_bar_fear": [_bar_snap("fear", friends, stays)],
+		"bond_bar_damage": [_bar_snap("damage", friends, stays)],
+		"bond_bar_both": [_bar_snap("both", friends, stays)],
+		"bond_bar_mixed": [_bar_snap("fear", friends + [["Kofi Mensah", -4]], stays)],
+		"bond_bar_path_ends": [_bar_snap("both", friends, { "benched": false, "ends_path": true, "bond": "none" })],
+		"bond_bar_worst": [worst],
+		# The stop glyph on an Echo's own card (the second card).
+		"echo_card_stop": [_echo_stop_snap()],
+	}
 
 
 func _hurt_long_name_snap() -> Dictionary:

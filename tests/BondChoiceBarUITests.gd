@@ -11,10 +11,10 @@ const PayoutCausePresentation := preload("res://ui/components/PayoutCausePresent
 const RealmShellScene := preload("res://ui/shells/RealmShell.tscn")
 const StageScene := preload("res://ui/screens/venture/StageExploreScreen.tscn")
 const SIZES: Array[Vector2] = [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]
-## Expected values per size from mockup v4 (D-94; share x height with floor and cap): button height and width, bar height and width,
-## and the clear space from the bar's bottom to the band top (band gap minus half the bar over the row: 72 - 12 = 60 at 720).
-const BUTTON_H := [56.0, 56.0, 72.0]
-const BUTTON_W := [154.0, 155.0, 232.0]
+## Expected values per size (D-94, D-180; share x height with floor and cap): button height and width (without a long cost
+## line), bar height and width, and the clear space from the bar's bottom to the band top (72 - 12 = 60 at 720).
+const BUTTON_H := [64.0, 64.0, 64.0]
+const BUTTON_W := [154.0, 192.0, 264.0]
 const BAR_H := [80.0, 80.0, 80.0]
 const BAR_W := [560.0, 644.0, 860.0]
 const GAP := [42.0, 60.0, 96.0]
@@ -24,6 +24,7 @@ static func register(runner: CoreTestRunner) -> void:
 	var t := BondChoiceBarUITests
 	BondAnswerTests.register(runner)
 	runner.register_test("bond_choice_ui/structure_and_sizes_three_sizes", Callable(t, "_t_structure"))
+	runner.register_test("bond_choice_ui/path_icons_carry_no_empty_margin", Callable(t, "_t_icons_fill"))
 	runner.register_test("bond_choice_ui/absent_without_an_interrupt_and_leaves_when_it_clears", Callable(t, "_t_absent"))
 	runner.register_test("bond_choice_ui/nothing_moves_when_the_bar_shows", Callable(t, "_t_nothing_moves"))
 	runner.register_test("bond_choice_ui/guard_blocks_the_first_300_ms_then_accepts", Callable(t, "_t_guard"))
@@ -38,11 +39,10 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("bond_choice_ui/real_dispatch_rescue_and_abandon_through_the_shell", Callable(t, "_t_dispatch"))
 	runner.register_test("bond_choice_ui/cause_and_costs_on_the_buttons_from_the_snapshot", Callable(t, "_t_costs"))
 	runner.register_test("bond_choice_ui/live_bond_copy_equals_the_approved_fixture", Callable(t, "_t_approved_copy"))
-	runner.register_test("bond_choice_ui/each_button_grows_for_its_costs_and_shrinks_back", Callable(t, "_t_ekwan_width"))
+	runner.register_test("bond_choice_ui/both_buttons_are_one_size_and_widen_together", Callable(t, "_t_ekwan_width"))
 	runner.register_test("bond_choice_ui/advance_waits_and_the_band_holds_the_cards", Callable(t, "_t_band"))
 	runner.register_test("bond_choice_ui/bonds_line_drops_whole_entries_to_fit_two_lines", Callable(t, "_t_close_trim"))
-	runner.register_test("bond_choice_ui/names_shorten_before_the_level_counts", Callable(t, "_t_short_names"))
-	runner.register_test("bond_choice_ui/fallback_line_counts_whole_level_groups_on_one_line", Callable(t, "_t_fallback_levels"))
+	runner.register_test("bond_choice_ui/longest_names_and_every_reason_fit_the_80_bar", Callable(t, "_t_short_names"))
 	runner.register_test("bond_choice_ui/narrow_buttons_leave_the_text_column_at_least_the_mockup_width", Callable(t, "_t_text_column"))
 	runner.register_test("bond_choice_ui/name_and_cause_line_shorten_by_whole_word_no_ellipsis_at_supported_sizes", Callable(t, "_t_cause_whole_words"))
 	runner.register_test("bond_choice_ui/advance_reads_rest_here_only_while_tending", Callable(t, "_t_rest_here"))
@@ -53,11 +53,18 @@ static func register(runner: CoreTestRunner) -> void:
 
 ## The stopped Echo's bond rows as core builds them: strongest first by absolute strength, both signs, no neutral tie.
 static func _stop_bonds() -> Array:
-	return [
+	return _phrased([
 		{ "echo_id": "e1", "name": "Sena", "tier": 3, "tier_name": "Trusted", "strength": 55, "bond_type": "friend" },
 		{ "echo_id": "e3", "name": "Yaw", "tier": -2, "tier_name": "Tense", "strength": -40, "bond_type": "rival" },
 		{ "echo_id": "e2", "name": "Kweku", "tier": 2, "tier_name": "Friendly", "strength": 30, "bond_type": "friend" },
-	]
+	])
+
+
+## Core sends each row's phrase; the fixtures take it from the same service.
+static func _phrased(bonds: Array) -> Array:
+	for b: Dictionary in bonds:
+		b["phrase"] = BondService.get_tier_phrase(int(b["tier"]))
+	return bonds
 
 
 static func _party() -> Array:
@@ -81,11 +88,21 @@ static func _snap(bond: bool, labels: Array = ["Go back", "Keep going"]) -> Dict
 	d["stop"] = { "kind": "held_up", "col": 1, "row": 1, "echo_id": "e0" }
 	snap["actions"] = { "cta.advance_turn": { "disabled": bond }, "cta.return_home": { "disabled": bond } }
 	if bond:
-		d["bond_interrupt"] = { "echo_id": "e0", "name": "Efua", "cause": "damage", "candidates": [], "bonds": _stop_bonds() }
+		d["bond_interrupt"] = { "echo_id": "e0", "name": "Efua", "cause": "damage", "candidates": [], "bonds": _stop_bonds(),
+			"object_word": "her", "possessive_word": "her" }
 		for i in range(2):
 			var choice: String = ["rescue", "abandon"][i]
 			(snap["actions"] as Dictionary)["cta.bond_" + choice] = { "type": "stage.bond_interrupt.resolve", "choice": choice, "label": labels[i], "slot": "cta.bond_" + choice }
 	return snap
+
+
+## A label's text as one line, and the number of lines the bar broke it into (headless labels are not laid out).
+static func _said(label: Node) -> String:
+	return (label as Label).text.replace("\n", " ")
+
+
+static func _lines(label: Label) -> int:
+	return label.text.split("\n").size()
 
 
 ## data.party_preview[].bond_levels as core builds it for `friends` Trusted bonds and `rivals` Tense bonds.
@@ -133,6 +150,7 @@ static func _long_names(snap: Dictionary) -> Dictionary:
 		{ "echo_id": "e1", "name": "Adwoaa Kwarteng", "tier": 3, "tier_name": "Trusted", "strength": 60, "bond_type": "friend" },
 		{ "echo_id": "e2", "name": "Emmanuel Agyapong", "tier": -3, "tier_name": "Resentful", "strength": -55, "bond_type": "rival" },
 		{ "echo_id": "e3", "name": "Ewurabena Boadu", "tier": 3, "tier_name": "Trusted", "strength": 50, "bond_type": "friend" }]
+	_phrased(rows[0]["bonds"])
 	rows[0]["bond_tags"] = { "friend": 2, "rival": 1 }
 	rows[0]["bond_levels"] = _levels(2, 1)
 	snap["data"]["bond_interrupt"]["bonds"] = rows[0]["bonds"]
@@ -169,9 +187,7 @@ static func _t_structure() -> Dictionary:
 				return StageStopUITests._fail(m, tag + "the Sanctum button and Advance stay in view beside the bar (D-94): bar %s ret %s adv %s" % [str(rect), str(ret), str(adv)])
 			if bar.mouse_filter != Control.MOUSE_FILTER_STOP:
 				return StageStopUITests._fail(m, tag + "the bar panel must stop presses")
-			# The bar is BAR_H; it grows (both ways, centred on the row) only when the close line needs its second line.
-			var one_line := (bar.get_node("%BondsLabel") as RichTextLabel).get_line_count() <= 1
-			if rect.size.y < BAR_H[i] - 0.5 or (one_line and absf(rect.size.y - BAR_H[i]) > 0.5) or rect.size.y > BAR_H[i] + 8.0:
+			if absf(rect.size.y - BAR_H[i]) > 0.5:
 				return StageStopUITests._fail(m, tag + "bar height %s, want %s (11.1 percent, floor 80, cap 80)" % [str(rect.size.y), str(BAR_H[i])])
 			var frame := _vp(shell.get_node("%PathBand") as Control)
 			var gap := frame.position.y - rect.end.y
@@ -189,21 +205,26 @@ static func _t_structure() -> Dictionary:
 					return StageStopUITests._fail(m, tag + "button size %s, want %s x %s" % [str(b.size), str(BUTTON_W[i]), str(BUTTON_H[i])])
 				if b.icon != null or not b.text.is_empty():
 					return StageStopUITests._fail(m, tag + "the button draws its own two lines, not the Button text and icon")
-			for arrow: String in ["%BackArrow", "%KeepArrow"]:
-				if not (bar.get_node(arrow) as Control).is_visible_in_tree() or (bar.get_node(arrow) as TextureRect).texture == null:
-					return StageStopUITests._fail(m, tag + "each answer carries its arrow")
+			# D-180: words only. No icon, no arrow, no portrait.
+			if not bar.find_children("*", "TextureRect", true, false).is_empty() or bar.find_child("InitialBox", true, false) != null:
+				return StageStopUITests._fail(m, tag + "the bar holds words only")
 			if _vp(abandon).position.x - _vp(rescue).end.x < 8.0 or not rect.encloses(_vp(rescue)) or not rect.encloses(_vp(abandon)):
 				return StageStopUITests._fail(m, tag + "the buttons need 8 units between them and must sit inside the bar")
 			if rescue.position.x >= abandon.position.x:
 				return StageStopUITests._fail(m, tag + "order is Go back (rescue) on the left, Keep going (abandon) on the right")
-			var line := bar.get_node("%BondsLabel") as RichTextLabel
-			# Mockup v4: 14 px (D-162), at most two lines, names bold; a longer line drops whole entries ("and N more"); the tooltip holds all of it.
+			var line := bar.get_node("%BondsLabel") as Label
 			var used := _long_names(_snap(true)) if long_line else _snap(true)
-			var full := BondChoiceBar.bonds_line(str(used["data"]["bond_interrupt"]["name"]), used["data"]["bond_interrupt"]["bonds"])
-			var count_tag := EchoCardItem.levels_line(_levels(2, 1))
-			if line.get_theme_font_size("normal_font_size") != 14 or line.get_theme_font_size("bold_font_size") != 14 or not line.visible \
-					or line.get_line_count() > 2 or line.tooltip_text != full or not (line.text.contains("[b]") or line.text == count_tag):
-				return StageStopUITests._fail(m, tag + "the line must show at 14 on at most 2 lines with bold names, with the full line as tooltip: '%s' / '%s'" % [line.text, line.tooltip_text])
+			var full := BondChoiceBar.bonds_line(used["data"]["bond_interrupt"]["bonds"])
+			var cause := bar.get_node("%CauseLabel") as Label
+			var px := line.get_theme_font_size("font_size")
+			# One size for the three kinds of 14 px line; the name is 3 larger and the titles 4.
+			var sizes := [cause.get_theme_font_size("font_size"), (bar.get_node("%BackCost") as Label).get_theme_font_size("font_size"),
+				(bar.get_node("%NameLabel") as Label).get_theme_font_size("font_size"), (bar.get_node("%BackTitle") as Label).get_theme_font_size("font_size"),
+				(bar.get_node("%KeepTitle") as Label).get_theme_font_size("font_size")]
+			if not ([14, 17] if i == 2 else [14]).has(px) or sizes != [px, px, px + 3, px + 4, px + 4]:
+				return StageStopUITests._fail(m, tag + "text sizes follow the one line size %d: %s" % [px, str(sizes)])
+			if not line.visible or _lines(line) > 2 or _lines(cause) > 1 or line.tooltip_text != full:
+				return StageStopUITests._fail(m, tag + "one reason line, at most 2 bonds lines, full line as tooltip: '%s' / '%s' / '%s'" % [cause.text, line.text, line.tooltip_text])
 			if bar.find_child("GuardBar", true, false) != null:
 				return StageStopUITests._fail(m, tag + "no drawn guard line")
 			m[0].free()
@@ -315,55 +336,110 @@ static func _t_one_action() -> Dictionary:
 	return { "ok": true }
 
 
+## A size in the layout is the drawn size only when the drawing fills its texture.
+static func _t_icons_fill() -> Dictionary:
+	for name: String in ["arrow", "coin", "pause", "seat", "bond_friend", "bond_rival", "spark_ring"]:
+		var image := Image.new()
+		if image.load_svg_from_string(FileAccess.get_file_as_string("res://assets/ui/path_icons/icon_%s.svg" % name)) != OK:
+			return { "ok": false, "error": "icon_%s does not load" % name }
+		var used := image.get_used_rect().size
+		var fill := float(maxi(used.x, used.y)) / float(maxi(image.get_width(), image.get_height()))
+		if fill < 0.93 or image.get_width() < 32:
+			return { "ok": false, "error": "icon_%s fills %.2f of a %d px texture" % [name, fill, image.get_width()] }
+	return { "ok": true }
+
+
+## D-175 P4: one sentence per phrase, neighbours with one phrase joined, the order as given, first names on the bar.
+## Mutations: join with a comma, sort the rows, or show full names on the bar -> red.
 static func _t_close_line() -> Dictionary:
+	var row := func(who: String, tier: int) -> Dictionary: return { "echo_id": who, "name": who, "tier": tier }
+	var three: Array = _phrased([row.call("Delali Owusu", 2), row.call("Ebo Addo", 2), row.call("Ama Darko", 2)])
+	var mixed: Array = _phrased([row.call("Delali Owusu", 2), row.call("Ebo Addo", 2), row.call("Kofi Mensah", -4)])
+	var cases := [
+		[three, "Friendly with Delali Owusu, Ebo Addo and Ama Darko."],
+		[mixed, "Friendly with Delali Owusu and Ebo Addo. Rival of Kofi Mensah."],
+		[[mixed[2], mixed[0]], "Rival of Kofi Mensah. Friendly with Delali Owusu."],
+		[[], ""],
+	]
+	for c: Array in cases:
+		if BondChoiceBar.bonds_line(c[0]) != c[1]:
+			return { "ok": false, "error": "got '%s', want '%s'" % [BondChoiceBar.bonds_line(c[0]), c[1]] }
+	# Trim: [list, shown, sentences]. Each list is mixed and hides a rival.
+	var one_rival: Array = _phrased([row.call("Ama", 2), row.call("Ebo", -4), row.call("Kofi", -4), row.call("Yaw", -4)])
+	var two_levels: Array = _phrased([row.call("Ama", 2), row.call("Ebo", 2), row.call("Kofi", -4)])
+	for c: Array in [
+		[one_rival, 2, ["Friendly with Ama.", "Rival of Ebo and 2 more."]],
+		[one_rival, 1, ["Friendly with Ama.", "And 3 more."]],
+		# The first hidden partner matches, the second does not.
+		[two_levels, 1, ["Friendly with Ama.", "And 2 more."]],
+	]:
+		var entries := BondChoiceBar.bond_entries(c[0])
+		var got := Array(BondChoiceBar._sentences(entries, entries.map(func(e: Array) -> String: return e[1]), c[1]))
+		if got != c[2]:
+			return { "ok": false, "error": "%d shown: got %s, want %s" % [c[1], str(got), str(c[2])] }
 	var snap := _snap(true)
-	var line := BondChoiceBar.bonds_line("Efua", snap["data"]["bond_interrupt"]["bonds"])
-	if line != "Efua's bonds: Sena Trusted, Yaw Tense, Kweku Friendly":
-		return { "ok": false, "error": "both signs together, in the order the snapshot gives; got '%s'" % line }
-	if BondChoiceBar.bonds_line("Efua", []) != "":
-		return { "ok": false, "error": "no bonds gives an empty line" }
-	var mid: Array = [{ "echo_id": "e3", "name": "Yaa", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "neutral" }, { "echo_id": "e1", "name": "Sena", "tier": -1, "tier_name": "Wary", "strength": -9, "bond_type": "" }]
-	if BondChoiceBar.bonds_line("Efua", mid) != "Efua's bonds: Yaa Familiar, Sena Wary":
-		return { "ok": false, "error": "mid tiers are bonds too: the line lists them with their words" }
-	var swapped: Array = [_stop_bonds()[2], _stop_bonds()[1], _stop_bonds()[0]]
-	if BondChoiceBar.bonds_line("Efua", swapped) != "Efua's bonds: Kweku Friendly, Yaw Tense, Sena Trusted":
-		return { "ok": false, "error": "the bar sorts nothing: the order is the snapshot's" }
+	snap["data"]["bond_interrupt"]["bonds"] = mixed
 	var m := _shell(Vector2(1280, 720), snap)
-	var label := _bar(m[2]).get_node("%BondsLabel") as RichTextLabel
-	if label.get_parsed_text() != "Efua's bonds: Sena Trusted, Yaw Tense, Kweku Friendly" or not label.visible \
-			or label.text != "Efua's bonds: [b]Sena[/b] Trusted, [b]Yaw[/b] Tense, [b]Kweku[/b] Friendly":
-		return StageStopUITests._fail(m, "the bar must show the line with the names bold, got '%s'" % label.text)
+	var full_name := "Efua. %s %s" % [BondChoiceBar.reason_line("damage", "her", "her"), cases[1][1]]
+	if _bar(m[2]).accessibility_name != full_name:
+		return StageStopUITests._fail(m, "the accessible name has one full stop after each part: '%s', want '%s'" % [_bar(m[2]).accessibility_name, full_name])
+	# A cut reason keeps its full text in the tooltip; the name and the reason let it show.
+	var bar := _bar(m[2])
+	var cause := bar.get_node("%CauseLabel") as Label
+	var name_label := bar.get_node("%NameLabel") as Label
+	bar._fit_text(60.0, 14)
+	if not cause.text.ends_with("…") or cause.tooltip_text != BondChoiceBar.reason_line("damage", "her", "her"):
+		return StageStopUITests._fail(m, "a cut reason has its full text as tooltip: '%s' / '%s'" % [cause.text, cause.tooltip_text])
+	bar._fit_text(400.0, 14)
+	if not cause.tooltip_text.is_empty():
+		return StageStopUITests._fail(m, "a whole reason has no tooltip, got '%s'" % cause.tooltip_text)
+	for shown: Label in [cause, name_label]:
+		if shown.mouse_filter != Control.MOUSE_FILTER_PASS:
+			return StageStopUITests._fail(m, "%s lets its tooltip show" % shown.name)
+	bar._fit_text((bar.get_node("%TextArea") as Control).custom_minimum_size.x, 14)
+	var label := _bar(m[2]).get_node("%BondsLabel") as Label
+	if not label.visible or label.text != "Friendly with Delali and Ebo.\nRival of Kofi." or label.tooltip_text != cases[1][1]:
+		return StageStopUITests._fail(m, "first names on the bar, one sentence on each of the 2 lines, full names in the tooltip: '%s'" % label.text)
+	# Two party members named Efua, the stopped Echo included: the card's short form tells them apart.
+	var twin := _snap(true)
+	twin["data"]["bond_interrupt"]["bonds"] = _phrased([row.call("Efua Sarpong", 3)])
+	(twin["data"]["party_preview"] as Array)[1]["name"] = "Efua Sarpong"
+	(m[1] as RealmShell).set_snapshot(twin)
+	if _said(label) != "Trusted by Efua S.":
+		return StageStopUITests._fail(m, "a shared first name takes the initial, with one full stop: '%s'" % _said(label))
+	(twin["data"]["bond_interrupt"]["bonds"] as Array).append_array(_phrased([row.call("Yaw Darko", -4)]))
+	(m[1] as RealmShell).set_snapshot(twin)
+	if _said(label) != "Trusted by Efua S. Rival of Yaw.":
+		return StageStopUITests._fail(m, "one full stop before the next sentence too: '%s'" % _said(label))
 	var lone := _snap(true)
 	lone["data"]["bond_interrupt"]["bonds"] = []
 	(m[1] as RealmShell).set_snapshot(lone)
-	if label.visible or label.get_parsed_text() != "":
+	if label.visible or _said(label) != "":
 		return StageStopUITests._fail(m, "the line is hidden when the stop has no bonds")
-	var words := _snap(true)
-	words["data"]["bond_interrupt"]["bonds"] = [{ "echo_id": "e1", "name": "Sena", "tier": 4, "tier_name": "Kin", "strength": 80, "bond_type": "friend" }]
-	(m[1] as RealmShell).set_snapshot(words)
-	if label.get_parsed_text() != "Efua's bonds: Sena Kin":
-		return StageStopUITests._fail(m, "the tier word is the row's tier_name as given, got '%s'" % label.get_parsed_text())
 	m[0].free()
 	return { "ok": true }
 
 
+## D-175 P1 to P3 with the Echo's pronouns, and the joining word and button words from the label map and the cta slots.
 static func _t_words() -> Dictionary:
-	StageWhyText.text("ui", "bond_choice_bonds_of")
+	for c: Array in [["fear", "her", "Her nerves are shot."], ["damage", "him", "The ground burned him."], ["both", "his", "Burned, and his nerves are shot."], ["other", "her", ""]]:
+		var got := BondChoiceBar.reason_line(c[0], c[1], c[1])
+		if got != c[2]:
+			return { "ok": false, "error": "%s reason '%s', want '%s'" % [c[0], got, c[2]] }
+	StageWhyText.text("ui", "bond_list_and")
 	var ui: Dictionary = StageWhyText._data["ui"]
-	var old := str(ui.get("bond_choice_bonds_of", ""))
-	if old.is_empty():
-		return { "ok": false, "error": "ui.bond_choice_bonds_of must exist in the label map" }
-	ui["bond_choice_bonds_of"] = "Near {name}:"
+	var old := str(ui.get("bond_list_and", ""))
+	ui["bond_list_and"] = "&"
+	var joined := BondChoiceBar.bonds_line(_phrased([{ "name": "Sena", "tier": 2 }, { "name": "Yaw", "tier": 2 }]))
+	ui["bond_list_and"] = old
 	var m := _shell(Vector2(1280, 720), _snap(true, ["Turn back", "Press on"]))
 	var bar := _bar(m[2])
-	var label_text := (bar.get_node("%BondsLabel") as RichTextLabel).get_parsed_text()
 	var rescue := (bar.get_node("%BackTitle") as Label).text
 	var abandon := (bar.get_node("%KeepTitle") as Label).text
-	ui["bond_choice_bonds_of"] = old
 	m[0].free()
 	var src := FileAccess.get_file_as_string("res://ui/components/BondChoiceBar.gd")
-	if label_text != "Near Efua: Sena Trusted, Yaw Tense, Kweku Friendly" or src.contains("Close to") or src.contains("Go back"):
-		return { "ok": false, "error": "the line must come from ui.bond_choice_bonds_of, got '%s'" % label_text }
+	if joined != "Friendly with Sena & Yaw." or src.contains("Friendly with") or src.contains("Go back"):
+		return { "ok": false, "error": "the words come from the label map and the snapshot: '%s'" % joined }
 	if rescue != "Turn back" or abandon != "Press on":
 		return { "ok": false, "error": "the button words follow the cta slots, got '%s' and '%s'" % [rescue, abandon] }
 	return { "ok": true }
@@ -593,10 +669,10 @@ static func _t_dispatch() -> Dictionary:
 		var c := bar.choices()
 		c.guard_seconds = 0.0
 		var bond: Dictionary = before["data"]["bond_interrupt"]
-		var line := (bar.get_node("%BondsLabel") as RichTextLabel).tooltip_text
+		var line := (bar.get_node("%BondsLabel") as Label).tooltip_text
 		var name_text := str(bond["name"])
-		var expect := BondChoiceBar.bonds_line(name_text, bond["bonds"])
-		if name_text.is_empty() or expect.is_empty() or line != expect or not line.begins_with(StageWhyText.text("ui", "bond_choice_bonds_of").replace("{name}", name_text)):
+		var expect := BondChoiceBar.bonds_line(bond["bonds"])
+		if name_text.is_empty() or expect.is_empty() or line != expect or not line.contains(str((bond["bonds"] as Array)[0]["phrase"])):
 			return StageStopUITests._fail(m, "%s: the bar names the Echo and her close partners from the snapshot: '%s' / '%s'" % [choice, line, expect])
 		var button := c.primary_button() if choice == "abandon" else c.secondary_button()
 		button.pressed.emit()
@@ -632,38 +708,44 @@ static func _t_dispatch() -> Dictionary:
 	return { "ok": true }
 
 
-## Mockup v4 (D-93 e, D-95): the cause line and the small cost line on each button come from data.bond_interrupt and the label map.
+## D-180: the reason line, and one line of costs in words under each title, joined with a middle dot. A cost that does not
+## apply is left out; with none the title stands alone and the buttons keep their size.
 static func _t_costs() -> Dictionary:
+	var ui := func(key: String) -> String: return StageWhyText.text("ui", key)
 	var snap := _snap(true)
-	snap["data"]["bond_interrupt"]["costs"] = { "rescue": { "ase": 6, "ekwan": 1, "tending": 1, "band": "heavy" },
+	snap["data"]["bond_interrupt"]["costs"] = { "rescue": { "ase": 6, "ekwan": 2, "tending": 1, "band": "heavy" },
 		"abandon": { "benched": true, "bond": "thinner" } }
 	var m := _shell(Vector2(1280, 720), snap)
 	var bar := _bar(m[2])
-	var want := { "%CostCoinLabel": "-6", "%CostEkwanLabel": "-1 " + StageWhyText.text("ui", "answer_cost_ekwan"), "%CostRestLabel": StageWhyText.text("ui", "bond_cost_rest"),
-		"%CostSitsOutLabel": StageWhyText.text("ui", "bond_cost_sits_out"), "%CostThinnerLabel": StageWhyText.text("ui", "bond_cost_thinner") }
-	for path: String in want:
-		var l := bar.get_node(path) as Label
-		if l.text != str(want[path]) or not l.is_visible_in_tree():
-			return StageStopUITests._fail(m, "%s shows '%s', want '%s'" % [path, l.text, want[path]])
+	var back_cost := bar.get_node("%BackCost") as Label
+	var keep_cost := bar.get_node("%KeepCost") as Label
+	var want_back := "6 %s · 2 %s · %s" % [ui.call("answer_cost_ase"), ui.call("answer_cost_ekwan"), ui.call("bond_cost_rest")]
+	var want_keep := "%s · %s" % [ui.call("bond_cost_sits_out"), ui.call("bond_cost_thinner")]
+	if back_cost.text != want_back or keep_cost.text != want_keep or not back_cost.is_visible_in_tree() or not keep_cost.is_visible_in_tree():
+		return StageStopUITests._fail(m, "costs '%s' / '%s', want '%s' / '%s'" % [back_cost.text, keep_cost.text, want_back, want_keep])
 	var cause := bar.get_node("%CauseLabel") as Label
-	if cause.text != StageWhyText.text("ui", "bond_cause_damage").replace("{name}", "Efua") or not cause.visible:
+	if cause.text != BondChoiceBar.reason_line("damage", "her", "her") or not cause.visible or cause.text.contains("Efua"):
 		return StageStopUITests._fail(m, "the cause line comes from ui.bond_cause_damage, got '%s'" % cause.text)
-	if (bar.get_node("%InitialLabel") as Label).text != "EF" or not (bar.get_node("%NameLabel") as Label).visible:
-		return StageStopUITests._fail(m, "the mini card shows two initials and the name")
 	var back := bar.choices().secondary_button()
-	if not back.accessibility_name.contains("-6 Ase, " + str(want["%CostEkwanLabel"])) or not back.accessibility_name.begins_with("Go back"):
-		return StageStopUITests._fail(m, "the screen reader name carries the word and the costs: '%s'" % back.accessibility_name)
-	for row: String in ["%BackCostRow", "%KeepCostRow"]:
-		if not _vp(bar.choices().secondary_button()).grow(0.5).encloses(_vp(bar.get_node("%BackCostRow") as Control)) \
-				or not _vp(bar.choices().primary_button()).grow(0.5).encloses(_vp(bar.get_node("%KeepCostRow") as Control)):
+	var keep := bar.choices().primary_button()
+	if back.accessibility_name != "Go back, " + want_back.replace(" · ", ", ") or keep.accessibility_name != "Keep going, " + want_keep.replace(" · ", ", "):
+		return StageStopUITests._fail(m, "the screen reader names carry the word and the costs: '%s' / '%s'" % [back.accessibility_name, keep.accessibility_name])
+	for pair: Array in [[back, back_cost], [keep, keep_cost]]:
+		if not _vp(pair[0]).grow(0.5).encloses(_vp(pair[1])):
 			return StageStopUITests._fail(m, "each cost line sits inside its own button")
+	# D-176: the last Echo. "Path ends" takes the place of "Stays behind".
+	var last := _snap(true)
+	last["data"]["bond_interrupt"]["costs"] = { "rescue": { "ase": 6 }, "abandon": { "benched": false, "ends_path": true, "bond": "none" } }
+	(m[1] as RealmShell).set_snapshot(last)
+	if keep_cost.text != ui.call("bond_cost_path_ends"):
+		return StageStopUITests._fail(m, "an ending path says so: '%s'" % keep_cost.text)
 	var none := _snap(true)
 	none["data"]["bond_interrupt"]["cause"] = "something_new"
 	none["data"]["bond_interrupt"]["costs"] = { "rescue": { "ase": 0, "tending": 0 }, "abandon": { "benched": false, "bond": "none" } }
 	(m[1] as RealmShell).set_snapshot(none)
-	for g: String in ["%CostCoin", "%CostEkwanLabel", "%CostRest", "%CostSitsOut", "%CostThinner"]:
-		if (bar.get_node(g) as Control).visible:
-			return StageStopUITests._fail(m, "%s hides when the cost does not apply" % g)
+	StageStopUITests._settle_layout(m[1])
+	if back_cost.visible or keep_cost.visible or back.size != keep.size or back.size != Vector2(BUTTON_W[1], BUTTON_H[1]):
+		return StageStopUITests._fail(m, "no costs: titles alone, buttons as before: %s %s" % [str(back.size), str(keep.size)])
 	if cause.visible:
 		return StageStopUITests._fail(m, "an unknown cause shows no line")
 	m[0].free()
@@ -704,106 +786,202 @@ static func _t_band() -> Dictionary:
 	return { "ok": true }
 
 
-## Mockup v4: the close line keeps the 80-unit bar. Seven partners do not fit two lines, so whole entries drop into "and N more";
-## a shown entry is never cut. The full line stays in the tooltip and the bar's accessible name.
+## What does not fit 2 lines becomes "and N more" by whole names; the tooltip and the accessible name keep the full line.
+## Mutations: drop the "and N more", or cut a name to fit -> red.
 static func _t_close_trim() -> Dictionary:
 	var snap := _snap(true)
-	var rows: Array = snap["data"]["party_preview"]
-	var names := ["Adwoaa Kwarteng", "Ewurabena Boadu", "Emmanuel Agyapong", "Kwabena Owusu", "Akosua Mensah", "Yaw Darko", "Abena Sarpong"]
 	var bonds: Array = []
-	rows.resize(1)
+	var names := ["Adwoaa Kwarteng", "Ewurabena Boadu", "Emmanuel Agyapong", "Kwabena Owusu", "Akosua Mensah", "Adutwumwaa Darko", "Abena Sarpong"]
 	for i in names.size():
-		rows.append({ "id": "p%d" % i, "name": names[i], "hp": 10, "max_hp": 12, "rank": 1, "calling_origin": "x", "emotional_status": "grounded" })
-		bonds.append({ "echo_id": "p%d" % i, "name": names[i], "tier": 3 if i < 5 else -2, "tier_name": "Trusted" if i < 5 else "Tense", "strength": 70 - i, "bond_type": "friend" if i < 5 else "rival" })
-	rows[0]["bonds"] = bonds
-	rows[0]["bond_tags"] = { "friend": 5, "rival": 2 }
-	rows[0]["bond_levels"] = _levels(5, 2)
-	snap["data"]["bond_interrupt"]["bonds"] = bonds
+		bonds.append({ "echo_id": "p%d" % i, "name": names[i], "tier": [5, 4, 3, 2, 1, -1, -2][i] })
+	snap["data"]["bond_interrupt"]["bonds"] = _phrased(bonds)
 	for size: Vector2 in SIZES:
 		var m := _shell(size, snap)
 		var bar := _bar(m[2])
 		StageStopUITests._settle_layout(m[1])
-		var line := bar.get_node("%BondsLabel") as RichTextLabel
-		var full := BondChoiceBar.bonds_line("Efua", bonds)
-		var shown := line.get_parsed_text()
-		var more := StageWhyText.text("ui", "bond_choice_close_more").split("{n}")[0].strip_edges()
+		var line := bar.get_node("%BondsLabel") as Label
+		var full := BondChoiceBar.bonds_line(bonds)
+		var shown := _said(line)
 		var tag := "%s: " % str(size)
-		if line.get_line_count() > 2 or not shown.contains(more) or line.tooltip_text != full or not bar.accessibility_name.contains(full):
-			return StageStopUITests._fail(m, tag + "two lines at most, the rest as 'and N more', full line in tooltip and name: '%s' (%d lines)" % [shown, line.get_line_count()])
-		var listed := shown.split(" " + more)[0].trim_prefix("Efua's bonds: ").split(", ")
-		for i in listed.size():
-			var full_entry := "%s %s" % [names[i], bonds[i]["tier_name"]]
-			var words: PackedStringArray = str(names[i]).split(" ")
-			var short_entry := "%s %s. %s" % [words[0], words[1].substr(0, 1), bonds[i]["tier_name"]]
-			if listed[i] != full_entry and listed[i] != short_entry:
-				return StageStopUITests._fail(m, tag + "entry %d must be whole, full or with an initial: '%s' of '%s'" % [i, listed[i], shown])
-		var dropped := int(shown.get_slice(" ", shown.get_slice_count(" ") - 2))
-		if dropped < 1 or listed.size() + dropped != names.size():
-			return StageStopUITests._fail(m, tag + "shown entries plus N must count every partner: '%s'" % shown)
-		if _vp(bar).size.y > ShareSize.px({}, "bond_bar_height", size.y, 0.111, 80.0, 80.0) + 0.5:
+		if _lines(line) > 2 or line.tooltip_text != full or not bar.accessibility_name.contains(full):
+			return StageStopUITests._fail(m, tag + "2 lines, full line in tooltip and name: '%s' (%d lines)" % [shown, _lines(line)])
+		var listed := names.filter(func(n: String) -> bool: return shown.contains(n.get_slice(" ", 0))).size()
+		# Seven levels, so the hidden ones differ from the last shown: the count is its own sentence.
+		var more := StageWhyText.text("ui", "bond_choice_close_more_sentence").replace("{n}", str(names.size() - listed))
+		if listed < 1 or listed >= names.size() or not shown.ends_with(" %s." % more):
+			return StageStopUITests._fail(m, tag + "whole names, then '%s': '%s'" % [more, shown])
+		if _vp(bar).size.y > 80.5:
 			return StageStopUITests._fail(m, tag + "the bar keeps its height, got %s" % str(_vp(bar).size.y))
 		m[0].free()
 	return { "ok": true }
 
 
-## D-151: too little room for the full line shortens names ("Emmanuel A.") before it drops people, and the level counts are
-## the last resort. Friend, rival and neutral bonds all read the same way. The full names stay in the tooltip and the name.
+## The longest party names with every P form and the worst cost row: nothing is cut, every partner is named, the text block
+## fits the 80 bar. Below the supported floor (960x540) only the bar height is checked.
 static func _t_short_names() -> Dictionary:
-	var friend := func(id: String, who: String) -> Dictionary: return { "echo_id": id, "name": who, "tier": 3, "tier_name": "Trusted", "strength": 60, "bond_type": "friend" }
-	var rival := { "echo_id": "e2", "name": "Emmanuel Agyapong", "tier": -3, "tier_name": "Resentful", "strength": -55, "bond_type": "rival" }
-	var neutral := { "echo_id": "e3", "name": "Ewurabena Boadu", "tier": -1, "tier_name": "Wary", "strength": -9, "bond_type": "" }
-	var wary := { "echo_id": "e2", "name": "Emmanuel Agyapong", "tier": -2, "tier_name": "Tense", "strength": -40, "bond_type": "rival" }
-	var friends: Array = [friend.call("e2", "Emmanuel Agyapong"), friend.call("e3", "Ewurabena Boadu"), friend.call("e1", "Adwoaa Kwarteng")]
-	var enemy := { "echo_id": "e4", "name": "Kwabena Owusu", "tier": -2, "tier_name": "Tense", "strength": -35, "bond_type": "rival" }
-	var none := {}
-	var full_keep := { "benched": true, "bond": "thinner" }
-	var cases := [
-		# [size, ase, ekwan, bonds, bond levels, text that must show, text that must not show, Keep going costs]
-		[Vector2(1280, 720), 6, 0, [friend.call("e1", "Adwoaa Kwarteng"), rival, friend.call("e3", "Ewurabena Boadu")], _levels(2, 1),
-			["Adwoaa K. Trusted, Emmanuel A. Resentful and 1 more"], [], none],
-		# At 14 px (D-162) two entries need the 1920 column.
-		[Vector2(1920, 1080), 6, 2, [wary, neutral, friend.call("e1", "Adwoaa Kwarteng")], _levels(1, 0),
-			["Emmanuel A. Tense, Ewurabena B. Wary"], [], none],
-		# A form with "Emmanuel A." holds an entry here, so first names alone must not be used to add names.
-		[Vector2(1280, 720), 6, 2, friends, _levels(3, 0), ["Emmanuel A", "more"], ["Emmanuel Trusted"], none],
-		[Vector2(1920, 1080), 6, 2, friends, _levels(3, 0), ["Emmanuel A. Trusted, Ewurabena B. Trusted, Adwoaa K. Trusted"], [], none],
-		# Only the first name fits.
-		[Vector2(960, 540), 6, 0, [friend.call("e1", "Adwoaa Kwarteng"), friend.call("e2", "Emmanuel Agyapong"), friend.call("e3", "Ewurabena Boadu")], _levels(3, 0), ["Adwoaa Trusted and 2 more"], [], none],
-		# The largest price leaves no room for any entry: the level counts.
-		[Vector2(960, 540), 45, 12, [friends[0], friends[1], friends[2], enemy], _levels(3, 1), [EchoCardItem.levels_line(_levels(3, 1))], ["Emmanuel"], none],
-		# Both buttons grow (D-156): at the supported 1280 at least one named bond still shows.
-		[Vector2(1280, 720), 6, 2, [friend.call("e1", "Adwoaa Kwarteng"), rival, friend.call("e3", "Ewurabena Boadu")], _levels(2, 1),
-			["Adwoaa", "Trusted and 2 more"], [], full_keep],
-		[Vector2(1280, 720), 6, 2, friends, _levels(3, 0), ["Emmanuel", "Trusted and 2 more"], [], full_keep],
-		[Vector2(960, 540), 6, 0, friends, _levels(3, 0), [EchoCardItem.levels_line(_levels(3, 0))], ["Emmanuel"], full_keep],
+	var row := func(who: String, tier: int) -> Dictionary: return { "echo_id": who, "name": who, "tier": tier }
+	var sets: Array = [
+		_phrased([row.call("Adutwumwaa Acheampong", 3), row.call("Ewurabena Boadu", 3), row.call("Emmanuel Agyapong", 3)]),
+		_phrased([row.call("Adutwumwaa Acheampong", 2), row.call("Ewurabena Boadu", 2), row.call("Emmanuel Agyapong", -4)]),
 	]
-	for c: Array in cases:
+	for size: Vector2 in SIZES:
+		for bonds: Array in sets:
+			for cause_id: String in ["fear", "damage", "both"]:
+				var snap := _snap(true)
+				var d: Dictionary = snap["data"]["bond_interrupt"]
+				(snap["data"]["party_preview"] as Array)[0]["name"] = "Kwabena Owusu-Ansah"
+				d["name"] = "Kwabena Owusu-Ansah"
+				d["cause"] = cause_id
+				d["bonds"] = bonds
+				d["costs"] = { "rescue": { "ase": 45, "ekwan": 12, "tending": 1 }, "abandon": { "benched": true, "bond": "thinner" } }
+				var m := _shell(size, snap)
+				var bar := _bar(m[2])
+				StageStopUITests._settle_layout(m[1])
+				var shown := _said(bar.get_node("%BondsLabel"))
+				var cause := _said(bar.get_node("%CauseLabel"))
+				var block := (bar.get_node("%TextArea").get_node("TextColumn") as Control).get_combined_minimum_size().y
+				var tag := "%s %s: " % [str(size), cause_id]
+				if _vp(bar).size.y > 80.5:
+					return StageStopUITests._fail(m, tag + "the bar keeps its height: %s '%s' / '%s'" % [str(_vp(bar).size.y), cause, shown])
+				if size.y >= 700.0:
+					var all_named := ["Adutwumwaa", "Ewurabena", "Emmanuel"].all(func(n: String) -> bool: return shown.contains(n))
+					if shown.contains("…") or cause.contains("…") or not all_named or block > 76.5:
+						return StageStopUITests._fail(m, tag + "every partner named in a block of %s: '%s' / '%s'" % [str(block), cause, shown])
+				m[0].free()
+	return { "ok": true }
+
+
+## D-180: the text takes what two equal buttons leave, and both widen together when a cost line needs it.
+static func _t_text_column() -> Dictionary:
+	# [Keep going costs, column floor per size].
+	var cases := [[{}, [200.0, 220.0, 290.0]], [{ "benched": true, "bond": "thinner" }, [120.0, 200.0, 290.0]]]
+	var snap := _snap(true)
+	for case: Array in cases:
+		snap["data"]["bond_interrupt"]["costs"] = { "rescue": { "ase": 6, "tending": 1 }, "abandon": case[0] }
+		for i in SIZES.size():
+			var m := _shell(SIZES[i], snap)
+			var bar := _bar(m[2])
+			var area := bar.get_node("%TextArea") as Control
+			if area.custom_minimum_size.x < case[1][i] or _vp(area).end.x > _vp(bar.choices().secondary_button()).position.x - 7.5:
+				return StageStopUITests._fail(m, "%s: text column %s, want at least %s, clear of the buttons" % [str(SIZES[i]), str(area.custom_minimum_size.x), str(case[1][i])])
+			StageStopUITests._settle_layout(m[1])
+			for pair: Array in [[bar.choices().secondary_button(), "%BackTitle"], [bar.choices().primary_button(), "%KeepTitle"]]:
+				var button := pair[0] as Button
+				var need := (bar.get_node(pair[1]) as Label).get_combined_minimum_size().x + 20.0
+				if button.size.x + 0.5 < need or button.size.y < 48.0:
+					return StageStopUITests._fail(m, "%s: button %s must hold its title (%s) and be 48 high, got %s" % [str(SIZES[i]), button.name, str(need), str(button.size)])
+			m[0].free()
+	return { "ok": true }
+
+
+## Both buttons are one size: the share width, or the longer cost line and its margins. The bar keeps its slot and height.
+static func _t_ekwan_width() -> Dictionary:
+	for i in SIZES.size():
+		var size := SIZES[i]
 		var snap := _snap(true)
-		var rows: Array = snap["data"]["party_preview"]
-		rows[0]["name"] = "Ekow Boateng"
-		rows[0]["bonds"] = c[3]
-		rows[0]["bond_levels"] = c[4]
-		var d: Dictionary = snap["data"]["bond_interrupt"]
-		d["name"] = "Ekow Boateng"
-		d["bonds"] = c[3]
-		d["costs"] = { "rescue": { "ase": c[1], "ekwan": c[2], "tending": 1 }, "abandon": c[7] }
-		var m := _shell(c[0], snap)
+		var m := _shell(size, snap)
 		var bar := _bar(m[2])
-		var line := bar.get_node("%BondsLabel") as RichTextLabel
-		var shown := line.get_parsed_text()
-		var full := BondChoiceBar.bonds_line("Ekow Boateng", c[3])
-		var tag := "%s cost %d/%d: " % [str(c[0]), c[1], c[2]]
-		for want: String in c[5]:
-			if not shown.contains(want):
-				return StageStopUITests._fail(m, tag + "want '%s' in '%s' (column %s)" % [want, shown, str(line.custom_minimum_size.x)])
-		if c[6] == ["Emmanuel"] and shown != c[5][0]:
-			return StageStopUITests._fail(m, tag + "the counts alone, friend levels first: '%s' in '%s'" % [c[5][0], shown])
-		for unwanted: String in c[6]:
-			if shown.contains(unwanted):
-				return StageStopUITests._fail(m, tag + "do not want '%s' in '%s'" % [unwanted, shown])
-		if line.get_line_count() > 2 or line.tooltip_text != full or not bar.accessibility_name.contains(full) or _vp(bar).size.y > 80.5:
-			return StageStopUITests._fail(m, tag + "two lines in an 80 bar, the full names in the tooltip and the accessible name: '%s' / '%s'" % [shown, line.tooltip_text])
+		var back := bar.choices().secondary_button()
+		var keep := bar.choices().primary_button()
+		var bar_size := bar.size
+		var both := { "benched": true, "bond": "thinner" }
+		var widths: Array = []
+		for cost: Array in [[6, 0, both], [45, 12, both], [6, 0, {}]]:
+			var next := snap.duplicate(true)
+			next["data"]["bond_interrupt"]["costs"] = { "rescue": { "ase": cost[0], "ekwan": cost[1], "tending": 1 }, "abandon": cost[2] }
+			(m[1] as RealmShell).set_snapshot(next)
+			var want: float = BUTTON_W[i]
+			for name: String in ["%BackCost", "%KeepCost"]:
+				var label := bar.get_node(name) as Label
+				var text_w := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
+				# At least 10 units on each side of the longest cost line.
+				want = maxf(want, ceilf(text_w + 20.0))
+			widths.append(back.custom_minimum_size.x)
+			if back.custom_minimum_size != keep.custom_minimum_size or absf(back.custom_minimum_size.x - want) > 0.5 or bar.size != bar_size:
+				return StageStopUITests._fail(m, "%s cost %s: buttons %s / %s, want %s, bar %s" % [str(size), str(cost), str(back.custom_minimum_size), str(keep.custom_minimum_size), str(want), str(bar.size)])
+		# The 154 buttons of the narrow size must widen, or this test proves nothing.
+		if size.y < 600.0 and widths[0] <= widths[2]:
+			return StageStopUITests._fail(m, "%s: the long cost line must widen the buttons: %s" % [str(size), str(widths)])
 		m[0].free()
+	return { "ok": true }
+
+
+## The name shortens by whole word, the reason stays one whole line, nothing ends in an ellipsis and the bar keeps its 80 height.
+static func _t_cause_whole_words() -> Dictionary:
+	var line := BondChoiceBar.reason_line("both", "her", "her")
+	for size: Vector2 in SIZES:
+		var snap := _snap(true)
+		(snap["data"]["party_preview"] as Array)[0]["name"] = "Emmanuel Agyapong-Boadu Kwarteng"
+		snap["data"]["bond_interrupt"]["name"] = "Emmanuel Agyapong-Boadu Kwarteng"
+		snap["data"]["bond_interrupt"]["cause"] = "both"
+		var m := _shell(size, snap)
+		var bar := _bar(m[2])
+		var cause := bar.get_node("%CauseLabel") as Label
+		var who := bar.get_node("%NameLabel") as Label
+		var room := (bar.get_node("%TextArea") as Control).custom_minimum_size.x
+		var tag := "at %s: " % str(size)
+		for label: Label in [cause, who]:
+			var width := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
+			if label.text.contains("…") or width > room + 0.5:
+				return StageStopUITests._fail(m, tag + "'%s' must fit the %s column by whole words" % [label.text, str(room)])
+		if cause.text != line or not who.text.begins_with("Emmanuel") or not bar.accessibility_name.contains(line):
+			return StageStopUITests._fail(m, tag + "the whole reason and a whole-word name: '%s' / '%s'" % [cause.text, who.text])
+		if _vp(bar).size.y > 80.5:
+			return StageStopUITests._fail(m, tag + "the bar keeps its 80 height, got %s" % str(_vp(bar).size.y))
+		m[0].free()
+	return { "ok": true }
+
+
+## ANSWERS #89: the live text equals the approved set in the fixture, key for key.
+## Mutation: change one letter of any wired line -> red.
+static func _t_approved_copy() -> Dictionary:
+	var fx: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/BondApprovedCopy.json"))
+	if not (fx is Dictionary):
+		return { "ok": false, "error": "fixture does not parse" }
+	var want: Dictionary = fx
+	want.erase("_status")
+	var live := {}
+	for key: String in ["bond_cause_damage", "bond_cause_fear", "bond_cause_both", "answer_bond_apart", "answer_bond_closer", "answer_cost_none",
+			"answer_cost_ase", "answer_cost_ekwan", "answer_fear", "bond_cost_rest", "bond_cost_sits_out", "bond_cost_thinner", "bond_cost_path_ends",
+			"resolve_bond_pair", "resolve_bond_a11y", "resolve_bond_a11y_same", "advance_waiting", "advance_rest_here", "pill_needs_help", "pill_out",
+			"popover_bonds_title", "resolve_bonds_title", "popover_why_title", "popover_close", "close_why", "bond_list_and",
+			"bond_choice_close_more"]:
+		live[key] = StageWhyText.text("ui", key)
+	for key: String in StageBondInterrupt.ANSWER_LINES:
+		live["line_" + key] = StageBondInterrupt.ANSWER_LINES[key]
+	for key: String in BondService.REASON_WORDS:
+		live["reason_" + key] = BondService.REASON_WORDS[key]
+	for key: String in BondService.LEFT_BEHIND_WORDS:
+		live["left_behind_" + key] = BondService.LEFT_BEHIND_WORDS[key]
+	for key: String in BondService.RITE_FALLOUT_WORDS:
+		live["rite_" + key] = BondService.RITE_FALLOUT_WORDS[key]
+	for tier in range(-5, 6):
+		if tier != 0:
+			live["phrase_" + BondService.get_tier_name(tier).to_lower()] = BondService.get_tier_phrase(tier)
+	live["unknown_echo"] = BondService._display_name({}, "nobody")
+	live["rescue_lost_name"] = PayoutCausePresentation.row_name("rescue_lost", "")
+	live["rescue_lost_tooltip"] = PayoutCausePresentation.tooltip("rescue_lost", { "lost_ase": 5, "lost_ekwan": 2 }, "stage")
+	live["all_benched_line"] = CarriedHomePresentation.ALL_BENCHED_LINE
+	live["all_benched_banner"] = CarriedHomePresentation.RETREAT_TITLE
+	live["thread_marked_line"] = CarriedHomePresentation.THREAD_MARKED_LINE
+	var rt := StageBondInterruptTests._rt_c5(2, [[0, 1, 50]])
+	var actions: Dictionary = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)["actions"]
+	for choice: String in ["rescue", "abandon"]:
+		live["choice_" + choice] = (actions.get("cta.bond_" + choice, {}) as Dictionary).get("label", "")
+	var section := (load("res://ui/components/BondsSection.tscn") as PackedScene).instantiate()
+	for label: Label in section.find_children("*", "Label", true, false):
+		if label.text == str(want.get("no_bonds", "")):
+			live["no_bonds"] = label.text
+	section.free()
+	for key: String in want.keys() + live.keys():
+		if want.get(key) != live.get(key):
+			return { "ok": false, "error": "%s is '%s', approved '%s'" % [key, str(live.get(key)), str(want.get(key))] }
+	# {them} follows the gender of the abandoned Echo.
+	var bonds: Array = BondService.apply_marks([], [{ "a": "s", "b": "x", "mark": BondService.left_behind_mark("x") }])
+	for row: Array in [["male", "him"], ["female", "her"]]:
+		var got: Array = BondService.left_behind_lines(bonds, "x", [{ "id": "x", "name": "Kofi", "gender": row[0] }])
+		if got != [{ "dir": "was", "text": str(want["left_behind_was"]).replace("{them}", row[1]) }]:
+			return { "ok": false, "error": "%s was-line: %s" % [row[0], str(got)] }
 	return { "ok": true }
 
 
@@ -831,197 +1009,6 @@ static func _t_rest_here() -> Dictionary:
 	if adv.text != StageWhyText.text("ui", "advance_waiting"):
 		return StageStopUITests._fail(m, "a waiting stop still reads Waiting, got '%s'" % adv.text)
 	m[0].free()
-	return { "ok": true }
-
-
-## Jeff: the buttons took more than half the bar. The mockup text column is 186 at 1280 (230 wide block minus the 36 square and 8 gap).
-## The buttons stay wide enough for the widest cost row, and the bonds line shows at least the first two entries of five.
-static func _t_text_column() -> Dictionary:
-	# [Keep going costs, column floor per size]. With both costs Keep going grows (D-156) and the column narrows.
-	var cases := [[{}, [150.0, 186.0, 280.0]], [{ "benched": true, "bond": "thinner" }, [125.0, 204.0, 300.0]]]
-	var snap := _snap(true)
-	snap["data"]["bond_interrupt"]["costs"] = { "rescue": { "ase": 6, "tending": 1 }, "abandon": { "benched": true, "bond": "thinner" } }
-	var rows: Array = snap["data"]["party_preview"]
-	var bonds: Array = _stop_bonds()
-	bonds.append({ "echo_id": "e4", "name": "Yaa", "tier": 1, "tier_name": "Familiar", "strength": 12, "bond_type": "neutral" })
-	bonds.append({ "echo_id": "e5", "name": "Ama", "tier": -1, "tier_name": "Wary", "strength": -9, "bond_type": "" })
-	snap["data"]["bond_interrupt"]["bonds"] = bonds
-	rows[0]["bond_levels"] = _levels(2, 1)
-	for case: Array in cases:
-		snap["data"]["bond_interrupt"]["costs"]["abandon"] = case[0]
-		for i in SIZES.size():
-			var m := _shell(SIZES[i], snap)
-			var bar := _bar(m[2])
-			var label := bar.get_node("%BondsLabel") as RichTextLabel
-			var tag := "at %s: " % str(SIZES[i])
-			if label.custom_minimum_size.x < case[1][i]:
-				return StageStopUITests._fail(m, tag + "text column %s, want at least %s" % [str(label.custom_minimum_size.x), str(case[1][i])])
-			for pair: Array in [[bar.choices().secondary_button(), "%BackCostRow", "%BackTitle"], [bar.choices().primary_button(), "%KeepCostRow", "%KeepTitle"]]:
-				var button := pair[0] as Button
-				var inner := button.size.x - 16.0
-				var need := maxf((bar.get_node(pair[1]) as Control).get_combined_minimum_size().x, (bar.get_node(pair[2]) as Control).get_combined_minimum_size().x + 24.0)
-				if inner + 0.5 < need or button.size.y < 48.0:
-					return StageStopUITests._fail(m, tag + "button %s inner %s must hold its widest row %s, height %s" % [button.name, str(inner), str(need), str(button.size.y)])
-			if label.get_parsed_text().find("Sena Trusted") < 0 or (i > 0 and label.get_parsed_text().find("Yaw Tense") < 0) or label.get_line_count() > 2:
-				return StageStopUITests._fail(m, tag + "the first entries show on at most 2 lines: '%s'" % label.get_parsed_text())
-			m[0].free()
-	return { "ok": true }
-
-
-## Each button is the share width, or its cost row and margins when those need more. The bar keeps its slot and height, and a
-## later stop with a small price has the share width again. "Stays behind" + "Thinner" makes Keep going grow below 1920.
-static func _t_ekwan_width() -> Dictionary:
-	for i in SIZES.size():
-		var size := SIZES[i]
-		var widths: Array = []
-		var snap := _snap(true)
-		snap["data"]["bond_interrupt"]["bonds"] = _stop_bonds()
-		var m := _shell(size, snap)
-		var bar := _bar(m[2])
-		var back := bar.choices().secondary_button()
-		var keep := bar.choices().primary_button()
-		var both := { "benched": true, "bond": "thinner" }
-		for cost: Array in [[6, 0, both], [6, 2, both], [45, 12, both], [6, 0, {}], [6, 0, both]]:
-			var next := snap.duplicate(true)
-			next["data"]["bond_interrupt"]["costs"] = { "rescue": { "ase": cost[0], "ekwan": cost[1], "tending": 1 }, "abandon": cost[2] }
-			(m[1] as RealmShell).set_snapshot(next)
-			widths.append([back.custom_minimum_size.x, keep.custom_minimum_size.x, bar.size])
-			var tag := "%s cost %s: " % [str(size), str(cost)]
-			for pair: Array in [[back, "%BackCostRow"], [keep, "%KeepCostRow"]]:
-				var button := pair[0] as Button
-				var row := bar.get_node(pair[1]) as Control
-				# 16 = the two 8-unit margins of the button content.
-				var want := maxf(BUTTON_W[i], ceilf(row.get_combined_minimum_size().x) + 16.0)
-				if absf(button.custom_minimum_size.x - want) > 0.5:
-					return StageStopUITests._fail(m, tag + "%s is %s, want %s for a row of %s" % [pair[1], str(button.custom_minimum_size.x), str(want), str(row.get_combined_minimum_size().x)])
-			if bar.size != widths[0][2]:
-				return StageStopUITests._fail(m, tag + "the bar stays as it was: %s" % str(widths))
-		# The large price and the two Keep going costs must need growth below 1920, or this test proves nothing.
-		var grows := size.y < 1000.0
-		if widths[4] != widths[0] or (grows and widths[2][0] <= widths[0][0]) or (grows and widths[0][1] <= widths[3][1]) \
-				or absf(widths[3][1] - BUTTON_W[i]) > 0.5:
-			return StageStopUITests._fail(m, "%s: a button grows only when its costs need it: %s" % [str(size), str(widths)])
-		m[0].free()
-	return { "ok": true }
-
-
-## D-156: the fallback line shows the most whole level groups on one line, then "and N more" for the bonds not shown.
-static func _t_fallback_levels() -> Dictionary:
-	var group := func(tier: int, n: int) -> Dictionary: return { "tier_name": BondService.get_tier_name(tier), "count": n }
-	var more := func(n: int) -> String: return " " + StageWhyText.text("ui", "bond_choice_close_more").replace("{n}", str(n))
-	var line := func(groups: Array) -> String: return EchoCardItem.levels_line(groups)
-	var mixed: Array = [group.call(5, 2), group.call(3, 1), group.call(-5, 1), group.call(-2, 3)]
-	var cases := [
-		# [name, groups, the text that must show at a width just wide enough for it]
-		["friend only", [group.call(3, 2)], line.call([group.call(3, 2)])],
-		["rival only, two levels", [group.call(-5, 1), group.call(-2, 3)], line.call([group.call(-5, 1), group.call(-2, 3)])],
-		["all groups", mixed, line.call(mixed)],
-		["two of four groups", mixed, line.call(mixed.slice(0, 2)) + more.call(4)],
-		["one of four groups", mixed, line.call(mixed.slice(0, 1)) + more.call(5)],
-	]
-	var m := _shell(Vector2(1280, 720), _snap(true))
-	var bar := _bar(m[2])
-	var label := bar.get_node("%BondsLabel") as RichTextLabel
-	var font := label.get_theme_font("normal_font")
-	var px := label.get_theme_font_size("normal_font_size")
-	for c: Array in cases:
-		bar.set("_own_levels", c[1])
-		var width := font.get_string_size(c[2], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 2.0
-		var got := str(bar.call("_fallback_counts", width))
-		if got != c[2]:
-			return StageStopUITests._fail(m, "%s: '%s', want '%s'" % [c[0], got, c[2]])
-	bar.set("_own_levels", mixed)
-	var narrow := str(bar.call("_fallback_counts", 10.0))
-	if narrow != line.call(mixed.slice(0, 1)) + more.call(5):
-		return StageStopUITests._fail(m, "a column too narrow for any group still shows the first one: '%s'" % narrow)
-	m[0].free()
-	return { "ok": true }
-
-
-## The cause line under a long name used to end in "h…". It now shortens the name by whole word ("The ground burned Emmanuel A.")
-## inside the text column, the bar keeps its 80 height, and the full text stays in the tooltip and the accessible name. At 960x540,
-## below the supported floor, the cause line alone may end in an ellipsis (D-156).
-static func _t_cause_whole_words() -> Dictionary:
-	var line := BondChoiceBar.cause_line("damage", "Emmanuel Agyapong")
-	if BondChoiceBar.cause_line("damage", "Emmanuel A.") != line.replace("Emmanuel Agyapong.", "Emmanuel A."):
-		return { "ok": false, "error": "a shortened name must end the line with one full stop: %s" % BondChoiceBar.cause_line("damage", "Emmanuel A.") }
-	for size: Vector2 in SIZES:
-		var snap := _snap(true)
-		(snap["data"]["party_preview"] as Array)[0]["name"] = "Emmanuel Agyapong"
-		snap["data"]["bond_interrupt"]["name"] = "Emmanuel Agyapong"
-		var m := _shell(size, snap)
-		var bar := _bar(m[2])
-		var cause := bar.get_node("%CauseLabel") as Label
-		var who := bar.get_node("%NameLabel") as Label
-		var room := (bar.get_node("%BondsLabel") as Control).custom_minimum_size.x
-		var tag := "at %s: " % str(size)
-		for label: Label in ([who] if size.y < 600.0 else [cause, who]):
-			var width := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
-			if label.text.contains("…") or width > room + 0.5 or not label.text.contains("Emmanuel") or (label.text.contains("Agyap") and label.text.contains("Agyapon") and not label.text.contains("Agyapong")):
-				return StageStopUITests._fail(m, tag + "'%s' must fit the %s column by whole words" % [label.text, str(room)])
-		var cut := cause.text != line
-		if (cut and cause.tooltip_text != line) or (not cut and cause.tooltip_text != "") or not bar.accessibility_name.contains(line):
-			return StageStopUITests._fail(m, tag + "the full text stays in the tooltip when shortened and always in the accessible name: '%s'" % cause.tooltip_text)
-		if size.y < 600.0 and not cut:
-			return StageStopUITests._fail(m, tag + "the 960 column is narrower than the full cause line, so it must shorten: '%s'" % cause.text)
-		if _vp(bar).size.y > 80.5:
-			return StageStopUITests._fail(m, tag + "the bar keeps its 80 height, got %s" % str(_vp(bar).size.y))
-		m[0].free()
-	var short := _shell(Vector2(1280, 720), _snap(true))
-	var plain := _bar(short[2]).get_node("%CauseLabel") as Label
-	if plain.text != BondChoiceBar.cause_line("damage", "Efua") or plain.tooltip_text != "":
-		return StageStopUITests._fail(short, "a short name is left whole: '%s'" % plain.text)
-	short[0].free()
-	return { "ok": true }
-
-
-## ANSWERS #89: the live text equals the approved set in the fixture, key for key.
-## Mutation: change one letter of any wired line -> red.
-static func _t_approved_copy() -> Dictionary:
-	var fx: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/BondApprovedCopy.json"))
-	if not (fx is Dictionary):
-		return { "ok": false, "error": "fixture does not parse" }
-	var want: Dictionary = fx
-	want.erase("_status")
-	var live := {}
-	for key: String in ["bond_cause_damage", "bond_cause_fear", "bond_cause_both", "answer_bond_apart", "answer_bond_closer", "answer_cost_none",
-			"answer_cost_ekwan", "answer_fear", "bond_cost_rest", "bond_cost_sits_out", "bond_cost_thinner",
-			"resolve_bond_pair", "resolve_bond_a11y", "resolve_bond_a11y_same", "advance_waiting", "advance_rest_here", "pill_needs_help", "pill_out",
-			"popover_bonds_title", "resolve_bonds_title", "popover_why_title", "popover_close", "close_why", "bond_choice_bonds_of",
-			"bond_choice_close_more"]:
-		live[key] = StageWhyText.text("ui", key)
-	for key: String in StageBondInterrupt.ANSWER_LINES:
-		live["line_" + key] = StageBondInterrupt.ANSWER_LINES[key]
-	for key: String in BondService.REASON_WORDS:
-		live["reason_" + key] = BondService.REASON_WORDS[key]
-	for key: String in BondService.LEFT_BEHIND_WORDS:
-		live["left_behind_" + key] = BondService.LEFT_BEHIND_WORDS[key]
-	for key: String in BondService.RITE_FALLOUT_WORDS:
-		live["rite_" + key] = BondService.RITE_FALLOUT_WORDS[key]
-	live["unknown_echo"] = BondService._display_name({}, "nobody")
-	live["rescue_lost_name"] = PayoutCausePresentation.row_name("rescue_lost", "")
-	live["rescue_lost_tooltip"] = PayoutCausePresentation.tooltip("rescue_lost", { "lost_ase": 5, "lost_ekwan": 2 }, "stage")
-	live["all_benched_line"] = CarriedHomePresentation.ALL_BENCHED_LINE
-	live["all_benched_banner"] = CarriedHomePresentation.RETREAT_TITLE
-	live["thread_marked_line"] = CarriedHomePresentation.THREAD_MARKED_LINE
-	var rt := StageBondInterruptTests._rt_c5(2, [[0, 1, 50]])
-	var actions: Dictionary = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)["actions"]
-	for choice: String in ["rescue", "abandon"]:
-		live["choice_" + choice] = (actions.get("cta.bond_" + choice, {}) as Dictionary).get("label", "")
-	var section := (load("res://ui/components/BondsSection.tscn") as PackedScene).instantiate()
-	for label: Label in section.find_children("*", "Label", true, false):
-		if label.text == str(want.get("no_bonds", "")):
-			live["no_bonds"] = label.text
-	section.free()
-	for key: String in want.keys() + live.keys():
-		if want.get(key) != live.get(key):
-			return { "ok": false, "error": "%s is '%s', approved '%s'" % [key, str(live.get(key)), str(want.get(key))] }
-	# {them} follows the gender of the abandoned Echo.
-	var bonds: Array = BondService.apply_marks([], [{ "a": "s", "b": "x", "mark": BondService.left_behind_mark("x") }])
-	for row: Array in [["male", "him"], ["female", "her"]]:
-		var got: Array = BondService.left_behind_lines(bonds, "x", [{ "id": "x", "name": "Kofi", "gender": row[0] }])
-		if got != [{ "dir": "was", "text": str(want["left_behind_was"]).replace("{them}", row[1]) }]:
-			return { "ok": false, "error": "%s was-line: %s" % [row[0], str(got)] }
 	return { "ok": true }
 
 
@@ -1072,6 +1059,7 @@ static func _t_line_14() -> Dictionary:
 	var bonds: Array = []
 	for who: String in ["Emmanuel Agyapong", "Ewurabena Boadu", "Adwoaa Kwarteng"]:
 		bonds.append({ "echo_id": who, "name": who, "tier": 3, "tier_name": "Trusted", "strength": 60, "bond_type": "friend" })
+	_phrased(bonds)
 	rows[0]["bonds"] = bonds
 	rows[0]["bond_levels"] = _levels(3, 0)
 	var d: Dictionary = snap["data"]["bond_interrupt"]
@@ -1080,12 +1068,13 @@ static func _t_line_14() -> Dictionary:
 	d["costs"] = { "rescue": { "ase": 6, "ekwan": 2, "tending": 1 }, "abandon": { "benched": true, "bond": "thinner" } }
 	var m := _shell(Vector2(1280, 720), snap)
 	var bar := _bar(m[2])
-	var line := bar.get_node("%BondsLabel") as RichTextLabel
-	var shown := line.get_parsed_text()
-	if line.get_theme_font_size("normal_font_size") != 14 or line.get_theme_font_size("bold_font_size") != 14:
-		return StageStopUITests._fail(m, "the bonds line is 14")
-	if not shown.contains("Emmanuel") or not line.text.contains("[b]") or line.get_line_count() > 2 or absf(bar.size.y - 80.0) > 0.5:
-		return StageStopUITests._fail(m, "a named bond in an 80 bar: '%s', %d lines, height %s" % [shown, line.get_line_count(), str(bar.size.y)])
+	var line := bar.get_node("%BondsLabel") as Label
+	var shown := _said(line)
+	if line.get_theme_font_size("font_size") != 14:
+		return StageStopUITests._fail(m, "the bonds line is 14 at 720")
+	var block := (bar.get_node("%TextArea").get_node("TextColumn") as Control).get_combined_minimum_size().y
+	if not shown.contains("Emmanuel") or _lines(line) > 2 or block > 76.5 or absf(bar.size.y - 80.0) > 0.5:
+		return StageStopUITests._fail(m, "a named bond in an 80 bar: '%s', %d lines, block %s, height %s" % [shown, _lines(line), str(block), str(bar.size.y)])
 	m[0].free()
 	return { "ok": true }
 
@@ -1096,11 +1085,11 @@ static func _t_spoken() -> Dictionary:
 	var m := _shell(Vector2(1280, 720), snap)
 	var screen := m[2] as StageExploreScreen
 	var bar := _bar(screen)
-	var cause := BondChoiceBar.cause_line("damage", "Efua")
+	var cause := BondChoiceBar.reason_line("damage", "her", "her")
 	for button: Button in [bar.choices().secondary_button(), bar.choices().primary_button()]:
 		if not button.accessibility_description.contains("Efua") or not button.accessibility_description.contains(cause):
 			return StageStopUITests._fail(m, "each button says who and why: '%s'" % button.accessibility_description)
-	if not bar.choices().secondary_button().accessibility_name.contains("-6 Ase"):
+	if not bar.choices().secondary_button().accessibility_name.contains("6 Ase"):
 		return StageStopUITests._fail(m, "the cost is spoken with Ase: '%s'" % bar.choices().secondary_button().accessibility_name)
 	var bond_line := screen.get_node("%BondNotice").get_node("%NoticeLabel") as Label
 	var chip := (m[1] as RealmShell).get_node("%CoinChip") as RisingChip

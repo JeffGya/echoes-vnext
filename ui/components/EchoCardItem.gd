@@ -46,6 +46,7 @@ const _WAIT_INK := Color(0.239, 0.157, 0.09, 1.0)
 @onready var companion_tag: Label    = %CompanionTag
 @onready var _stop_glyph: TextureRect = %StopGlyph
 @onready var _wait_ring: Panel = %WaitRing
+var _row_floor := 0.0
 @onready var _party_glyph_slot: Control = %PartyGlyphSlot
 @onready var party_label: Label = %PartyLabel
 @onready var _token_disc: Panel = %TokenDisc
@@ -293,6 +294,9 @@ func _fit_row() -> void:
 		on_name = first_w + float(_name_row.get_theme_constant("separation")) + _help_pill_name.get_combined_minimum_size().x <= room
 	_help_pill.visible = beside
 	_help_pill_name.visible = on_name
+	# What a taller name row takes, the status row gives back (tags are hidden with this pill), so the card keeps its height.
+	var taken := maxf(0.0, _help_pill_name.get_combined_minimum_size().y - name_label.get_combined_minimum_size().y) if on_name else 0.0
+	_status_row.custom_minimum_size.y = maxf(0.0, _row_floor - taken)
 	# Friend and rival are equal: every present tag shows, or none does. The count stays in the tooltip and the accessible name.
 	var show_tags := false
 	if measured and not tags_hidden_by_pill(pill_kind) and (friends or rivals):
@@ -395,6 +399,7 @@ func set_out_px(text_px: int, icon_px: float, drop_px: float) -> void:
 	_help_pill_name_label.add_theme_font_size_override("font_size", text_px)
 	_out_pill_icon.custom_minimum_size = Vector2(icon_px, icon_px)
 	out_drop_px = drop_px
+	_hold_row_height()
 	_hold_out_drop()
 
 
@@ -409,11 +414,26 @@ func _hold_out_drop() -> void:
 		position.y = want
 
 
-## Tag text size in px (a share of the logical height, set by RealmShell).
-func set_bond_tag_text_px(px: int) -> void:
+## Tag text and icon size in px (a share of the logical height, set by RealmShell).
+func set_bond_tag_px(px: int, icon_px: float) -> void:
 	_friend_tag_label.add_theme_font_size_override("font_size", px)
 	_rival_tag_label.add_theme_font_size_override("font_size", px)
+	for tag: Control in [_friend_tag, _rival_tag]:
+		(tag.find_children("*", "TextureRect", true, false)[0] as Control).custom_minimum_size = Vector2(icon_px, icon_px)
+		# 3 px above and below the icon, so it does not fill its chip.
+		tag.custom_minimum_size.y = icon_px + 6.0
+	_hold_row_height()
 	_fit_row()
+
+
+## The status row keeps one height, chip shown or not, so a card does not grow when a tag or a pill appears. 24 holds the
+## largest tag (18 icon) and keeps the card at 76.
+func _hold_row_height() -> void:
+	var tallest := 24.0
+	for chip: Control in [_friend_tag, _rival_tag, _out_pill, _help_pill]:
+		tallest = maxf(tallest, chip.get_combined_minimum_size().y)
+	_row_floor = tallest
+	_status_row.custom_minimum_size.y = tallest
 
 
 func stop_glyph_rect() -> Rect2:
@@ -776,8 +796,6 @@ func setup(actor: Dictionary) -> void:
 	_actor_id = str(actor.get("id", ""))
 	var name_str := str(actor.get("name", "?"))
 	_full_name = name_str
-	# A smaller pill must not shorten the card: the row keeps the height of the status word even when the word is hidden.
-	_status_row.custom_minimum_size.y = status_label.get_combined_minimum_size().y
 	name_label.text     = name_str
 	_fit_name()
 	portrait_label.text = name_str.substr(0, 2).to_upper()

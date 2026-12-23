@@ -424,8 +424,14 @@ static func _t_shares() -> Dictionary:
 		var drop := clampf(roundf(0.0069 * h), 4.0, 8.0)
 		var icon := (out.get_node("%OutPillIcon") as Control).custom_minimum_size.x
 		var text := (out.get_node("%OutPillLabel") as Label).get_theme_font_size("font_size")
-		if absf(out.out_drop_px - drop) > 0.01 or icon != 14.0 or text != 12:
-			return StageStopUITests._fail(m, "at %s: drop %s (want %s), icon %s, text %s" % [str(size), str(out.out_drop_px), str(drop), str(icon), str(text)])
+		var want_icon: float = [15.0, 18.0, 18.0][i]
+		var want_text := 12
+		var tag_icon := (out.get_node("%FriendTagIcon") as Control).custom_minimum_size.x
+		var rival_icon := (out.get_node("%RivalTagIcon") as Control).custom_minimum_size.x
+		var tag_text := (out.get_node("%FriendTagLabel") as Label).get_theme_font_size("font_size")
+		if absf(out.out_drop_px - drop) > 0.01 or icon != want_icon or text != want_text or tag_icon != want_icon \
+				or rival_icon != want_icon or tag_text != 14:
+			return StageStopUITests._fail(m, "at %s: drop %s (want %s), pill icon %s text %s, tag icons %s %s text %s" % [str(size), str(out.out_drop_px), str(drop), str(icon), str(text), str(tag_icon), str(rival_icon), str(tag_text)])
 		m[0].free()
 	var src := FileAccess.get_file_as_string("res://ui/shells/RealmShell.gd")
 	if not src.contains("\"out_card_drop\"") or not src.contains("\"out_pill_icon\""):

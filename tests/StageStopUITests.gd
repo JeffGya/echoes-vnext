@@ -16,6 +16,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("stage_stop_ui/glyph_on_named_card_for_all_seven_kinds", Callable(StageStopUITests, "_t_glyph_per_kind"))
 	runner.register_test("stage_stop_ui/glyph_matches_by_id_when_names_repeat", Callable(StageStopUITests, "_t_glyph_by_id"))
 	runner.register_test("stage_stop_ui/glyph_on_party_card_when_no_echo_named", Callable(StageStopUITests, "_t_party_glyph_alone"))
+	runner.register_test("stage_stop_ui/echo_card_glyph_and_tags_have_room", Callable(StageStopUITests, "_t_echo_glyph_and_tag_room"))
 	runner.register_test("stage_stop_ui/no_mark_without_a_stop_kind", Callable(StageStopUITests, "_t_no_mark_without_kind"))
 	runner.register_test("stage_stop_ui/why_card_has_no_digit_and_no_id", Callable(StageStopUITests, "_t_why_card_clean"))
 	runner.register_test("stage_stop_ui/why_card_unknown_token_shows_nothing", Callable(StageStopUITests, "_t_why_unknown_token"))
@@ -187,6 +188,36 @@ static func _t_party_glyph_alone() -> Dictionary:
 		and card.custom_minimum_size.x >= 48.0 and card.custom_minimum_size.y >= 48.0
 	m[0].free()
 	return { "ok": ok, "error": "the party card must hold the glyph alone, at least 48 x 48" }
+
+
+## An Echo's own card draws a larger stop glyph inside the card and stays 76 high; a bond tag keeps room around its icon.
+## Mutations: give the Echo card the party glyph size, or drop the tag chip's minimum height -> red.
+static func _t_echo_glyph_and_tag_room() -> Dictionary:
+	var glyphs := [28.0, 36.0, 46.0]
+	for i in 3:
+		var size: Vector2 = [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)][i]
+		var snap := _party_snap("capacity_spent", "Echo 1", 3)
+		# A real path card has a health bar, which makes it 76 high.
+		for row: Dictionary in snap["data"]["party_preview"]:
+			row.merge({ "hp": 10, "max_hp": 12 })
+		(snap["data"]["party_preview"] as Array)[0]["bond_tags"] = { "friend": 2 }
+		var m := BondChoiceBarUITests._shell(size, snap)
+		var shell := m[1] as RealmShell
+		_settle_layout(shell)
+		var holder := _cards(shell)[1] as EchoCardItem
+		var glyph := holder.stop_glyph_rect()
+		if not holder.has_stop_glyph() or glyph.size.x != glyphs[i] or not holder.get_global_rect().encloses(glyph) or absf(holder.size.y - 76.0) > 0.5:
+			return _fail(m, "%s: glyph %s, want %s inside a 76 card %s" % [str(size), str(glyph), str(glyphs[i]), str(holder.size)])
+		var card := _cards(shell)[0] as EchoCardItem
+		var tag := card.get_node("%FriendTag") as Control
+		var icon := tag.find_children("*", "TextureRect", true, false)[0] as Control
+		if tag.custom_minimum_size.y < icon.custom_minimum_size.y + 6.0:
+			return _fail(m, "%s: the tag %s must leave room around its icon %s" % [str(size), str(tag.custom_minimum_size.y), str(icon.custom_minimum_size.y)])
+		# A 960 card has no room for tags beside the status word.
+		if size.y >= 700.0 and not tag.visible:
+			return _fail(m, "%s: a card with no pill shows its tag, card %s" % [str(size), str(card.size)])
+		m[0].free()
+	return { "ok": true }
 
 
 static func _settle_layout(shell: Control) -> void:
@@ -380,13 +411,15 @@ static func _t_glyph_corner() -> Dictionary:
 		var glyph := holder.stop_glyph_rect()
 		var portrait := (holder.get_node("%PortraitPanel") as Control).get_global_rect()
 		var name_left := portrait.end.x
-		if glyph.size.x != 24.0 or glyph.size.y != 24.0:
-			error = "glyph must be 24 px at 1280x720 (3 percent is 21.6, floor 24), got %s" % str(glyph.size)
+		# An Echo's own card: 5 percent of 720. The party card: the snapshot default, floor 24.
+		var side := 24.0 if holder == shell.get_node("%PartyCard") else 36.0
+		if glyph.size.x != side or glyph.size.y != side:
+			error = "glyph must be %s px at 1280x720, got %s" % [str(side), str(glyph.size)]
 		elif holder == shell.get_node("%PartyCard"):
 			var label := (holder.get_node("%PartyLabel") as Control).get_global_rect()
 			if glyph.position.x < label.position.x or glyph.get_center().y < label.position.y or glyph.get_center().y > label.end.y:
 				error = "party glyph %s must sit beside the party label %s" % [str(glyph), str(label)]
-		elif glyph.get_center().distance_to(portrait.position) > 14.0 or glyph.get_center().x > portrait.get_center().x:
+		elif glyph.get_center().distance_to(portrait.position) > glyph.size.x * 0.6 or glyph.get_center().x > portrait.get_center().x:
 			error = "glyph centre %s must sit near the top-left portrait corner %s" % [str(glyph.get_center()), str(portrait.position)]
 		elif not holder.get_global_rect().encloses(glyph):
 			error = "glyph must stay inside the card"
@@ -1319,8 +1352,10 @@ const _GLYPH_TOKENS := { "glyph_card_share": 0.03, "glyph_card_floor_px": 24.0, 
 
 ## Hand-computed round(share x height), then floor and cap. Card: 540 -> 16.2 floor 24; 720 -> 21.6 floor 24; 864 -> 25.92 -> 26;
 ## 1080 -> 32.4 -> 26 (cap 26; 32.4 is above it). Mutation: drop the floor clamp in StopGlyphs.size_px -> 540 gives 16 -> red.
+## The Echo card has its own size, not from the config: 5 percent, floor 28, cap 46.
 static func _t_card_glyph_share() -> Dictionary:
 	var want := { 540: 24.0, 720: 24.0, 864: 26.0, 1080: 26.0, 1500: 26.0 }
+	var want_echo := { 540: 28.0, 720: 36.0, 864: 43.0, 1080: 46.0, 1500: 46.0 }
 	for h in want:
 		var m := _mount(RealmShellScene)
 		var shell := m[1] as RealmShell
@@ -1332,8 +1367,8 @@ static func _t_card_glyph_share() -> Dictionary:
 		var got := (shell.get_node("%PartyCard") as EchoCardItem).stop_glyph_rect().size
 		var echo_got: Vector2 = (_cards(shell)[0] as EchoCardItem).get_node("%StopGlyph").custom_minimum_size
 		m[0].free()
-		if got != Vector2(want[h], want[h]) or echo_got != Vector2(want[h], want[h]):
-			return { "ok": false, "error": "height %d: party glyph %s, Echo glyph %s, wanted %s" % [h, str(got), str(echo_got), str(want[h])] }
+		if got != Vector2(want[h], want[h]) or echo_got != Vector2(want_echo[h], want_echo[h]):
+			return { "ok": false, "error": "height %d: party glyph %s want %s, Echo glyph %s want %s" % [h, str(got), str(want[h]), str(echo_got), str(want_echo[h])] }
 	return { "ok": true }
 
 

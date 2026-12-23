@@ -535,7 +535,8 @@ static func _add_bond_fields(row: Dictionary, bonds: Array, roster: Array, bond_
 		row["bonds"] = rows
 
 
-## `bonds` is the stopped Echo's own bond rows to the party, no tier-0 ties, strongest first by absolute strength, equal strength in party order.
+## `bonds` is the stopped Echo's own bond rows to the party, no tier-0 ties, best bond first, equal strength in party order.
+## `object_word` and `possessive_word` are the stopped Echo's pronouns for the reason line.
 static func _project_bond_interrupt(explore_map: Dictionary, roster: Array, flow_ctx: FlowContext, stage: Dictionary, party_preview: Array) -> Dictionary:
 	var raw := _dict(explore_map.get("pending_bond_interrupt", {}))
 	if raw.is_empty():
@@ -563,9 +564,12 @@ static func _project_bond_interrupt(explore_map: Dictionary, roster: Array, flow
 	for p_v in party_preview:
 		var b: Dictionary = _dict(own_rows.get(str(_dict(p_v).get("id", "")), {}))
 		if not b.is_empty() and int(b.get("tier", 0)) != 0:
-			line_rows.append(b.duplicate())
+			var line_row: Dictionary = b.duplicate()
+			line_row["phrase"] = BondService.get_tier_phrase(int(b.get("tier", 0)))
+			line_rows.append(line_row)
 	return { "echo_id": id, "name": str(names.get(id, "")), "cause": str(raw.get("cause", "")), "candidates": candidates, "costs": costs,
-		"bonds": BondService.strongest_first(line_rows) }
+		"bonds": BondService.best_first(line_rows),
+		"object_word": BondService.them_word(id, roster), "possessive_word": BondService.their_word(id, roster) }
 
 
 ## The carry-home preview. `items_at_risk` is present only when an item is at risk: [{ type_id, kind, grade,

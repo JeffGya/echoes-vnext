@@ -12,6 +12,11 @@ const TIER_NAMES: Array = [
 	"Nemesis", "Rival", "Resentful", "Tense", "Wary", "Indifferent",
 	"Familiar", "Friendly", "Trusted", "Bonded", "Kindred",
 ]
+## The bonds line of the bond stop, by the index of TIER_NAMES; Indifferent has none. APPROVED (Jeff 2026-12-23, D-175).
+const TIER_PHRASES: Array = [
+	"Nemesis of", "Rival of", "Resentful of", "Tense with", "Wary of", "",
+	"Familiar with", "Friendly with", "Trusted by", "Bonded with", "Kindred with",
+]
 
 ## Tier cuts for tiers +1..+5. Negative tiers mirror them: tier -k holds strength > -cuts[k].
 const DEFAULT_TIER_CUTS: Array = [10, 30, 50, 70, 90]
@@ -189,6 +194,19 @@ static func strongest_first(rows: Array) -> Array:
 	return keyed.map(func(k: Array) -> Variant: return rows[int(k[1])])
 
 
+static func get_tier_phrase(tier: int) -> String:
+	return TIER_PHRASES[clampi(tier + 5, 0, 10)]
+
+
+## Rows ordered by signed strength, best bond first; equal strength keeps the input order.
+static func best_first(rows: Array) -> Array:
+	var keyed: Array = []
+	for i in rows.size():
+		keyed.append([int((rows[i] as Dictionary).get("strength", 0)), i])
+	keyed.sort_custom(func(a: Array, b: Array) -> bool: return int(a[1]) < int(b[1]) if a[0] == b[0] else int(a[0]) > int(b[0]))
+	return keyed.map(func(k: Array) -> Variant: return rows[int(k[1])])
+
+
 static func get_bonds_for_actor(bonds: Array, actor_id: String) -> Array:
 	var result: Array = []
 	for edge_v in bonds:
@@ -283,6 +301,11 @@ static func _name_by_id(roster: Array) -> Dictionary:
 		if r_v is Dictionary:
 			name_by_id[str((r_v as Dictionary).get("id", ""))] = str((r_v as Dictionary).get("name", ""))
 	return name_by_id
+
+
+## "his" or "her", by the rule of `them_word`.
+static func their_word(echo_id: String, roster: Array) -> String:
+	return "his" if them_word(echo_id, roster) == "him" else "her"
 
 
 ## "him" or "her" for one Echo of `roster`; "her" when the Echo is not in it.

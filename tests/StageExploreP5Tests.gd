@@ -1394,16 +1394,28 @@ static func _t_bond_tags_counts_and_words() -> Dictionary:
 	return { "ok": true }
 
 
-## The stopped Echo's rows: strongest tie first by absolute strength, a +40 and a -40 in party order, tier 0 left out.
+## The stopped Echo's rows: best bond first, tier 0 left out, each with its phrase; the two pronoun words follow the gender.
 static func _t_bond_stop_rows_order() -> Dictionary:
 	var rt := _bond_runtime("bf_order")
-	_set_pairs(rt, [["p0", "p1", 40], ["p0", "p2", -40], ["p0", "p3", -55], ["p0", "p4", 15], ["p0", "p5", 0]])
+	_set_pairs(rt, [["p0", "p1", -55], ["p0", "p2", -40], ["p0", "p3", 40], ["p0", "p4", 15], ["p0", "p5", 0]])
 	_card_map(rt)["pending_bond_interrupt"] = { "echo_id": "p0", "cause": "damage", "candidates": [{ "echo_id": "p1", "band": "medium", "reluctant": false }],
 		"col": 0, "row": 0, "turn": 1 }
 	var bi: Dictionary = StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)["data"].get("bond_interrupt", {})
 	var ids: Array = (bi.get("bonds", []) as Array).map(func(b: Dictionary) -> String: return str(b["echo_id"]))
-	if ids != ["p3", "p1", "p2"]:
-		return { "ok": false, "error": "stop rows order %s, want p3 p1 p2 (party members only, no tier 0)" % str(ids) }
+	if ids != ["p3", "p2", "p1"]:
+		return { "ok": false, "error": "stop rows order %s, want p3 p2 p1 (party members only, no tier 0)" % str(ids) }
+	var said: Array = (bi.get("bonds", []) as Array).map(func(b: Dictionary) -> String: return "%s %s" % [b.get("phrase"), b["name"]])
+	if said != ["Friendly with Echo 3", "Tense with Echo 2", "Resentful of Echo 1"]:
+		return { "ok": false, "error": "stop row phrases %s" % str(said) }
+	for words: Array in [["female", "her", "her"], ["male", "him", "his"]]:
+		rt.flow_ctx.save_data["sanctum"]["roster"][0]["gender"] = words[0]
+		var again: Dictionary = StageExploreSnapshotBuilder.build(rt.flow_ctx, 0)["data"]["bond_interrupt"]
+		if [again.get("object_word"), again.get("possessive_word")] != [words[1], words[2]]:
+			return { "ok": false, "error": "%s pronouns: %s" % [words[0], str(again)] }
+	var tied: Array = [{ "echo_id": "a", "strength": -40 }, { "echo_id": "b", "strength": 40 }, { "echo_id": "c", "strength": 40 }]
+	var best: Array = BondService.best_first(tied).map(func(b: Dictionary) -> String: return str(b["echo_id"]))
+	if best != ["b", "c", "a"]:
+		return { "ok": false, "error": "best_first ties: %s" % str(best) }
 	var rows: Array = [{ "echo_id": "a", "strength": -40 }, { "echo_id": "b", "strength": 40 }, { "echo_id": "c", "strength": 5 }]
 	var fwd: Array = BondService.strongest_first(rows).map(func(b: Dictionary) -> String: return str(b["echo_id"]))
 	var rev: Array = BondService.strongest_first([rows[1], rows[0], rows[2]]).map(func(b: Dictionary) -> String: return str(b["echo_id"]))
