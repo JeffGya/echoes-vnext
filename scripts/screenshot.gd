@@ -84,7 +84,8 @@ func _rite_preview(others: Array) -> Dictionary:
 		var echo: Dictionary = WeavingRiteTests._make_echo(id, "protector", 65, 10)
 		echo["name"] = others[i][0]
 		roster.append(echo)
-		bonds.append(WeavingRiteTests._bond(id, others[i][1]))
+		if others[i][1] != null:  # null: the chosen Echo has not met this one
+			bonds.append(WeavingRiteTests._bond(id, others[i][1]))
 	save["sanctum"]["roster"] = roster
 	save["sanctum"]["bonds"] = bonds
 	var snap := _weave("invitation", true, true)
@@ -659,6 +660,8 @@ func _fixtures() -> Dictionary:
 		# The rite preview (D-162), from the real producer. rows: [name, bond strength with the chosen Echo].
 		"rite_preview":          [_weave_sanctum(), _rite_preview([["Sena", 60], ["Kweku", -40]])],
 		"rite_preview_long":     [_weave_sanctum(), _rite_preview([["Adutwumwaa Acheampong", 60], ["Kwabena Ofori-Atta", -40], ["Akosua Frimpomaa", 20], ["Emmanuel Agyapong", -80], ["Ewurabena Boadu", 50]])],
+		"rite_preview_unmet":    [_weave_sanctum(), _rite_preview([["Sena", 60], ["Kofi", null], ["Kweku", -40]])],
+		"rite_preview_all_unmet": [_weave_sanctum(), _rite_preview([["Sena", null], ["Kofi", null]])],
 		"rite_preview_none":     [_weave_sanctum(), _weave("invitation", true, true)],
 		"summon_price_short":    [_summon({ "ase_balance": 100, "batch_affordable_max": 0, "summon_disabled": true, "ase_short_by": 45 })],
 	}

@@ -779,9 +779,9 @@ Pure-static `RefCounted`. V2-WEAVE-002 foundation rite loop (deterministic; no R
 - `preview_non_chosen(thread, chosen_id, save_data, config_service) -> Dictionary` — pure (V2-BOND-004, D-162). Runs `apply_non_chosen` on a copy for `accept`, `reject` and `defer`. It returns `{}` when no Echo can be affected.
 
 **`data.fallout_preview`** (`flow.weaving_rite`, only in phase `invitation`; the key is absent when there is nothing): `{ <selected echo_id>: { title, title_note, heading, note, rows, more, more_text? } }`.
-- `rows`: `[{ echo_id, name, tier, tier_name, bond_type, effect, effect_text }]`. `tier` and `bond_type` are the bond with the selected Echo.
+- `rows`: `[{ echo_id, name, tier?, tier_name?, bond_type?, effect, effect_text }]`. The three bond keys exist only when `BondService.shown_partners` lists the Echo for the selected Echo (D-190).
 - `effect`: `"strain"` (some outcome lowers the bond) or `"unsettled"` (only morale or fear can change; today this is a pair at the bond floor).
-- Order: `strain` first, then the strongest bond, then roster order. At most `data.weaving_rite.fallout_preview_max_rows` rows (4). `more` counts the rows left out; `more_text` is present only when `more` > 0.
+- Order: `strain` first, then the strongest bond (an unlisted pair counts as strength 0), then roster order. At most `data.weaving_rite.fallout_preview_max_rows` rows (4). `more` counts the rows left out; `more_text` is present only when `more` > 0.
 - The words come from `BondService.rite_fallout_words()` (approved, D-166). The UI writes no bond word.
 
 **Outcome write contract:**

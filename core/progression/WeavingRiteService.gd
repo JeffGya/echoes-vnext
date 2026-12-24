@@ -274,7 +274,8 @@ static func apply_non_chosen(non_chosen: Array, chosen_id: String, sanctum: Dict
 ## consequence on a copy of the sanctum: no write, no draw, no event. "strain": some outcome lowers the bond with
 ## the chosen Echo. "unsettled": only morale or fear can change. An Echo nothing can change has no row.
 ## Returns {} or { title, title_note, heading, note, rows, more, more_text? }; rows are
-## { echo_id, name, tier, tier_name, bond_type, effect, effect_text }, strain first, then the strongest bond, then roster order.
+## { echo_id, name, tier?, tier_name?, bond_type?, effect, effect_text }, strain first, then the strongest bond, then roster order.
+## D-190: a pair that `shown_partners` does not list has no bond keys and sorts as strength 0.
 static func preview_non_chosen(thread: Dictionary, chosen_id: String, save_data: Dictionary, config_service: ConfigService) -> Dictionary:
 	var sanctum_v: Variant = save_data.get("sanctum", {})
 	var sanctum: Dictionary = sanctum_v if sanctum_v is Dictionary else {}
@@ -310,14 +311,18 @@ static func preview_non_chosen(thread: Dictionary, chosen_id: String, save_data:
 
 	var words := BondService.rite_fallout_words()
 	var rows: Array = []
+	var shown := BondService.shown_partners(bonds, chosen_id)
 	for echo_v in roster:
 		var id := str((echo_v as Dictionary).get("id", "")) if echo_v is Dictionary else ""
 		if not effects.has(id):
 			continue
-		var view := BondService.view(bonds, bond_cfg, chosen_id, id)
-		rows.append({ "echo_id": id, "name": str((echo_v as Dictionary).get("name", "")), "tier": view["tier"],
-			"tier_name": view["tier_name"], "bond_type": view["type"], "effect": effects[id],
-			"effect_text": words[effects[id]], "strength": view["strength"] })
+		var row := { "echo_id": id, "name": str((echo_v as Dictionary).get("name", "")), "effect": effects[id],
+			"effect_text": words[effects[id]], "strength": 0 }
+		if id in shown:
+			var view := BondService.view(bonds, bond_cfg, chosen_id, id)
+			row.merge({ "tier": view["tier"], "tier_name": view["tier_name"], "bond_type": view["type"],
+				"strength": view["strength"] }, true)
+		rows.append(row)
 	rows = BondService.strongest_first(rows)
 	rows = rows.filter(func(r: Dictionary) -> bool: return r["effect"] == "strain") \
 		+ rows.filter(func(r: Dictionary) -> bool: return r["effect"] != "strain")

@@ -10,7 +10,7 @@ extends PanelContainer
 @onready var _effect: Label = %RowEffect
 
 
-## `row` is one row of data.fallout_preview: { name, tier_name, bond_type, effect_text }.
+## `row` is one row of data.fallout_preview: { name, tier_name, bond_type, effect_text }. An Echo not yet met has no tier keys (D-190).
 func set_row(row: Dictionary) -> void:
 	_name.text = str(row.get("name", ""))
 	_initials.set_for(_name.text)
@@ -39,6 +39,7 @@ func set_columns(stacked: bool, name_w: float, tier_w: float, effect_w: float) -
 	_text.vertical = stacked
 	_name.custom_minimum_size.x = 0.0 if stacked else name_w
 	_tier.custom_minimum_size.x = tier_w
+	_tier.visible = tier_w > 0.0  # no row has a word: no column, and no gap for it
 	_effect.custom_minimum_size.x = 0.0 if stacked else effect_w
 	_effect.size_flags_horizontal = Control.SIZE_EXPAND_FILL if stacked else Control.SIZE_FILL
 
@@ -48,4 +49,4 @@ static func _text_width(label: Label) -> float:
 
 
 func spoken() -> String:
-	return "%s, %s, %s" % [_name.text, _tier.text, _effect.text]
+	return ", ".join(PackedStringArray([_name.text, _tier.text, _effect.text].filter(func(t: String) -> bool: return not t.is_empty())))

@@ -137,6 +137,7 @@ Config paths are under `data.` in `data/balance.json`. Values in parentheses are
 
 Only Echo-faction actors count. They include temporary allies and joined guide spirits.
 Each pair gets each trigger that applies.
+Records for allies and guide spirits change with D-186 (section 11).
 
 | Trigger key | Condition | Value |
 |---|---|---|
@@ -149,7 +150,8 @@ Each pair gets each trigger that applies.
 | `witnessed_ally_sacrifice` | exactly one of the two is down, and the pair is a friend or rival pair | +12 |
 | `near_wipe_survival_together` | a win with at least one Echo down, and both stand | +10 |
 
-The game calls this situation only with `"win"`. The non-win branch runs only in tests.
+The game calls this situation only with `"win"`. The non-win branch runs only in tests (changes with D-185, section 11).
+The two guard conditions change with D-187 (section 11).
 A pair that becomes a friend pair gets the `sanctum.bond_formed` barks. No rival bark exists.
 
 ### 4.2 `combat_aftermath`
@@ -197,7 +199,7 @@ A change is automatic when its `event_key` is not empty and not exempt.
 A change with an empty `event_key` is a raw write for tests and debug tools.
 Pass one `budget` dictionary to every apply call of one dispatch.
 A limited change writes `clamped: { reason, requested, applied }` on the event, also when it applies 0.
-Only the Resolve card of a won fight shows the reason to the player.
+Only the Resolve card of a won fight shows the reason to the player (changes with D-188, section 11).
 No code sends `bond.rupture` today.
 
 ## 6. The bond stop on the path
@@ -282,20 +284,21 @@ Each rival is therefore reluctant.
 
 | System | Asks | Sends | Gets back |
 |---|---|---|---|
-| Sanctum screen and institutions | `entries_for`, `shown_partners`, `left_behind_lines` | nothing | rows and lines. `InstitutionService.get_ground_data` uses its own `strength > 0` test |
+| Sanctum screen and institutions | `entries_for`, `shown_partners`, `left_behind_lines` | nothing | rows and lines. `InstitutionService.get_ground_data` uses its own `strength > 0` test (changes with D-189, section 11) |
 | Party screen | the same calls | nothing | rows and lines |
 | Path, stage map, briefing | `shown_rows`, `side_counts`, `level_counts`, `distressed_ids`, `pulls_for` | `distress_rescue`, `distress_abandon`, `soft_defeat` | stop data, costs, outcomes |
 | Path party stance and pickup chooser | Judgment through `MaturityExpressionService` | nothing | `support_and_density_of` |
-| Contacts and conversations | `type_of` (`ConversationService` computes the amounts) | `contact_effects` | pair and morale changes |
-| Combat | `view` (`BehaviorArbiter`: friend protect bonus, rival protect penalty, friend movement pressure); Judgment and Presence | `combat_triggers`, `combat_aftermath`, `rival_seeds` | changes, modifiers, seeds |
+| Contacts and conversations | `type_of` (`ConversationService` computes the amounts; changes with D-189, section 11) | `contact_effects` | pair and morale changes |
+| Combat | `view` (`BehaviorArbiter`: friend protect bonus, rival protect penalty, friend movement pressure); Judgment and Presence. The bias numbers move with D-189 (section 11) | `combat_triggers`, `combat_aftermath`, `rival_seeds` | changes, modifiers, seeds |
 | Resolve card | `BondCardChanges` (`view`, `get_edge`, `REASON_WORDS`) | nothing | up to 4 rows and "and N more" |
 | Vows | nothing | `vow_break` | affected pairs. `VowService` reads the delta from the vow config |
-| Weaving Rite | `rival_count` for readiness and strain (`WeavingRiteService` computes the amounts) | `rite_non_chosen`, also on a copy for the preview | pair and emotion changes, preview rows |
+| Weaving Rite | `rival_count` for readiness and strain (`WeavingRiteService` computes the amounts; changes with D-189, section 11) | `rite_non_chosen`, also on a copy for the preview | pair and emotion changes, preview rows |
 | Recruitment | `is_rival_archetype_pair` for the invite chance | `companion_join` | the starting dislike |
 | Emotion and recovery | nothing | nothing | `BondService` returns deltas; the caller applies them |
 | Save | nothing | nothing | `SaveService` keeps `sanctum.bonds`; callers request the save |
 
 A contact result and a lost or withdrawn fight run no combat bond situation.
+The fight part changes with D-185 (section 11).
 
 ## 8. What the player sees
 
@@ -321,8 +324,8 @@ A contact result and a lost or withdrawn fight run no combat bond situation.
 6. Bond words come from `BondService`. Path labels and reason lines are in `data/ui/stage_why_text.json`.
 7. Jeff approves each player-facing line (ANSWERS #89). Do not use "home" or "stage" (ANSWERS #86).
 
-**Exception to rules 2 and 4:** the rite preview does not use `shown_partners`. It can show the tier word
-of a pair that never met, for example a companion that starts at -30. See section 11.
+The rite preview follows rules 2 and 4 (D-190). A row for a pair that `shown_partners` does not return has no
+bond level word. The row and its effect line stay.
 
 ## 9. How to add a situation
 
@@ -355,25 +358,30 @@ of a pair that never met, for example a companion that starts at -30. See sectio
 | Vow story (not assigned) | `bond_formation_rate_bonus` is in the vow config, and no code reads it. |
 | Path rescue relief | `sanctum.bond_situations.relief.enabled` is false. Turning it on writes nothing. |
 
-**Keys in `data.sanctum.bond_triggers` that no code reads:**
+**Keys in `data.sanctum.bond_triggers` that no code reads, with the owner story (D-191):**
 
-| Key | Key |
+| Key | Owner |
 |---|---|
-| `three_plus_stages_incompatible` | `shared_stage_win_streak_3` |
-| `guard_withheld_ally_endangered` | `same_calling_shared_stage` |
-| `reckless_advance_ally_exposed` | `adjacent_calling_shared_stage` |
-| `vector_opposition_shared_stage` | `morale_contagion_negative` |
-| `directive_deviation_repeated` | |
+| `same_calling_shared_stage` | V2-BOND-003 |
+| `adjacent_calling_shared_stage` | V2-BOND-003 |
+| `vector_opposition_shared_stage` | V2-BOND-003 |
+| `three_plus_stages_incompatible` | V2-BOND-003 |
+| `shared_stage_win_streak_3` | V2-BOND-003 |
+| `guard_withheld_ally_endangered` | V2-COMBAT-004 |
+| `reckless_advance_ally_exposed` | V2-COMBAT-004 |
+| `morale_contagion_negative` | V2-EMOTION-003 |
+| `directive_deviation_repeated` | V2-DIRECTIVE-003 |
 
-## 11. Open design questions (Jeff decides)
+## 11. Decided rules that are not built yet
 
-An answer replaces the row here with a rule in the correct section, and gets a number in the decisions list of its story.
+These rules belong to one later small story. No code exists for them yet.
+The first step of that story is D-189. The same numbers move into `BondService`, and no fingerprint may move.
+The story also needs a balance check and a playtest (D-185, D-187).
 
-| # | What the game does today | What the player notices | Question |
-|---|---|---|---|
-| 1 | Only a won fight changes bonds. A lost or left fight changes none. `combat_triggers` has a non-win branch, and no caller uses it. | A defeat or a retreat moves no bond from the fight. | Must a lost or left fight change bonds? |
-| 2 | Temporary allies and joined guide spirits get bond records. A recruited ally gets a new id and loses those records. | A recruited ally does not keep the bonds from the fights it shared. | Must a recruited ally keep its bonds, and must an ally or guide spirit get bond records at all? |
-| 3 | The protect bonus counts any guard by either friend. It does not check who that friend protected. | A friend pair can grow closer when neither one protected the other. | Must the bonus require that one friend protected the other? |
-| 4 | A floor or cap reason shows only on the card of a won fight. A conversation, a rite, a broken vow and a path answer show none. A broken vow is exempt from both limits. | A change can be smaller than usual, and no line says why. | Where else must the reason show? |
-| 5 | `ConversationService` and `WeavingRiteService` compute their own amounts. `WeavingRiteService` also has rival penalties for readiness and strain. `BehaviorArbiter` applies its own bond bias. `InstitutionService.get_ground_data` has its own `strength > 0` test, and no caller. | Nothing directly. A tuning change in one place does not change the others. | Must these amounts move into `BondService`? |
-| 6 | The rite preview does not apply the show rule of the other screens. | The preview can show a dislike between two Echoes that never met. | Must the preview hide a pair that never met? |
+| Rule | What the game does until then | Decision |
+|---|---|---|
+| A lost fight and a retreat both change bonds. The starting point is the built non-win rule: -3 and +1 for each pair, and the friend bonuses stay. The Resolve card shows the change. | Only a won fight changes bonds. | D-185 |
+| A recruited ally starts at -30 with every Echo. It also keeps the changes from the shared fight with the Echoes that were there. The records of an ally or guide spirit that does not join are removed. | The ally gets a new id and loses its records. The old records stay. | D-186 |
+| The +8 bonus counts only when an Echo really protects a friend (`actor.interpose` with that friend as target), and only for those two. `actor.guard` gives no bond change. `ko_incompatible_no_protect` uses the same real protection. | The code counts `actor.guard` of either Echo. It never counts `actor.interpose`. | D-187 |
+| A limit reason shows only on the Resolve card, after every fight that changes bonds. Conversations, rites, a broken vow and path answers show none. | Only the card of a won fight shows the reason. | D-188 |
+| Every bond rule and weight comes from `BondService`, with the same numbers: conversation amounts, rite amounts, the rite rival penalties and the fight bias. `InstitutionService.get_ground_data` is removed. | The callers hold these numbers. `get_ground_data` exists and has no caller. | D-189 |
