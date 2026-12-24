@@ -2,7 +2,7 @@
 # Characterization of every bond write site and reader as they behave today, with real bond data.
 # Bonds are built with BondService.apply_pair_changes, the production writer; config is the
 # real data/balance.json. A test asserts what the code does, not what it should do. Each defect is
-# labelled `# KNOWN DEFECT (V2-BOND-004 will change this):`. The phase that fixes it inverts that
+# labelled `# KNOWN DEFECT (V2-BOND-004 kept this):`. A change that fixes it inverts that
 # assertion.
 
 class_name BondCharTests
@@ -251,7 +251,7 @@ static func _t_combat_incompatible_pair() -> Dictionary:
 	return _res(errs)
 
 
-## KNOWN DEFECT (V2-BOND-004 will change this): a pair that crosses the friend line during the pass
+## KNOWN DEFECT (V2-BOND-004 kept this): a pair that crosses the friend line during the pass
 ## collects friend-only deltas, because the type is read after the earlier deltas of the same pass.
 static func _t_combat_order_friend_line_protect() -> Dictionary:
 	var errs: Array = []
@@ -273,7 +273,7 @@ static func _t_combat_order_friend_line_protect() -> Dictionary:
 	return _res(errs)
 
 
-## KNOWN DEFECT (V2-BOND-004 will change this): witnessed_ally_sacrifice reads the pair type after the
+## KNOWN DEFECT (V2-BOND-004 kept this): witnessed_ally_sacrifice reads the pair type after the
 ## earlier deltas, and pays +12 for a rival-type pair as well as a friend-type pair.
 static func _t_combat_order_sacrifice_reads_type_late() -> Dictionary:
 	var errs: Array = []
@@ -287,7 +287,7 @@ static func _t_combat_order_sacrifice_reads_type_late() -> Dictionary:
 	return _res(errs)
 
 
-## KNOWN DEFECT (V2-BOND-004 will change this): the loss delta lowers the pair below the friend line
+## KNOWN DEFECT (V2-BOND-004 kept this): the loss delta lowers the pair below the friend line
 ## before the protect delta reads the type, so a guarded friend pair loses the protect bonus.
 static func _t_combat_order_loss_drops_below_line() -> Dictionary:
 	var errs: Array = []
@@ -538,7 +538,7 @@ static func _t_rite_non_chosen_deltas_by_outcome() -> Dictionary:
 	return _res(errs)
 
 
-## KNOWN DEFECT (V2-BOND-004 will change this): the bond delta from the rite is flat. It ignores the
+## KNOWN DEFECT (V2-BOND-004 kept this): the bond delta from the rite is flat. It ignores the
 ## existing bond, and the edge can be created from nothing. B2: the automatic floor (-60) stops the
 ## drop for a pair already below it.
 static func _t_rite_non_chosen_bond_delta_is_flat() -> Dictionary:
@@ -605,7 +605,7 @@ static func _vow_fixture(cs: ConfigService, tier: int, rows: Array) -> Dictionar
 	return { "cfg": cfg, "save": save, "lg": lg, "ctx": ctx }
 
 
-## KNOWN DEFECT (V2-BOND-004 will change this): a vow break lowers every edge in the save, not only the
+## KNOWN DEFECT (V2-BOND-004 kept this): a vow break lowers every edge in the save, not only the
 ## pairs in the party.
 static func _t_vow_break_hits_every_edge() -> Dictionary:
 	var errs: Array = []
@@ -659,7 +659,7 @@ static func _t_vow_break_threshold_path_is_wrong() -> Dictionary:
 
 # ── 7. companion join ───────────────────────────────────────────────────────
 
-## KNOWN DEFECT (V2-BOND-004 will change this): a new companion starts at -30 against every roster Echo,
+## KNOWN DEFECT (V2-BOND-004 kept this): a new companion starts at -30 against every roster Echo,
 ## and -30 equals rival_max, so each one is a rival on day one.
 static func _t_companion_join_seeds_rival_edges() -> Dictionary:
 	var errs: Array = []

@@ -109,8 +109,9 @@
 
 | Story | Wave | Status | Ships | Notes |
 |-------|------|--------|-------|-------|
-| **BOND-001** — Bond trigger | Foundation | Done | `SocialGraphService.gd`, bond scoring | Signed strength edges |
+| **BOND-001** — Bond trigger | Foundation | Done | `BondService.gd` (it replaced `SocialGraphService`), bond scoring | Signed strength edges |
 | **BOND-002** — Bond incidents + rival | Foundation | Done | `rival_incidents` tracking, `grief`/`shared_survival` modifiers | Rival pairs seeded for V2-SANCTUM-005+ |
+| **V2-BOND-004** — One bond system + the bond stop on the path | Foundation | Done | `core/sanctum/BondService.gd` (Ask / Resolve / Apply), `BondConsequenceService.gd`, `BondCardChanges.gd`, `core/realms/StageBondInterrupt.gd`, `stage.bond_interrupt.resolve`, pair records in `sanctum.bonds`, `data.sanctum.bond_limits` / `bond_pull` / `bond_situations`, bond rows on the path, party screen, Resolve card and rite preview | `docs/bond-system.md`; contracts in `CONVENTIONS.md` "BondService" and "Bond stop on the path". Rupture and repair are V2-BOND-003. |
 
 ---
 

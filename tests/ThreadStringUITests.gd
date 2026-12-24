@@ -31,7 +31,7 @@ static func register(runner: CoreTestRunner) -> void:
 			"realm_block_no_ids", "realm_block_bead_size",
 			"fit_count", "fit_height_branches", "fit_relayout", "fit_weave_unchanged", "pin_centred_on_rope",
 			"weave_rope_in_right_lane_outside_card", "weave_pin_top_share_and_floor_cap", "weave_rope_runs_past_bottom", "weave_rope_scrolls_out_of_top",
-			"weave_tag_outside_card", "weave_fallout_follows_echo", "weave_fallout_fits", "weave_fallout_hides_on_loose_inspect", "weave_fallout_sizes_and_columns", "sanctum_rope_lane_same_x_as_weave",
+			"weave_tag_outside_card", "weave_fallout_follows_echo", "weave_fallout_fits", "weave_fallout_hides_on_loose_inspect", "weave_fallout_sizes_and_columns", "weave_fallout_unmet_rows", "sanctum_rope_lane_same_x_as_weave",
 			"keeper_intro_thread_on_rope", "keeper_intro_lane_by_step", "keeper_intro_unknown_virtue_no_bead",
 			"approved_copy", "no_working_marks_in_ui"]:
 		runner.register_test("thread_string_ui/" + n, Callable(script, "_t_" + n))
@@ -948,6 +948,54 @@ static func _t_weave_fallout_sizes_and_columns() -> Dictionary:
 		if tier_x.count(tier_x[0]) != 3 or effect_x.count(effect_x[0]) != 3 or effect_x[0] <= tier_x[0]:
 			m.append("%s: columns at %s and %s" % [str(case[0]), str(tier_x), str(effect_x)])
 		made[0].free()
+	return _done(m)
+
+
+## An Echo the chosen one has not met has no tier keys (D-190). Mutations: keep the tier label shown when no row has a word
+## (a gap); hide it on each unmet row (mixed effects leave the column); join spoken() with all three parts (", ,") -> red.
+static func _t_weave_fallout_unmet_rows() -> Dictionary:
+	var m: Array = []
+	for size: Vector2i in [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		for unmet: Array in [[1], [0, 1, 2]]:
+			var made := _make_weave_screen(size)
+			if made.is_empty():
+				return { "ok": false, "error": "fixture host missing" }
+			var screen: Control = made[1]
+			var preview := _preview(["Sena", "Kofi", "Yaa"], 0)
+			for i: int in unmet:
+				for key: String in ["tier", "tier_name", "bond_type"]:
+					(preview["rows"][i] as Dictionary).erase(key)
+			screen.call("set_snapshot", _fallout_snap("echo.secret.0", "Efua", { "echo.secret.0": preview }))
+			_force_layout(screen)
+			var box := screen.find_child("FalloutBox", true, false) as RiteFalloutBox
+			# The screen's own width first, then a column so narrow that the rows stack.
+			for stacked: bool in [false, true]:
+				if stacked:
+					box.fit(float(size.y), 200.0)
+					# Sort the box only: a resize of the screen would give it the screen's width again.
+					for pass_index in 3:
+						box.propagate_notification(Container.NOTIFICATION_SORT_CHILDREN)
+				var where := "%s unmet %s stacked %s" % [str(size), str(unmet), str(stacked)]
+				var effect_x: Array = []
+				for row: RiteFalloutRow in box.rows():
+					var effect := row.find_child("RowEffect", true, false) as Label
+					effect_x.append(roundi(effect.global_position.x))
+					if stacked and not (row.find_child("RowText", true, false) as BoxContainer).vertical:
+						m.append("%s: the row did not stack" % where)
+					var tier := row.find_child("RowTier", true, false) as Label
+					if unmet.size() == 3:
+						# Stacked, the effect starts under the name; else at the start of the marks.
+						var start := row.find_child("RowName", true, false) as Control if stacked else effect.get_parent_control()
+						var want_x := start.global_position.x
+						if tier.visible or absf(effect.global_position.x - want_x) > 0.5:
+							m.append("%s: a gap before the effect at %s, want %s" % [where, str(effect.global_position.x), str(want_x)])
+				if effect_x.count(effect_x[0]) != 3:
+					m.append("%s: effects at %s" % [where, str(effect_x)])
+			var kofi := box.rows()[1] as RiteFalloutRow
+			var said := "Kofi, %s" % preview["rows"][1]["effect_text"]
+			if kofi.spoken() != said or not box.accessibility_name.contains(said) or box.accessibility_name.contains(", ,"):
+				m.append("%s: spoken '%s' in '%s'" % [str(size), kofi.spoken(), box.accessibility_name])
+			made[0].free()
 	return _done(m)
 
 

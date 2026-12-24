@@ -1,8 +1,8 @@
 # res://tests/BondSystemTests.gd
-# V2-BOND-004 A1, A4: BondService Ask face, Resolve and Apply against the legacy path on the same input.
-# The `_legacy_*` helpers are frozen copies of the old SocialGraphService bodies (deleted in A7)
-# so the service is never compared with itself.
-# The Maturity and WeavingRite callers are still the real, untouched legacy code.
+# V2-BOND-004: BondService Ask, Resolve and Apply.
+# The `_legacy_*` helpers are frozen copies of bodies that BondService replaced, so a parity test does
+# not compare the service with itself. support_and_density_match_maturity is an exception: the
+# Maturity reader now forwards to BondService.
 
 class_name BondSystemTests
 extends RefCounted
@@ -37,7 +37,6 @@ const _TESTS: Array = [
 	"rival_seeds_match_legacy",
 	"party_rows_follow_tier_cuts",
 	"met_records_do_not_change_real_combat",
-	"ledger_dump_read_only",  # TEMP V2-BOND-004 ledger, remove at story close
 	"limits_config_keys",
 	"floor_stops_automatic_drop",
 	"pair_below_floor_is_not_raised",
@@ -1072,36 +1071,6 @@ static func _t_met_records_do_not_change_real_combat() -> Dictionary:
 	_eq(errs, "combat ran more than one action", int(without["actions"]) > 1, true)
 	for key: String in ["action_log", "hp", "emotion", "roster_emotion", "bond_outcome", "strengths"]:
 		_eq(errs, key, with_met[key], without[key])
-	return _res(errs)
-
-
-# TEMP V2-BOND-004 ledger, remove at story close
-static func _t_ledger_dump_read_only() -> Dictionary:
-	var errs: Array = []
-	var env: Dictionary = FlowFingerprintTests._setup_encounter(EncounterResolutionModes.COMBAT, "bond_sys_ledger")
-	if env.is_empty():
-		return { "ok": false, "error": "fixture: setup failed" }
-	var fc: FlowContext = env["flow_ctx"]
-	var ids: Array = env["party_ids"]
-	var sanctum: Dictionary = fc.save_data["sanctum"]
-	var cfg: Dictionary = ConfigService.get_bond_cfg(fc.config_service)
-	var bonds: Array = BondService.apply_pair_changes([], [{ "a": ids[0], "b": ids[1], "delta": 45 }, { "a": ids[0], "b": ids[2], "delta": -40 }], cfg)
-	sanctum["bonds"] = BondService.record_met(bonds, [[ids[1], ids[2]]], "party_toggle", 0)
-	var echo0: Dictionary = (sanctum["roster"] as Array)[0]
-	echo0["emotion"] = { "morale_current": 62, "fear_current": 7, "faith": 50 }
-	echo0["recovery_modifiers"] = { "morale_multiplier": 0.5, "ticks_remaining": 3 }
-	var before: String = JSON.stringify(fc.save_data, "", true).sha256_text()
-	var first: String = BondLedgerDump.render(fc.save_data, cfg["thresholds"], cfg["tier_cuts"])
-	var mid: String = JSON.stringify(fc.save_data, "", true).sha256_text()
-	var second: String = BondLedgerDump.render(fc.save_data, cfg["thresholds"], cfg["tier_cuts"])
-	BondLedgerDump.dump(fc, "test")
-	var after: String = JSON.stringify(fc.save_data, "", true).sha256_text()
-	_eq(errs, "save hash after one dump", mid, before)
-	_eq(errs, "save hash after dump and hook", after, before)
-	_eq(errs, "two dumps give the same text", second, first)
-	_eq(errs, "dump lists the pair with history", first.contains("strength=45"), true)
-	_eq(errs, "dump shows emotion and recovery slots", first.contains("morale_current=62") and first.contains("morale_multiplier=0.5"), true)
-	_eq(errs, "dump counts met-only", first.contains("met_only_records=1"), true)
 	return _res(errs)
 
 

@@ -13,7 +13,7 @@ from a different section defeats the point.
 **Never read `CONVENTIONS.md` or the Working GDD end to end** — ~43,000 tokens each. They will
 exhaust an agent's budget before it does any work. `~tok` below is the cost of one section alone.
 
-## CONVENTIONS.md  (47,787 tokens total)
+## CONVENTIONS.md  (48,540 tokens total)
 
 | lines | ~tok | section |
 |---|---|---|
@@ -47,43 +47,42 @@ exhaust an agent's budget before it does any work. `~tok` below is the cost of o
 | `458-537` | 3997 | &nbsp;&nbsp;&nbsp;&nbsp;Combat resolution modes & boards (V2-STAGE-004 P3a) |
 | `538-599` | 3290 | &nbsp;&nbsp;&nbsp;&nbsp;V2-STAGE-004 Phase 4 — Conversation→Combat Seams, Earned Return Recruitment & Contribution Ledger (STORY NOW DONE) |
 | `600-624` | 682 | &nbsp;&nbsp;&nbsp;&nbsp;SanctumLayoutService (`core/sanctum/SanctumLayoutService.gd`) |
-| `625-678` | 1100 | &nbsp;&nbsp;&nbsp;&nbsp;BondService (`core/sanctum/BondService.gd`) |
-| `679-711` | 1105 | &nbsp;&nbsp;&nbsp;&nbsp;VowService (`core/sanctum/VowService.gd`) |
-| `712-728` | 307 | &nbsp;&nbsp;&nbsp;&nbsp;ThreadService (`core/progression/ThreadService.gd`) |
-| `729-749` | 541 | &nbsp;&nbsp;&nbsp;&nbsp;WeavingRiteService (`core/progression/WeavingRiteService.gd`) |
-| `750-789` | 649 | &nbsp;&nbsp;&nbsp;&nbsp;CombatState (`core/combat/CombatState.gd`) |
-| `790-855` | 4803 | &nbsp;&nbsp;&nbsp;&nbsp;Shared Movement Contract, Pressure + Route-Arbitration Foundation (V2-COMBAT-002 Slices 1–5) |
-| `856-900` | 813 | &nbsp;&nbsp;&nbsp;&nbsp;Save Schema (`core/save/SaveSchema.gd` + `SaveService.gd`) |
-| `901-927` | 595 | &nbsp;&nbsp;&nbsp;&nbsp;ContinuityService (`core/sanctum/ContinuityService.gd`) — V2-CONTINUITY-001 |
-| `928-938` | 270 | &nbsp;&nbsp;&nbsp;&nbsp;Economy Settlement (`core/economy/EconomyService.gd` + `EconomyAccrualService.gd`) |
-| `939-968` | 720 | &nbsp;&nbsp;&nbsp;&nbsp;DirectiveService (`core/directives/DirectiveService.gd`) — V2 (V2-DIRECTIVE-001) |
-| `969-1008` | 5179 | &nbsp;&nbsp;&nbsp;&nbsp;Stage Exploration — Terrain, Traversal & Fog-of-War (V2-STAGE-004 Phase 2 + 2.5 + 5) |
-| `1009-1032` | 1988 | &nbsp;&nbsp;Per-Screen Snapshot Summaries |
-| `1033-1034` | 5 | &nbsp;&nbsp;Flow Architecture |
-| `1035-1041` | 42 | &nbsp;&nbsp;&nbsp;&nbsp;Macro Loop |
-| `1042-1044` | 44 | &nbsp;&nbsp;&nbsp;&nbsp;Save Triggers (no manual save in MVP) |
-| `1045-1053` | 75 | &nbsp;&nbsp;&nbsp;&nbsp;Encounter Resolution |
-| `1054-1135` | 3342 | &nbsp;&nbsp;Action Type Registry |
-| `1136-1157` | 342 | &nbsp;&nbsp;Log Event Type Registry |
-| `1158-1174` | 236 | &nbsp;&nbsp;Summoning Contract |
-| `1175-1176` | 7 | &nbsp;&nbsp;Decisions Made vs Deferred |
-| `1177-1233` | 5054 | &nbsp;&nbsp;&nbsp;&nbsp;Made (locked) |
-| `1234-1329` | 3395 | &nbsp;&nbsp;&nbsp;&nbsp;V2-STAGE-001 + V2-STAGE-002 — Stage Exploration + Objective Taxonomy |
-| `1330-1338` | 183 | &nbsp;&nbsp;&nbsp;&nbsp;Deferred |
-| `1339-1342` | 45 | &nbsp;&nbsp;Item Containers, Item Text and One-Shot Snapshot Fields (V2-ITEM-001a) |
-| `1343-1350` | 270 | &nbsp;&nbsp;&nbsp;&nbsp;Player-facing item text (ANSWERS #89, decisions D-49, D-51) |
-| `1351-1361` | 322 | &nbsp;&nbsp;&nbsp;&nbsp;Slot model of the item containers |
-| `1362-1370` | 269 | &nbsp;&nbsp;&nbsp;&nbsp;One-shot snapshot field pattern |
-| `1371-1377` | 211 | &nbsp;&nbsp;&nbsp;&nbsp;Panels are UI-local state, not flow states |
-| `1378-1389` | 910 | &nbsp;&nbsp;&nbsp;&nbsp;Recipe price records (`core/economy/RecipeCostService.gd`) |
-| `1390-1394` | 273 | &nbsp;&nbsp;&nbsp;&nbsp;Thread rope lane (V2-WEAVE-003, D-53) |
-| `1395-1397` | 266 | &nbsp;&nbsp;&nbsp;&nbsp;Zoom cards (V2-WEAVE-003, D-54) |
-| `1398-1404` | 740 | &nbsp;&nbsp;&nbsp;&nbsp;Thread moments (D-55) |
-| `1405-1409` | 236 | &nbsp;&nbsp;&nbsp;&nbsp;Keeper intro Thread and approved Thread copy (V2-WEAVE-003, D-41d, S12) |
-| `1410-1421` | 818 | &nbsp;&nbsp;&nbsp;&nbsp;Pickup event (V2-ITEM-001b) |
-| `1422-1437` | 1413 | &nbsp;&nbsp;&nbsp;&nbsp;Stage hazards (V2-STAGE-010) |
-| `1438-1523` | 2062 | &nbsp;&nbsp;&nbsp;&nbsp;Bond stop on the path (V2-BOND-004) |
-| `1438-1523` | 2123 | &nbsp;&nbsp;&nbsp;&nbsp;Bond stop on the path (V2-BOND-004) |
+| `625-720` | 2168 | &nbsp;&nbsp;&nbsp;&nbsp;BondService (`core/sanctum/BondService.gd`) |
+| `721-753` | 1105 | &nbsp;&nbsp;&nbsp;&nbsp;VowService (`core/sanctum/VowService.gd`) |
+| `754-770` | 307 | &nbsp;&nbsp;&nbsp;&nbsp;ThreadService (`core/progression/ThreadService.gd`) |
+| `771-791` | 541 | &nbsp;&nbsp;&nbsp;&nbsp;WeavingRiteService (`core/progression/WeavingRiteService.gd`) |
+| `792-831` | 649 | &nbsp;&nbsp;&nbsp;&nbsp;CombatState (`core/combat/CombatState.gd`) |
+| `832-897` | 4803 | &nbsp;&nbsp;&nbsp;&nbsp;Shared Movement Contract, Pressure + Route-Arbitration Foundation (V2-COMBAT-002 Slices 1–5) |
+| `898-942` | 813 | &nbsp;&nbsp;&nbsp;&nbsp;Save Schema (`core/save/SaveSchema.gd` + `SaveService.gd`) |
+| `943-969` | 595 | &nbsp;&nbsp;&nbsp;&nbsp;ContinuityService (`core/sanctum/ContinuityService.gd`) — V2-CONTINUITY-001 |
+| `970-980` | 270 | &nbsp;&nbsp;&nbsp;&nbsp;Economy Settlement (`core/economy/EconomyService.gd` + `EconomyAccrualService.gd`) |
+| `981-1010` | 720 | &nbsp;&nbsp;&nbsp;&nbsp;DirectiveService (`core/directives/DirectiveService.gd`) — V2 (V2-DIRECTIVE-001) |
+| `1011-1050` | 5179 | &nbsp;&nbsp;&nbsp;&nbsp;Stage Exploration — Terrain, Traversal & Fog-of-War (V2-STAGE-004 Phase 2 + 2.5 + 5) |
+| `1051-1074` | 1988 | &nbsp;&nbsp;Per-Screen Snapshot Summaries |
+| `1075-1076` | 5 | &nbsp;&nbsp;Flow Architecture |
+| `1077-1083` | 42 | &nbsp;&nbsp;&nbsp;&nbsp;Macro Loop |
+| `1084-1086` | 44 | &nbsp;&nbsp;&nbsp;&nbsp;Save Triggers (no manual save in MVP) |
+| `1087-1095` | 75 | &nbsp;&nbsp;&nbsp;&nbsp;Encounter Resolution |
+| `1096-1178` | 3342 | &nbsp;&nbsp;Action Type Registry |
+| `1179-1200` | 342 | &nbsp;&nbsp;Log Event Type Registry |
+| `1201-1217` | 236 | &nbsp;&nbsp;Summoning Contract |
+| `1218-1219` | 7 | &nbsp;&nbsp;Decisions Made vs Deferred |
+| `1220-1276` | 4970 | &nbsp;&nbsp;&nbsp;&nbsp;Made (locked) |
+| `1277-1372` | 3395 | &nbsp;&nbsp;&nbsp;&nbsp;V2-STAGE-001 + V2-STAGE-002 — Stage Exploration + Objective Taxonomy |
+| `1373-1381` | 183 | &nbsp;&nbsp;&nbsp;&nbsp;Deferred |
+| `1382-1385` | 45 | &nbsp;&nbsp;Item Containers, Item Text and One-Shot Snapshot Fields (V2-ITEM-001a) |
+| `1386-1393` | 270 | &nbsp;&nbsp;&nbsp;&nbsp;Player-facing item text (ANSWERS #89, decisions D-49, D-51) |
+| `1394-1404` | 322 | &nbsp;&nbsp;&nbsp;&nbsp;Slot model of the item containers |
+| `1405-1413` | 269 | &nbsp;&nbsp;&nbsp;&nbsp;One-shot snapshot field pattern |
+| `1414-1420` | 211 | &nbsp;&nbsp;&nbsp;&nbsp;Panels are UI-local state, not flow states |
+| `1421-1432` | 910 | &nbsp;&nbsp;&nbsp;&nbsp;Recipe price records (`core/economy/RecipeCostService.gd`) |
+| `1433-1437` | 273 | &nbsp;&nbsp;&nbsp;&nbsp;Thread rope lane (V2-WEAVE-003, D-53) |
+| `1438-1440` | 266 | &nbsp;&nbsp;&nbsp;&nbsp;Zoom cards (V2-WEAVE-003, D-54) |
+| `1441-1447` | 740 | &nbsp;&nbsp;&nbsp;&nbsp;Thread moments (D-55) |
+| `1448-1452` | 236 | &nbsp;&nbsp;&nbsp;&nbsp;Keeper intro Thread and approved Thread copy (V2-WEAVE-003, D-41d, S12) |
+| `1453-1464` | 818 | &nbsp;&nbsp;&nbsp;&nbsp;Pickup event (V2-ITEM-001b) |
+| `1465-1480` | 1413 | &nbsp;&nbsp;&nbsp;&nbsp;Stage hazards (V2-STAGE-010) |
+| `1481-1566` | 2062 | &nbsp;&nbsp;&nbsp;&nbsp;Bond stop on the path (V2-BOND-004) |
 
 ## docs/Echoes vNext Working GDD.md  (41,923 tokens total)
 

@@ -148,8 +148,7 @@ static func get_bond_thresholds_cfg(config_service: ConfigService) -> Dictionary
 	return thresholds_v if thresholds_v is Dictionary else {}
 
 
-## Everything BondService reads, from its current homes: thresholds, tier cuts, the combat trigger
-## table, the behavior bias, the recovery values, the rival archetype pairs and the maturity bond scale.
+## The `cfg` that BondService takes, assembled from the current homes of each block in balance.json.
 ## Numbers come back as floats. BondService falls back to today's literals for a missing key.
 static func get_bond_cfg(config_service: ConfigService) -> Dictionary:
 	if config_service == null:
@@ -315,8 +314,8 @@ static func get_emotion_recovery_cfg(config_service: ConfigService) -> Dictionar
 	return rec_v if rec_v is Dictionary else {}
 
 
-## data.sanctum.bond_triggers — combat bond score delta values. Feeds
-## BondService.apply_pair_changes() call sites in BondConsequenceService.
+## data.sanctum.bond_triggers — combat bond score delta values. Reaches BondService.resolve()
+## as cfg.triggers.
 ## V2-INFRA-003 Phase 4 Slice 4: moved off BondConsequenceService (formerly FlowRuntime
 ## private _get_bond_triggers_cfg) — a plain subtree read, sibling of get_bond_thresholds_cfg
 ## above (same data.sanctum parent), so it belongs here rather than on the new service.

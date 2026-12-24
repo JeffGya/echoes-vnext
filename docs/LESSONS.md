@@ -13,6 +13,46 @@ Reviewed at the start of each session.
 
 ## Lessons (most recent first)
 
+### 51 — Check what CI checks before the first push: the shard map, exact file names, and the callers of a changed function
+
+**Rule:** Before you push a branch, run `bash scripts/check-shard-map.sh`. Check that each `res://` path has the exact letter case of the file in git. After a change in a snapshot builder, run each suite that calls that builder, not only the suites of the feature.
+**Why:** V2-BOND-004 Phase D (pull request 154). CI failed two times. First, six new suites were not in the shard map, so CI ran no test. Then a test loaded `AppRoot.tscn`, but the file is `Approot.tscn`; macOS ignores the case and Linux does not. In the same run, two `skill_loadout` tests failed because a new line in `FlowStageMapState` needed a real `ConfigService`.
+**How to apply:**
+- A new suite: add it to `scripts/test-shard-map.sh` in the same commit.
+- A changed `build_snapshot`: `git grep` the class name in `tests/` and run each suite found.
+**Mistake count:** 3 (shard map, letter case, caller suite)
+
+---
+
+### 50 — Confirm which element a comment means, with a picture, before you build
+
+**Rule:** If a comment of Jeff can mean two elements, show a picture that marks the element, and confirm it. Then build.
+**Why:** Jeff, 2026-12-23 (V2-BOND-004 D-178): "You misinterperted my comments. I meant the stop icon on the echo card not the party." The main chat had enlarged the icon of the party card, and the work was reverted.
+**How to apply:** Name the element by its place on the screen ("the icon at the bottom left of the Echo's own card"). Mark it in a real screenshot.
+**Mistake count:** 1
+
+---
+
+### 49 — A choice must be easy to read: name, reason, consequence, then two equal buttons
+
+**Rule:** A choice bar uses few text sizes and no decoration that needs an explanation. Each button has a title and ONE line of costs in words. Both buttons have the same size and build.
+**Why:** Jeff, 2026-12-23 (V2-BOND-004 D-179, D-180), on a bar with icons, arrows and several text sizes: "It is clearer but it is a mess of sizes and information." He chose the layout with words only.
+**How to apply:** Show 2 or 3 layouts to Jeff as real renders before the build. Count the text sizes and the icons. Remove each one that does not help the choice.
+**Mistake count:** 1
+
+---
+
+### 48 — Each effect needs a cause that the player can see, and Jeff must see it as the player does before he approves it
+
+**Rule:** Health, morale, fear and bonds change only when something on the screen explains the change. When you ask Jeff to approve a cost or an effect, say in plain words what the player will see. A row in a number table is not enough.
+**Why:** V2-BOND-004 D-152 (2026-12-22). A rescue cost about 3% of max health. The cost was in D-18, D-38 and mockup v4, but Jeff did not know it. In the video he saw an Echo lose health with no hazard near it: "I do not know why that was added." The rule was removed from the code, the screens and the tests.
+**How to apply:**
+- In a proposal, write one sentence for each effect: "The player presses X and sees Y."
+- Before a build, ask for each effect: what on the screen causes it? If there is no answer, ask Jeff.
+**Mistake count:** 1
+
+---
+
 ### 47 — Share one component whenever possible; copy only when Jeff says so
 
 **Rule:** When two screens need the same UI block, build or extract ONE shared component and use it in both. Do not copy a block into a second scene. Copy only when Jeff says so.

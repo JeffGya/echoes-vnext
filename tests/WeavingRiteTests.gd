@@ -29,6 +29,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("weave/fallout_preview_matches_real_consequences", Callable(WeavingRiteTests, "_test_fallout_preview_matches_real_consequences"))
 	runner.register_test("weave/fallout_preview_writes_nothing", Callable(WeavingRiteTests, "_test_fallout_preview_writes_nothing"))
 	runner.register_test("weave/fallout_preview_order_and_cap", Callable(WeavingRiteTests, "_test_fallout_preview_order_and_cap"))
+	runner.register_test("weave/fallout_preview_hides_unshown_bond", Callable(WeavingRiteTests, "_test_fallout_preview_hides_unshown_bond"))
+	runner.register_test("weave/fallout_preview_order_hides_unshown_strength", Callable(WeavingRiteTests, "_test_fallout_preview_order_hides_unshown_strength"))
 	runner.register_test("weave/fallout_preview_only_before_the_rite", Callable(WeavingRiteTests, "_test_fallout_preview_only_before_the_rite"))
 	runner.register_test("weave/adjacent_virtue_fit_returns_point_six", Callable(WeavingRiteTests, "_test_adjacent_virtue_fit_returns_point_six"))
 	runner.register_test("weave/calling_virtue_adjacency_bonus_adds_point_one", Callable(WeavingRiteTests, "_test_calling_virtue_adjacency_bonus_adds_point_one"))
@@ -476,6 +478,13 @@ static func _loaded_cfg() -> ConfigService:
 static func _bond(other: String, strength: int) -> Dictionary:
 	var edge := BondService.new_pair_record("echo.1", other)
 	edge["strength"] = strength
+	edge["met"] = { "source": BondService.MET_SOURCE_DEPLOYED, "t": 0 }
+	return edge
+
+
+static func _unmet(other: String, strength: int) -> Dictionary:
+	var edge := _bond(other, strength)
+	edge["met"] = {}
 	return edge
 
 
@@ -573,6 +582,48 @@ static func _test_fallout_preview_order_and_cap() -> Dictionary:
 	var want: Array = [["echo.4", "echo.2", "echo.6", "echo.5"], 1, "and 1 more"]
 	if got != want:
 		return { "ok": false, "error": "want %s, got %s" % [want, got] }
+	return { "ok": true }
+
+
+## D-190: a pair the other screens do not show keeps its row and effect, and has no bond keys.
+static func _test_fallout_preview_hides_unshown_bond() -> Dictionary:
+	var cs := _loaded_cfg()
+	var visible: Array = BondService.apply_pair_changes([],
+		[{ "a": "echo.1", "b": "echo.2", "delta": -30, "event_key": "weave.non_chosen" }], ConfigService.get_bond_cfg(cs))
+	# [label, bonds, bond keys present]
+	var cases: Array = [
+		["unmet companion", [_unmet("echo.2", -30)], false],
+		["met friend", [_bond("echo.2", 60)], true],
+		["met rival", [_bond("echo.2", -40)], true],
+		["visible event, never met", visible, true],
+	]
+	for c: Array in cases:
+		var save := _make_save("courage")
+		save["sanctum"]["bonds"] = c[1]
+		var preview := WeavingRiteServiceScript.preview_non_chosen(_thread(save), "echo.1", save, cs)
+		var row: Dictionary = {}
+		for r: Dictionary in preview.get("rows", []):
+			if r["echo_id"] == "echo.2":
+				row = r
+		var got: Array = [row.get("effect"), row.has("tier"), row.has("tier_name"), row.has("bond_type")]
+		var want: Array = ["strain", c[2], c[2], c[2]]
+		if got != want:
+			return { "ok": false, "error": "%s: want %s, got %s" % [c[0], want, got] }
+	return { "ok": true }
+
+
+## D-190: an unshown pair sorts as strength 0, so two of them keep roster order under a shown pair.
+static func _test_fallout_preview_order_hides_unshown_strength() -> Dictionary:
+	var cs := _loaded_cfg()
+	cs._balance["data"]["weaving_rite"]["max_candidates"] = 8
+	var save := _make_save("courage")
+	(save["sanctum"]["roster"] as Array).append(_make_echo("echo.4", "seeker", 55, 20))
+	save["sanctum"]["bonds"] = [_unmet("echo.2", -30), _unmet("echo.3", -50), _bond("echo.4", 20)]
+	var preview := WeavingRiteServiceScript.preview_non_chosen(_thread(save), "echo.1", save, cs)
+	var ids: Array = (preview.get("rows", []) as Array).map(func(r: Dictionary) -> String: return str(r["echo_id"]))
+	var want: Array = ["echo.4", "echo.2", "echo.3"]
+	if ids != want:
+		return { "ok": false, "error": "want %s, got %s" % [want, ids] }
 	return { "ok": true }
 
 

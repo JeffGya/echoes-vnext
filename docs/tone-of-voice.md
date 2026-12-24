@@ -49,6 +49,20 @@ Counts are rows in the sample. A pattern that rests on 3 pairs is marked thin.
 12. **Shorter and more literal, but never the harshest option about death or blame.**
     - "%s did not make it back." was chosen over "%s is gone."
 
+Patterns 13 to 18 come from V2-BOND-004 (Jeff, 2026-12-22 and 2026-12-23; `docs/stories/v2-bond-004/decisions.md` D-155, D-156, D-169, D-172, D-175, D-180). Each rests on 1 to 3 corrections.
+
+13. **Say a name one time in one view.** Use a pronoun after the name.
+    - The choice bar showed the name 3 times. "{name}'s nerves are on edge." became "Her nerves are shot."
+14. **Pronouns follow the Echo's gender.** Never use a combined form ("him/her") on the screen.
+15. **Join equal facts in one sentence.** Do not write one statement for each Echo.
+    - Two statements became "Friendly with Delali and Ebo. Rival of Kofi."
+16. **Name the real bond level.** Do not use a general or a judging word for a bond.
+    - "bad bond" was rejected. "2 friends, 1 rival" became "2 Trusted, 1 Tense".
+17. **An Echo that leaves or refuses says why.** The line states the cause and then the wish.
+    - "Keep going. I will see you at the Sanctum." became "My nerves are shot. Go on without me."
+18. **A cost is a word that the player can act on.** An unclear label with an icon does not explain a cost.
+    - "Thinner" became "Bonds weaken". A choice shows one line of costs in words: "6 Ase · 2 Ekwan · Rest".
+
 ## 3. Line length (words)
 
 | Line type | Range | Typical |
@@ -98,6 +112,7 @@ Sources: Working GDD "Anansi's role" (`docs/Echoes vNext Working GDD.md` lines 6
 9. Several variations may exist for one moment, and the game rotates them (Jeff, 2026-12-09, ambush banner).
 10. In system notices that name him as an actor, the system voice stays plain ("Anansi has spared it this time", Jeff, 2026-12-05). Those lines are system text, not Anansi speaking.
 11. The Anansi voice never enters buttons, labels, rules or refusals. Those stay plain.
+12. The Anansi text STYLE is for Anansi only. A notice from the game, for example "{a} and {b} grew closer.", uses the notice look (Jeff, 2026-12-22: "That is a notification not Anansi announcing anything.").
 
 ### Check each Anansi line against this list before you propose it
 - Does it sound like a character who is ally, tempter and antagonist? Or only like a notification? (Jeff: "not just a notification for a regular narrator.")
@@ -126,6 +141,11 @@ Sources: Working GDD "Anansi's role" (`docs/Echoes vNext Working GDD.md` lines 6
 | did not make it back | gone, dead | D-111 |
 | Keeper | "Directive" in player text | D-66, D-68 |
 | village | house (summon screen) | `summon_price_text.json` |
+| Out, "Stays behind" (an Echo that stays behind for the rest of the path) | Echo out, benched | BOND-004 D-155, D-156 |
+| "Left behind" (the bond mark between two Echoes) | abandoned | BOND-004 D-155 |
+| grew closer, grew apart | bond up, bond down | BOND-004 D-155 |
+| Bonds weaken | Thinner | BOND-004 D-175 |
+| the bond level name (Trusted, Tense, Rival) | good bond, bad bond | BOND-004 D-156 |
 
 Hazard damage words (Jeff, 2026-12-09): do NOT use "hurt", "wounded" or terms like them. Say what the ground does ("The Ground burns!"), not what the body suffers. Also avoid "health".
 
