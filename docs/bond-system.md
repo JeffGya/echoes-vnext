@@ -374,7 +374,7 @@ bond level word. The row and its effect line stay.
 
 ## 11. Decided rules that are not built yet
 
-These rules belong to one later small story. No code exists for them yet.
+These rules belong to V2-BOND-005. No code exists for them yet.
 The first step of that story is D-189. The same numbers move into `BondService`, and no fingerprint may move.
 The story also needs a balance check and a playtest (D-185, D-187).
 
