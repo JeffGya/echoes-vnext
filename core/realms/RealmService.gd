@@ -200,7 +200,7 @@ static func write_stage_back(ctx: FlowContext, stage: Dictionary) -> void:
 # Compute per-realm locked status for the realm select snapshot.
 #
 # Returns a Dictionary keyed by realm_id → bool is_locked.
-# Lock rule: if any realm has status "active", all "not_started" realms are locked.
+# Lock rule: while any realm has status "active", every realm that is not active is locked.
 # Config-level locked:true is a hard lock regardless of runtime state.
 #
 # realm_cfg_list: Array of realm config dicts (each has "id", "locked" etc.)
@@ -233,17 +233,27 @@ static func compute_runtime_locks(realm_cfg_list: Array, save_realms: Dictionary
 			locks[rid] = true
 			continue
 
-		# Runtime lock: not_started while another is active
+		# Runtime lock: not active while another is, completed Realms included
 		var saved_v: Variant = save_realms.get(rid, {})
 		var saved: Dictionary = saved_v if saved_v is Dictionary else {}
 		var status := str(saved.get("status", RealmModel.STATUS_NOT_STARTED))
 
-		if any_active and status == RealmModel.STATUS_NOT_STARTED:
-			locks[rid] = true
-		else:
-			locks[rid] = false
+		locks[rid] = any_active and status != RealmModel.STATUS_ACTIVE
 
 	return locks
+
+
+## The lock table for the Realms in `realm_order`. Realm Select cards and selection both read it.
+## `cfg_data` is the `data` block of the Realm config.
+static func locks_for_config(cfg_data: Dictionary, save_realms: Dictionary) -> Dictionary:
+	var order_v: Variant = cfg_data.get("realm_order", [])
+	var map_v: Variant = cfg_data.get("realms", {})
+	var realms_map: Dictionary = map_v if map_v is Dictionary else {}
+	var realm_cfg_list: Array = []
+	for rid in (order_v if order_v is Array else []):
+		if realms_map.has(rid):
+			realm_cfg_list.append(realms_map[rid])
+	return compute_runtime_locks(realm_cfg_list, save_realms)
 
 
 # REALM-004: Increment current_stage_index for the active realm.

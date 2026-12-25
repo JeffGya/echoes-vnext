@@ -58,6 +58,13 @@ extends RefCounted
 
 
 static func register(runner) -> void:
+	# flow.select_realm — the card lock
+	runner.register_test("venture_char/select_realm_locked_is_denied", func(): return _t_select_realm_locked())
+	runner.register_test("venture_char/select_realm_active_reopens", func(): return _t_select_realm_active_reopens())
+	runner.register_test("venture_char/select_realm_not_started_opens_when_none_active", func(): return _t_select_realm_none_active())
+	runner.register_test("venture_char/select_realm_debug_route_skips_lock", func(): return _t_select_realm_debug_route())
+	runner.register_test("venture_char/select_realm_config_locked_is_denied", func(): return _t_select_realm_config_locked())
+	runner.register_test("venture_char/select_realm_completed_waits_for_active", func(): return _t_select_realm_completed_waits())
 	# A — flow.complete_stage
 	runner.register_test("venture_char/complete_stage_no_encounter_advances_and_pays_nothing", func(): return _t_complete_stage_no_encounter())
 	runner.register_test("venture_char/complete_stage_no_encounter_records_loss_flavour", func(): return _t_complete_stage_no_encounter_loss_flavour())
@@ -224,6 +231,145 @@ static func _rewards_cfg(runtime: FlowRuntime) -> Dictionary:
 	var data: Dictionary = data_v if data_v is Dictionary else {}
 	var r_v: Variant = data.get("rewards", {})
 	return r_v if r_v is Dictionary else {}
+
+
+# ---------------------------------------------------------------------------
+# "flow.select_realm" — a locked Realm card opens nothing
+# ---------------------------------------------------------------------------
+
+## A runtime on Realm Select, with realm.01 active when asked.
+static func _setup_realm_select_env(tag: String, with_active: bool) -> Dictionary:
+	var env := _setup_sanctum_env(tag)
+	if not bool(env.get("ok", false)):
+		return env
+	var runtime: FlowRuntime = env["runtime"]
+	if with_active:
+		runtime.dispatch({ "type": "flow.select_realm", "realm_id": "realm.01" })
+	runtime.dispatch({ "type": "flow.go_state", "to": FlowStateIds.REALM_SELECT })
+	return env
+
+
+## Dispatches the selection and returns "" when nothing changed, else what changed.
+static func _select_realm_denial_error(env: Dictionary, realm_id: String) -> String:
+	var runtime: FlowRuntime = env["runtime"]
+	var id_before: String = runtime.flow_ctx.realm_id
+	var realms_before: Dictionary = (runtime.get_save_data().get("realms", {}) as Dictionary).duplicate(true)
+	var flushes_before := _flush_count(env["logger"])
+	var snap: Dictionary = runtime.dispatch({ "type": "flow.select_realm", "realm_id": realm_id })
+	if str(snap.get("type", "")) != FlowStateIds.REALM_SELECT:
+		return "a denied selection left Realm Select for %s" % str(snap.get("type", ""))
+	if runtime.flow_ctx.realm_id != id_before:
+		return "a denied selection changed realm_id to %s" % runtime.flow_ctx.realm_id
+	if runtime.get_save_data().get("realms", {}) != realms_before:
+		return "a denied selection changed the saved Realms"
+	if _flush_count(env["logger"]) != flushes_before:
+		return "a denied selection flushed a save"
+	return ""
+
+
+static func _t_select_realm_locked() -> Dictionary:
+	var env := _setup_realm_select_env("sr_locked", true)
+	if not bool(env.get("ok", false)):
+		return env
+	var runtime: FlowRuntime = env["runtime"]
+	var card_locked := false
+	for card_v in runtime.flow_ctx.last_snapshot.get("data", {}).get("realms", []):
+		if str((card_v as Dictionary).get("id", "")) == "realm.02":
+			card_locked = bool((card_v as Dictionary).get("locked", false))
+	if not card_locked:
+		return { "ok": false, "error": "setup: the realm.02 card must read as locked" }
+	var error := _select_realm_denial_error(env, "realm.02")
+	return { "ok": error.is_empty(), "error": error }
+
+
+static func _t_select_realm_active_reopens() -> Dictionary:
+	var env := _setup_realm_select_env("sr_active", true)
+	if not bool(env.get("ok", false)):
+		return env
+	var runtime: FlowRuntime = env["runtime"]
+	var before := _realm(runtime.get_save_data(), "realm.01").duplicate(true)
+	var snap: Dictionary = runtime.dispatch({ "type": "flow.select_realm", "realm_id": "realm.01" })
+	if str(snap.get("type", "")) != FlowStateIds.STAGE_MAP:
+		return { "ok": false, "error": "the active Realm must open again" }
+	if _realm(runtime.get_save_data(), "realm.01") != before:
+		return { "ok": false, "error": "opening the active Realm again must not change it" }
+	return { "ok": true }
+
+
+static func _t_select_realm_none_active() -> Dictionary:
+	var env := _setup_realm_select_env("sr_none_active", false)
+	if not bool(env.get("ok", false)):
+		return env
+	var runtime: FlowRuntime = env["runtime"]
+	var snap: Dictionary = runtime.dispatch({ "type": "flow.select_realm", "realm_id": "realm.02" })
+	var status := str(_realm(runtime.get_save_data(), "realm.02").get("status", ""))
+	if str(snap.get("type", "")) != FlowStateIds.STAGE_MAP or status != RealmModel.STATUS_ACTIVE:
+		return { "ok": false, "error": "a not-started Realm must open when no Realm is active" }
+	return { "ok": true }
+
+
+## Finishes the last stage of the active Realm through the real completion dispatch.
+static func _complete_active_realm(runtime: FlowRuntime, realm_id: String) -> bool:
+	var realm := _realm(runtime.get_save_data(), realm_id)
+	var last := int(realm.get("stage_count", 1)) - 1
+	realm["current_stage_index"] = last
+	runtime.dispatch({ "type": "flow.select_stage", "stage_id": "stage.%d" % last })
+	_overcome_stage_objectives(realm, last)
+	runtime.dispatch({ "type": "flow.complete_stage" })
+	return str(_realm(runtime.get_save_data(), realm_id).get("status", "")) == RealmModel.STATUS_COMPLETED
+
+
+static func _t_select_realm_completed_waits() -> Dictionary:
+	var env := _setup_realm_select_env("sr_completed", false)
+	if not bool(env.get("ok", false)):
+		return env
+	var runtime: FlowRuntime = env["runtime"]
+	runtime.dispatch({ "type": "flow.select_realm", "realm_id": "realm.01" })
+	if not _complete_active_realm(runtime, "realm.01"):
+		return { "ok": false, "error": "setup: realm.01 did not complete" }
+	runtime.dispatch({ "type": "flow.select_realm", "realm_id": "realm.02" })
+	runtime.dispatch({ "type": "flow.go_state", "to": FlowStateIds.REALM_SELECT })
+
+	var card_locked := false
+	for card_v in runtime.flow_ctx.last_snapshot.get("data", {}).get("realms", []):
+		if str((card_v as Dictionary).get("id", "")) == "realm.01":
+			card_locked = bool((card_v as Dictionary).get("locked", false))
+	if not card_locked:
+		return { "ok": false, "error": "a completed Realm card must read as locked while another is active" }
+	var error := _select_realm_denial_error(env, "realm.01")
+	if not error.is_empty():
+		return { "ok": false, "error": error }
+
+	runtime.dispatch({ "type": "flow.select_realm", "realm_id": "realm.02" })
+	if not _complete_active_realm(runtime, "realm.02"):
+		return { "ok": false, "error": "setup: realm.02 did not complete" }
+	var snap: Dictionary = runtime.dispatch({ "type": "flow.select_realm", "realm_id": "realm.01" })
+	var again := _realm(runtime.get_save_data(), "realm.01")
+	if str(snap.get("type", "")) != FlowStateIds.STAGE_MAP or int(again.get("run_count", 0)) != 1 \
+			or str(again.get("status", "")) != RealmModel.STATUS_ACTIVE:
+		return { "ok": false, "error": "a completed Realm must start a new run when no Realm is active" }
+	return { "ok": true }
+
+
+static func _t_select_realm_debug_route() -> Dictionary:
+	var env := _setup_realm_select_env("sr_debug", true)
+	if not bool(env.get("ok", false)):
+		return env
+	var runtime: FlowRuntime = env["runtime"]
+	var snap: Dictionary = runtime.dispatch({ "type": "debug.realm.select", "realm_id": "realm.02" })
+	if str(snap.get("type", "")) != FlowStateIds.STAGE_MAP or runtime.flow_ctx.realm_id != "realm.02":
+		return { "ok": false, "error": "debug.realm.select must open a locked Realm" }
+	return { "ok": true }
+
+
+static func _t_select_realm_config_locked() -> Dictionary:
+	var env := _setup_realm_select_env("sr_cfg_locked", false)
+	if not bool(env.get("ok", false)):
+		return env
+	var runtime: FlowRuntime = env["runtime"]
+	runtime.config_service._realms["data"]["realms"]["realm.02"]["locked"] = true
+	var error := _select_realm_denial_error(env, "realm.02")
+	return { "ok": error.is_empty(), "error": error }
 
 
 # ---------------------------------------------------------------------------

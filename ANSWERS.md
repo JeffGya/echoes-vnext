@@ -959,3 +959,12 @@
 **Date:** 2026-12-21
 
 ---
+
+## #96 — Completed Realms are locked while another Realm is active (2026-12-25)
+
+**Q:** Can the player replay a completed Realm while another Realm is active?
+**A:** No. One Realm is active at a time. While a Realm is active, every other Realm on Realm Select shows "Locked" and does not open, completed Realms included. When the active Realm is completed, the completed Realms open again for replay. The rule is in `RealmService.compute_runtime_locks`; the card and `flow.select_realm` both read it.
+**Source:** Jeff, 2026-12-25 (pull request 158; Working GDD "One Realm is active at a time")
+**Date:** 2026-12-25
+
+---

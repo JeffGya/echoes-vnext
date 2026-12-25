@@ -26,6 +26,9 @@ const VowMomentModalScene := preload("res://ui/overlays/sanctum/VowMomentModal.t
 const RankUpOverlayScene := preload("res://ui/overlays/RankUpOverlay.tscn")
 const SummonRevealOverlayScene := preload("res://ui/overlays/SummonRevealOverlay.tscn")
 const ResolveScene := preload("res://ui/screens/venture/ResolveScreen.tscn")
+const RealmCardScene := preload("res://ui/components/RealmCardItem.tscn")
+
+const _CLICK_SIZES: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(960, 540), Vector2i(1536, 864)]
 
 class InvalidActorConfig extends ConfigService:
 	func load_actors(_logger: StructuredLogger = null, _t: int = -1) -> bool:
@@ -44,6 +47,12 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("foundation_ui/modal_host_one_active_contract", Callable(FoundationUITests, "_t_modal_host_one_active_contract"))
 	runner.register_test("foundation_ui/modal_dismissal_notifies_owner_once", Callable(FoundationUITests, "_t_modal_dismissal_notifies_owner_once"))
 	runner.register_test("foundation_ui/modal_host_backdrop_and_trap_contract", Callable(FoundationUITests, "_t_modal_host_backdrop_and_trap_contract"))
+	runner.register_test("foundation_ui/keeper_intro_body_text_uses_the_width", _t_keeper_intro_body_text_uses_the_width)
+	runner.register_test("foundation_ui/keeper_intro_thread_lane_lets_clicks_through", _t_keeper_intro_thread_lane_lets_clicks_through)
+	runner.register_test("foundation_ui/invocation_every_point_continues_once", _t_invocation_every_point_continues_once)
+	runner.register_test("foundation_ui/realm_card_every_part_presses_once", _t_realm_card_every_part_presses_once)
+	runner.register_test("foundation_ui/realm_card_locked_does_not_press", _t_realm_card_locked_does_not_press)
+	runner.register_test("foundation_ui/realm_card_status_text_and_theme_key", _t_realm_card_status_text_and_theme_key)
 	runner.register_test("foundation_ui/onboarding_boot_safe_frames_and_targets", Callable(FoundationUITests, "_t_onboarding_boot_safe_frames_and_targets"))
 	runner.register_test("foundation_ui/onboarding_boot_scroll_and_cta_contract", Callable(FoundationUITests, "_t_onboarding_boot_scroll_and_cta_contract"))
 	runner.register_test("foundation_ui/realm_modal_living_tree_contrast_and_buttons", Callable(FoundationUITests, "_t_realm_modal_living_tree_contrast_and_buttons"))
@@ -1341,6 +1350,223 @@ static func _assert_scoped_modal_button(
 			focus_ratio,
 		]
 	return ""
+
+static func _input_viewport(window: Vector2i) -> SubViewport:
+	var fixture_host := _ready_fixture_host()
+	if fixture_host == null:
+		return null
+	var viewport := SubViewport.new()
+	viewport.size = window
+	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	fixture_host.add_child(viewport)
+	return viewport
+
+static func _push_mouse(viewport: SubViewport, pos: Vector2, pressed: bool, device := 0) -> void:
+	var event := InputEventMouseButton.new()
+	event.device = device
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.position = pos
+	event.global_position = pos
+	event.pressed = pressed
+	viewport.push_input(event)
+
+static func _push_click(viewport: SubViewport, pos: Vector2) -> void:
+	_push_mouse(viewport, pos, true)
+	_push_mouse(viewport, pos, false)
+
+## A real press reaches the game as a touch and a mouse event: one of the two is the engine's copy (device -1).
+static func _push_press_with_twin(viewport: SubViewport, pos: Vector2, from_touch: bool) -> void:
+	for pressed in [true, false]:
+		var touch := InputEventScreenTouch.new()
+		touch.device = 0 if from_touch else -1
+		touch.position = pos
+		touch.pressed = pressed
+		viewport.push_input(touch)
+		_push_mouse(viewport, pos, pressed, -1 if from_touch else 0)
+
+## The Keeper intro with its one line already typed, so the CTA shows.
+static func _typed_keeper_intro(viewport: SubViewport, step: String) -> KeeperIntroScreen:
+	var screen := KeeperIntroScene.instantiate() as KeeperIntroScreen
+	viewport.add_child(screen)
+	screen.set_layout({ "profile": &"standard", "safe_insets": Vector4.ZERO, "logical_size": Vector2(viewport.size) })
+	screen.set_snapshot({ "type": "flow.keeper_thread_return", "actions": { "cta.continue": { "type": "fixture.continue", "label": "Continue" } },
+		"data": { "step": step, "title": "Title", "lines": [""], "selected_virtue": "courage", "first_thread_id": "t1", "ase_flame": {} } })
+	screen.call("_stop_typewriter")
+	screen.call("_on_typewriter_finished")
+	_force_control_layout(screen)
+	return screen
+
+static func _t_keeper_intro_body_text_uses_the_width() -> Dictionary:
+	var errors: Array[String] = []
+	for window in _CLICK_SIZES:
+		var viewport := _input_viewport(window)
+		if viewport == null:
+			return { "ok": false, "error": "fixture host missing" }
+		var screen := _typed_keeper_intro(viewport, "call")
+		var label := screen.get_node("%BodyLabel") as Label
+		var scroll := label.get_parent() as ScrollContainer
+		label.text = "The house is quiet tonight. Someone is waiting at the door, and they want to know if you will let them in."
+		_force_control_layout(screen)
+		var bar := scroll.get_v_scroll_bar().get_combined_minimum_size().x
+		if label.size.x < scroll.size.x - bar - 0.5:
+			errors.append("%s: body is %.1f wide in a %.1f scroll area" % [window, label.size.x, scroll.size.x])
+		if label.get_line_count() > 3:
+			errors.append("%s: one sentence takes %d lines" % [window, label.get_line_count()])
+		viewport.free()
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+static func _t_keeper_intro_thread_lane_lets_clicks_through() -> Dictionary:
+	var errors: Array[String] = []
+	for window in _CLICK_SIZES:
+		for step in ["thread_returns", "first_weaving"]:
+			var viewport := _input_viewport(window)
+			if viewport == null:
+				return { "ok": false, "error": "fixture host missing" }
+			var screen := _typed_keeper_intro(viewport, step)
+			var emitted: Array = []
+			screen.action_requested.connect(func(action: Dictionary): emitted.append(action))
+			var button := screen.get_node("%CtaButton") as Button
+			var rect := button.get_global_rect()
+			for share in [0.05, 0.5, 0.95]:
+				emitted.clear()
+				_push_click(viewport, rect.position + rect.size * Vector2(share, 0.5))
+				if not button.visible or emitted.size() != 1:
+					errors.append("%s %s: click at %.2f of the CTA gave %d actions" % [window, step, share, emitted.size()])
+			var thread := screen.get_node("%ThreadString") as ThreadString
+			var caught: Array = []
+			for row in thread.rows():
+				row.gui_input.connect(func(event: InputEvent): caught.append(event))
+				_push_click(viewport, row.get_global_rect().get_center())
+			if thread.rows().is_empty() or not caught.is_empty():
+				errors.append("%s %s: %d beads caught %d events" % [window, step, thread.rows().size(), caught.size()])
+			# The lane cannot take the wheel now, so its content must fit the screen.
+			var content := (screen.get_node("%ThreadStringHost") as Control).custom_minimum_size.y
+			if content > float(window.y):
+				errors.append("%s %s: lane content %.1f is taller than the screen" % [window, step, content])
+			viewport.free()
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+static func _t_invocation_every_point_continues_once() -> Dictionary:
+	var errors: Array[String] = []
+	for window in _CLICK_SIZES:
+		var viewport := _input_viewport(window)
+		if viewport == null:
+			return { "ok": false, "error": "fixture host missing" }
+		var screen := InvocationScene.instantiate() as InvocationScreen
+		viewport.add_child(screen)
+		screen.set_layout({ "profile": &"standard", "safe_insets": Vector4.ZERO, "logical_size": Vector2(window) })
+		screen.set_snapshot({ "actions": { "cta.continue": { "type": "fixture.continue" } } })
+		_force_control_layout(screen)
+		var emitted: Array = []
+		screen.action_requested.connect(func(action: Dictionary): emitted.append(action))
+		var points := {
+			"centre": Vector2(window) * 0.5,
+			"margin corner": Vector2(4, 4),
+			"inner corner": Vector2(window) - Vector2(40, 40),
+			"title": (screen.find_child("TitleLabel", true, false) as Control).get_global_rect().get_center(),
+			"hint": (screen.get_node("%HintLabel") as Control).get_global_rect().get_center(),
+		}
+		for point_name in points:
+			for from_touch in [false, true]:
+				emitted.clear()
+				_push_press_with_twin(viewport, points[point_name], from_touch)
+				if emitted.size() != 1:
+					errors.append("%s %s (%s): %d actions" % [window, point_name, "touch" if from_touch else "mouse", emitted.size()])
+		for button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT, MOUSE_BUTTON_RIGHT]:
+			emitted.clear()
+			var click := InputEventMouseButton.new()
+			click.button_index = button_index
+			click.position = points["centre"]
+			click.pressed = true
+			viewport.push_input(click)
+			var want := 1 if button_index == MOUSE_BUTTON_RIGHT else 0
+			if emitted.size() != want:
+				errors.append("%s mouse button %d: %d actions, wanted %d" % [window, button_index, emitted.size(), want])
+			click = click.duplicate()
+			click.pressed = false
+			viewport.push_input(click)
+		var key := InputEventKey.new()
+		key.keycode = KEY_A
+		key.pressed = true
+		var pad := InputEventJoypadButton.new()
+		pad.button_index = JOY_BUTTON_A
+		pad.pressed = true
+		for event in [key, pad]:
+			emitted.clear()
+			viewport.push_input(event)
+			if emitted.size() != 1:
+				errors.append("%s %s: %d actions" % [window, event.get_class(), emitted.size()])
+		viewport.free()
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+static func _t_realm_card_every_part_presses_once() -> Dictionary:
+	var viewport := _input_viewport(Vector2i(960, 540))
+	if viewport == null:
+		return { "ok": false, "error": "fixture host missing" }
+	var card := RealmCardScene.instantiate() as RealmCardItem
+	viewport.add_child(card)
+	card.setup({ "id": "fixture.realm", "name": "Realm", "virtue": "courage" })
+	card.size = Vector2(300, 240)
+	_force_control_layout(card)
+	var pressed: Array = []
+	card.card_pressed.connect(func(realm_id: String): pressed.append(realm_id))
+	var picture := (card.get_node("%ImagePlaceholder") as Control).get_global_rect()
+	var points := {
+		"picture": picture.position + picture.size * 0.2,
+		"picture mark": picture.get_center(),
+		"name": (card.get_node("%RealmName") as Control).get_global_rect().get_center(),
+		"status": (card.get_node("%StatusLabel") as Control).get_global_rect().get_center(),
+	}
+	var errors: Array[String] = []
+	for point_name in points:
+		pressed.clear()
+		_push_click(viewport, points[point_name])
+		if pressed != ["fixture.realm"]:
+			errors.append("%s: card_pressed gave %s" % [point_name, pressed])
+	viewport.free()
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+static func _t_realm_card_locked_does_not_press() -> Dictionary:
+	var viewport := _input_viewport(Vector2i(960, 540))
+	if viewport == null:
+		return { "ok": false, "error": "fixture host missing" }
+	var card := RealmCardScene.instantiate() as RealmCardItem
+	viewport.add_child(card)
+	card.size = Vector2(300, 240)
+	var pressed: Array = []
+	card.card_pressed.connect(func(realm_id: String): pressed.append(realm_id))
+	var errors: Array[String] = []
+	for locked in [true, false]:
+		card.setup({ "id": "fixture.realm", "name": "Realm", "virtue": "courage", "locked": locked })
+		_force_control_layout(card)
+		var want: Array = [] if locked else ["fixture.realm"]
+		for part in ["%ImagePlaceholder", "%RealmName", "%StatusLabel"]:
+			pressed.clear()
+			_push_click(viewport, (card.get_node(part) as Control).get_global_rect().get_center())
+			if pressed != want:
+				errors.append("locked %s, %s: card_pressed gave %s" % [locked, part, pressed])
+	viewport.free()
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+static func _t_realm_card_status_text_and_theme_key() -> Dictionary:
+	var viewport := _input_viewport(Vector2i(960, 540))
+	if viewport == null:
+		return { "ok": false, "error": "fixture host missing" }
+	var card := RealmCardScene.instantiate() as RealmCardItem
+	viewport.add_child(card)
+	var errors: Array[String] = []
+	for case in [
+		[RealmModel.STATUS_NOT_STARTED, false, "Not started", &"StatusBadge.NotStarted"],
+		[RealmModel.STATUS_ACTIVE, false, "In progress", &"StatusBadge.InProgress"],
+		[RealmModel.STATUS_COMPLETED, false, "Completed", &"StatusBadge.Completed"],
+		[RealmModel.STATUS_ACTIVE, true, "Locked", &"StatusBadge.Locked"],
+	]:
+		card.setup({ "id": "fixture.realm", "status": case[0], "locked": case[1] })
+		var label := card.get_node("%StatusLabel") as Label
+		if label.text != case[2] or label.theme_type_variation != case[3]:
+			errors.append("%s locked %s: '%s' %s" % [case[0], case[1], label.text, label.theme_type_variation])
+	viewport.free()
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
 
 static func _make_in_tree_modal_host_fixture() -> Dictionary:
 	var fixture_host := _ready_fixture_host()

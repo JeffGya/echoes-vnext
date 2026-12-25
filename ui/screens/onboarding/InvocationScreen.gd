@@ -38,10 +38,11 @@ func _apply_snapshot(snap: Dictionary) -> void:
 	_hint.text = "CLICK ANYWHERE OR PRESS ANY BUTTON"
 
 
+# Mouse events only: project.godot emulates touch from mouse and mouse from touch, so a ScreenTouch branch emits twice.
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
-		_emit_continue()
-	elif event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
+	var click := event as InputEventMouseButton
+	# A wheel notch or trackpad scroll arrives as a button press; it must not continue.
+	if click != null and click.pressed and (click.button_index < MOUSE_BUTTON_WHEEL_UP or click.button_index > MOUSE_BUTTON_WHEEL_RIGHT):
 		_emit_continue()
 
 
