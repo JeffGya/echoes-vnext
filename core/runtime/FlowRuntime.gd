@@ -254,6 +254,10 @@ func dispatch(action: Dictionary) -> Dictionary:
 			"flow.select_realm":
 				_apply_action_outcome(_venture_controller().handle_select_realm(action, t), t)
 
+			# Debug console `realm select`: the same handler, without the Realm card lock.
+			"debug.realm.select":
+				_apply_action_outcome(_venture_controller().handle_select_realm(action, t, true), t)
+
 			# V2-INFRA-003 Phase 6 Slice 6F: routed to VentureController. Slice D's STEP 0a
 			# blocker (this body called _progression_controller().persist_equipped_skills(t),
 			# and a controller may never call another controller) is gone — that function is

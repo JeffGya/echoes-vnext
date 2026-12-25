@@ -18,7 +18,7 @@
 # Owns 12 actions: stage.advance_turn, stage.engage_situation, stage.resolve_situation_choice,
 # flow.complete_stage, stage.return_home, stage.ignore_situation, stage.retreat_return,
 # stage.standoff_return, directive.select,
-# stage.dismiss_overlay, flow.select_realm, and — added in Phase 6
+# stage.dismiss_overlay, flow.select_realm (also serves debug.realm.select), and — added in Phase 6
 # Slice 6F — flow.select_stage.
 #
 # ---------------------------------------------------------------------------
@@ -646,12 +646,13 @@ func handle_directive_select(action: Dictionary, t: int) -> FlowActionOutcome:
 ## V2-INFRA-003 Phase 8C: validated against the opening-Realm gate. The normal Realms open only
 ## after the prologue is finished; until then this denies the selection and leaves the player on
 ## Realm Select (handled_outcome() — no transition, no snapshot replacement, no save), exactly
-## the shape `handle_fragment_confirm`'s denied path uses.
+## the shape `handle_fragment_confirm`'s denied path uses. A Realm whose card is locked is denied
+## the same way. Only the debug.realm.select route sets `skip_realm_lock`, never an action field.
 ##
 ## `realm.prologue` is not selectable through here at all. It is opened once, from
 ## `keeper_intro.complete`, by OpeningRealmService — Realm Select never lists it (it is absent
 ## from `realm_order`), so the only way to reach this branch with it is a hand-built action.
-func handle_select_realm(action: Dictionary, t: int) -> FlowActionOutcome:
+func handle_select_realm(action: Dictionary, t: int, skip_realm_lock: bool = false) -> FlowActionOutcome:
 	var realm_id := str(action.get("realm_id", ""))
 	if RealmService.is_prologue_run(realm_id):
 		logger.info(t, "realm.select.denied", "The opening Realm is not selectable; it opens from the keeper intro", {
@@ -663,6 +664,11 @@ func handle_select_realm(action: Dictionary, t: int) -> FlowActionOutcome:
 			"realm_id": realm_id,
 			"opening_realm_status": OpeningRealmService.get_status(flow_ctx.save_data),
 		})
+		return FlowActionOutcome.handled_outcome()
+	var locks := RealmService.locks_for_config(config_service.get_realms().get("data", {}),
+		flow_ctx.save_data.get("realms", {}))
+	if not skip_realm_lock and bool(locks.get(realm_id, false)):
+		logger.info(t, "realm.select.denied", "The Realm is locked", { "realm_id": realm_id })
 		return FlowActionOutcome.handled_outcome()
 	flow_ctx.realm_id = realm_id
 	RealmService.get_or_create(realm_id, flow_ctx, t)  # sets save_request internally

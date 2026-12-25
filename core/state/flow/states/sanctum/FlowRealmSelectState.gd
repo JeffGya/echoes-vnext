@@ -31,13 +31,7 @@ func enter(ctx: RefCounted, t: int) -> void:
 	var save_realms_v: Variant = flow_ctx.save_data.get("realms", {})
 	var save_realms: Dictionary = save_realms_v if save_realms_v is Dictionary else {}
 
-	# Build config list for lock computation (ordered by realm_order)
-	var realm_cfg_list: Array = []
-	for rid in realm_order:
-		if realms_map.has(rid):
-			realm_cfg_list.append(realms_map[rid])
-
-	var locks := RealmService.compute_runtime_locks(realm_cfg_list, save_realms)
+	var locks := RealmService.locks_for_config(cfg_data, save_realms)
 
 	# Build realm cards for snapshot
 	var realms_out: Array = []

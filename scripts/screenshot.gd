@@ -287,8 +287,6 @@ func _render_keeper_intro(fixture_name: String, snapshots: Array, out_dir: Strin
 	screen.call("set_snapshot", snapshots[0])
 	# The narrator text types out in real time (0.02 s a letter), so wait for the clock, not for frames.
 	await create_timer(4.0).timeout
-	# In this harness the narrator body label collapses to 1 px wide (same on HEAD, so not caused by the bead). Give it the width so the shot is readable.
-	(screen.get_node("%BodyLabel") as Label).custom_minimum_size.x = 800
 	await process_frame
 	await process_frame
 	var file_name := fixture_name if profile.is_empty() else "%s_%s" % [fixture_name, profile]

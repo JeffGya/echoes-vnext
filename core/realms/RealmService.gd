@@ -246,6 +246,19 @@ static func compute_runtime_locks(realm_cfg_list: Array, save_realms: Dictionary
 	return locks
 
 
+## The lock table for the Realms in `realm_order`. Realm Select cards and selection both read it.
+## `cfg_data` is the `data` block of the Realm config.
+static func locks_for_config(cfg_data: Dictionary, save_realms: Dictionary) -> Dictionary:
+	var order_v: Variant = cfg_data.get("realm_order", [])
+	var map_v: Variant = cfg_data.get("realms", {})
+	var realms_map: Dictionary = map_v if map_v is Dictionary else {}
+	var realm_cfg_list: Array = []
+	for rid in (order_v if order_v is Array else []):
+		if realms_map.has(rid):
+			realm_cfg_list.append(realms_map[rid])
+	return compute_runtime_locks(realm_cfg_list, save_realms)
+
+
 # REALM-004: Increment current_stage_index for the active realm.
 #
 # On success:  returns the mutated model dict.

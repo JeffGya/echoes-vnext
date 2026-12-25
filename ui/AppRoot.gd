@@ -2131,9 +2131,8 @@ func _run_institution_command(parts: Array) -> void:
 	_flush_logs_to_console()
 
 
-# realm dev command (debug only) — dispatches the real "flow.select_realm" action, the same
-# action Realm Select sends. No new field: it reads/writes flow_ctx.realm_id and
-# save_data["realms"], both already used by RealmService.
+# realm dev command (debug only). "debug.realm.select" runs the Realm Select handler without the
+# Realm card lock, so the console can jump while another Realm is active.
 #   realm select <realm.01|realm.02>
 #   realm show
 func _run_realm_command(parts: Array) -> void:
@@ -2167,7 +2166,7 @@ func _run_realm_command(parts: Array) -> void:
 			_debug_print("Unknown realm id: %s  (known: %s)" % [target, ", ".join(KNOWN_IDS)])
 			_flush_logs_to_console()
 			return
-		var snap := runtime.dispatch({ "type": "flow.select_realm", "realm_id": target })
+		var snap := runtime.dispatch({ "type": "debug.realm.select", "realm_id": target })
 		_render_snapshot(snap)
 		# handle_select_realm denies the switch (opening Realm not finished yet) without
 		# touching flow_ctx.realm_id — compare before/after instead of re-checking the gate.
