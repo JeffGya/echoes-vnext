@@ -80,6 +80,9 @@ var final_snapshot: Dictionary = {}
 # Initialised fresh per EncounterContext instance (i.e. once per combat). Never persisted.
 var echo_action_logs: Dictionary = {}
 
+# The vows this fight's Resolve card announces. Held here so that a rebuild of the card keeps them.
+var announced_vows: Array = []
+
 # V2-EMOTION-001: echo_id → morale_current at encounter entry. Populated by
 # EncounterSetupService.setup(). Used by build_final_snapshot() for delta computation.
 var pre_encounter_morale: Dictionary = {}

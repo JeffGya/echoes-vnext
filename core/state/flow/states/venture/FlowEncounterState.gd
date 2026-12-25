@@ -446,7 +446,12 @@ static func build_final_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 	# V2-EMOTION-001: per-echo emotion delta for ResolveScreen.
 	ResolveSnapshotBuilder.add_emotion(_data, emotion_summary)
 	# VOW-001 / V2-VOW-002: vow break/benefit/compliance outcome + vows unlocked this stage.
-	ResolveSnapshotBuilder.add_vows(_data, _vow_outcome, flow_ctx.session_unlocked_vows.duplicate())
+	var _new_vows: Array = []
+	if ectx != null:
+		ectx.announced_vows.append_array(flow_ctx.unannounced_vows)
+		flow_ctx.unannounced_vows.clear()
+		_new_vows = ectx.announced_vows.duplicate(true)
+	ResolveSnapshotBuilder.add_vows(_data, _vow_outcome, _new_vows)
 	# P1 CLOSE: additive fields for unified Resolve component.
 	ResolveSnapshotBuilder.add_banner(_data, _combat_surface, _summary_line)
 	# objectives_remaining drives resolve routing (V2-STAGE-002); guide_spirit_protected is the

@@ -124,11 +124,11 @@ var vow_outcome: Dictionary = {}
 # the durable copy is the one inside save.flow.pending_result.bond_outcome.
 var bond_outcome: Dictionary = {}
 
-# V2-VOW-002: session-transient list of vows unlocked this session (for "Discovered" badge on
-# VowScreen and "Vow Revealed" section on ResolveScreen).
-# Populated by VowConsequenceService.check_vow_discovery when a vow is unlocked during a run.
-# Resets on new FlowContext instantiation (new game boot).
+# V2-VOW-002: vows unlocked since boot, for the "Discovered" badge on VowScreen. Never emptied.
 var session_unlocked_vows: Array = []  # Array[Dictionary] {vow_id, vow_name, proverb_twi, proverb_en}
+# Same entries until a Resolve card takes them: the card of the fight that earned them. A vow found
+# with no fight waits here for the next card.
+var unannounced_vows: Array = []
 
 # V2-VOW-002: monotonic tick of the last vow stage-entry condition check.
 # Guards against double-fire when re-entry paths both route through flow.go_state → STAGE_EXPLORE.
