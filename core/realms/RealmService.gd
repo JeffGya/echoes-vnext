@@ -200,7 +200,7 @@ static func write_stage_back(ctx: FlowContext, stage: Dictionary) -> void:
 # Compute per-realm locked status for the realm select snapshot.
 #
 # Returns a Dictionary keyed by realm_id → bool is_locked.
-# Lock rule: if any realm has status "active", all "not_started" realms are locked.
+# Lock rule: while any realm has status "active", every realm that is not active is locked.
 # Config-level locked:true is a hard lock regardless of runtime state.
 #
 # realm_cfg_list: Array of realm config dicts (each has "id", "locked" etc.)
@@ -233,15 +233,12 @@ static func compute_runtime_locks(realm_cfg_list: Array, save_realms: Dictionary
 			locks[rid] = true
 			continue
 
-		# Runtime lock: not_started while another is active
+		# Runtime lock: not active while another is, completed Realms included
 		var saved_v: Variant = save_realms.get(rid, {})
 		var saved: Dictionary = saved_v if saved_v is Dictionary else {}
 		var status := str(saved.get("status", RealmModel.STATUS_NOT_STARTED))
 
-		if any_active and status == RealmModel.STATUS_NOT_STARTED:
-			locks[rid] = true
-		else:
-			locks[rid] = false
+		locks[rid] = any_active and status != RealmModel.STATUS_ACTIVE
 
 	return locks
 

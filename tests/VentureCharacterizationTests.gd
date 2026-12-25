@@ -64,6 +64,7 @@ static func register(runner) -> void:
 	runner.register_test("venture_char/select_realm_not_started_opens_when_none_active", func(): return _t_select_realm_none_active())
 	runner.register_test("venture_char/select_realm_debug_route_skips_lock", func(): return _t_select_realm_debug_route())
 	runner.register_test("venture_char/select_realm_config_locked_is_denied", func(): return _t_select_realm_config_locked())
+	runner.register_test("venture_char/select_realm_completed_waits_for_active", func(): return _t_select_realm_completed_waits())
 	# A — flow.complete_stage
 	runner.register_test("venture_char/complete_stage_no_encounter_advances_and_pays_nothing", func(): return _t_complete_stage_no_encounter())
 	runner.register_test("venture_char/complete_stage_no_encounter_records_loss_flavour", func(): return _t_complete_stage_no_encounter_loss_flavour())
@@ -304,6 +305,49 @@ static func _t_select_realm_none_active() -> Dictionary:
 	var status := str(_realm(runtime.get_save_data(), "realm.02").get("status", ""))
 	if str(snap.get("type", "")) != FlowStateIds.STAGE_MAP or status != RealmModel.STATUS_ACTIVE:
 		return { "ok": false, "error": "a not-started Realm must open when no Realm is active" }
+	return { "ok": true }
+
+
+## Finishes the last stage of the active Realm through the real completion dispatch.
+static func _complete_active_realm(runtime: FlowRuntime, realm_id: String) -> bool:
+	var realm := _realm(runtime.get_save_data(), realm_id)
+	var last := int(realm.get("stage_count", 1)) - 1
+	realm["current_stage_index"] = last
+	runtime.dispatch({ "type": "flow.select_stage", "stage_id": "stage.%d" % last })
+	_overcome_stage_objectives(realm, last)
+	runtime.dispatch({ "type": "flow.complete_stage" })
+	return str(_realm(runtime.get_save_data(), realm_id).get("status", "")) == RealmModel.STATUS_COMPLETED
+
+
+static func _t_select_realm_completed_waits() -> Dictionary:
+	var env := _setup_realm_select_env("sr_completed", false)
+	if not bool(env.get("ok", false)):
+		return env
+	var runtime: FlowRuntime = env["runtime"]
+	runtime.dispatch({ "type": "flow.select_realm", "realm_id": "realm.01" })
+	if not _complete_active_realm(runtime, "realm.01"):
+		return { "ok": false, "error": "setup: realm.01 did not complete" }
+	runtime.dispatch({ "type": "flow.select_realm", "realm_id": "realm.02" })
+	runtime.dispatch({ "type": "flow.go_state", "to": FlowStateIds.REALM_SELECT })
+
+	var card_locked := false
+	for card_v in runtime.flow_ctx.last_snapshot.get("data", {}).get("realms", []):
+		if str((card_v as Dictionary).get("id", "")) == "realm.01":
+			card_locked = bool((card_v as Dictionary).get("locked", false))
+	if not card_locked:
+		return { "ok": false, "error": "a completed Realm card must read as locked while another is active" }
+	var error := _select_realm_denial_error(env, "realm.01")
+	if not error.is_empty():
+		return { "ok": false, "error": error }
+
+	runtime.dispatch({ "type": "flow.select_realm", "realm_id": "realm.02" })
+	if not _complete_active_realm(runtime, "realm.02"):
+		return { "ok": false, "error": "setup: realm.02 did not complete" }
+	var snap: Dictionary = runtime.dispatch({ "type": "flow.select_realm", "realm_id": "realm.01" })
+	var again := _realm(runtime.get_save_data(), "realm.01")
+	if str(snap.get("type", "")) != FlowStateIds.STAGE_MAP or int(again.get("run_count", 0)) != 1 \
+			or str(again.get("status", "")) != RealmModel.STATUS_ACTIVE:
+		return { "ok": false, "error": "a completed Realm must start a new run when no Realm is active" }
 	return { "ok": true }
 
 

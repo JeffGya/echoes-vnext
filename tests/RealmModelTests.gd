@@ -9,7 +9,7 @@
 #   5. realm_service_rerun_completed  — get_or_create on a "completed" realm → run_count=1, different seed
 #   6. realm_service_determinism      — Same campaign seed + realm_id → identical seed + stage_count
 #   7. runtime_lock_active            — realm.01 "active" → realm.02 ("not_started") is locked
-#   8. runtime_lock_completed_open    — Completed realm is never locked regardless of other states
+#   8. runtime_lock_completed         — Completed realm is locked while another is active, open when none is
 
 extends RefCounted
 class_name RealmModelTests
@@ -70,7 +70,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("realm/service_rerun_completed", Callable(RealmModelTests, "_t_service_rerun_completed"))
 	runner.register_test("realm/service_determinism",     Callable(RealmModelTests, "_t_service_determinism"))
 	runner.register_test("realm/runtime_lock_active",     Callable(RealmModelTests, "_t_runtime_lock_active"))
-	runner.register_test("realm/runtime_lock_completed",  Callable(RealmModelTests, "_t_runtime_lock_completed_open"))
+	runner.register_test("realm/runtime_lock_completed",  Callable(RealmModelTests, "_t_runtime_lock_completed"))
 
 
 # ─── Test 1 — All 12 required fields present (includes "stages" from REALM-002) ──
@@ -224,8 +224,8 @@ static func _t_runtime_lock_active() -> Dictionary:
 	return { "ok": true }
 
 
-# ─── Test 8 — Lock: completed realm is never locked ─────────────────────────
-static func _t_runtime_lock_completed_open() -> Dictionary:
+# ─── Test 8 — Lock: completed realm is locked only while another is active ──
+static func _t_runtime_lock_completed() -> Dictionary:
 	var save_realms := {
 		"realm.01": { "id": "realm.01", "status": RealmModel.STATUS_ACTIVE },
 		"realm.02": { "id": "realm.02", "status": RealmModel.STATUS_COMPLETED },
@@ -238,7 +238,12 @@ static func _t_runtime_lock_completed_open() -> Dictionary:
 
 	var locks: Dictionary = RealmService.compute_runtime_locks(realm_cfg_list, save_realms)
 
-	if locks.get("realm.02", true) == true:
-		return { "ok": false, "error": "Completed realm.02 should NOT be locked even when realm.01 is active" }
+	if locks.get("realm.02", false) != true:
+		return { "ok": false, "error": "Completed realm.02 should be locked while realm.01 is active" }
+
+	save_realms["realm.01"]["status"] = RealmModel.STATUS_COMPLETED
+	locks = RealmService.compute_runtime_locks(realm_cfg_list, save_realms)
+	if locks.get("realm.01", true) == true or locks.get("realm.02", true) == true:
+		return { "ok": false, "error": "Completed Realms should open when no Realm is active" }
 
 	return { "ok": true }
