@@ -44,6 +44,11 @@ static func register(runner: CoreTestRunner) -> void:
 	# V2-VOW-DISC: evaluate_discovery_scenario — one test per unlock scenario
 	runner.register_test("vow/discovery_small_party_survived",           Callable(VowServiceTests, "_test_discovery_small_party_survived"))
 	runner.register_test("vow/discovery_full_roster_diversity",          Callable(VowServiceTests, "_test_discovery_full_roster_diversity"))
+	runner.register_test("vow/discovery_announced_once",                 Callable(VowServiceTests, "_test_discovery_announced_once"))
+	runner.register_test("vow/discovery_on_own_card",                    Callable(VowServiceTests, "_test_discovery_on_own_card"))
+	runner.register_test("vow/discovery_defeat_unlocks_nothing",         Callable(VowServiceTests, "_test_discovery_defeat_unlocks_nothing"))
+	runner.register_test("vow/discovery_trial_unlocks_nothing",          Callable(VowServiceTests, "_test_discovery_trial_unlocks_nothing"))
+	runner.register_test("vow/discovery_scouted_without_fight",          Callable(VowServiceTests, "_test_discovery_scouted_without_fight"))
 	runner.register_test("vow/discovery_all_situations_scouted",         Callable(VowServiceTests, "_test_discovery_all_situations_scouted"))
 	# V2-VOW-002: obi_nnim_kyere engage + complete, compliance_count, preview hint
 	runner.register_test("vow/condition_obi_engage_compliant",           Callable(VowServiceTests, "_test_condition_obi_engage_compliant"))
@@ -683,6 +688,177 @@ static func _test_discovery_full_roster_diversity() -> Dictionary:
 		return { "ok": false, "error": "Expected false on defeat" }
 
 	return { "ok": true }
+
+
+## Each unlocked vow is on one Resolve card: the next one. A rebuild and a relaunch of that card keep it.
+static func _test_discovery_announced_once() -> Dictionary:
+	var env: Dictionary = FlowFingerprintTests._setup_encounter(EncounterResolutionModes.COMBAT, "vow_once")
+	if env.is_empty():
+		return { "ok": false, "error": "fixture: setup failed" }
+	var runtime: FlowRuntime = env["runtime"]
+	var fc: FlowContext = env["flow_ctx"]
+	var svc := VowConsequenceService.new(fc, runtime.config_service,
+		EconomyService.new(fc.save_data), fc.logger)
+	var actors: Array = fc.encounter_ctx.actors.duplicate(true)
+	fc.save_data["sanctum"]["vows"] = {}
+	var stage_id: String = fc.stage_id
+	fc.stage_id = ""  # no situations, so only the two party scenarios can fire
+	fc.encounter_ctx.combat_result = { "victory": true }
+
+	var ids: Array = env["party_ids"]
+	fc.save_data["sanctum"]["active_party_ids"] = ids.slice(0, 2)
+	svc.check_vow_discovery(1)
+	fc.stage_id = stage_id
+	var first: Array = fc.save_data["sanctum"]["vows"].keys()
+	var card_1 := _vow_ids(FlowEncounterState.build_final_snapshot(fc, 2))
+	var rebuilt := _vow_ids(FlowEncounterState.build_final_snapshot(fc, 3))
+	var card := FlowEncounterState.build_final_snapshot(fc, 4)
+	PendingResultService.capture_or_consume(fc, card, 4)
+	var replayed := _vow_ids(PendingResultService.build_snapshot(fc, 5))
+
+	var card_2 := _vow_ids(_next_fight_card(fc, actors, 6))
+
+	fc.save_data["sanctum"]["active_party_ids"] = ids
+	for i in fc.encounter_ctx.actors.size():
+		(fc.encounter_ctx.actors[i] as Dictionary)["calling_origin"] = "calling_%d" % i
+	fc.encounter_ctx.combat_result = { "victory": true }
+	fc.stage_id = ""
+	svc.check_vow_discovery(7)
+	fc.stage_id = stage_id
+	var second: Array = fc.save_data["sanctum"]["vows"].keys().filter(func(k: String) -> bool: return not k in first)
+	var card_3 := _vow_ids(_next_fight_card(fc, actors, 8))
+
+	if first.size() != 1 or second.size() != 1:
+		return { "ok": false, "error": "fixture: unlocked %s then %s" % [first, second] }
+	var got: Array = [card_1, rebuilt, replayed, card_2, card_3, fc.session_unlocked_vows.size()]
+	var want: Array = [first, first, first, [], second, 2]
+	if got != want:
+		return { "ok": false, "error": "want %s, got %s" % [want, got] }
+	return { "ok": true }
+
+
+static func _next_fight_card(fc: FlowContext, actors: Array, t: int) -> Dictionary:
+	var ectx := EncounterContext.new()
+	ectx.actors = actors.duplicate(true)
+	fc.encounter_ctx = ectx
+	return FlowEncounterState.build_final_snapshot(fc, t)
+
+
+static func _vow_ids(card: Dictionary) -> Array:
+	return (card["data"]["newly_unlocked_vows"] as Array).map(func(v: Dictionary) -> String: return str(v["vow_id"]))
+
+
+static func _prepare_own_card(rt: FlowRuntime, ectx: EncounterContext) -> void:
+	PendingResultTests._first_stage(rt.flow_ctx)["explore_map"]["situations"][0]["revealed"] = false
+	for i in ectx.actors.size():
+		(ectx.actors[i] as Dictionary)["calling_origin"] = "calling_%d" % i
+
+
+static func _prepare_lost_fight(rt: FlowRuntime, ectx: EncounterContext) -> void:
+	PendingResultTests._first_stage(rt.flow_ctx)["explore_map"]["situations"][0]["revealed"] = true
+	for actor: Dictionary in ectx.actors:
+		if actor["faction"] == "echo":
+			actor["stats"]["atk"] = 0
+			actor["stats"]["def"] = 0
+			actor["stats"]["speed"] = 1
+			actor["speed"] = 1
+			actor["current_hp"] = 1
+		elif actor["faction"] == "enemy":
+			actor["stats"]["atk"] = 999
+			actor["stats"]["max_hp"] = 9999
+			actor["current_hp"] = 9999
+
+
+## A real won fight. Its write-back reveals the last situation, and its own card names both vows.
+static func _test_discovery_on_own_card() -> Dictionary:
+	var env := PendingResultTests._objective_fight("vow_own_card", false, false, false,
+		Callable(VowServiceTests, "_prepare_own_card"))
+	if env.is_empty():
+		return { "ok": false, "error": "fixture: no fight" }
+	var runtime: FlowRuntime = env["runtime"]
+	var card: Dictionary = env["card"]
+	var cfg := runtime.config_service.get_balance()
+	var got: Array = _vow_ids(card)
+	got.sort()
+	var want: Array = [_vow_for(cfg, "all_situations_scouted"), _vow_for(cfg, "full_roster_diversity")]
+	want.sort()
+	if got != want:
+		return { "ok": false, "error": "card: want %s, got %s" % [want, got] }
+	runtime.dispatch(card["actions"]["cta.next_stage"])
+	var fc := runtime.flow_ctx
+	if fc.session_unlocked_vows.size() != 2 or not fc.unannounced_vows.is_empty():
+		return { "ok": false, "error": "stage completion announced a vow again" }
+	return { "ok": true }
+
+
+## Every situation is revealed, so only the victory gate stops all_situations_scouted.
+static func _test_discovery_defeat_unlocks_nothing() -> Dictionary:
+	var env := PendingResultTests._objective_fight("vow_defeat", false, false, false,
+		Callable(VowServiceTests, "_prepare_lost_fight"))
+	if env.is_empty():
+		return { "ok": false, "error": "fixture: no fight" }
+	var fc: FlowContext = (env["runtime"] as FlowRuntime).flow_ctx
+	if fc.encounter_ctx == null or bool(fc.encounter_ctx.combat_result.get("victory", true)):
+		return { "ok": false, "error": "fixture: the fight was not lost" }
+	var vows: Dictionary = fc.save_data["sanctum"].get("vows", {})
+	if not vows.is_empty() or not _vow_ids(env["card"]).is_empty():
+		return { "ok": false, "error": "a defeat unlocked %s" % [vows.keys()] }
+	return { "ok": true }
+
+
+## One Echo wins the trial, which meets small_party_all_survived. The trial has no realm.
+static func _test_discovery_trial_unlocks_nothing() -> Dictionary:
+	var runtime := OnboardingTests._prepare_named_runtime()
+	runtime.dispatch({ "type": "keeper_intro.call.answer" })
+	var fc := runtime.flow_ctx
+	var ectx := fc.encounter_ctx
+	if ectx == null:
+		return { "ok": false, "error": "fixture: no trial fight" }
+	for actor: Dictionary in ectx.actors:
+		if actor["faction"] == "echo":
+			actor["stats"]["atk"] = 999
+		else:
+			actor["stats"]["atk"] = 0
+			actor["current_hp"] = 1
+	FlowFingerprintTests._drive_and_capture(runtime, ectx, 14)
+	if not bool(ectx.combat_result.get("victory", false)):
+		return { "ok": false, "error": "fixture: the trial was not won" }
+	var vows: Dictionary = fc.save_data["sanctum"].get("vows", {})
+	if not vows.is_empty():
+		return { "ok": false, "error": "the trial unlocked %s" % [vows.keys()] }
+	return { "ok": true }
+
+
+static func _test_discovery_scouted_without_fight() -> Dictionary:
+	var env: Dictionary = FlowFingerprintTests._setup_encounter(EncounterResolutionModes.COMBAT, "vow_scout")
+	if env.is_empty():
+		return { "ok": false, "error": "fixture: setup failed" }
+	var runtime: FlowRuntime = env["runtime"]
+	var fc: FlowContext = env["flow_ctx"]
+	fc.encounter_ctx = null
+	fc.encounter_machine = null
+	fc.save_data["sanctum"]["vows"] = {}
+	var stage := PendingResultTests._first_stage(fc)
+	var sit := SituationModel.make("sit.scouted", SituationModel.TYPE_COMBAT, 0, 5, 1, true, 0)
+	sit["revealed"] = true
+	sit["resolved"] = true
+	stage["explore_map"] = StageExploreModel.make(
+		StageExploreModel.MIN_WIDTH, StageExploreModel.MIN_HEIGHT, [sit], {}, sit["pos"])
+	stage["objectives"] = [ObjectiveModel.make(0, ObjectiveModel.TYPE_COMBAT, 1, {}, true)]
+	runtime.dispatch({ "type": "flow.complete_stage" })
+	var want := _vow_for(runtime.config_service.get_balance(), "all_situations_scouted")
+	var vows: Dictionary = fc.save_data["sanctum"]["vows"]
+	if not vows.has(want):
+		return { "ok": false, "error": "want %s, got %s" % [want, vows.keys()] }
+	return { "ok": true }
+
+
+static func _vow_for(cfg: Dictionary, scenario: String) -> String:
+	var defs := VowService.get_definitions(cfg)
+	for vow_id: String in defs:
+		if defs[vow_id] is Dictionary and str((defs[vow_id] as Dictionary).get("unlock_scenario", "")) == scenario:
+			return vow_id
+	return ""
 
 
 ## all_situations_scouted: triggers when every situation has revealed=true.

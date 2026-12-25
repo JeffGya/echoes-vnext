@@ -795,10 +795,9 @@ func handle_complete_stage(action: Dictionary, t: int) -> FlowActionOutcome:
 		if objectives_total > 0 and int(explore_map.get("objectives_found", 0)) >= objectives_total:
 			explore_map["party_state"] = StageExploreModel.STATE_COMPLETE
 
-	# VOW-001: discovery check runs AFTER the combat-victory situation write-back so
-	# all_situations_scouted reads the correct revealed state. ectx is still non-null
-	# here so check_vow_discovery can read is_dead from ectx.actors; nulled right after.
-	_vow_consequence_service().check_vow_discovery(t)
+	# A fight ran its own discovery in FlowRuntime._end_round(). Only scouting can unlock a vow here.
+	if not has_encounter:
+		_vow_consequence_service().check_vow_discovery(t)
 	# V2-STAGE-004 Phase 4 (S12): ally is spent for one battle only — clear before nulling ctx.
 	_recruitment_consequence_service().clear_ally_fields_if_present(t)
 

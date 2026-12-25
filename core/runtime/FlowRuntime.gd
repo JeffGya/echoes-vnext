@@ -915,8 +915,6 @@ func _apply_victory_return_to_explore(t: int) -> void:
 				"Non-final objective resolved on victory",
 				false
 			)
-			# Vow discovery reads is_dead from ectx.actors — must run before null
-			_vow_consequence_service().check_vow_discovery(t)
 			# FIX (Codex review bug 1): this non-final-objective victory path nulled the
 			# encounter without clearing the encounter-scoped ally/intro fields, unlike the
 			# other teardown paths (flow.go_state→SANCTUM, retreat, encounter.complete,
@@ -972,6 +970,7 @@ func _handle_new_game(t: int) -> void:
 	flow_ctx.pickup_armed = []
 	flow_ctx.pickup_armed_opts = {}
 	flow_ctx.last_realm_threads_earned = []
+	flow_ctx.unannounced_vows = []
 
 	econ = EconomyService.new(flow_ctx.save_data)
 	directive_service = DirectiveService.new(flow_ctx.save_data)  # DIRECTIVE-001
@@ -1850,6 +1849,11 @@ func _end_round(t: int) -> void:
 				"Combat situation resolved on victory (pre-snapshot)",
 				true
 			)
+
+		# Before the card, so that it names the vow this fight earned. Same gate as the bond hooks below:
+		# a defeat and the Keeper's trial (no realm) unlock nothing.
+		if _arr_victory and not flow_ctx.realm_id.is_empty():
+			_vow_consequence_service().check_vow_discovery(t)
 
 		# V2-VOICE-001: write arrival barks to ≤2 party echo save entries BEFORE final snapshot
 		# so build_final_snapshot() can read them via echo["_sanctum_bark"].

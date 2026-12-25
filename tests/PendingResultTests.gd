@@ -672,7 +672,7 @@ static func _t_bond_and_thread_cadence() -> Dictionary:
 
 ## A short fight with a real situation and objective. Adjust actor stats only in the fixture.
 static func _objective_fight(tag: String, second_required: bool, has_second: bool = true,
-		ends_realm: bool = false) -> Dictionary:
+		ends_realm: bool = false, prepare: Callable = Callable()) -> Dictionary:
 	var env := FlowFingerprintTests._setup_encounter(EncounterResolutionModes.COMBAT, tag)
 	if env.is_empty():
 		return {}
@@ -730,6 +730,8 @@ static func _objective_fight(tag: String, second_required: bool, has_second: boo
 			stats["atk"] = 0
 			stats["def"] = 0
 			actor["current_hp"] = 1
+	if prepare.is_valid():
+		prepare.call(runtime, encounter)
 	FlowFingerprintTests._drive_and_capture(runtime, encounter, 14)
 	return { "runtime": runtime, "card": ctx.last_snapshot }
 

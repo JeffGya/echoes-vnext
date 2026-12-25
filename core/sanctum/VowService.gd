@@ -102,7 +102,7 @@ static func get_definition(vow_id: String, cfg: Dictionary) -> Dictionary:
 # ---------------------------------------------------------------------------
 
 ## Pure static helper — evaluates whether a discovery scenario was triggered.
-## Called by FlowRuntime._check_vow_discovery() after combat resolution.
+## Called by VowConsequenceService.check_vow_discovery().
 ##
 ## Parameters:
 ##   scenario      — unlock_scenario string from the vow definition
@@ -110,7 +110,7 @@ static func get_definition(vow_id: String, cfg: Dictionary) -> Dictionary:
 ##                   Each dict has: id (String), is_dead (bool), calling_origin (String)
 ##   situations    — Array of situation dicts from explore_map.situations
 ##                   Each dict has: revealed (bool)
-##   is_victory    — true if the stage ended in combat victory
+##   is_victory    — true if the current fight was won
 ##
 ## Returns true if the scenario condition is met, false otherwise.
 static func evaluate_discovery_scenario(

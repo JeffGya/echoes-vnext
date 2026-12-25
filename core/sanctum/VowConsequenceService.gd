@@ -68,8 +68,8 @@ func _init(_flow_ctx: FlowContext, _config_service: ConfigService, _econ: Econom
 	logger = _logger
 
 
-# VOW-001: Check if any vow was discovered by a scenario condition during this stage.
-# Called from _handle_complete_stage after stage data is finalized.
+# VOW-001: unlock each vow whose scenario is now met. Call it after the situation write-back:
+# from a won realm fight before its card, or from a stage completed with no fight.
 func check_vow_discovery(t: int) -> void:
 	var cfg := config_service.get_balance()
 	var defs := VowService.get_definitions(cfg)
@@ -78,14 +78,11 @@ func check_vow_discovery(t: int) -> void:
 
 	var unlocked := VowService.get_unlocked_vows(flow_ctx.save_data)
 
-	# Determine combat outcome from the final resolve snapshot.
-	var _last_snap_data_v: Variant = flow_ctx.last_snapshot.get("data", {})
-	var _last_snap_data: Dictionary = _last_snap_data_v if _last_snap_data_v is Dictionary else {}
-	var is_victory := bool(_last_snap_data.get("victory", false))
+	var ectx: EncounterContext = flow_ctx.encounter_ctx
+	var is_victory := ectx != null and bool(ectx.combat_result.get("victory", false))
 
 	# Collect party actor dicts from ectx.actors — use runtime actors (not save roster) so
 	# is_dead reflects actual combat deaths (is_dead is runtime-only, never written to save).
-	# ectx is still non-null here; it is nulled immediately after check_vow_discovery returns.
 	var party_ids: Array = []
 	var sanctum_v: Variant = flow_ctx.save_data.get("sanctum", {})
 	if sanctum_v is Dictionary:
@@ -94,7 +91,6 @@ func check_vow_discovery(t: int) -> void:
 			party_ids = p_v
 
 	var party_actors: Array = []
-	var ectx: EncounterContext = flow_ctx.encounter_ctx
 	if ectx != null:
 		for a_v in ectx.actors:
 			if not (a_v is Dictionary):
@@ -123,16 +119,16 @@ func check_vow_discovery(t: int) -> void:
 		var scenario := str((defn_v as Dictionary).get("unlock_scenario", ""))
 		if VowService.evaluate_discovery_scenario(scenario, party_actors, situations, is_victory):
 			VowService.unlock_vow(vow_id, flow_ctx.realm_id, flow_ctx.save_data, flow_ctx, logger, t)
-			# V2-VOW-002: record in session list for "Discovered" badge and ResolveScreen reveal.
-			# and "Discovered" badge on VowScreen. Resets on new FlowContext (new boot).
 			var _disc_defn := VowService.get_definition(vow_id, cfg)
 			if not _disc_defn.is_empty():
-				flow_ctx.session_unlocked_vows.append({
+				var _disc_entry := {
 					"vow_id":      vow_id,
 					"vow_name":    str(_disc_defn.get("vow_name", "")),
 					"proverb_twi": str(_disc_defn.get("proverb_twi", "")),
 					"proverb_en":  str(_disc_defn.get("proverb_en", "")),
-				})
+				}
+				flow_ctx.session_unlocked_vows.append(_disc_entry)
+				flow_ctx.unannounced_vows.append(_disc_entry)
 
 
 # VOW-001 / V2-VOW-002: Apply stage-entry vow condition (party size / calling diversity).
