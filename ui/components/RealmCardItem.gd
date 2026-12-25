@@ -38,14 +38,14 @@ func _status_text(locked: bool, status: String) -> String:
 	if locked:
 		return "Locked"
 	match status:
-		"in_progress": return "In progress"
-		"completed":   return "Completed"
-		_:             return "Not started"
+		RealmModel.STATUS_ACTIVE:    return "In progress"
+		RealmModel.STATUS_COMPLETED: return "Completed"
+		_:                           return "Not started"
 
 func _status_theme_key(locked: bool, status: String) -> StringName:
 	if locked:
 		return &"StatusBadge.Locked"
 	match status:
-		"in_progress": return &"StatusBadge.InProgress"
-		"completed":   return &"StatusBadge.Completed"
-		_:             return &"StatusBadge.NotStarted"
+		RealmModel.STATUS_ACTIVE:    return &"StatusBadge.InProgress"
+		RealmModel.STATUS_COMPLETED: return &"StatusBadge.Completed"
+		_:                           return &"StatusBadge.NotStarted"

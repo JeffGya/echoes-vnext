@@ -52,6 +52,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("foundation_ui/invocation_every_point_continues_once", _t_invocation_every_point_continues_once)
 	runner.register_test("foundation_ui/realm_card_every_part_presses_once", _t_realm_card_every_part_presses_once)
 	runner.register_test("foundation_ui/realm_card_locked_does_not_press", _t_realm_card_locked_does_not_press)
+	runner.register_test("foundation_ui/realm_card_status_text_and_theme_key", _t_realm_card_status_text_and_theme_key)
 	runner.register_test("foundation_ui/onboarding_boot_safe_frames_and_targets", Callable(FoundationUITests, "_t_onboarding_boot_safe_frames_and_targets"))
 	runner.register_test("foundation_ui/onboarding_boot_scroll_and_cta_contract", Callable(FoundationUITests, "_t_onboarding_boot_scroll_and_cta_contract"))
 	runner.register_test("foundation_ui/realm_modal_living_tree_contrast_and_buttons", Callable(FoundationUITests, "_t_realm_modal_living_tree_contrast_and_buttons"))
@@ -1544,6 +1545,26 @@ static func _t_realm_card_locked_does_not_press() -> Dictionary:
 			_push_click(viewport, (card.get_node(part) as Control).get_global_rect().get_center())
 			if pressed != want:
 				errors.append("locked %s, %s: card_pressed gave %s" % [locked, part, pressed])
+	viewport.free()
+	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
+
+static func _t_realm_card_status_text_and_theme_key() -> Dictionary:
+	var viewport := _input_viewport(Vector2i(960, 540))
+	if viewport == null:
+		return { "ok": false, "error": "fixture host missing" }
+	var card := RealmCardScene.instantiate() as RealmCardItem
+	viewport.add_child(card)
+	var errors: Array[String] = []
+	for case in [
+		[RealmModel.STATUS_NOT_STARTED, false, "Not started", &"StatusBadge.NotStarted"],
+		[RealmModel.STATUS_ACTIVE, false, "In progress", &"StatusBadge.InProgress"],
+		[RealmModel.STATUS_COMPLETED, false, "Completed", &"StatusBadge.Completed"],
+		[RealmModel.STATUS_ACTIVE, true, "Locked", &"StatusBadge.Locked"],
+	]:
+		card.setup({ "id": "fixture.realm", "status": case[0], "locked": case[1] })
+		var label := card.get_node("%StatusLabel") as Label
+		if label.text != case[2] or label.theme_type_variation != case[3]:
+			errors.append("%s locked %s: '%s' %s" % [case[0], case[1], label.text, label.theme_type_variation])
 	viewport.free()
 	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
 
