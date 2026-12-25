@@ -22,3 +22,4 @@
 | D-18 | A low-health stop needs no friend in the party. Without a friend nobody helps, and the Echo says "I need to rest." (existing approved line, D-176 of V2-BOND-004). Fear stops keep the friend rule. | Jeff | 2026-12-26 | Low health is about her body, not her friends. |
 | D-19 | A visual mockup of the health bar, the changed screens and the changed gameplay moments comes first (Part 0). No game code before Jeff approves it. | Jeff | 2026-12-26 | See it before it is built. |
 | D-20 | The build plan is approved (`plan.md`), with its eight proposed defaults. | Jeff | 2026-12-26 | Plan mode. |
+| D-21 | The mockup reuses the approved health work in `docs/visual-plans/combat-visual-inventory.md`. Each element that needs new art gets a generation prompt, so Jeff can make the final art. | Jeff | 2026-12-26 | Health work already exists there. |
