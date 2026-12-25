@@ -88,7 +88,7 @@
 | 79 | board-wheel-zoom-rule | Board wheel zoom works only over open board. Scrolling panels keep the wheel. A wheel factor of 0 or less is one notch. One notch is 1.1x and the zoom eases over frames (Jeff confirmed 2026-10-03; decisions.md #85) | 2026-10-02 |
 | 80 | board-drag-pans-one-to-one | Mouse drag, finger drag and Space+drag pan 1:1 on every board camera (Sanctum, Combat, Stage). Trackpad two-finger pan keeps 2.5x | 2026-10-03 |
 | 81 | directive-is-data-only-to-add | A new Directive is added as a data entry plus tests, with no logic change. No Directive id literal or substring match in `core/` logic. Unlock stays `unlock_condition: always` until V2-DIRECTIVE-003 | 2026-10-10 |
-| 82 | directive-profile-inputs | Profile inputs that may bend a Directive: Calling family, virtue domains (through the identity state only), Standing/Judgment, fear, morale. Bonds are an interrupt only. Vows and equipment wait for their own stories | 2026-10-10 |
+| 82 | directive-profile-inputs | Profile inputs that may bend a Directive: Calling family, virtue domains (through the identity state only), Standing/Judgment, fear, morale, faith in the Keeper (only at its extremes; amended 2026-12-22). Bonds are an interrupt only. Vows and equipment wait for their own stories | 2026-10-10 |
 | 83 | tunables-live-in-config | Tunable values live in `data/balance.json`, not hard-coded in `core/` or `ui/`, unless there is a documented reason (for example a contract floor that code and contract must share). Applies to new work and to code a story touches | 2026-10-11 |
 | 84 | ekwan-only-from-stage-objectives | Ekwan is paid only by completed stage objectives, per objective type. Fights pay none. Revisit when the GDD sets the Ekwan cadence. | 2026-10-20 |
 | 85 | permadeath-connection-points | Permadeath is not built in V2-ECONOMY-004. The reward code is written so the permadeath story changes only named places. | 2026-10-22 |
@@ -838,6 +838,7 @@
 **Source:** Jeff, 2026-10-10 (V2-DIRECTIVE-002 planning; decisions.md D-03, D-08)
 **Date:** 2026-10-10
 **Amended 2026-10-13:** D-26 amends this entry: stage Judgment includes bond support (bonds are not an interrupt only); the bond interrupt is V2-BOND-004 (D-25).
+**Amended 2026-12-22:** Faith in the Keeper is also an input, but only at its two extremes. An Echo with lost faith gives the Directive less weight and says why. An Echo with blind faith gives less weight to their own Calling, and their Judgment is weaker. Between the extremes, faith does not change how a Directive plays out. Designed in V2-EMOTION-003, not built yet.
 
 ---
 

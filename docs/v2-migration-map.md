@@ -436,7 +436,7 @@ data.summoning.grade_costs: { uncalled: 60, called: 150, chosen: 400 }
 
 | State | Role |
 |---|---|
-| `faith` | Sanctum-level visible state. Influences decisions and atmosphere. |
+| `faith` | Two levels. Each Echo's faith in the Keeper is `echo.emotion.faith`: the field exists, but no gameplay changes it yet (V2-EMOTION-003, V2-EMOTION-004). Sanctum-level faith is a separate visible state for later (V2-SUPPORT-001). |
 | `harmony` | Sanctum-level visible state. House social coherence. |
 | `favor` | Sanctum-level visible state. |
 
@@ -461,7 +461,7 @@ data.summoning.grade_costs: { uncalled: 60, called: 150, chosen: 400 }
 | Ase Flame dormancy gate | ✅ **Done (V2-ECONOMY-001)** — `sanctum.ase_flame.awakened` gates offline accrual; set on onboarding completion; 40 Ase granted | — |
 | Scout-return resolve screen | ✅ **Done (V2-ECONOMY-001)** — retreat/return_home always routes to RESOLVE with intel-gated partial Ase | — |
 | Relics (new currency) | **New Build** | V2-ECONOMY-001+ |
-| Faith / Harmony / Favor (visible states) | **New Build** | V2-ECONOMY-001+ / V2-SANCTUM-001+ |
+| Sanctum-level Faith / Harmony / Favor (visible states) | **New Build** | V2-ECONOMY-001+ / V2-SANCTUM-001+ |
 | Threads reserve (save key) | **New Build** | V2-WEAVE-001+ |
 | Ase offline accrual degradation (Sanctum stability) | **Deferred** — currently flat; V2 says strain/neglect weakens recovery toward near-zero | V2-ECONOMY-002+ |
 
