@@ -23,3 +23,4 @@
 | D-19 | A visual mockup of the health bar, the changed screens and the changed gameplay moments comes first (Part 0). No game code before Jeff approves it. | Jeff | 2026-12-26 | See it before it is built. |
 | D-20 | The build plan is approved (`plan.md`), with its eight proposed defaults. | Jeff | 2026-12-26 | Plan mode. |
 | D-21 | The mockup reuses the approved health work in `docs/visual-plans/combat-visual-inventory.md`. Each element that needs new art gets a generation prompt, so Jeff can make the final art. | Jeff | 2026-12-26 | Health work already exists there. |
+| D-22 | The health bar must fit the theme and the style of the other art and must not stand out. A painted bar is designed for the mockup, beside the flat one. | Jeff | 2026-12-26 | The first art direction had a flat bar without art. |
