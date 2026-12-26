@@ -127,6 +127,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("expr/bark_idle_empty",                           Callable(MaturityExpressionTests, "_t_bark_idle_empty"))
 	runner.register_test("expr/snapshot_prog006_fields_present",           Callable(MaturityExpressionTests, "_t_snapshot_fields_present"))
 	# V2-PROG-010 tests
+	runner.register_test("expr/refusal_limit_gives_free_turns", Callable(MaturityExpressionTests, "_t_refusal_limit_gives_free_turns"))
+	runner.register_test("expr/refusal_limit_resets_below_threshold", Callable(MaturityExpressionTests, "_t_refusal_limit_resets_below_threshold"))
 	runner.register_test("expr/nascent_refuses_before_whole",              Callable(MaturityExpressionTests, "_t_nascent_refuses_before_whole"))
 	runner.register_test("expr/rank_strength_scale_0_to_1",               Callable(MaturityExpressionTests, "_t_rank_strength_scale"))
 	runner.register_test("expr/identity_weight_scales_with_rank",         Callable(MaturityExpressionTests, "_t_identity_weight_scales_with_rank"))
@@ -1789,4 +1791,62 @@ static func _t_refusal_threshold_matches_old_inline_formula() -> Dictionary:
 						checked += 1
 	if checked != 4 * 5 * 6 * 4 * 2:
 		return { "ok": false, "error": "parity grid ran %d cases" % checked }
+	return { "ok": true }
+
+
+# ─── Refusal limit ───────────────────────────────────────────────────────────
+
+## One turn of a nascent actor (threshold 65) under a limit of `max_in_row` refusals then 2 free turns.
+static func _limit_turn(actor: Dictionary, max_in_row: int) -> bool:
+	var cfg: Dictionary = _BALANCE_CFG.duplicate(true)
+	cfg["data"]["maturity_expression"]["refusal_max_in_row"] = max_in_row
+	cfg["data"]["maturity_expression"]["refusal_free_turns"] = 2
+	var logger := StructuredLogger.new()
+	logger.set_level("off")
+	var intent: Dictionary = ActorStateMachine.new(actor, IdleBehaviorModule.new()).advance_turn(
+		{ "actor": actor, "all_actors": [actor], "cfg": cfg, "t": 1 }, logger, 1)
+	return str(intent.get("action_type", "")) == "actor.refuse"
+
+
+static func _limit_echo() -> Dictionary:
+	var actor: Dictionary = EchoActor.from_echo(ActorTests._make_test_echo("echo_limit", "Ama Kwei"))
+	actor["rank"] = 1
+	actor["fear"] = 70
+	return actor
+
+
+static func _t_refusal_limit_gives_free_turns() -> Dictionary:
+	var shipped := ConfigService.new()
+	shipped.load_balance()
+	var expr: Dictionary = shipped.get_balance()["data"]["maturity_expression"]
+	if int(expr.get("refusal_max_in_row", 0)) != 2 or int(expr.get("refusal_free_turns", 0)) != 2:
+		return { "ok": false, "error": "shipped refusal limit moved" }
+	var echo := _limit_echo()
+	var got: Array = []
+	for _i in 6:
+		got.append(_limit_turn(echo, 2))
+	if got != [true, true, false, false, true, true]:
+		return { "ok": false, "error": "limit 2: %s" % str(got) }
+	var unlimited := _limit_echo()
+	for _i in 5:
+		if not _limit_turn(unlimited, 0):
+			return { "ok": false, "error": "limit 0 must keep the refusal every turn" }
+	var enemy := _limit_echo()
+	enemy["faction"] = "enemy"
+	if _limit_turn(enemy, 2) or enemy.has("_refusal_cycle"):
+		return { "ok": false, "error": "an enemy must neither refuse nor carry the counter" }
+	return { "ok": true }
+
+
+static func _t_refusal_limit_resets_below_threshold() -> Dictionary:
+	var echo := _limit_echo()
+	_limit_turn(echo, 2)
+	echo["fear"] = 10
+	_limit_turn(echo, 2)
+	if echo.has("_refusal_cycle"):
+		return { "ok": false, "error": "the counter must clear below the threshold" }
+	echo["fear"] = 70
+	var got: Array = [_limit_turn(echo, 2), _limit_turn(echo, 2), _limit_turn(echo, 2)]
+	if got != [true, true, false]:
+		return { "ok": false, "error": "after reset: %s" % str(got) }
 	return { "ok": true }

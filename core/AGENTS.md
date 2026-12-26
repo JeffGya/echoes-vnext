@@ -139,7 +139,7 @@ var hp = actor["stats"]["current_hp"]
 
 18 REQUIRED_FIELDS: `id`, `name`, `rarity`, `rank`, `calling_origin`, `stats` (sub-dict with 7 fields), `traits`, `xp_total`, `level`, `actor_type`, `current_hp`, `speed`, `morale`, `fear`, `is_structure`, `is_dead`, `death_round`, `grid_pos`, `resilience_traits`, `leadership_traits`
 
-**Absolute Fear Rule:** `fear ≥ 80` → actor refuses to act. Veteran+ last-echo-standing raises threshold to 88; Elite to 95. `suppress_panic_spiral` adds +5 on top.
+**Absolute Fear Rule:** `fear ≥ 80` → actor refuses to act. Veteran+ last-echo-standing raises threshold to 88; Elite to 95. `suppress_panic_spiral` adds +5 on top. After 2 refusals in a row the Echo acts for 2 turns (`refusal_max_in_row`, `refusal_free_turns`).
 
 ---
 

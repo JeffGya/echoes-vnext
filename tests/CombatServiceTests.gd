@@ -2,8 +2,8 @@
 # COMBAT-003: Tests for CombatService — the full action resolver.
 #
 #   1. combat/resolve_melee_base          — atk=10, def=5, neutral morale/fear → damage=5; HP reduced; is_kill=false.
-#   2. combat/resolve_melee_clamped       — atk=3, def=10 → damage floors at 0; HP unchanged.
-#   3. combat/resolve_melee_modifiers     — morale=80 (+3 bonus), fear=60 (-3 penalty) → net delta correct.
+#   2. combat/resolve_melee_clamped       — atk=3, def=10 → glancing hit, minimum 1 damage.
+#   3. combat/resolve_melee_modifiers     — morale=80 and fear=60 cancel; morale 80 alone raises damage.
 #   4. combat/resolve_melee_kills         — hp_before=3, damage sufficient → hp_after=0, is_dead=true, death_round set, is_kill=true.
 #   5. combat/resolve_guard_reduces_dmg   — guarding defender (guard_state=true) takes reduced damage vs unguarded.
 #   6. combat/resolve_refuse              — resolve_action("actor.refuse",...) returns { refused:true }, no HP mutation.
@@ -21,6 +21,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("combat/resolve_melee_kills",       Callable(CombatServiceTests, "_t_resolve_melee_kills"))
 	runner.register_test("combat/resolve_guard_reduces_dmg", Callable(CombatServiceTests, "_t_resolve_guard_reduces_dmg"))
 	runner.register_test("combat/resolve_refuse",            Callable(CombatServiceTests, "_t_resolve_refuse"))
+	runner.register_test("combat/melee_share_by_morale_and_fear", Callable(CombatServiceTests, "_t_melee_share_by_morale_and_fear"))
+	runner.register_test("combat/minimum_damage_after_multiplier", Callable(CombatServiceTests, "_t_minimum_damage_after_multiplier"))
 	# V2-STAGE-004 Distinctiveness §4-H: carrier double-damage.
 	runner.register_test("combat/carrier_double_damage_applies",    Callable(CombatServiceTests, "_t_carrier_double_damage_applies"))
 	runner.register_test("combat/carrier_double_damage_default_mult", Callable(CombatServiceTests, "_t_carrier_double_damage_default_mult"))
@@ -59,7 +61,7 @@ static func _make_defender(def: int, hp: int, guard_state: bool = false) -> Dict
 # -------------------------
 
 # Test 1: resolve_melee_base
-# atk=10, def=5, morale=50 (neutral), fear=0 → effective_def=5, base=5, bonus=0, penalty=0 → damage=5.
+# atk=10, def=5, morale=50 (neutral), fear=0 → effective_def=5, base=5, multiplier 1.0 → damage=5.
 static func _t_resolve_melee_base() -> Dictionary:
 	var attacker := _make_attacker(10)
 	var defender := _make_defender(5, 20)
@@ -84,24 +86,25 @@ static func _t_resolve_melee_base() -> Dictionary:
 
 
 # Test 2: resolve_melee_clamped
-# atk=3, def=10 → base = max(0, 3-10) = 0; morale/fear neutral → damage=0; HP unchanged.
+# atk=3, def=10 → base = 0: the hit is glancing and deals the minimum of 1.
 static func _t_resolve_melee_clamped() -> Dictionary:
 	var attacker := _make_attacker(3)
 	var defender := _make_defender(10, 20)
 
 	var result: Dictionary = CombatService.resolve_action("melee_attack", attacker, defender, 1)
 
-	if int(result.get("damage", -1)) != 0:
-		return { "ok": false, "error": "Expected damage=0 (clamped), got: %d" % int(result.get("damage", -1)) }
-	if int(defender["current_hp"]) != 20:
-		return { "ok": false, "error": "Expected HP unchanged at 20, got: %d" % int(defender["current_hp"]) }
+	if int(result.get("damage", -1)) != 1:
+		return { "ok": false, "error": "Expected damage=1 (minimum), got: %d" % int(result.get("damage", -1)) }
+	if not bool(result.get("glancing", false)):
+		return { "ok": false, "error": "Expected glancing=true when armour stops everything" }
+	if int(defender["current_hp"]) != 19:
+		return { "ok": false, "error": "Expected HP 19, got: %d" % int(defender["current_hp"]) }
 
 	return { "ok": true }
 
 
 # Test 3: resolve_melee_modifiers
-# atk=10, def=5, morale=80 → bonus=(80-50)/10=3; fear=60 → penalty=60/20=3.
-# damage = max(0, 5 + 3 - 3) = 5. Net modifier delta is 0 (bonus and penalty cancel).
+# atk=10, def=5, morale=80 → +0.15*0.6; fear=60 → -0.15*0.6. The two cancel: damage 5.
 # Verify against neutral baseline (morale=50, fear=0) to confirm formula paths.
 static func _t_resolve_melee_modifiers() -> Dictionary:
 	var base_attacker   := _make_attacker(10, 50, 0)   # neutral
@@ -113,7 +116,7 @@ static func _t_resolve_melee_modifiers() -> Dictionary:
 	var r_base:    Dictionary = CombatService.resolve_action("melee_attack", base_attacker, def_base, 1)
 	var r_modfear: Dictionary = CombatService.resolve_action("melee_attack", modfear_attacker, def_modfear, 1)
 
-	# With morale=80 and fear=60: bonus=3, penalty=3 → net delta = 0 vs baseline.
+	# With morale=80 and fear=60 the two shares cancel.
 	var base_dmg:    int = int(r_base.get("damage", -1))
 	var modfear_dmg: int = int(r_modfear.get("damage", -1))
 
@@ -122,13 +125,34 @@ static func _t_resolve_melee_modifiers() -> Dictionary:
 	if modfear_dmg != 5:
 		return { "ok": false, "error": "With morale=80 + fear=60: expected damage=5 (net 0 delta), got: %d" % modfear_dmg }
 
-	# Verify high morale alone boosts damage: morale=80, fear=0 → bonus=3, penalty=0 → damage=8.
-	var hi_morale := _make_attacker(10, 80, 0)
+	# High morale alone boosts damage: base 20, round(20 * 1.09) = 22.
+	var hi_morale := _make_attacker(25, 80, 0)
 	var def_hm    := _make_defender(5, 20)
 	var r_hm:    Dictionary = CombatService.resolve_action("melee_attack", hi_morale, def_hm, 1)
-	if int(r_hm.get("damage", -1)) != 8:
-		return { "ok": false, "error": "High morale (80): expected damage=8, got: %d" % int(r_hm.get("damage", -1)) }
+	if int(r_hm.get("damage", -1)) != 22:
+		return { "ok": false, "error": "High morale (80): expected damage=22, got: %d" % int(r_hm.get("damage", -1)) }
 
+	return { "ok": true }
+
+
+# base 20 (def 0): damage is 20 x (1 + 0.15 x morale lean - 0.15 x fear share).
+static func _t_melee_share_by_morale_and_fear() -> Dictionary:
+	# [morale, fear, expected]
+	for row: Array in [[0, 0, 17], [50, 0, 20], [100, 0, 23], [50, 100, 17], [0, 100, 14], [100, 100, 20]]:
+		var result: Dictionary = CombatService.resolve_action("melee_attack",
+			_make_attacker(20, row[0], row[1]), _make_defender(0, 100), 1)
+		if int(result.get("damage", -1)) != int(row[2]) or bool(result.get("glancing", true)):
+			return { "ok": false, "error": "morale %d fear %d: expected %d, got %s" % [row[0], row[1], row[2], result] }
+	return { "ok": true }
+
+
+# base 1 x 0.75 truncates to 0; the minimum applies after the multiplier.
+static func _t_minimum_damage_after_multiplier() -> Dictionary:
+	var attacker := _make_attacker(1)
+	attacker["_spirit_damage_mul"] = 0.75
+	var result: Dictionary = CombatService.resolve_action("melee_attack", attacker, _make_defender(0, 10), 1)
+	if int(result.get("damage", -1)) != 1 or bool(result.get("glancing", true)):
+		return { "ok": false, "error": "expected a non-glancing 1, got %s" % result }
 	return { "ok": true }
 
 
@@ -172,9 +196,9 @@ static func _t_resolve_guard_reduces_dmg() -> Dictionary:
 	if dmg_unguarded != 5:
 		return { "ok": false, "error": "Unguarded: expected damage=5, got: %d" % dmg_unguarded }
 
-	# Guarded: eff_def=5*2=10, base=max(0,10-10)=0, damage=0.
-	if dmg_guarded != 0:
-		return { "ok": false, "error": "Guarded: expected damage=0 (def doubled), got: %d" % dmg_guarded }
+	# Guarded: eff_def=5*2=10, base=max(0,10-10)=0, glancing, minimum damage 1.
+	if dmg_guarded != 1 or not bool(r_guarded.get("glancing", false)):
+		return { "ok": false, "error": "Guarded: expected a glancing 1, got: %d" % dmg_guarded }
 
 	if dmg_guarded >= dmg_unguarded:
 		return { "ok": false, "error": "Guarded should take less damage than unguarded" }
