@@ -1,5 +1,14 @@
 # V2-PROG-017: lasting Echo health
 
+## Status, 2026-12-26
+
+- Part 0 is done. Mockup v1 is approved (D-25): `mockups/v1/index.html`.
+- The branch starts from `origin/main` `9a37db69`, which contains balance step 1 (#159). Take a new baseline of the named suites in step 0. Do not use older recorded numbers.
+- The painted bar art is in `assets/ui/health_bar/` with its own README and shader (D-23).
+- Added by D-26 and D-27: fight bars turn red below 35%, and step 13 builds the approved hit, first-low and fall reactions of the combat visual inventory.
+- Text is final: candidate A of T1 to T15 (D-28).
+- Seams and call sites: `technical.md`. Check each line number again before use.
+
 ## Context
 
 Each fight starts at full health today, and burns use a separate counter (`explore_map.stage_damage`). Damage therefore has no weight between fights. This story gives each Echo one health value that lasts across paths, fights and the Sanctum. The Sanctum heals it over time. Jeff's decisions are D-01 to D-18 in `docs/stories/v2-prog-017/decisions.md`.

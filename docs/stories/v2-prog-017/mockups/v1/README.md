@@ -1,5 +1,7 @@
 # V2-PROG-017 mockup v1: lasting Echo health
 
+**APPROVED by Jeff on 2026-12-26 (D-24 to D-28). Settled switches: Health text C, Bar colour A, Fell mark A, Heal motion A, text candidate A. The page keeps the other values for reference only. Do not edit this version.**
+
 Open `index.html` in a browser. It is one file and loads nothing from the network. It is not the game. All numbers and names are examples. All player text is a PROPOSAL, except the word "Health" (D-09).
 
 ## Page controls
