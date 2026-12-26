@@ -44,7 +44,7 @@ The player can then select the Realm and Stage again. The situation stays unreso
 
 **Proposal.** Change nothing for a combat defeat. D-14 limits this story to health. Jeff can add the two effects later.
 
-**Required change.** A victory with all party Echoes dead keeps the party on the path. `CombatRoundGuideSpiritService.gd:319` also records this case. After the card, run the all-Out leave when `out_ids` covers the whole party. Put the check where `_apply_victory_return_to_explore` and `handle_complete_stage` run.
+**Required change (D-29).** A fight in which every party Echo fell is a defeat, also when the last enemy died or the goal was reached in the same round. `CombatState.check_end_condition` checks the party before every win.
 
 ## 2. Where Out lives
 
@@ -248,7 +248,7 @@ UI work follows step 9. Run step 7 before step 8 if Jeff wants the 10% and heal 
 |---|---|---|---|
 | 1 | All fall gives a compromised segment and a bond change | Neither happens on a combat defeat | Keep today's behaviour |
 | 2 | Back: fight restarts without the fallen Echo, with an Out card | Back goes to the Sanctum (ESB:402-406), which ends Out | Echo is present at 10% and may join |
-| 3 | No case for all dead in a victory | It exists | Section 1 |
+| 3 | No case for all dead in a victory | It existed. D-29 makes it a defeat | Section 1 |
 | 4 | Seconds present for each Echo | One clock does it | Section 3 |
 | 5 | Close on a path: Continue opens the Sanctum | Not with a pending result | Offline rate for all; party stays away |
 | 6 | Threshold "damage share" becomes "health missing" | Total missing health would include old wounds | Require `health_lost > baseline`, then compare to the line |
@@ -264,7 +264,7 @@ Not checked: contact bids by an Out Echo, and party stance effects of a fallen E
 ## OPEN — questions and assumptions
 
 ASSUMED: A combat defeat stays as today (no Thread segment, no bond change). | WHY: D-14 limits the story to health. | WRONG IF: Jeff wants "all fall" to equal the all-Out leave.
-ASSUMED: A victory with all party Echoes dead ends the path as the all-Out leave does. | WHY: nobody can continue. | WRONG IF: Jeff wants the Sanctum with victory rewards and no soft defeat. Show him this case, because the existing leave adds a compromised segment and a shared-defeat bond change.
+ANSWERED (D-29): A fight in which all party Echoes fell is a defeat.
 ASSUMED: A fallen Echo counts in the rank like a benched Echo. | WHY: the code counts seatless party Echoes that way. | WRONG IF: a fall in an earlier fight must lower later ranks.
 ASSUMED: "Away" starts at STAGE_EXPLORE and ends at any Sanctum entry, including the screens between paths. | WHY: D-05. | WRONG IF: Jeff counts the stage map between paths as rest.
 ASSUMED: Health uses the base Ase offline factor and cap, without continuity or stability changes. | WHY: D-04 gives 6% and 42 h. | WRONG IF: "the Ase curve" includes those modifiers.

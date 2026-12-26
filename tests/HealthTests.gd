@@ -33,8 +33,8 @@ static func register(runner: CoreTestRunner) -> void:
 		"the_trial_leaves_no_damage",
 		"a_fallen_echo_is_out_until_the_sanctum",
 		"an_out_echo_does_not_burn",
-		"a_won_fight_where_all_fell_goes_home_with_the_packs",
-		"a_cleared_stage_where_all_fell_goes_to_the_sanctum",
+		"a_fight_in_which_all_fell_is_a_loss",
+		"a_spirit_that_arrives_without_the_party_is_a_loss",
 		"a_standing_rise_heals_fully",
 		"only_an_accepted_rite_heals",
 		"the_trial_recovery_is_sent_once",
@@ -585,41 +585,36 @@ static func _t_an_out_echo_does_not_burn() -> Dictionary:
 	return _result(errs)
 
 
-## Plan default 1: the win keeps what it paid, the party goes home, and it is no defeat.
-static func _t_a_won_fight_where_all_fell_goes_home_with_the_packs() -> Dictionary:
+## D-29: nobody stands at the end of the round, so the last enemy's death in that round is no win.
+static func _t_a_fight_in_which_all_fell_is_a_loss() -> Dictionary:
 	var errs: Array = []
-	var rt := _fight("all_fell")
-	_win(rt, [0, 1, 2, 3, 4])
-	_eq(errs, "a victory", rt.flow_ctx.encounter_ctx.combat_result.get("victory"), true)
-	var packs := StageSettlementService.settle_plan(rt.flow_ctx, rt.config_service)
-	_eq(errs, "the packs hold something", int(packs["ase"]) > 0, true)
-	var ase := rt.econ.get_ase()
-	var strengths := func() -> Array: return (rt.flow_ctx.save_data["sanctum"]["bonds"] as Array).map(func(b: Dictionary) -> int: return int(b["strength"]))
-	var bonds: Array = strengths.call()
-	_go(rt, FlowStateIds.STAGE_EXPLORE)
-	var data: Dictionary = rt.flow_ctx.last_snapshot["data"]
-	_eq(errs, "the leave card", [rt.flow_ctx.last_snapshot["type"], data.get("run_type"), data.get("settle_outcome")],
-		[FlowStateIds.RESOLVE, "scout_return", "all"])
-	_eq(errs, "everything is paid", rt.econ.get_ase() - ase, int(packs["ase"]))
-	_eq(errs, "no bond change", strengths.call(), bonds)
-	_eq(errs, "the result is a leave, not a defeat", _saved(rt)["flow"]["pending_result"].get("outcome"), "withdrawal")
-	_go(rt, FlowStateIds.SANCTUM)
-	_eq(errs, "in the Sanctum", str(rt.flow_machine._current_state_id), FlowStateIds.SANCTUM)
-	_eq(errs, "nobody is Out", _party_is_out(rt), false)
+	for killer: String in ["ally", "hazard"]:
+		var rt := _fight("all_fell_" + killer)
+		if killer == "ally":
+			var ally: Dictionary = _fighters(rt)[0].duplicate(true)
+			ally.merge({ "id": "ally_01", "is_ally": true }, true)
+			rt.flow_ctx.encounter_ctx.actors.append(ally)
+		_win(rt, [0, 1, 2, 3, 4])
+		var ectx := rt.flow_ctx.encounter_ctx
+		_eq(errs, killer + " kills the last enemy", [ectx.combat_result.get("victory"), ectx.combat_result.get("reason")], [false, "all_echoes_dead"])
+		var next: Dictionary = ectx.final_snapshot["actions"]["cta.continue"]
+		_eq(errs, "the card leads to the Sanctum", next.get("to"), FlowStateIds.SANCTUM)
+		_eq(errs, "the saved result", _saved(rt)["flow"]["pending_result"].get("outcome"), "defeat")
+		rt.dispatch(next)
+		_eq(errs, "in the Sanctum, nobody Out", [str(rt.flow_machine._current_state_id), _party_is_out(rt)], [FlowStateIds.SANCTUM, false])
 	return _result(errs)
 
 
-static func _t_a_cleared_stage_where_all_fell_goes_to_the_sanctum() -> Dictionary:
+static func _t_a_spirit_that_arrives_without_the_party_is_a_loss() -> Dictionary:
 	var errs: Array = []
-	var rt := _fight("all_fell_clear")
-	var stage := RealmService.selected_stage(rt.flow_ctx)
-	for objective: Dictionary in stage["objectives"]:
-		objective["completed"] = true
-	RealmService.write_stage_back(rt.flow_ctx, stage)
-	_win(rt, [0, 1, 2, 3, 4])
-	rt.dispatch(rt.flow_ctx.encounter_ctx.final_snapshot["actions"].get("cta.next_stage", {}))
-	_eq(errs, "Continue goes to the Sanctum", str(rt.flow_machine._current_state_id), FlowStateIds.SANCTUM)
-	_eq(errs, "the stage is done", int(RealmService.get_active(rt.flow_ctx).get("current_stage_index", 0)), 1)
+	var spirit := { "id": "guide_spirit_01", "faction": "echo", "is_spirit": true, "is_dead": false }
+	var enemy := { "id": "enemy_01", "faction": "enemy", "is_dead": false }
+	var state := { "guide_mode": "escort", "destination_reached": true }
+	for fallen: bool in [true, false]:
+		var got := CombatState.check_end_condition([{ "id": "echo_0001", "faction": "echo", "is_dead": fallen }, spirit, enemy],
+			EncounterResolutionModes.GUIDE_SPIRIT, state)
+		_eq(errs, "all fell: %s" % fallen, [got["over"], got["victory"], got["reason"]],
+			[true, not fallen, "all_echoes_dead" if fallen else "spirit_escorted"])
 	return _result(errs)
 
 

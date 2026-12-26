@@ -404,11 +404,10 @@ static func carry_table(reward_cfg: Dictionary, retention_mul: float,
 ## Items follow the same outcome after the roll: "none" loses every entry, "all" carries every entry, "some"
 ## draws once per entry on `inventory.leave.<stage_id>.<run>.<settle_count>.<row|held>.<id>` (see `_keeps`).
 ## An entry is an open item row or a held piece. Nothing draws when no entry exists.
-## `keep_all` pays everything without a roll: a party that won its fight and has nobody left standing (V2-PROG-017 plan default 1).
 ## Returns { outcome, ase, ekwan, overcome, total, intel_count, items }; `outcome` is "none", "some", "all" or
 ## "nothing_new". `items` is { kept, lost, kept_count, lost_count } (see `_item_report`).
 static func settle_leave(ctx: FlowContext, cfg_service: ConfigService, econ_service: EconomyService,
-		retention_mul: float, reason: String, logger: StructuredLogger, t: int, keep_all: bool = false) -> Dictionary:
+		retention_mul: float, reason: String, logger: StructuredLogger, t: int) -> Dictionary:
 	var live := RealmService.selected_stage(ctx)
 	if not live.is_empty():
 		EarningsService.ensure_objective_rows(live, ConfigService.get_rewards_cfg(cfg_service), logger, t)
@@ -434,12 +433,10 @@ static func settle_leave(ctx: FlowContext, cfg_service: ConfigService, econ_serv
 		return result
 
 	var settle_count := maxi(0, int(stage_ref.get("settle_count", 0)))
-	var picked: Dictionary = table[table.size() - 1]  # OUTCOME_ALL
-	var roll := 100.0
-	if not keep_all:
-		var rng := CampaignSeed.get_rng_from(int(realm_model.get("seed", 0)),
-			"stage.settle.%s.%d.%d" % [ctx.stage_id, int(realm_model.get("run_count", 0)), settle_count])
-		roll = float(rng.randi_range(0, 99))
+	var rng := CampaignSeed.get_rng_from(int(realm_model.get("seed", 0)),
+		"stage.settle.%s.%d.%d" % [ctx.stage_id, int(realm_model.get("run_count", 0)), settle_count])
+	var roll := float(rng.randi_range(0, 99))
+	var picked: Dictionary = table[table.size() - 1]
 	var cum := 0.0
 	for row in table:
 		cum += float(row["pct"])

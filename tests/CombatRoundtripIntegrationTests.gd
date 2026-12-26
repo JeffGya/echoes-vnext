@@ -2831,7 +2831,7 @@ static func test_guide_spirit_escort_destination_on_inset_terrain() -> Dictionar
 # escort proximity/start/greet loops in FlowRuntime._end_round previously matched on
 # faction=="echo" alone, so the spirit counted ITSELF (distance 0) as an escorting echo
 # and walked itself to the destination — reaching a spirit_escorted victory even after
-# every real echo was dead (destination_reached is evaluated before all_echoes_dead). The
+# every real echo was dead (destination_reached was evaluated before all_echoes_dead until V2-PROG-017 D-29). The
 # fix skips is_spirit actors in those loops. This test places the spirit ON its own
 # destination with all real echoes dead, drives a round, and asserts combat does NOT end
 # spirit_escorted — party-wipe defeat (all_echoes_dead) fires instead.
@@ -2913,9 +2913,8 @@ static func test_guide_spirit_joined_spirit_does_not_self_escort() -> Dictionary
 # The test above starts with escort_started false, so an escort_started guard alone
 # would satisfy it. This one starts with escort_started ALREADY true — a real escort
 # that began earlier in the fight — then wipes the party while the joined spirit stands
-# on the destination. destination_reached is evaluated before all_echoes_dead
-# (CombatState.gd), so an unguarded latch turns a party wipe into a spirit_escorted
-# victory. The living-echo-within-escort_radius guard is what stops it.
+# on the destination. An unguarded latch once turned a party wipe into a spirit_escorted
+# victory. The living-echo-within-escort_radius guard and the order in CombatState.gd stop it.
 # ---------------------------------------------------------------------------
 static func test_guide_spirit_party_wipe_scores_defeat_not_escort() -> Dictionary:
 	var env: Dictionary = _setup("guide_wipe_defeat", true)

@@ -274,12 +274,6 @@ static func capture_or_consume(flow_ctx: FlowContext, snapshot: Dictionary, t: i
 	return "captured"
 
 
-## Forgets the pending result, for a handler that publishes the next result in the same dispatch.
-static func drop(save_data: Dictionary) -> void:
-	if has_pending(save_data):
-		_flow_dict(save_data)["pending_result"] = {}
-
-
 # ---------------------------------------------------------------------------
 # The result payload
 # ---------------------------------------------------------------------------

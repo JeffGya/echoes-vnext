@@ -34,7 +34,7 @@ Line = 25 + identity (vector, or calling once confirmed) + temperament (personal
 
 ### Proposed defaults: approving the plan approves these
 
-1. **A won fight in which every Echo fell.** You keep what the win paid, and the party returns to the Sanctum. There is no extra defeat penalty.
+1. **A fight in which every Echo fell is a loss (D-29).** This holds also when the last enemy died or the goal was reached in the same round. The present defeat rules and card apply.
 2. **A lost fight** works as today: Sanctum, no bond change, no Thread mark.
 3. **Burns skip Echoes who are Out.** Today they burn too.
 4. **An Echo sent out already hurt** stops only after she loses more health on that path.
@@ -84,7 +84,7 @@ Views: 960x540, 1280x720, 1920x1080, with normal and reduced motion. Outlines ap
 | 2 | Burns lower the stored health. Remove `stage_damage` everywhere | `StageHazardService.gd`, `BondService.gd`, `StageBondInterrupt.gd`, `StageExploreSnapshotBuilder.gd` | Skip the write: the burn-then-fight test must fail |
 | 3 | Healing: open, closed, leave, return | `FlowRuntime.gd`, `FlowSanctumState.gd`, `FlowStageExploreState.gd`, `EconomySettlementController.gd` | Do not move the clock: the double-count test must fail |
 | 4 | Save health at each round, at fight end and on Back. Measure the time of one save | `FlowRuntime.gd`, `FlowEncounterState.gd` | Remove the round save: the reload test must fail |
-| 5 | Fallen Echoes are Out until the Sanctum | `StageBondInterrupt.gd`, `EncounterSetupService.gd`, `VentureController.gd`, `PickupEventService.gd` | Ignore the flag: the fight-seat test must fail |
+| 5 | Fallen Echoes are Out until the Sanctum | `StageBondInterrupt.gd`, `EncounterSetupService.gd`, `CombatState.gd`, `PickupEventService.gd` | Ignore the flag: the fight-seat test must fail |
 | 6 | Full heals and the trial recovery data | `ProgressionService.gd`, `WeaveController.gd`, `OnboardingController.gd` | Heal on Reject: the rite test must fail |
 | 7 | Extend `risk_probe` with chains, later Realms and party sizes | `tests/RiskProbeTests.gd` | Change the setup: the mirror test must fail |
 | **Stop A** | **I show the difficulty table. Jeff sets the final numbers.** | | |

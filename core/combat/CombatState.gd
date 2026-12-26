@@ -208,13 +208,14 @@ static func _calc_initiative(actors: Array, seed: int, cfg: Dictionary) -> Array
 ## "reason" is "" when not over. Check priority (locked):
 ##   0. PURSUE quarry_escaped → defeat  (immediate — takes priority over kill-win)
 ##   0b. GUIDE_SPIRIT spirit_killed → defeat  (immediate — takes priority over kill-win)
-##       OR GUIDE_SPIRIT destination_reached → victory  (escort win, before kill-win)
-##   1. all_enemies_defeated → victory  (runs first — echoes that kill the last enemy win
-##      even if the shrine falls the same round)
+##   0c. all_echoes_dead → defeat  (before every win: a party in which nobody stands has lost,
+##       also when the last enemy died or the goal was reached in the same round; V2-PROG-017 D-29)
+##   0d. GUIDE_SPIRIT destination_reached → victory  (escort win, before kill-win)
+##   1. all_enemies_defeated → victory  (echoes that kill the last enemy win even if the shrine
+##      falls the same round)
 ##      EXCEPTION: ENDURE while not all_waves_spawned — lull between waves, fight continues.
 ##   2. shrine_destroyed (purify_shrine objective only) → defeat
 ##   3. PROTECT entity lost → defeat  (structure actor dead)
-##   4. all_echoes_dead → defeat
 ##   5. RECOVER secured → victory  (hold_counter >= hold_rounds)
 ##   6. PROTECT guarded → victory  (protect_counter >= duration_turns AND not totem_stolen)
 ##      OR PROTECT stolen-at-clockout → defeat (reason: "totem_taken")
@@ -247,9 +248,22 @@ static func check_end_condition(actors: Array, objective: String,
 		var _gs_spirit: Dictionary = _find_spirit(actors)
 		if not _gs_spirit.is_empty() and _gs_spirit.get("is_dead", false):
 			return { "over": true, "victory": false, "reason": "spirit_killed" }
-		# Escort: destination reached wins before all_enemies_defeated (mirrors PURSUE priority).
-		if combat_state.get("destination_reached", false):
-			return { "over": true, "victory": true, "reason": "spirit_escorted" }
+
+	# 0c. Defeat: every Echo of the party has fallen. Runs before every win: a goal reached in the
+	# same round is no win when nobody stands (V2-PROG-017 D-29).
+	# A joined GUIDE_SPIRIT combatant has faction "echo" + is_spirit true, but it must never
+	# keep a wiped party "alive" — exclude it so a dead party still triggers all_echoes_dead.
+	# V2-STAGE-004 Phase 4 (S12): a joined Temporary Ally (is_ally true) gets the same
+	# exclusion — party wipe is defeat even if the ally still stands.
+	var living_echoes := actors.filter(func(a: Dictionary) -> bool:
+		return a.get("faction", "") == "echo" and not a.get("is_dead", false) \
+			and not a.get("is_spirit", false) and not a.get("is_ally", false))
+	if living_echoes.is_empty():
+		return { "over": true, "victory": false, "reason": "all_echoes_dead" }
+
+	# 0d. GUIDE_SPIRIT escort: destination reached wins before all_enemies_defeated.
+	if objective == EncounterResolutionModes.GUIDE_SPIRIT and combat_state.get("destination_reached", false):
+		return { "over": true, "victory": true, "reason": "spirit_escorted" }
 
 	# 1. Victory: all enemies dead (universal).
 	# ENDURE exception: while waves are still scheduled (all_waves_spawned == false),
@@ -278,17 +292,6 @@ static func check_end_condition(actors: Array, objective: String,
 		var entity: Dictionary = _find_shrine(actors)
 		if not entity.is_empty() and entity.get("is_dead", false):
 			return { "over": true, "victory": false, "reason": "entity_lost" }
-
-	# 4. Defeat: all echoes dead (unchanged).
-	# A joined GUIDE_SPIRIT combatant has faction "echo" + is_spirit true, but it must never
-	# keep a wiped party "alive" — exclude it so a dead party still triggers all_echoes_dead.
-	# V2-STAGE-004 Phase 4 (S12): a joined Temporary Ally (is_ally true) gets the same
-	# exclusion — party wipe is defeat even if the ally still stands.
-	var living_echoes := actors.filter(func(a: Dictionary) -> bool:
-		return a.get("faction", "") == "echo" and not a.get("is_dead", false) \
-			and not a.get("is_spirit", false) and not a.get("is_ally", false))
-	if living_echoes.is_empty():
-		return { "over": true, "victory": false, "reason": "all_echoes_dead" }
 
 	# 5. RECOVER: relic held for required number of rounds → victory.
 	if objective == EncounterResolutionModes.RECOVER:
