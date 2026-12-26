@@ -18,7 +18,7 @@ func enter(ctx: RefCounted, t:int) -> void:
 	VowService.release_vow_if_due(flow_ctx.save_data, flow_ctx, flow_ctx.logger, t)
 
 	# The party is back: every entry passes here. Idempotent; saves only when it changed something.
-	if HealthService.return_home(flow_ctx.save_data):
+	if HealthService.return_home(flow_ctx.save_data, ConfigService.get_health_cfg(flow_ctx.config_service), flow_ctx.now_unix):
 		flow_ctx.request_save("sanctum.health_return")
 
 	# D-81, D-82: the bench and the bond stop guards end on every Sanctum entry, like the path above. Idempotent.

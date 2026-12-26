@@ -5,12 +5,18 @@ extends RefCounted
 ## Stored on the roster Echo, and only while it means something, so a full Echo saves no health key:
 ##   health_lost   health points missing from max. Current health is derived, so a Step that raises max health
 ##                 also raises current health, and a new Echo is full.
+##   health_carry  the part of a point that healing still owes. Without it a floor on every update would cost
+##                 low-health Echoes most of their healing.
 ## Stored on the Sanctum:
 ##   health_away   { path, lost: { echo_id: points missing when this path began } }: the party that is on a path.
 ##                 "Lost on this path" is measured from these values, so an old wound is not a new one.
+##   health_clock_unix  the time up to which healing is paid. One clock for the open and the closed game, moved by
+##                 every payment, so no second counts twice.
 
 const LOST_KEY := "health_lost"
+const CARRY_KEY := "health_carry"
 const AWAY_KEY := "health_away"
+const CLOCK_KEY := "health_clock_unix"
 
 
 ## Effective max health. Gear (V2-ITEM-003) and house effects add here.
@@ -51,6 +57,7 @@ static func _set_current(echo: Dictionary, value: int) -> int:
 	var after := clampi(value, mini(1, max_hp), max_hp)
 	if after >= max_hp:
 		echo.erase(LOST_KEY)
+		echo.erase(CARRY_KEY)
 	else:
 		echo[LOST_KEY] = max_hp - after
 	return after - before
@@ -58,11 +65,13 @@ static func _set_current(echo: Dictionary, value: int) -> int:
 
 # ── The path ────────────────────────────────────────────────────────────────────
 
-## The party enters the path `path_id`. A re-entry of the same path keeps the start values; a new path takes new ones.
-static func depart(save_data: Dictionary, path_id: String) -> void:
+## The party enters the path `path_id`. The healing up to now is paid first; then the party stops healing (D-05).
+## A re-entry of the same path keeps the start values; a new path takes new ones.
+static func depart(save_data: Dictionary, path_id: String, cfg: Dictionary, now_unix: int) -> void:
 	var sanctum := _sanctum(save_data)
 	if sanctum.is_empty():
 		return
+	heal_elapsed(save_data, cfg, now_unix)
 	var old := _away(sanctum)
 	var start: Dictionary = old.get("lost", {}) if str(old.get("path", "")) == path_id else {}
 	var lost: Dictionary = {}
@@ -85,14 +94,57 @@ static func path_losses(save_data: Dictionary) -> Dictionary:
 	return out
 
 
-## The party is in the Sanctum. TEMPORARY until the healing step: everyone is full at once, as before this story.
-## Returns true when something changed.
-static func return_home(save_data: Dictionary) -> bool:
+## The party is in the Sanctum: the others are paid up to now, then the party heals with them again.
+## Returns true when something changed that a save must keep.
+static func return_home(save_data: Dictionary, cfg: Dictionary, now_unix: int) -> bool:
+	var healed := heal_elapsed(save_data, cfg, now_unix)
+	return _sanctum(save_data).erase(AWAY_KEY) or not healed.is_empty()
+
+
+# ── Healing ─────────────────────────────────────────────────────────────────────
+
+## The only healing over time (D-04, D-05). Pays the time since the clock and moves the clock to `now_unix`.
+## Open game: every Echo that is not away. Closed game (`offline`): everyone, on the Ase curve.
+## `cfg` is ConfigService.get_health_cfg. `rate_mul` is the seam for house condition and institutions (V2-SANCTUM-004,
+## V2-ECONOMY-002). Returns [{ echo_id, gained, became_full }] for the Echoes that gained health.
+## A `now_unix` of 0 or less means the caller has no time: nothing happens. A clock in the future only resets.
+static func heal_elapsed(save_data: Dictionary, cfg: Dictionary, now_unix: int, offline: bool = false, rate_mul: float = 1.0) -> Array:
+	var rows: Array = []
 	var sanctum := _sanctum(save_data)
-	var changed := sanctum.erase(AWAY_KEY)
+	if sanctum.is_empty() or now_unix <= 0:
+		return rows
+	var seconds := maxi(0, now_unix - int(sanctum.get(CLOCK_KEY, now_unix)))
+	sanctum[CLOCK_KEY] = now_unix
+	var share := (closed_share(seconds, cfg) if offline else open_share(seconds, cfg)) * maxf(0.0, rate_mul)
+	if share <= 0.0:
+		return rows
+	var away: Dictionary = {} if offline else _away(sanctum).get("lost", {})
 	for echo: Dictionary in _echoes(sanctum):
-		changed = restore_full(echo) > 0 or changed
-	return changed
+		var id := str(echo.get("id", ""))
+		if away.has(id) or missing_of(echo) == 0:
+			continue
+		var owed := float(max_of(echo)) * share + float(echo.get(CARRY_KEY, 0.0))
+		var points := int(floor(owed + 0.000001))
+		echo[CARRY_KEY] = maxf(0.0, owed - float(points))
+		var gained := gain(echo, points)
+		if gained > 0:
+			rows.append({ "echo_id": id, "gained": gained, "became_full": missing_of(echo) == 0 })
+	return rows
+
+
+## Share of max health healed by `seconds` with the game open. One payment covers at most open_cap_seconds.
+static func open_share(seconds: int, cfg: Dictionary) -> float:
+	return float(mini(seconds, int(cfg.get("open_cap_seconds", 0)))) * float(cfg.get("open_share_per_min", 0.0)) / 60.0
+
+
+## Share of max health healed by `seconds` with the game closed: the Ase curve (EconomyAccrualService), without its floor to
+## whole points. The rate starts at offline_start_factor of the open rate and falls in a straight line to 0 at the cap.
+static func closed_share(seconds: int, cfg: Dictionary) -> float:
+	var cap := float(cfg.get("offline_cap_seconds", 0.0))
+	if cap <= 0.0:
+		return 0.0
+	var e := minf(float(seconds), cap)
+	return float(cfg.get("open_share_per_min", 0.0)) / 60.0 * float(cfg.get("offline_start_factor", 0.0)) * (e - e * e / (2.0 * cap))
 
 
 static func _sanctum(save_data: Dictionary) -> Dictionary:

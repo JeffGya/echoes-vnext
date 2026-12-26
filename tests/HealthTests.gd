@@ -18,6 +18,14 @@ static func register(runner: CoreTestRunner) -> void:
 		"stage_entry_stores_the_path_start",
 		"every_sanctum_entry_ends_the_path",
 		"sanctum_return_asks_for_one_save",
+		"open_rate_two_percent_per_minute",
+		"closed_curve_starts_low_and_ends_at_42_hours",
+		"parts_of_a_point_are_not_lost",
+		"only_time_moves_the_clock",
+		"stayers_heal_while_the_party_is_away",
+		"no_second_counts_twice_on_leave_and_return",
+		"continue_pays_the_closed_time_once",
+		"bank_update_heals_and_the_sanctum_shows_it",
 	]:
 		runner.register_test("health/" + name, Callable(HealthTests, "_t_" + name))
 
@@ -112,13 +120,13 @@ static func _t_path_losses_count_from_the_path_start() -> Dictionary:
 	var rt := _party_runtime()
 	var save := rt.flow_ctx.save_data
 	HealthService.lose(_party_echo(rt, 0), 50)
-	HealthService.depart(save, "a")
+	HealthService.depart(save, "a", {}, 0)
 	_eq(errs, "an old wound is no loss on this path", HealthService.path_losses(save), {})
 	HealthService.lose(_party_echo(rt, 0), 30)
 	_eq(errs, "a new wound is", HealthService.path_losses(save), { "echo_he_0": 30 })
-	HealthService.depart(save, "a")
+	HealthService.depart(save, "a", {}, 0)
 	_eq(errs, "a re-entry of the same path keeps the start", HealthService.path_losses(save), { "echo_he_0": 30 })
-	HealthService.depart(save, "b")
+	HealthService.depart(save, "b", {}, 0)
 	_eq(errs, "a new path starts from the health she has", HealthService.path_losses(save), {})
 	var loaded: Dictionary = JSON.parse_string(JSON.stringify(save))
 	HealthService.lose(loaded["sanctum"]["roster"][0], 3)
@@ -143,7 +151,7 @@ static func _t_stage_entry_stores_the_path_start() -> Dictionary:
 
 static func _on_a_path() -> FlowRuntime:
 	var rt := _party_runtime()
-	HealthService.depart(rt.flow_ctx.save_data, "a")
+	HealthService.depart(rt.flow_ctx.save_data, "a", {}, 0)
 	return rt
 
 
@@ -179,6 +187,167 @@ static func _t_sanctum_return_asks_for_one_save() -> Dictionary:
 	rt.flow_ctx.save_request_reason = ""
 	FlowSanctumState.new().enter(rt.flow_ctx, 0)
 	_eq(errs, "a second entry changes nothing", rt.flow_ctx.save_request_reason.contains("sanctum.health_return"), false)
+	return _result(errs)
+
+
+# ---- Step 3: healing ----
+
+const T0 := 1_800_000_000
+
+
+static func _cfg() -> Dictionary:
+	return { "open_share_per_min": 0.02, "open_cap_seconds": 3600, "offline_start_factor": 0.06, "offline_cap_seconds": 151200 }
+
+
+## One Echo, `lost` points down, with the clock at T0.
+static func _save_with(lost: int) -> Dictionary:
+	return { "sanctum": { "roster": [_echo(lost)], "active_party_ids": ["echo_h"], "health_clock_unix": T0 } }
+
+
+static func _lost_after(save: Dictionary) -> int:
+	return HealthService.missing_of(save["sanctum"]["roster"][0])
+
+
+## 4 minutes x 2% x 120 = 9.6. The second update pays 9.6 + 0.6 = 10.2.
+static func _t_open_rate_two_percent_per_minute() -> Dictionary:
+	var errs: Array = []
+	var save := _save_with(100)
+	_eq(errs, "one update", HealthService.heal_elapsed(save, _cfg(), T0 + 240), [{ "echo_id": "echo_h", "gained": 9, "became_full": false }])
+	_eq(errs, "the next update", HealthService.heal_elapsed(save, _cfg(), T0 + 480)[0]["gained"], 10)
+	_eq(errs, "a payment covers one hour at most", HealthService.open_share(999999, _cfg()), HealthService.open_share(3600, _cfg()))
+	var last := _save_with(3)
+	_eq(errs, "never above max", HealthService.heal_elapsed(last, _cfg(), T0 + 240), [{ "echo_id": "echo_h", "gained": 3, "became_full": true }])
+	_eq(errs, "a healed Echo saves the record of a full one", JSON.stringify(last["sanctum"]["roster"][0]), JSON.stringify(_echo()))
+	var doubled := _save_with(100)
+	_eq(errs, "the rate seam", HealthService.heal_elapsed(doubled, _cfg(), T0 + 240, false, 2.0)[0]["gained"], 19)
+	return _result(errs)
+
+
+## The Ase curve: 0.0012 per minute x (e - e^2 / (2 x cap)). 8 h = 52.1%, 42 h = 151.2%, and nothing after that.
+static func _t_closed_curve_starts_low_and_ends_at_42_hours() -> Dictionary:
+	var errs: Array = []
+	_eq(errs, "8 hours", snappedf(HealthService.closed_share(8 * 3600, _cfg()), 0.001), 0.521)
+	_eq(errs, "42 hours", snappedf(HealthService.closed_share(151200, _cfg()), 0.001), 1.512)
+	_eq(errs, "nothing after the cap", HealthService.closed_share(9999999, _cfg()), HealthService.closed_share(151200, _cfg()))
+	var ase := EconomyAccrualService.compute_offline_gain(8 * 3600, 1000.0, 1.0, 0.06, 151200)
+	_eq(errs, "the same curve as Ase", int(floor(HealthService.closed_share(8 * 3600, _cfg()) / 0.02 * 60.0 * 1000.0 + 0.001)), ase)
+	var save := _save_with(100)
+	_eq(errs, "8 hours heal 62 of 120", HealthService.heal_elapsed(save, _cfg(), T0 + 8 * 3600, true)[0]["gained"], 62)
+	return _result(errs)
+
+
+## Max 20: one update owes 1.6 points. Ten updates pay 16, not 10.
+static func _t_parts_of_a_point_are_not_lost() -> Dictionary:
+	var errs: Array = []
+	var save := _save_with(0)
+	save["sanctum"]["roster"][0]["stats"]["max_hp"] = 20
+	save["sanctum"]["roster"][0]["health_lost"] = 19
+	for i in 10:
+		HealthService.heal_elapsed(save, _cfg(), T0 + 240 * (i + 1))
+	_eq(errs, "ten updates", _lost_after(save), 3)
+	return _result(errs)
+
+
+static func _t_only_time_moves_the_clock() -> Dictionary:
+	var errs: Array = []
+	var save := _save_with(100)
+	HealthService.heal_elapsed(save, _cfg(), 0)
+	_eq(errs, "no time given: nothing", [_lost_after(save), save["sanctum"]["health_clock_unix"]], [100, T0])
+	_eq(errs, "time went backwards: heals nothing", HealthService.heal_elapsed(save, _cfg(), T0 - 500), [])
+	_eq(errs, "and the clock follows", save["sanctum"]["health_clock_unix"], T0 - 500)
+	(save["sanctum"] as Dictionary).erase("health_clock_unix")
+	_eq(errs, "a first clock pays nothing", HealthService.heal_elapsed(save, _cfg(), T0 + 9999), [])
+	return _result(errs)
+
+
+## The party is Echo 0 only. Echo 1 stays.
+static func _heal_runtime(now: Dictionary) -> FlowRuntime:
+	var rt := _party_runtime()
+	_skip_onboarding(rt)
+	rt.clock = func() -> int: return int(now["t"])
+	var sanctum: Dictionary = rt.flow_ctx.save_data["sanctum"]
+	sanctum["active_party_ids"] = ["echo_he_0"]
+	sanctum["health_clock_unix"] = int(now["t"])
+	for i in 2:
+		HealthService.lose(_party_echo(rt, i), 100)
+	return rt
+
+
+static func _missing(rt: FlowRuntime) -> Array:
+	return [HealthService.missing_of(_party_echo(rt, 0)), HealthService.missing_of(_party_echo(rt, 1))]
+
+
+static func _tick(rt: FlowRuntime, now: Dictionary) -> void:
+	rt.dispatch({ "type": "economy.settle_time", "now_unix": int(now["t"]), "source": "bank.interval" })
+
+
+static func _go(rt: FlowRuntime, to: String) -> void:
+	rt.dispatch({ "type": "flow.go_state", "to": to })
+
+
+static func _t_stayers_heal_while_the_party_is_away() -> Dictionary:
+	var errs: Array = []
+	var now := { "t": T0 }
+	var rt := _heal_runtime(now)
+	_go(rt, FlowStateIds.STAGE_EXPLORE)
+	for i in 5:
+		now["t"] += 240
+		_tick(rt, now)
+	_eq(errs, "20 minutes: the party 0, the others 48", _missing(rt), [100, 52])
+	_go(rt, FlowStateIds.STAGE_MAP)
+	now["t"] += 240
+	_tick(rt, now)
+	_eq(errs, "the screens between two paths heal nobody of the party", _missing(rt), [100, 43])
+	return _result(errs)
+
+
+## 100 s in the Sanctum, 1000 s on the path, 100 s in the Sanctum, with an update in the middle of each part.
+## Party: 200 s = 8 points. The other Echo: 1200 s = 48 points.
+static func _t_no_second_counts_twice_on_leave_and_return() -> Dictionary:
+	var errs: Array = []
+	var now := { "t": T0 }
+	var rt := _heal_runtime(now)
+	for part: Array in [[50, 50, FlowStateIds.STAGE_EXPLORE], [500, 500, FlowStateIds.SANCTUM], [50, 50, FlowStateIds.SANCTUM]]:
+		now["t"] += int(part[0])
+		_tick(rt, now)
+		now["t"] += int(part[1])
+		_go(rt, str(part[2]))
+	_tick(rt, now)
+	_eq(errs, "missing health", _missing(rt), [92, 52])
+	_go(rt, FlowStateIds.STAGE_EXPLORE)
+	_go(rt, FlowStateIds.SANCTUM)
+	_eq(errs, "leave and return in the same second pays nothing", _missing(rt), [92, 52])
+	return _result(errs)
+
+
+## Closed on a path for 8 hours: Continue opens the Sanctum and everyone gets the closed rate (62 points), once.
+static func _t_continue_pays_the_closed_time_once() -> Dictionary:
+	var errs: Array = []
+	var now := { "t": T0 }
+	var rt := _heal_runtime(now)
+	_go(rt, FlowStateIds.STAGE_EXPLORE)
+	now["t"] += 8 * 3600
+	rt.dispatch({ "type": "flow.continue" })
+	_eq(errs, "in the Sanctum", str(rt.flow_machine._current_state_id), FlowStateIds.SANCTUM)
+	_eq(errs, "closed rate for everyone", _missing(rt), [38, 38])
+	rt.dispatch({ "type": "flow.continue" })
+	_eq(errs, "a second Continue pays nothing", _missing(rt), [38, 38])
+	var saved: Dictionary = SaveService.load_from_file(rt.save_path, rt.logger, 0)["data"]
+	_eq(errs, "the healing is in the save file", int(saved["sanctum"]["roster"][0].get("health_lost", 0)), 38)
+	_eq(errs, "with its clock", int(saved["sanctum"]["health_clock_unix"]), int(now["t"]))
+	return _result(errs)
+
+
+## Health does not wait for the Ase flame (it is dark in this fixture).
+static func _t_bank_update_heals_and_the_sanctum_shows_it() -> Dictionary:
+	var errs: Array = []
+	var now := { "t": T0 }
+	var rt := _heal_runtime(now)
+	_go(rt, FlowStateIds.SANCTUM)
+	now["t"] += 240
+	_tick(rt, now)
+	_eq(errs, "one update", _missing(rt), [91, 91])
+	_eq(errs, "an actor reads it at once", int(SanctumService.get_party_actors_static(rt.flow_ctx.save_data)[0]["current_hp"]), 29)
 	return _result(errs)
 
 

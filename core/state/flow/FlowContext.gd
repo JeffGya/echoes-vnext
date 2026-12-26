@@ -4,6 +4,7 @@ extends RefCounted
 
 # Flow owns tick
 var sim_tick: int = 0
+var now_unix: int = 0  # wall-clock seconds of the current dispatch, written by FlowRuntime.dispatch(). 0 = no dispatch ran
 
 # Last snapshot produced by Flow (UI renders this)
 var last_snapshot: Dictionary = {}

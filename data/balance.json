@@ -186,8 +186,9 @@
 		},
 		"sanctum": {
 			"health": {
-				"_comment": "V2-PROG-017. Lasting Echo health (D-03, D-04). PROPOSED until the difficulty table. open_share_per_min: share of max health healed per minute while the game is open. Closed game: the same rate on data.economy.offline_start_factor and offline_cap_seconds. fallen_share: health of a fallen Echo.",
+				"_comment": "V2-PROG-017. Lasting Echo health (D-03, D-04). PROPOSED until the difficulty table. open_share_per_min: share of max health healed per minute while the game is open. open_cap_seconds: the most time one open payment covers (a computer that slept), as Ase does. Closed game: the same rate on data.economy.offline_start_factor and offline_cap_seconds. fallen_share: health of a fallen Echo.",
 				"open_share_per_min": 0.02,
+				"open_cap_seconds": 3600,
 				"fallen_share": 0.10
 			},
 			"party_max_size": 5.0,

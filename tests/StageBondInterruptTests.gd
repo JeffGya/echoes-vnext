@@ -3807,7 +3807,7 @@ static func _reload(rt: FlowRuntime, sanctum: bool) -> bool:
 	rt.flow_ctx.save_data = SaveService.load_from_file(path, null, 0)["data"]
 	TestSaveHarness.remove_save_artifacts(path)
 	if sanctum:
-		HealthService.return_home(rt.flow_ctx.save_data)
+		HealthService.return_home(rt.flow_ctx.save_data, {}, 0)
 		StageBondInterruptScript.clear_path_state(rt.flow_ctx.save_data)
 	StageExploreStateScript._reset_session_state(rt.flow_ctx, 5)
 	StageBondInterruptScript.drop_stale_stop(_map(rt), rt.flow_ctx.save_data, rt.logger, 5)

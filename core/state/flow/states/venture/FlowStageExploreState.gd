@@ -44,7 +44,7 @@ func enter(ctx: RefCounted, t: int) -> void:
 	# Map layout (situation positions, revealed flags) is preserved.
 	# Position and pending engagement are NOT — the party always starts fresh.
 	_reset_session_state(flow_ctx, t)
-	HealthService.depart(flow_ctx.save_data, _path_id(flow_ctx))
+	HealthService.depart(flow_ctx.save_data, _path_id(flow_ctx), ConfigService.get_health_cfg(flow_ctx.config_service), flow_ctx.now_unix)
 
 	# V2-STAGE-004 P5 (playtest fix): event-driven Anansi snippet on entry.
 	# Runs AFTER _reset_session_state (which rebuilds explore_map with a clean travel_snippet)

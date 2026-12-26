@@ -28,6 +28,8 @@ var save_path: String
 var _cap_sync_points: int = -1
 ## Probe seam: when valid, builds the behaviour module of each activation. Unset in play.
 var behavior_module_factory: Callable = Callable()
+## Wall-clock seconds for flow_ctx.now_unix. A test replaces it.
+var clock: Callable = func() -> int: return int(Time.get_unix_time_from_system())
 
 func _init(
 	_logger: StructuredLogger,
@@ -195,6 +197,7 @@ func _build_save_error_snapshot(message: String, load_result: Dictionary) -> Dic
 
 func dispatch(action: Dictionary) -> Dictionary:
 	var t := _next_tick()
+	flow_ctx.now_unix = int(clock.call())
 	var action_type := str(action.get("type", ""))
 	# Weave commitment lock blocks the action from entering the match below, but dispatch
 	# still falls through to the common closure (encounter bootstrap + save flush) so a
@@ -281,6 +284,9 @@ func dispatch(action: Dictionary) -> Dictionary:
 					_mark_save_requested("continue_first_boot")
 	
 				_offline_accrual_service().apply_if_needed(t, "flow.continue")
+				# Before the transition: the closed time heals everyone, also a party that was on a path (V2-PROG-017 D-05).
+				if not HealthService.heal_elapsed(flow_ctx.save_data, ConfigService.get_health_cfg(config_service), flow_ctx.now_unix, true).is_empty():
+					_mark_save_requested("sanctum.health_offline")
 				# V2-SANCTUM-001: time-based emotion recovery catch-up on session continue
 				var _cont_unix := int(Time.get_unix_time_from_system())
 				_emotion_consequence_service().apply_emotion_recovery_if_needed(_cont_unix, t)
