@@ -815,7 +815,8 @@ func dispatch(action: Dictionary) -> Dictionary:
 		var sanctum_data: Dictionary = out["data"]
 		var shows_awakening := bool(sanctum_data.get("show_awakening_overlay", false))
 		var shows_return_notice := sanctum_data.has("return_notification")
-		if shows_awakening or shows_return_notice:
+		var shows_recovery := sanctum_data.has("health_recovery")
+		if shows_awakening or shows_return_notice or shows_recovery:
 			out = out.duplicate(true)
 			if shows_awakening:
 				sanctum_data["show_awakening_overlay"] = false
@@ -823,6 +824,9 @@ func dispatch(action: Dictionary) -> Dictionary:
 			if shows_return_notice:
 				sanctum_data.erase("return_notification")
 				flow_ctx.pending_return_notification = {}
+			if shows_recovery:
+				sanctum_data.erase("health_recovery")
+				flow_ctx.pending_health_recovery = {}
 
 	# V2-INFRA-003 Phase 5 Slice B: consume the two scout-return one-shots here, exactly once,
 	# AFTER the snapshot that surfaced them (VentureResolveSnapshotBuilder
@@ -991,6 +995,7 @@ func _handle_new_game(t: int) -> void:
 	flow_ctx.pickup_armed = []
 	flow_ctx.pickup_armed_opts = {}
 	flow_ctx.last_realm_threads_earned = []
+	flow_ctx.pending_health_recovery = {}
 	flow_ctx.unannounced_vows = []
 
 	econ = EconomyService.new(flow_ctx.save_data)

@@ -403,6 +403,10 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 	if not flow_ctx.pending_return_notification.is_empty():
 		data["return_notification"] = flow_ctx.pending_return_notification.duplicate(true)
 
+	# The recovery of the first Echo after the trial (V2-PROG-017 D-10). Same one-shot contract; the key exists only then.
+	if not flow_ctx.pending_health_recovery.is_empty():
+		data["health_recovery"] = flow_ctx.pending_health_recovery.duplicate(true)
+
 	# Sanctum name
 	var sanctum_name := str(sanctum.get("name", ""))
 	var roll_index := int(sanctum.get("name_roll_index", 0))

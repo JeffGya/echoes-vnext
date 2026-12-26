@@ -35,6 +35,9 @@ static func register(runner: CoreTestRunner) -> void:
 		"an_out_echo_does_not_burn",
 		"a_won_fight_where_all_fell_goes_home_with_the_packs",
 		"a_cleared_stage_where_all_fell_goes_to_the_sanctum",
+		"a_standing_rise_heals_fully",
+		"only_an_accepted_rite_heals",
+		"the_trial_recovery_is_sent_once",
 	]:
 		runner.register_test("health/" + name, Callable(HealthTests, "_t_" + name))
 
@@ -617,6 +620,75 @@ static func _t_a_cleared_stage_where_all_fell_goes_to_the_sanctum() -> Dictionar
 	rt.dispatch(rt.flow_ctx.encounter_ctx.final_snapshot["actions"].get("cta.next_stage", {}))
 	_eq(errs, "Continue goes to the Sanctum", str(rt.flow_machine._current_state_id), FlowStateIds.SANCTUM)
 	_eq(errs, "the stage is done", int(RealmService.get_active(rt.flow_ctx).get("current_stage_index", 0)), 1)
+	return _result(errs)
+
+
+# ---- Step 6: full heals and the trial recovery ----
+
+static func _t_a_standing_rise_heals_fully() -> Dictionary:
+	var errs: Array = []
+	var rt := _party_runtime()
+	var echo := _party_echo(rt, 0)
+	HealthService.lose(echo, 100)
+	var data := ConfigService.get_balance_data(rt.config_service)
+	var event := ProgressionService.execute_rank_up(echo, rt.flow_ctx.campaign_seed, data["progression"], data["summoning"], {}, null, 0)
+	_eq(errs, "full", [HealthService.missing_of(echo), echo.has("health_lost")], [0, false])
+	_eq(errs, "the event has both numbers", [event["health_before"], event["health_max"]], [20, HealthService.max_of(echo)])
+	return _result(errs)
+
+
+## The three outcomes of a rite: accept needs a fitting Thread and a calm Echo, defer a fearful one, reject an opposite Thread.
+static func _t_only_an_accepted_rite_heals() -> Dictionary:
+	var errs: Array = []
+	const Rite := preload("res://tests/WeaveThreadCharacterizationTests.gd")
+	for row: Array in [["accept", "courage", 80, 5], ["defer", "courage", 5, 95], ["reject", "acceptance", 80, 5]]:
+		var rt: FlowRuntime = Rite._env("health_rite_" + str(row[0]))["runtime"]
+		rt.clock = func() -> int: return T0
+		Rite._fill_seven(rt)
+		var echo: Dictionary = Rite._starter_echo(rt)
+		echo["dominant_vector"] = "vanguard"
+		echo["emotion"].merge({ "morale_current": row[2], "fear_current": row[3] }, true)
+		HealthService.lose(echo, 10)
+		var before := HealthService.current_of(echo)
+		var threads: Dictionary = Rite._threads(rt)
+		var chosen := str(ThreadService.ordered_ids(threads)[3])
+		threads[chosen]["virtue"] = row[1]
+		rt.flow_ctx.last_snapshot = { "type": FlowStateIds.SANCTUM, "meta": { "t": 0 }, "data": {}, "actions": {} }
+		rt.dispatch({ "type": Rite.RITE_START, "echo_id": str(echo["id"]) })
+		rt.dispatch({ "type": "weave.select_thread", "thread_id": chosen })
+		rt.dispatch({ "type": "weave.begin_rite" })
+		var got := rt.flow_ctx.weave_resolution
+		_eq(errs, "outcome", got.get("outcome"), row[0])
+		var heals := str(row[0]) == "accept"
+		_eq(errs, str(row[0]) + ": missing health", HealthService.missing_of(echo), 0 if heals else 10)
+		_eq(errs, str(row[0]) + ": numbers in the result", [got.get("health_before"), got.get("health_max")],
+			[before, HealthService.max_of(echo)] if heals else [null, null])
+	return _result(errs)
+
+
+static func _t_the_trial_recovery_is_sent_once() -> Dictionary:
+	var errs: Array = []
+	for hurt: bool in [true, false]:
+		var rt := OnboardingTests._prepare_named_runtime()
+		rt.dispatch({ "type": "keeper_intro.call.answer" })
+		OnboardingTests._defeat_trial_wound(rt)
+		var actor: Dictionary = _fighters(rt)[0]
+		var max_hp := int(actor["stats"]["max_hp"])
+		if hurt:
+			actor["current_hp"] = 7
+		rt.dispatch({ "type": "keeper_intro.trial.finish" })
+		_eq(errs, "the stored health is full", HealthService.missing_of(_party_echo(rt, 0)), 0)
+		for action: Dictionary in [{ "type": "keeper_intro.thread.continue" }, { "type": "keeper_intro.awakening.choose", "choice": "guard" },
+				{ "type": "keeper_intro.weave.complete" }]:
+			rt.dispatch(action)
+		var first: Dictionary = rt.dispatch({ "type": "keeper_intro.complete" })
+		_eq(errs, "first Sanctum visit", first["type"], FlowStateIds.SANCTUM)
+		_eq(errs, "hurt %s: the recovery" % hurt, first["data"].get("health_recovery"),
+			{ "echo_id": str(_party_echo(rt, 0)["id"]), "from": 7, "to": max_hp, "max": max_hp } if hurt else null)
+		_eq(errs, "not kept for a rebuild", rt.flow_ctx.last_snapshot["data"].has("health_recovery"), false)
+		_go(rt, FlowStateIds.ECHO_PARTY)
+		var second: Dictionary = rt.dispatch({ "type": "flow.go_state", "to": FlowStateIds.SANCTUM })
+		_eq(errs, "not on the second visit", [second["type"], second["data"].has("health_recovery")], [FlowStateIds.SANCTUM, false])
 	return _result(errs)
 
 

@@ -142,6 +142,8 @@ var session_broken_vow_effect: Dictionary = {}
 
 # V2-ECONOMY-001: transient economy cadence flags (never persisted to save)
 var pending_awakening_banner: bool = false         # true once after Ase Flame awakens
+## One-shot { echo_id, from, to, max }: the first Echo recovers after the trial (V2-PROG-017 D-10). Memory only.
+var pending_health_recovery: Dictionary = {}
 var pending_scout_return_ase: int = 0              # Ase paid by the settle roll on return_home
 var pending_scout_return_intel_count: int = 0      # situations revealed on return_home
 var pending_scout_return_ekwan: int = 0            # Ekwan settled on return_home

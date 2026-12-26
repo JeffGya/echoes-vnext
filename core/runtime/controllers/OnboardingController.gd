@@ -289,6 +289,7 @@ func handle_trial_finish(t: int) -> FlowActionOutcome:
 		return FlowActionOutcome.snapshot_outcome(EncounterSnapshotBuilder.build_round_snapshot(flow_ctx, t))
 	var cfg := config_service.get_balance()
 	KeeperIntroService.grant_trial_rewards(flow_ctx.save_data, cfg, econ, logger, t)
+	flow_ctx.pending_health_recovery = _trial_recovery()
 	flow_ctx.encounter_ctx = null
 	flow_ctx.encounter_machine = null
 	flow_ctx.encounter_id = ""
@@ -296,6 +297,19 @@ func handle_trial_finish(t: int) -> FlowActionOutcome:
 	return FlowActionOutcome.transition_outcome(
 		FlowStateIds.KEEPER_THREAD_RETURN, "keeper_intro.trial.finish"
 	).with_save_reason("keeper_intro.trial.finish")
+
+
+## The health the first Echo ended the trial with, for the recovery shown on the first Sanctum visit (V2-PROG-017 D-10).
+## Display only: the stored health is full already. {} when she took no damage or no trial ran.
+func _trial_recovery() -> Dictionary:
+	if not KeeperIntroService.is_trial_active(flow_ctx):
+		return {}
+	for actor: Dictionary in flow_ctx.encounter_ctx.actors:
+		var max_hp := int((actor.get("stats", {}) as Dictionary).get("max_hp", 0))
+		var from := int(actor.get("current_hp", max_hp))
+		if str(actor.get("faction", "")) == "echo" and from < max_hp:
+			return { "echo_id": str(actor["id"]), "from": from, "to": max_hp, "max": max_hp }
+	return {}
 
 
 ## keeper_intro.rewind.continue — moved verbatim from FlowRuntime._handle_keeper_intro_rewind_continue.
