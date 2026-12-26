@@ -9,7 +9,7 @@ Open `index.html` in a browser. It is one file and loads nothing from the networ
 | Scene | 1 Health bar, 2 Sanctum, 3 Party screen, 4 Before the path, 5 Path, 6 Fight, 7 Results, 8 Text, 9 Compare surfaces |
 | Size | 1280x720, 960x540 (reference only, D-39), 1920x1080 |
 | Motion | Normal, Reduced. Replay starts the scene again |
-| Bar surface | Painted, Quiet, Flat |
+| Health text | C number with small max, B numbers, A "Health x/y" |
 | Bar colour | A fight colours, B Grove gold |
 | Fell mark | A word only, B bent reed |
 | Heal motion | A two strengths, B wash on every heal |
@@ -34,24 +34,42 @@ A press on a card ends its motion and shows the real value. Replay and a scene s
 
 | Kind | Items |
 |---|---|
+| Final, in use | `assets/ui/health_bar/channel.png` (1088x116), `fill.png` (1400x80, greyscale), geometry of `rounded_fill.gdshader`. They replace the old BAR-01 and BAR-02 placeholders |
 | Existing | `assets/ui/path_icons/icon_seat.svg`, `icon_bond_friend.svg`, `icon_bond_rival.svg`, `icon_coin.svg`; `assets/ui/stage_stop_glyphs/stop_held_up.png`; `assets/ui/thread/rope.png` and `ball_ready_clean.png` (comparison only); floor and hazard tiles; fonts |
 | Code or theme, no image | Number and its outline, pills, loss number, card response, heal wash, low emphasis in the fight, token bar (4 units), warning line |
-| NEW ART | BAR-01, BAR-02, HM-01, and HM-02 only if the Fell mark is B |
+| NEW ART still open | HM-01 low mark; HM-02 bent reed only if the Fell mark is B. Both are SVG placeholders in the page. HM-02 size 15 / 15 / 23 px |
 
-The new art specification and the prompts are in `../../art-direction.md`, sections 4A, 8 and 9. All art in this mockup for these items is a placeholder drawn by code.
+"Painted" uses the final art in every scene. Quiet and Flat are drawn by code and show only in scene 9. The page holds the images at 75% of the source size. This is 3 to 4 times the shown pixels.
 
-| Id | Meaning | Size on screen 960x540 / 1280x720 / 1920x1080 | Background | States | Placeholder |
-|---|---|---|---|---|---|
-| BAR-01 groove | Full Health | 20 / 20 / 25 high (popover 22 / 22 / 28) | Parchment card or panel | One | Canvas |
-| BAR-02 fill | Health now | 14 / 14 / 18 high | The groove | One greyscale image, three tints | Canvas |
-| HM-01 low mark | Below 35% | 14 / 14 / 20 | Bar fill or groove; warning line | One | SVG |
-| HM-02 bent reed | Fell | 15 / 15 / 23 | Ink pill | One | SVG |
+## Sizes (logical units; 1920x1080 is 1.25 pixels per unit)
 
-Where they appear: path, fight and Resolve cards; Echo popover; party list and details; Sanctum party rows; Standing rise; Thread rite. HM-01 also shows on the warning line. HM-02 shows on the "Fell" pill.
+| Item | Units | 960x540 px | 1280x720 px | 1920x1080 px |
+|---|---|---|---|---|
+| Bar (popover 22) | 20 | 20 | 20 | 25 |
+| Low mark in the bar | 11 | 11 | 11 | 14 |
+| C: value / "/max" | 13 / 10 | 13 / 10 | 13 / 10 | 16 / 12.5 |
+| B: all text | 12 | 12 | 12 | 15 |
+| A: all text | 11 | 11 | 11 | 14 |
 
-### How the final bar art goes in
+Digit height is about 0.72 of the font size: C 9.4 / 9.4 / 11.8 px, B 8.7 / 8.7 / 10.8, A 8.0 / 8.0 / 9.9. The Xbox guideline asks for 18 px on PC at 1080p. All forms are below it.
 
-The mockup reads `assets/ui/health/bar_groove_2x.png` (512x40) and `bar_fill_2x.png` (512x28, greyscale) when the file is built. Without them it draws the placeholder. This path was not tested. The final art applies to "Painted" only.
+B and C drop the word "Health" on the small cards only. The popover, the details panel, the list rows, the result views and the accessible name keep it. The ink outline is 2.5 units.
+
+## Minimum fill
+
+The shader adds `32*exp(-span/58)*(1-fraction)` art pixels to the fill. On the narrowest card (bar 116 units) 10% draws about 13 units long instead of 11. At 1% it draws about 6 units. Zero draws no fill.
+
+## What the shared component needs in Godot
+
+These points are inferences. I did not run Godot.
+
+1. Two `NinePatchRect` nodes, horizontal stretch `TILE_FIT`. Channel margins 64/40/64/40. Fill margins 32/16/24/16. Fill inset 18 at 116 high.
+2. The margins are texture pixels. A node 20 units high cannot hold margins of 40 + 40. Either build the bar at 116 high and scale it by height/116, or export smaller images. Smaller exports also need new constants in the shader (80, 26, 23, 1280, 1400, 14).
+3. Turn mipmaps on in both `.import` files. They are off now. Without them a scaled-down bar can alias.
+4. One material per bar. Set `extent` and `fraction`. Hide the fill at zero.
+5. Tint with `self_modulate`.
+
+At 20 units the brush grain of the fill is almost invisible. The contour and the rounded paint end stay visible.
 
 ## The shared bar, for the later fight layout (UI-06, UI-08)
 
@@ -63,6 +81,7 @@ This story keeps the built fight layout with the bottom cards. The shared bar mu
 4. Zero draws no fill.
 5. Values change from outside; the bar owns only the drop and rise motion.
 6. A form below 20 units uses the code version (ink edge, groove, flat pigment), not the painted images.
+7. A setting for the word "Health": off on small cards, on elsewhere.
 
 ## Differences from the approved treatments
 
@@ -72,4 +91,4 @@ This story keeps the built fight layout with the bottom cards. The shared bar mu
 | Low in a fight | Low glyph on every bar | No glyph on token or fight card; one emphasis on the token bar | ACTION-23 |
 | Damage | Bar drop, flash, recoil | Also a red signed loss number and a red card response | ACTION-08 |
 | Heal | Rise and pulse | Green wash over the fill. No number | Art direction |
-| Low mark size at 1920x1080 | 18 | 16 (the logical height is 864) | UI scale 1.25 |
+| Low mark size in the bar | 14 to 18 | 11 units | Smaller bar text, 2026-12-26 |
