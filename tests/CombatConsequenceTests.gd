@@ -70,6 +70,9 @@ static func register(runner: CoreTestRunner) -> void:
 		Callable(CombatConsequenceTests, "_t_combat_resilient_cooldown_yields_to_fear_rising"))
 	runner.register_test("consequence/resist_fear_reduces_ally_ko_spread_fear",
 		Callable(CombatConsequenceTests, "_t_resist_fear_reduces_ally_ko_spread_fear"))
+	runner.register_test("consequence/glancing_hit_causes_no_fear", Callable(CombatConsequenceTests, "_t_glancing_hit_causes_no_fear"))
+	runner.register_test("consequence/overwhelmed_ignores_glancing_hits", Callable(CombatConsequenceTests, "_t_overwhelmed_ignores_glancing_hits"))
+	runner.register_test("consequence/only_idle_rounds_lose_morale", Callable(CombatConsequenceTests, "_t_only_idle_rounds_lose_morale"))
 
 
 # -------------------------
@@ -244,8 +247,8 @@ static func _t_vow_penalizes_aggression_small_party() -> Dictionary:
 # tests pin the live branch: it fires exactly at the boundary, stays silent one HP above it,
 # and pays only once.
 #
-# Damage here is exact, not sampled: CombatService._melee_damage is atk − def, plus
-# (morale − 50) / 10, minus fear / 20, with no RNG. atk 10 / def 0 / morale 50 / fear 0 = 10.
+# Damage here is exact, not sampled: CombatService uses no RNG.
+# atk 10 / def 0 / morale 50 / fear 0 = 10.
 # -------------------------
 
 # max_hp 100, so the boundary is current_hp 25. def 0 keeps the 10 damage exact.
@@ -624,4 +627,66 @@ static func _t_resist_fear_reduces_ally_ko_spread_fear() -> Dictionary:
 		return { "ok": false, "error": "resist_fear did not reduce ally-KO spread fear: %d vs %d" % [steady_fear, plain_fear] }
 	if steady_fear != roundi(float(fear_per_ally_ko) * 0.6):
 		return { "ok": false, "error": "expected 40%% reduction to %d, got %d" % [roundi(float(fear_per_ally_ko) * 0.6), steady_fear] }
+	return { "ok": true }
+
+
+# -------------------------
+# Glancing hits and the idle streak
+# -------------------------
+
+static func _t_glancing_hit_causes_no_fear() -> Dictionary:
+	var bdata: Dictionary = _nd_balance().get("data", {})
+	var fear_per_hit: int = int(bdata.get("combat", {}).get("emotion", {}).get("fear_per_hit", 0))
+	var glanced := _nd_actor("gl_target", "echo", 0, 100)
+	_nd_activate(_nd_actor("gl_atk_a", "enemy", 0, 100), glanced, bdata)
+	var struck := _nd_actor("gl_struck", "echo", 0, 100)
+	_nd_activate(_nd_actor("gl_atk_b", "enemy", 10, 100), struck, bdata)
+	if int(glanced.get("current_hp", 0)) != 99 or int(glanced.get("fear", -1)) != 0:
+		return { "ok": false, "error": "glancing hit: hp %s fear %s" % [glanced.get("current_hp"), glanced.get("fear")] }
+	if fear_per_hit <= 0 or int(struck.get("fear", -1)) != fear_per_hit:
+		return { "ok": false, "error": "normal hit: expected fear %d, got %s" % [fear_per_hit, struck.get("fear")] }
+	return { "ok": true }
+
+
+## One echo, one enemy (equal counts keep outnumber relief silent), round 1 (no morale decay).
+static func _tick(echo: Dictionary, results: Array) -> void:
+	var cs := ConfigService.new()
+	cs.load_balance()
+	var enemy := _nd_actor("tick_enemy", "enemy", 0, 100)
+	var ectx := EncounterContext.new()
+	ectx.actors = [echo, enemy]
+	ectx.last_round_results = results
+	var logger := StructuredLogger.new()
+	logger.set_level("off")
+	CombatRoundEmotionService.new(FlowContext.new(), cs, logger).apply_round_emotion_tick(ectx, 1, {}, 1)
+
+
+static func _t_overwhelmed_ignores_glancing_hits() -> Dictionary:
+	var emo: Dictionary = _nd_balance().get("data", {}).get("combat", {}).get("emotion", {})
+	var per_round: int = int(emo.get("fear_per_round", 0))
+	var extra: int = int(emo.get("fear_on_overwhelmed", 0))
+	for glancing: bool in [true, false]:
+		var echo := _nd_actor("ov_echo", "echo", 0, 100)
+		var hit := { "action_type": "melee_attack", "source_id": "tick_enemy", "target_id": "ov_echo", "damage": 1, "glancing": glancing }
+		_tick(echo, [hit, hit.duplicate()])
+		var want: int = per_round if glancing else per_round + extra
+		if int(echo.get("fear", -1)) != want:
+			return { "ok": false, "error": "glancing=%s: expected fear %d, got %s" % [glancing, want, echo.get("fear")] }
+	return { "ok": true }
+
+
+static func _t_only_idle_rounds_lose_morale() -> Dictionary:
+	var emo: Dictionary = _nd_balance().get("data", {}).get("combat", {}).get("emotion", {})
+	var loss: int = int(emo.get("morale_on_consecutive_no_damage", 0))
+	var echo := _nd_actor("idle_echo", "echo", 0, 100)
+	var idle := { "action_type": "actor.idle", "source_id": "idle_echo", "damage": 0 }
+	for action: String in ["actor.guard", "actor.move", "actor.refuse"]:
+		_tick(echo, [idle])
+		_tick(echo, [{ "action_type": action, "source_id": "idle_echo", "damage": 0 }])
+		if int(echo.get("morale", -1)) != 50 or int(echo.get("_no_damage_streak", -1)) != 0:
+			return { "ok": false, "error": "%s did not reset the streak: %s" % [action, echo] }
+	_tick(echo, [idle])
+	_tick(echo, [idle])
+	if loss >= 0 or int(echo.get("morale", -1)) != 50 + loss:
+		return { "ok": false, "error": "two idle rounds: expected morale %d, got %s" % [50 + loss, echo.get("morale")] }
 	return { "ok": true }

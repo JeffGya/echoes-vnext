@@ -305,14 +305,17 @@ static func _has_log(logger: StructuredLogger, type: String) -> bool:
 # V2-COMBAT-003.5 lateral/low_exposure fix re-record (decision #54) — still 7 rounds; indices
 # 0-2 stay byte-identical, diverging again from index 3 as `lateral` now routes correctly.
 # Re-recorded: Directive stop cause. 7 rounds; indices 0-3 byte-identical, diverging from index 4.
+# RE-RECORDED, balance step 1 (Echoes keep acting). Cause proved with a control run: with only the old
+# no-damage morale rule put back, RECOVER, PROTECT, ENDURE and PURSUE match their old values in every round.
+# COMBAT (from round 4) and PURIFY_SHRINE (from round 6) also move with the new damage and hit-fear rules.
 const COMBAT_EMOTION_HASHES: Array = [
-	"c0e348c181a7d83ce625ae6ed12c93e7c88eb0a247d1061f7aa3ecdab5f383ac",
-	"ce777cfdc61ea886ead439c5c5f16b4c0a9eb79e32294cf74e293d0ab64926e8",
-	"b9efb78f125d0fafb3c483fd666061fbed385b3507331d2267039e76795503a2",
-	"4b486ee8205308d752c1be1d536e33e6bd49efc662cdc0290968706ddedb7e60",
-	"e51fb3553a726279f235c05181206c5ee6aae88476fe30f17cd47c0a5782e547",
-	"f86a88aaa711b6b9aa391fae448764323469f05a231c905643568738a19a0caf",
-	"62c735f9ca9a362d03e32c29e3bd2932cfe7ddfb5e184d2dc3f5f4bcb5690fb2",
+	"865f6b0a1f52a530dd917c6a7e2a99e4e9152ab294df05de8d91f470df372c42",
+	"bc3685ea44839daf22091c71e7dd0ebd7a82914c0fc361be5a7c75cb40818815",
+	"93719ae6bec0cd6eaca9d13df7f63e3e28c56c52cc805bd85dd3190b5cf6ca8a",
+	"d0feab83568e869b1ee6c2dd091b568bb482350774b17b5425bdc1bc6c2ade0b",
+	"ce5178d282dabe5dd0ac409e6abd559ff68c7d162b780e3511ad752d53d15833",
+	"259986aa52170e282a63b2d1fcd6f94a87f0085b53815168246f08776f9a033a",
+	"b1449deed1ce69f0789b018c47fe45579543cef27139c2c9397b5dea09cea944",
 ]
 # V2-COMBAT-003 Phase 6: same cause as COMBAT above. Rounds 1-2 unchanged; round 3 diverges
 # because echo_0003 no longer steps 5,2 -> 6,3 into the enemy's control to attack. Still 4 rounds.
@@ -342,21 +345,21 @@ const COMBAT_EMOTION_HASHES: Array = [
 # Re-recorded: cell_search.enabled true. 8 rounds held; indices 3, 5, 6 and 7 moved.
 # Re-recorded: Scout route exposure acceptance x weight 17. 8 rounds held; indices 6 and 7 moved.
 const PURIFY_SHRINE_EMOTION_HASHES: Array = [
-	"bd2de7301aa35102d31bc447af0046a9d6cc8432f4bf5358f5a3db9deeed639e",
-	"725ca32c64d227aac4c49c29180c72e03bd29032fde35554ae95930d4b4300c1",
-	"08bff9ce9d51053c36415be57efffaf1c358957060fc3b7d0b0083831c00a0cc",
-	"f353c3c4f67b934bc7a2df2b97ece4aa8dd93993ee07d6a3464f922dac4e0440",
-	"ec47d1d3bcf2cd56211c23adfda4854480edee472c082de468555720fd7b94d5",
-	"f983e61a9bd36747242ccb73c0dab5f88db3d415c6f2f396286cd3bf70276bc5",
-	"1e9162f2dd364a2da7a3e7f8ed2cfa28cebc56b3ede49d3503e870a8587102b4",
-	"97607db6a29f9671bb0e0b7f1a3ea0849a27a5c5b013d649dae5216b61a80c16",
+	"30c1dad56dc011bb6b3dcf1dcabdad9d452083d3e8a2377d7d2e6f59c5c36cee",
+	"65d1a412e8b430da8e7f1de4f959fa8a41c98809df412e5edaf2a401b28c8003",
+	"91e053df19e73cf3643a27fce4bfbf4bc88ecdaf3070d25f1e4e3e73339639b0",
+	"0647f41185cd3a196de7702c0dcbcba06c31a340af0653367d28ab5879f0de08",
+	"534bc45b18f421ea04f3d85ca272143310df89caa0008cb745884f3e40ebf7d2",
+	"2c2c88ee65151c21929ea330ac8002831f5ba644d4ad23f6f25265c7f515664d",
+	"ba5eb34235909423a4470c7cc2ba6319d2b9bf653fe22eab75e19903e28b7ca7",
+	"9bb4027ee95c3fe6a37a615b05ad825ba925a20ca7d938303382f30e3f03d693",
 ]
 # Phase 2d: 2 -> 3 rounds, both existing hashes byte-identical and one appended. The recover
 # cell is further from the party on the larger map, so the hold takes one more round to finish.
 # Re-recorded: emotional-state pull and state steps in route scoring. RECOVER_EMOTION_HASHES 3 -> 2 rounds; indices 0-1 byte-identical; 1 round(s) removed.
 const RECOVER_EMOTION_HASHES: Array = [
-	"61cb0af978317b7b9a7925e250137a68fe5435c3193120a861b317971919dfcd",
-	"42b2541c3e3490c69dd8b76eac35d95a26de37c310a16ccb713930c1effbc3fd",
+	"a276cd73944fb2654403dc8bc15e1c2b51dcf151570c9f08c8b3436dd90bb32a",
+	"90f5e6e9157ba0f3537c6d1fdb7ed0aecd5ef04ce3b0fd7d288163dd574248aa",
 ]
 # V2-COMBAT-003 Phase 7a: rounds 1-3 unchanged; diverges at round index 3, the same round the
 # decision log names (r04 enemy.dust_wanderer_1 stops walking off 6,4 to swing at echo_0001 for
@@ -369,11 +372,11 @@ const RECOVER_EMOTION_HASHES: Array = [
 # Re-recorded: stop_short.enabled true. Only the last index (4) moved; 5 rounds held.
 # Re-recorded: emotional-state pull and state steps in route scoring. PROTECT_EMOTION_HASHES 5 -> 5 rounds; indices 0-3 byte-identical; diverges from index 4.
 const PROTECT_EMOTION_HASHES: Array = [
-	"814a9f2f861b64efcdf5f9391b44a370fef37fef54cac82b5d0278a3034fea10",
-	"207c3c93af6281a71ce9a544e588891fde6bffaafda26bcb86016212ea059f42",
-	"9305dc7dc32b271bc317d9c5b9c81d067c05aeace6df5aa71e00f3bdf2bfaab1",
-	"6f3569b3a53b03631cbb75ae3453b9ab5ba6e996e311698ea7b0da1bb6a310aa",
-	"cebd884229feb42d3cc213f3f18b1814e004b4f1b11b26f5c328ef993308c528",
+	"2e597eac376a90bf068f5b367266eeadef53914a18199c0d591016c2e5b0bffc",
+	"9c988c5cf25c48b48a928ca51fee1bfe5ea3de92b9afcfb318f14fba07a48f71",
+	"1c7eabe14cc023537c13727e6368f37c07783ac4c1b02fc3b1edaeb1f1069e05",
+	"b5fccb101028b1170232b097bd9fec5a3ee752bf589681aa04b189f841d1b43e",
+	"df1f814f4b04b6e0fd73df935cb1f9e48e63751bdcd17364cd544bee329ca408",
 ]
 # V2-COMBAT-003 Phase 7a: rounds 1-2 unchanged; diverges at round index 2, the same round the
 # decision log names (r03, echo_0001 at 6,2). Still 5 rounds.
@@ -386,11 +389,11 @@ const PROTECT_EMOTION_HASHES: Array = [
 # Re-recorded: Directive stop cause. 5 rounds; indices 0-1 byte-identical, diverging from index 2.
 # Re-recorded: emotional-state pull and state steps in route scoring. ENDURE_EMOTION_HASHES 5 -> 5 rounds; indices 0-1 byte-identical; diverges from index 2.
 const ENDURE_EMOTION_HASHES: Array = [
-	"93b71ed7260bf0483a28fada3159b989edce9c56edd047317e891c8341089a2a",
-	"18c88d4e3436998a3f4c7c0607b098ba0703d36af315095a00834e2481b290c6",
-	"867f5bc09c57cf1c2387801e24723fdf552a2537dd4c1ac571672fb011fd8b81",
-	"3104d63b16a36f4cec63e1aa7c116adeff2e16ee6f58e6b54ef002eaa43a0c58",
-	"58661105c1ae035eb339b2dc5491949a4ede1784855b0646f2d7124cf04c9645",
+	"6ed69ae9d191cdf180d2d30a0d9d08147a58336379755701fc321c5dfc46c1db",
+	"58f12d1073364f6aa0d4a1f4b2d096bcd8aab65c18fe2a127695074bb7bda911",
+	"3cc677514ca279013b8e86f91a12576bcb5b756f3ec577c3158bccf5aaa24b2c",
+	"fa095c7c29cb37ba56f7bdc08989ac502e8364108cf7f3c0b75ec84c579b316a",
+	"e5f2b5cad55b4bfa560578c811b91c679c4f2a2b94e9e80f29134647e9bb1c53",
 ]
 # Phase 2d: 5 -> 4 rounds, index 0 byte-identical, diverging from index 1. The long_multiplier
 # is applied AFTER the max clamp (EncounterSetupService.gd:332-347), so this board went 48x12 ->
@@ -409,12 +412,12 @@ const ENDURE_EMOTION_HASHES: Array = [
 # Re-recorded: group A, status reading in action layer and style (curved afraid value), composure computed before the movement profile, and initiative and bark triggers on the status. PURSUE_EMOTION_HASHES moved.
 # The quarry runs toward the extraction area. Rounds 1 and 2 are unchanged.
 const PURSUE_EMOTION_HASHES: Array = [
-	"c5c7a2eca8fe241a9f8d036a0782933c5b14688921e783f11812ffbfc18a5ef7",
-	"20d5f3e6cd46ea9e6aa67d9bfc0cb76141e1df5280433553e9f00d9ea6bfb48b",
-	"6266da75f14d156257d3aaea3bd25651f2189f9f101d3bf66e91f28b92292dfb",
-	"c383aa57c1c9678ddd2edc3146902ee4fcbaf8124ebd7fe94220100c48f56631",
-	"18ce8cd69f70325648976855675b2c6cb0b08262c4163e67a646198726598463",
-	"31ee7dcb2eca6848d43bcfccee2a6df3b6fba6ffe8892f083ee623e3592bff7c",
+	"85a90f60d938ab76c8bec51ae93c6b6f9a9ebe662f628f02f71b2a8376c41bf4",
+	"48b7cee20bca18a68526b48d98272aa6dce9e88a969e36cd558aff3c492e84ce",
+	"c81efc202fcae7b7df37277f068c96e0966fd421654209cee1769353df364d0d",
+	"19e7a99c4318507682dc644fa99481b774e558c8f1d415c4e5b22d861ec99d76",
+	"f2d7eba445ad41f5691635c84dcb05dddb75b9a9981b201075c9563bab44b0df",
+	"526fa73cfdb170662582ddc52ce0e55abf8851a873e6eec5ebc4abb9ba8d9de3",
 ]
 # Phase 2d: 6 -> 5 rounds, indices 0-3 byte-identical (no damage lands in those rounds on either
 # map, and this hash reads emotion only), diverging at index 4. Board went 60x12 -> 90x18. Like
@@ -432,31 +435,30 @@ const PURSUE_EMOTION_HASHES: Array = [
 # Re-recorded: emotional-state pull and state steps in route scoring. GUIDE_SPIRIT_EMOTION_HASHES 22 -> 24 rounds; indices 0-21 byte-identical; 2 round(s) appended.
 # Re-recorded: group A, status reading in action layer and style (curved afraid value), composure computed before the movement profile, and initiative and bark triggers on the status. GUIDE_SPIRIT_EMOTION_HASHES moved.
 const GUIDE_SPIRIT_EMOTION_HASHES: Array = [
-	"0981643bfb5b4b834e110bbb1e2e07e43cb67a737695df574f01d4ff0840b399",
-	"fb2362b73ab6e12b88f49fb418a372712b6dab222afb45cb8f176f91060b10e9",
-	"5a0bca46209935550ff752415689db70c12141a8cc534fd23d9d01519a94aedb",
-	"d4a55a31c758c4a7837cb584ffe35f0646041ddfd1c264c626568b66c05a583c",
-	"933a39f1afad9edbef892124e414ddedd6a11ef77ee2874b968b48e0ea32f739",
-	"8d399cecc760a122765ea3d4a7dfa87812e1d06884d676ba664aee1653a43320",
-	"07ecfc292ec9be73ad94a8eff5b74fe2ca3c996be78ee5b36e6a0742931cabb0",
-	"484c12b3b8d870713133f930f985b6b8fba4c293e601e489579b0e26d9d170aa",
-	"8efb085e1a3ee0686989faa3534e0d8f8ebcff4d2e3f79e7b98c288b6edc638e",
-	"0797b591ee082534d293de9462c50e1a7e54722995b350365531d9f0d6591be1",
-	"280c6f211163024b93bb7dd949c39acb6dd4902c0c7373ccbb02efafcefff45f",
-	"ce31120c0820f1f184dd628233f58522f71cde12927c61b5ba365e660f352a58",
-	"62c378b313e4658fc4ea024ec52fbe94ef211135b981a46dbb423521d95b7c63",
-	"ed219ae041028fecdbaed071e1f607e87bad181b8588edc6a0a7279d727fe7d2",
-	"04675c19384edb28d78894238f721991479b5333179feb9acc1977b539e0f739",
-	"0e778f47226c796d5b088c8ab82c7bfbd5ef7b2d2c1372cf89e0a9ce08d60694",
-	"a85e9613adb07eba376d349cd8d4064c72e01cccac2794b567843e2afd25c7b4",
-	"fc9a565c85a758bab5f16b804adfd5180103266e1ce6b741fcb52c333f15bc3e",
-	"7394253f4c810abffb98ac2c19b9bea48cd38385469ed9c8218789de8da18260",
-	"46814c8e0ea76de593210b370fc96a4e3d4350df560df40940a46ba7ee9cf5e0",
-	"7f035cf29f8e12e4be48763addf19740b169078f5126f593b87b8ef87fbdfd3f",
-	"41add5672f9740f0d91f657b0c4a9df9981c5350d70b133a339b66fc0dfd5b36",
-	"d4ff8247e9ea553c2b4509630d541d7b445f6a60b55c9df7bd9a457427c53543",
-	"bd08e9846d06f6622627ff4f56fbb0cd8318b1d2f37ad979ce13b1c9ee621e6a",
-	"adaac75cf23e8fe7ee397ba3826005f33c95e28eac8604d44cb13a196c8bd12e",
+	"49acdb120e2066fb670f18adc0be75fbe3e75a61142409cf5db9189e316d6b17",
+	"d7be95a128806cd97204bb52591741ebb57e43ca34200e082233314c7d0a24b9",
+	"1ba9871bfa252dcec302cfb5a770535a4e263d937656314855a58af0274d8ee3",
+	"303c7b738148e85da85c60d55524f5ebcfc8ddcc8835fe69cdf8b40928b31311",
+	"906721cc0b0aaeb5600c9fecca3e6fe975469cea2f6b57360a641c20b31b6030",
+	"c1f91c3582018adf36cad257655c8ce226ac7de31ef12a1e84a9fd515743be50",
+	"a79b69194e2f90442cc84e4843405f08f446ca45900089fe02cff38cb7e31e4d",
+	"96e3caaacfd2aa09ce30009db74b03b17fe7020a785a8155a05f6ac9b3b90a3a",
+	"05043a4e026ef5056b7118c59378fb69e5e66794835020151b0ade06a3fd5f36",
+	"bc387f13453abc51f8c402bb76ad91605a8a8e933a41963791d8c615ca820206",
+	"f5afa12829c7b8db23a126649f794c25d81f7bd2a51bf963a769c2cd26b184d5",
+	"f2eb39613d414ac11312050e06a93779eff89fa2e980479461b50afe3275e460",
+	"37ed4a061a3ff62e07d482a093486c8b73b05f93fa1c114cbd977793c0ecf30c",
+	"704ef516116f61242eac058dcdec966d8fde823adb36b2e1c7cfb5acc7e3057a",
+	"1f990abb817b289a0979c4203eba1eeb68cc7b992878494faa33246aca7a5c98",
+	"450d68cfd354b3fde787038e253665f83ef0219b1d43bb33e61c93181c7d804b",
+	"a69a926502cdbe562cfb9e31ab3ab482edef819d343b4c07ede80d5ee4e84f9a",
+	"1b485fd1c31d179009e2c9cbe8822289133b9e8b735661f881a9ad61cd2ea8b9",
+	"f8c1b714825139f8a18afab1a99c2ed76884aed90c77c289c213a5f8d405dd3a",
+	"1c0f3fa8482f2b92880fbd73c91711a6630d9bed09f77985220925f7e35597d8",
+	"e068982334181da4c353bfa68862d40a2efd85fcb97b7b1e28d071e681160d6c",
+	"6517042d6c2d8943861ed15105dddf2074da8c86def2095a9229e405e1342de7",
+	"687185d1d2bc7281d9820c5907b86ecb4cdcc3fdc60af395962f051d012b5cc7",
+	"243fe6ea8bb04c7e0b3d3cec704d4fa3ef83f8914a786b3493dd79343f09126f",
 ]
 
 

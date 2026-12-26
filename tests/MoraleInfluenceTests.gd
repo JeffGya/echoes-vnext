@@ -13,6 +13,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("morale/snapshot_has_status_and_modifier",            Callable(MoraleInfluenceTests, "_t_snapshot_has_status_and_modifier"))
 	runner.register_test("morale/composure_counted_once",                      Callable(MoraleInfluenceTests, "_t_composure_counted_once"))
 	runner.register_test("morale/score_reads_only_the_status_lean",            Callable(MoraleInfluenceTests, "_t_score_reads_only_the_status_lean"))
+	runner.register_test("morale/shipped_afraid_and_idle_points",             Callable(MoraleInfluenceTests, "_t_shipped_afraid_and_idle_points"))
 	runner.register_test("morale/aduro_charges_when_afraid",                   Callable(MoraleInfluenceTests, "_t_aduro_charges_when_afraid"))
 	runner.register_test("morale/enemy_reads_the_status",                      Callable(MoraleInfluenceTests, "_t_enemy_reads_the_status"))
 	runner.register_test("morale/calling_signature_scales_by_afraid",          Callable(MoraleInfluenceTests, "_t_calling_signature_scales_by_afraid"))
@@ -170,6 +171,21 @@ static func _t_score_reads_only_the_status_lean() -> Dictionary:
 		var b: float = arbiter._score(action_type, by_morale, {}, {}, "nascent", {}, {}, 0.1, 0.0, 0.3, 0.3)
 		if a != b:
 			return _fail("%s: same status scored %f and %f" % [action_type, a, b])
+	return _pass()
+
+
+## Shipped values: idle gains nothing from fear or the three caution Directive keys; fear only leans the rest.
+static func _t_shipped_afraid_and_idle_points() -> Dictionary:
+	var actor_cfg: Dictionary = _data()["actor"] as Dictionary
+	if float(actor_cfg["state_action_points"]["actor.idle"]["afraid"]) != 0.0:
+		return _fail("actor.idle still gains points when afraid")
+	for key: String in ["survival_bias", "prefer_disengage", "resource_efficiency"]:
+		if float(actor_cfg["directive_action_muls"]["actor.idle"].get(key, 0.0)) != 0.0:
+			return _fail("actor.idle still gains from %s" % key)
+	var afraid := { "actor.guard": 12.0, "melee_attack": -10.0, "actor.move": -10.0 }
+	for action_type: String in afraid:
+		if float(actor_cfg["state_action_points"][action_type]["afraid"]) != float(afraid[action_type]):
+			return _fail("%s: shipped afraid points moved" % action_type)
 	return _pass()
 
 

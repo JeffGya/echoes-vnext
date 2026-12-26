@@ -400,8 +400,9 @@ static func _t_win_no_finds_pinned() -> Dictionary:
 	# V2-STAGE-010 D-127 (set B hazard spread): "stage" moved ecbbb39c1334bfde -> f38a594b3913407a. Cause: the saved stage holds
 	# `hidden_hazards`, and the new patch size and depth band weights place them on other cells. Proof: with the old two
 	# tables (60/20/12/8 and 15/35/50) put back, the old hash ecbbb39c1334bfde returned (11 of 11 passed). Nothing else moved.
-	var want := { "snapshot_data": "242608323b62fc1a", "snapshot_meta_t": 63, "stage": "f38a594b3913407a",
-		"inventory": "3d73c8662138083f", "pending_result": "5aad8910d61b2cc1" }
+	# Balance step 1: snapshot_data and pending_result moved, because the won fight itself changed. Stage and inventory did not.
+	var want := { "snapshot_data": "b55720e9f46a3f68", "snapshot_meta_t": 63, "stage": "f38a594b3913407a",
+		"inventory": "3d73c8662138083f", "pending_result": "1858eb4f5230eec1" }
 	if str(got) != str(want):
 		m.append("hashes %s, expected %s" % [str(got), str(want)])
 	# The economy block holds wall-clock stamps (`*_unix`), so only its balances are pinned.

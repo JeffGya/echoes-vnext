@@ -50,7 +50,7 @@
 #           actor (id, name, faction, morale, fear, guard_state, _bark_context,
 #           _last_attacker_id, leadership_traits via LeadershipEmotionService);
 #           ectx.actors (target lookup, kill-share count, ripple loop);
-#           bdata -> data.combat.emotion (fear_per_hit, morale_per_kill, fear_reduce_per_kill,
+#           bdata -> data.combat.melee_damage and data.combat.emotion (fear_per_hit, morale_per_kill, fear_reduce_per_kill,
 #           morale_ripple_per_kill, fear_ripple_per_kill, fear_relief_personal_threat,
 #           morale_on_guard_absorb, morale_on_near_death, fear_on_near_death), all passed in;
 #           leadership_expr_cfg, passed in;
@@ -152,7 +152,8 @@ func resolve_activation(
 			var target_id: String = str(intent.get("target_id", ""))
 			var target: Dictionary = EncounterContext.find_actor_by_id(ectx.actors, target_id)
 			if not target.is_empty() and not target.get("is_dead", false):
-				var result: Dictionary = CombatService.resolve_action("melee_attack", actor, target, round)
+				var result: Dictionary = CombatService.resolve_action("melee_attack", actor, target, round,
+					bdata.get("combat", {}).get("melee_damage", {}))
 				if not result.is_empty():
 					# source_id is the shared lookup key across last_round_results consumers
 					# (initiative-panel action text, T9 no-damage streak, current_actor_id) —
@@ -186,9 +187,10 @@ func resolve_activation(
 					var kill_str: String = " (kills)" if result.get("is_kill", false) else ""
 					logger.info(t, "combat.action_resolved",
 					"%s attacks %s for %d%s" % [actor.get("name", "?"), target.get("name", "?"), int(result.get("damage", 0)), kill_str], result)
-					# In-combat fear accumulation: each hit adds fear pressure to the defender (runtime dict only).
+					# In-combat fear accumulation: each hit that gets through armour adds fear (runtime dict only).
 					var combat_emo_cfg: Dictionary = bdata.get("combat", {}).get("emotion", {})
-					var fear_per_hit: int = int(combat_emo_cfg.get("fear_per_hit", 2))
+					var fear_per_hit: int = 0 if bool(result.get("glancing", false)) \
+						else int(combat_emo_cfg.get("fear_per_hit", 2))
 					var hit_fear_applied := _resist_fear(target, LeadershipEmotionServiceScript.apply_fear_gain(
 						target, fear_per_hit, ectx.actors, leadership_expr_cfg), leadership_expr_cfg)
 					var _fear_before: int = int(target.get("fear", 0))
