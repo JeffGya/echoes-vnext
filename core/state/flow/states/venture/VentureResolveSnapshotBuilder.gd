@@ -119,7 +119,7 @@ static func build_scout_return_snapshot(flow_ctx_arg: FlowContext, t: int, run_t
 	# the lookalike substitution AGENTS.md #19 warns about. Order-equality is pinned by
 	# tests/PartyTests.gd sanctum.party/get_party_actors_static_matches_instance.
 	var _party_actors := SanctumService.get_party_actors_static(flow_ctx_arg.save_data)
-	var _out_ids := StageBondInterruptScript.benched_in_party(flow_ctx_arg.save_data, RealmService.selected_stage(flow_ctx_arg))
+	var _out_ids := StageBondInterruptScript.out_in_stage(flow_ctx_arg.save_data, RealmService.selected_stage(flow_ctx_arg))
 	for _a_v in _party_actors:
 		if not _a_v is Dictionary:
 			continue

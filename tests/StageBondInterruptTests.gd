@@ -112,7 +112,7 @@ const _TESTS: Array = [
 	"c8_round_snapshot_benched_only_while_benched",
 	"c8_stipend_and_rank_count_benched_home",
 	"c8_pickup_chooser_skips_benched",
-	"c8_burn_and_stance_still_read_benched",
+	"c8_burn_skips_out_and_stance_reads_all",
 	"c8_bench_carried_and_dropped",
 	"c8_bench_cleared_at_sanctum_entry",
 	"c8_bench_survives_save",
@@ -177,6 +177,7 @@ const _TESTS: Array = [
 	"d4_lines_rescue_both_genders",
 	"d4_lines_abandon_both_genders",
 	"d5_left_behind_line_by_cause",
+	"d5_a_fallen_echo_is_out",
 	"d5_last_echo_stops_without_a_friend",
 	"d5_last_echo_go_back_reload_without_sanctum",
 	"d5_last_echo_reload_through_sanctum",
@@ -2492,16 +2493,12 @@ static func _t_c8_pickup_chooser_skips_benched() -> Dictionary:
 
 
 ## D-41: the bench changes neither the party the burn reads nor the party the stance reads.
-static func _t_c8_burn_and_stance_still_read_benched() -> Dictionary:
+static func _t_c8_burn_skips_out_and_stance_reads_all() -> Dictionary:
 	var errs: Array = []
 	var rt := _rt_c8(2)
 	_answer(rt, "abandon")
-	var before := _lost(rt, 0)
-	var rows: Array = preload("res://core/realms/StageHazardService.gd").burn(StageBondInterruptScript.party_of(rt.flow_ctx.save_data), 0.1)
-	_eq(errs, "burn row for the benched Echo", rows.map(func(r: Dictionary) -> String: return str(r.get("echo_id", r.get("id", "")))).has(_id(rt, 0)), true)
-	_eq(errs, "burn damage grows", _lost(rt, 0) > before, true)
-	var src := FileAccess.get_file_as_string("res://core/realms/StageHazardService.gd")
-	_eq(errs, "burn reads the whole party", src.contains("burn(StageBondInterruptScript.party_of(fx[\"save_data\"])"), true)
+	var burnable: Array = preload("res://core/realms/StageHazardService.gd")._burnable(rt.flow_ctx.save_data, _map(rt))
+	_eq(errs, "only the Echo that is not Out can burn", burnable.map(func(e: Dictionary) -> String: return str(e["id"])), [_id(rt, 1)])
 	var stance_ids: Array = TraversalModelTests._adv_service(rt).read_party_echoes().map(func(e: Dictionary) -> String: return str(e.get("id", "")))
 	_eq(errs, "stance reads the benched Echo", stance_ids.has(_id(rt, 0)), true)
 	return _res(errs)
@@ -2782,7 +2779,7 @@ static func _t_c8_no_rng_in_bench_code() -> Dictionary:
 	var errs: Array = []
 	var parts: Array = [
 		["res://core/realms/StageBondInterrupt.gd", "static func bench("],
-		["res://core/realms/StageBondInterrupt.gd", "static func benched_in_party("],
+		["res://core/realms/StageBondInterrupt.gd", "static func out_ids("],
 		["res://core/realms/StageBondInterrupt.gd", "static func benched_cards("],
 		["res://core/sanctum/BondService.gd", "static func _resolve_soft_defeat("],
 		["res://core/sanctum/BondConsequenceService.gd", "func apply_soft_defeat("],
@@ -2908,8 +2905,9 @@ static func _t_c9_guards_reset_on_sanctum_entry() -> Dictionary:
 	_eq(errs, "idempotent", StageBondInterruptScript.clear_path_state(rt.flow_ctx.save_data), 0)
 	FlowSanctumState.new().enter(rt.flow_ctx, 9)
 	_eq(errs, "a second entry changes nothing", (_map(rt)["stop_events_seen"] as Dictionary).keys(), ["situation:x"])
-	_eq(errs, "no loss counts as lost on a path after the Sanctum entry", HealthService.path_losses(rt.flow_ctx.save_data), {})
-	_set_lost(rt, 0, 30)
+	HealthService.depart(rt.flow_ctx.save_data, "next", {}, 0)
+	_eq(errs, "the old loss does not count on the next path", HealthService.path_losses(rt.flow_ctx.save_data), {})
+	_set_lost(rt, 0, _lost(rt, 0) + 30)
 	_eq(errs, "Echo 0 stops again (tending Advance, then cooldown 3)", _walk_and_finish(rt, 5), ["", "", "", "", _id(rt, 0)])
 	return _res(errs)
 
@@ -3773,6 +3771,23 @@ static func _rt_last(n: int, out: Array, bonds: Array = [], extra: Dictionary = 
 	_adv(rt)
 	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
 	return rt
+
+
+## V2-PROG-017 D-03: a fallen Echo is Out like a benched one. She raises no stop, does not help, and counts for "all Out".
+static func _t_d5_a_fallen_echo_is_out() -> Dictionary:
+	var errs: Array = []
+	var fell := func(n: int, who: int, bonds: Array, hurt: Dictionary) -> FlowRuntime:
+		var rt := _rt(n, bonds, hurt)
+		HealthService.apply_fall(rt.flow_ctx.save_data["sanctum"]["roster"][who], { "fallen_share": 0.1 })
+		_adv(rt)
+		rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+		return rt
+	_eq(errs, "she raises no stop", _pending(fell.call(3, 0, [[0, 1, 50]], {})), {})
+	var last: FlowRuntime = fell.call(2, 1, [[0, 1, 50]], { 0: 30 })
+	_eq(errs, "the last one standing stops", str(_pending(last).get("echo_id", "")), _id(last, 0))
+	_eq(errs, "the fallen friend does not help", _pending(last).get("candidates"), [])
+	_eq(errs, "Keep going then ends the path", _answer_info(last, "abandon")["info"].get("all_benched"), true)
+	return _res(errs)
 
 
 static func _t_d5_last_echo_stops_without_a_friend() -> Dictionary:

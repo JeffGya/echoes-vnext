@@ -65,23 +65,23 @@ static func after_walk(explore_map: Dictionary, save_data: Dictionary, config_se
 	var bond_cfg := ConfigService.get_bond_cfg(config_service)
 	# Guarded or friendless Echoes are dropped before the fold, so one of them cannot hide a bonded Echo for the whole path.
 	# The last Echo that is not Out needs no friend (D-176). A solo party gets no stop: `distressed_ids` needs 2 Echoes.
-	var benched := benched_ids(explore_map)
+	var out := out_ids(save_data, explore_map)
 	var standing: Array = party.map(func(e: Dictionary) -> String: return str(e.get("id", ""))) \
-		.filter(func(id: String) -> bool: return not benched.has(id))
+		.filter(func(id: String) -> bool: return not out.has(id))
 	var eligible: Array = []
 	for id_v in distressed:
 		var id := str(id_v)
-		if not seen.has(GUARD_PREFIX + id) and (_has_friend(id, party, bonds, bond_cfg) or standing == [id]):
+		if not out.has(id) and not seen.has(GUARD_PREFIX + id) and (_has_friend(id, party, bonds, bond_cfg) or standing == [id]):
 			eligible.append(id)
 	var ctx := { "party": party, "bonds": bonds, "cfg_data": cfg_data, "path_losses": losses }
 	var echo_id := BondService.strongest_distress(eligible, party, ctx, bond_cfg)
 	if echo_id.is_empty():
 		return {}
-	# A benched Echo is no candidate, though a benched friend still lets a stop fire.
+	# An Echo that is Out is no candidate, though a friend who is Out still lets a stop fire.
 	var candidates: Array = []
 	for row_v in BondService.pulls_for(echo_id, party, ctx, bond_cfg):
 		var row: Dictionary = row_v
-		if benched.has(str(row["rescuer_id"])):
+		if out.has(str(row["rescuer_id"])):
 			continue
 		candidates.append({ "echo_id": str(row["rescuer_id"]), "band": str(row["band"]), "reluctant": bool(row["reluctant"]) })
 	var cause := ""
@@ -336,29 +336,49 @@ static func clear_path_state(save_data: Dictionary) -> int:
 	return cleared
 
 
-## Benches `echo_id` for the rest of the path. True when every party Echo is now benched.
+## The party Echoes that are Out, in party order: benched on this path, or fallen in a fight since the Sanctum
+## (V2-PROG-017 D-03). They take no fight seat, cannot help and do not burn. The one answer to "who is Out".
+## `seated` (the actors of a fight) leaves out the Echoes that have a seat in it: one that falls in this fight is on
+## the board and in its rows already.
+static func out_ids(save_data: Dictionary, explore_map: Dictionary, seated: Array = []) -> Array:
+	var benched := benched_ids(explore_map)
+	var on_board: Dictionary = {}
+	for a_v: Variant in seated:
+		if a_v is Dictionary:
+			on_board[str((a_v as Dictionary).get("id", ""))] = true
+	var fallen: Dictionary = {}
+	for echo: Dictionary in party_of(save_data):
+		if HealthService.is_fallen(echo):
+			fallen[str(echo.get("id", ""))] = true
+	return _party_ids(save_data).filter(func(id: String) -> bool:
+		return (benched.has(id) or fallen.has(id)) and not on_board.has(id))
+
+
+## out_ids for a stage record; {} works (no stage).
+static func out_in_stage(save_data: Dictionary, stage: Dictionary, seated: Array = []) -> Array:
+	var map_v: Variant = stage.get("explore_map", {})
+	return out_ids(save_data, map_v if map_v is Dictionary else {}, seated)
+
+
+## True when nobody of the party can fight.
+static func party_is_out(save_data: Dictionary, stage: Dictionary) -> bool:
+	var party := _party_ids(save_data)
+	return not party.is_empty() and out_in_stage(save_data, stage).size() == party.size()
+
+
+## Benches `echo_id` for the rest of the path. True when every party Echo is now Out.
 static func bench(explore_map: Dictionary, save_data: Dictionary, echo_id: String) -> bool:
 	var ids: Array = benched_ids(explore_map).duplicate()
 	if not ids.has(echo_id):
 		ids.append(echo_id)
 	explore_map[BENCH_KEY] = ids
-	var party_ids := _party_ids(save_data)
-	return not party_ids.is_empty() and party_ids.all(func(id: String) -> bool: return ids.has(id))
+	return party_is_out(save_data, { "explore_map": explore_map })
 
 
-## The benched Echoes of the stage that are in the party now, in party order. [] for a stage with no bench.
-static func benched_in_party(save_data: Dictionary, stage: Dictionary) -> Array:
-	var map_v: Variant = stage.get("explore_map", {})
-	var ids := benched_ids(map_v if map_v is Dictionary else {})
-	if ids.is_empty():
-		return []
-	return _party_ids(save_data).filter(func(id: String) -> bool: return ids.has(id))
-
-
-## The out cards of the fight bar (D-54): one row per benched party Echo. `seat` is its index in the party order.
-## Health is the value she would start the fight with.
-static func benched_cards(save_data: Dictionary, stage: Dictionary) -> Array:
-	var ids := benched_in_party(save_data, stage)
+## The out cards of the fight bar (D-54): one row per party Echo that is Out and has no seat. `seat` is its index in the
+## party order. Health is the value she would start the fight with.
+static func benched_cards(save_data: Dictionary, stage: Dictionary, seated: Array = []) -> Array:
+	var ids := out_in_stage(save_data, stage, seated)
 	if ids.is_empty():
 		return []
 	var party_ids := _party_ids(save_data)
@@ -374,10 +394,10 @@ static func benched_cards(save_data: Dictionary, stage: Dictionary) -> Array:
 	return out
 
 
-## The benched party Echoes as Resolve actor rows (D-110): the four fields of the party preview row. A Resolve
+## The party Echoes that are Out and have no seat as Resolve actor rows (D-110): the four fields of the party preview row. A Resolve
 ## card builder marks them "out" with `ResolveSnapshotBuilder.add_out_marks`. Party order; [] for a stage with no bench.
-static func benched_out_rows(save_data: Dictionary, stage: Dictionary) -> Array:
-	var ids := benched_in_party(save_data, stage)
+static func benched_out_rows(save_data: Dictionary, stage: Dictionary, seated: Array = []) -> Array:
+	var ids := out_in_stage(save_data, stage, seated)
 	var rows: Array = []
 	if ids.is_empty():
 		return rows
@@ -513,9 +533,9 @@ static func cost_preview(record: Dictionary, save_data: Dictionary, stage: Dicti
 	var bonds: Array = sanctum.get("bonds", []) if sanctum.get("bonds", []) is Array else []
 	var bond_cfg := ConfigService.get_bond_cfg(config_service)
 	# Keep going on the last Echo that is not Out ends the path, and the shared defeat changes the bonds (D-176).
-	var out_ids := benched_ids(stage.get("explore_map", {}))
+	var out := out_in_stage(save_data, stage)
 	var ends_path := _party_ids(save_data).all(func(id: String) -> bool:
-		return id == str(record.get("echo_id", "")) or out_ids.has(id))
+		return id == str(record.get("echo_id", "")) or out.has(id))
 	var thinner := false
 	if ends_path:
 		# Run on a copy, so the floor and the cap answer as they will at the leave.

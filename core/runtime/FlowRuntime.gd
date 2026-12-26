@@ -12,6 +12,7 @@ extends RefCounted
 const FlowKeeperIntroStateScript  := preload("res://core/state/flow/states/onboarding/FlowKeeperIntroState.gd")
 const KeeperIntroServiceScript    := preload("res://core/onboarding/KeeperIntroService.gd")
 const StageTerrainScript               := preload("res://core/realms/StageTerrain.gd")                  # V2-STAGE-004-P2
+const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
 const GuideSpiritActivationServiceScript := preload("res://core/movement/GuideSpiritActivationService.gd")
 ## ConsequencePassService kept on disk for future use; not preloaded here.
 const EmotionRecoveryServiceScript := preload("res://core/emotion/EmotionRecoveryService.gd")                    # V2-SANCTUM-001
@@ -254,8 +255,14 @@ func dispatch(action: Dictionary) -> Dictionary:
 					# P1-FIX: non-final objective victory returns to stage_explore via go_state.
 					# V2-STAGE-004 Phase 4 (S14): extracted into _apply_victory_return_to_explore()
 					# — pure move, no behaviour change for this call site.
+					var _from := str(flow_machine._current_state_id)
 					_apply_victory_return_to_explore(t)
-				flow_machine.transition(to_state, flow_ctx, logger, t, "ui.flow.go_state")
+					if StageBondInterruptScript.party_is_out(flow_ctx.save_data, RealmService.selected_stage(flow_ctx)):
+						_apply_action_outcome(_venture_controller().handle_party_out(
+							_from == FlowStateIds.ENCOUNTER or _from == FlowStateIds.RESOLVE, t), t)
+						to_state = ""
+				if not to_state.is_empty():
+					flow_machine.transition(to_state, flow_ctx, logger, t, "ui.flow.go_state")
 	
 			# V2-INFRA-003 Phase 5 Slice D: routed to VentureController.
 			"flow.select_realm":

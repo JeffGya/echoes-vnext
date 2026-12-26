@@ -3,6 +3,7 @@ extends RefCounted
 ## V2-PROG-017: lasting Echo health. Suite `health`. Filter: `tests =health`.
 ## The test Echoes have max_hp 120 (ActorTests._make_test_echo).
 
+const OutScript := preload("res://core/realms/StageBondInterrupt.gd")
 const MAX_HP := 120
 
 
@@ -30,6 +31,10 @@ static func register(runner: CoreTestRunner) -> void:
 		"won_lost_and_standoff_write_health",
 		"back_writes_only_a_running_fight",
 		"the_trial_leaves_no_damage",
+		"a_fallen_echo_is_out_until_the_sanctum",
+		"an_out_echo_does_not_burn",
+		"a_won_fight_where_all_fell_goes_home_with_the_packs",
+		"a_cleared_stage_where_all_fell_goes_to_the_sanctum",
 	]:
 		runner.register_test("health/" + name, Callable(HealthTests, "_t_" + name))
 
@@ -363,10 +368,18 @@ static func _fight(tag: String, start: bool = true) -> FlowRuntime:
 	var rt: FlowRuntime = env["runtime"]
 	_skip_onboarding(rt)
 	rt.clock = func() -> int: return T0
-	rt.dispatch({ "type": "stage.engage_situation", "situation_id": str(env["sit_ids"][0]) })
+	_engage(rt, str(env["sit_ids"][0]))
 	if start:
 		rt.dispatch({ "type": "combat.init" })
 	return rt
+
+
+## The walk writes last_situation_id; a direct engage must do it too, or the win settles nothing.
+static func _engage(rt: FlowRuntime, situation_id: String) -> void:
+	var stage := RealmService.selected_stage(rt.flow_ctx)
+	stage["explore_map"]["last_situation_id"] = situation_id
+	RealmService.write_stage_back(rt.flow_ctx, stage)
+	rt.dispatch({ "type": "stage.engage_situation", "situation_id": situation_id })
 
 
 static func _fighters(rt: FlowRuntime, faction: String = "echo") -> Array:
@@ -489,6 +502,121 @@ static func _t_the_trial_leaves_no_damage() -> Dictionary:
 		else:
 			rt._write_fight_health()
 		_eq(errs, how + ": no health is missing", HealthService.missing_of(_party_echo(rt, 0)), 0)
+	return _result(errs)
+
+
+# ---- Step 5: a fallen Echo is Out ----
+
+## Wins the running fight with `fallen` party Echoes dead.
+static func _win(rt: FlowRuntime, fallen: Array) -> void:
+	for i: int in fallen:
+		_kill(_fighters(rt)[i])
+	for enemy: Dictionary in _fighters(rt, "enemy"):
+		_kill(enemy)
+	_play_round(rt)
+
+
+## The second fight of the same path.
+static func _engage_next(rt: FlowRuntime) -> void:
+	_go(rt, FlowStateIds.STAGE_EXPLORE)
+	for sit: Dictionary in RealmService.selected_stage(rt.flow_ctx)["explore_map"]["situations"]:
+		if str(sit["type"]) == SituationModel.TYPE_COMBAT and not bool(sit.get("resolved", false)):
+			_engage(rt, str(sit["id"]))
+			return
+
+
+static func _ids(rows: Array) -> Array:
+	return rows.map(func(r: Dictionary) -> String: return str(r["id"]))
+
+
+static func _party_is_out(rt: FlowRuntime) -> bool:
+	return OutScript.party_is_out(rt.flow_ctx.save_data, RealmService.selected_stage(rt.flow_ctx))
+
+
+static func _t_a_fallen_echo_is_out_until_the_sanctum() -> Dictionary:
+	var errs: Array = []
+	var rt := _fight("fallen")
+	var first := str(_fighters(rt)[0]["id"])
+	for enemy: Dictionary in _fighters(rt, "enemy"):
+		enemy["current_hp"] = 100000
+	_kill(_fighters(rt)[0])
+	_play_round(rt)
+	_eq(errs, "she has a seat in this fight, so no Out card", (rt.flow_ctx.last_snapshot["data"] as Dictionary).has("benched"), false)
+	_win(rt, [])
+	var card: Dictionary = rt.flow_ctx.encounter_ctx.final_snapshot["data"]
+	_eq(errs, "this fight: 4 of 5 home", int(card["echoes_survived"]), 4)
+	_eq(errs, "this card: no row twice, no Out mark", (card["actors"] as Array).filter(func(a: Dictionary) -> bool:
+		return str(a["id"]) == first and not a.has("out")).size(), 1)
+	_engage_next(rt)
+	_eq(errs, "the next fight has 4 seats", _ids(_fighters(rt)).size(), 4)
+	_eq(errs, "without her", _ids(_fighters(rt)).has(first), false)
+	_eq(errs, "she is an Out card with 10%", (rt.flow_ctx.last_snapshot["data"].get("benched", []) as Array).map(func(c: Dictionary) -> Array:
+		return [c["id"], c["hp"]]), [[first, int(floor(HealthService.max_of(_party_echo(rt, 0)) * 0.1))]])
+	rt.dispatch({ "type": "combat.init" })
+	_win(rt, [])
+	var service := StageSettlementService.new(rt.flow_ctx, rt.config_service, null, null)
+	var realm := RealmService.get_active(rt.flow_ctx)
+	var rewards := ConfigService.get_rewards_cfg(rt.config_service)
+	var with_fight := service._echo_home(realm, rewards, null, 0)
+	_go(rt, FlowStateIds.STAGE_EXPLORE)
+	var without := service._echo_home(realm, rewards, null, 0)
+	_eq(errs, "home count: 4 of 5", [with_fight["alive"], with_fight["started"]], [4, 5])
+	_eq(errs, "the same without a fight", [without["alive"], without["started"]], [4, 5])
+	_eq(errs, "Out on the path", _ids((rt.flow_ctx.last_snapshot["data"]["party_preview"] as Array).filter(
+		func(r: Dictionary) -> bool: return r.get("benched", false))), [first])
+	_eq(errs, "Out on another path too", OutScript.out_ids(_saved(rt), {}), [first])
+	_go(rt, FlowStateIds.SANCTUM)
+	_eq(errs, "the Sanctum ends it", OutScript.out_ids(rt.flow_ctx.save_data, {}), [])
+	_eq(errs, "and keeps no key", _party_echo(rt, 0).has("fallen"), false)
+	return _result(errs)
+
+
+static func _t_an_out_echo_does_not_burn() -> Dictionary:
+	var errs: Array = []
+	var rt := _party_runtime()
+	var fx := StageHazardEffectsTests._fx(StageHazardEffectsTests._grid(5, 5), 1, rt)
+	HealthService.apply_fall(_party_echo(rt, 0), { "fallen_share": 0.1 })
+	var em := StageHazardEffectsTests._map([StageHazardEffectsTests._hz("haz.0", "burning", 2, 2)])
+	StageHazardEffectsTests._step(em, fx, { "col": 2, "row": 2 }, { "col": 1, "row": 2 })
+	_eq(errs, "missing health", _missing(rt), [MAX_HP - 12, 6])
+	return _result(errs)
+
+
+## Plan default 1: the win keeps what it paid, the party goes home, and it is no defeat.
+static func _t_a_won_fight_where_all_fell_goes_home_with_the_packs() -> Dictionary:
+	var errs: Array = []
+	var rt := _fight("all_fell")
+	_win(rt, [0, 1, 2, 3, 4])
+	_eq(errs, "a victory", rt.flow_ctx.encounter_ctx.combat_result.get("victory"), true)
+	var packs := StageSettlementService.settle_plan(rt.flow_ctx, rt.config_service)
+	_eq(errs, "the packs hold something", int(packs["ase"]) > 0, true)
+	var ase := rt.econ.get_ase()
+	var strengths := func() -> Array: return (rt.flow_ctx.save_data["sanctum"]["bonds"] as Array).map(func(b: Dictionary) -> int: return int(b["strength"]))
+	var bonds: Array = strengths.call()
+	_go(rt, FlowStateIds.STAGE_EXPLORE)
+	var data: Dictionary = rt.flow_ctx.last_snapshot["data"]
+	_eq(errs, "the leave card", [rt.flow_ctx.last_snapshot["type"], data.get("run_type"), data.get("settle_outcome")],
+		[FlowStateIds.RESOLVE, "scout_return", "all"])
+	_eq(errs, "everything is paid", rt.econ.get_ase() - ase, int(packs["ase"]))
+	_eq(errs, "no bond change", strengths.call(), bonds)
+	_eq(errs, "the result is a leave, not a defeat", _saved(rt)["flow"]["pending_result"].get("outcome"), "withdrawal")
+	_go(rt, FlowStateIds.SANCTUM)
+	_eq(errs, "in the Sanctum", str(rt.flow_machine._current_state_id), FlowStateIds.SANCTUM)
+	_eq(errs, "nobody is Out", _party_is_out(rt), false)
+	return _result(errs)
+
+
+static func _t_a_cleared_stage_where_all_fell_goes_to_the_sanctum() -> Dictionary:
+	var errs: Array = []
+	var rt := _fight("all_fell_clear")
+	var stage := RealmService.selected_stage(rt.flow_ctx)
+	for objective: Dictionary in stage["objectives"]:
+		objective["completed"] = true
+	RealmService.write_stage_back(rt.flow_ctx, stage)
+	_win(rt, [0, 1, 2, 3, 4])
+	rt.dispatch(rt.flow_ctx.encounter_ctx.final_snapshot["actions"].get("cta.next_stage", {}))
+	_eq(errs, "Continue goes to the Sanctum", str(rt.flow_machine._current_state_id), FlowStateIds.SANCTUM)
+	_eq(errs, "the stage is done", int(RealmService.get_active(rt.flow_ctx).get("current_stage_index", 0)), 1)
 	return _result(errs)
 
 

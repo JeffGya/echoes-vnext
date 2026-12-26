@@ -443,7 +443,8 @@ static func build_round_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 			}
 
 	var objective_state := _build_objective_state(ectx, combat_state)
-	var benched_cards: Array = StageBondInterruptScript.benched_cards(flow_ctx.save_data, RealmService.selected_stage(flow_ctx))
+	var benched_cards: Array = StageBondInterruptScript.benched_cards(flow_ctx.save_data, RealmService.selected_stage(flow_ctx),
+		ectx.actors if ectx != null else [])
 	if objective_state["type"] == EncounterResolutionModes.PURSUE:
 		var objective_params: Dictionary = ectx.objective_params if combat_state.is_empty() else combat_state.get("objective_params", {})
 		var completed_rounds: int = maxi(0, round - 1) if round_phase == "actor_turn" else round

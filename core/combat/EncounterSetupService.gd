@@ -212,16 +212,16 @@ func setup(t: int) -> void:
 		if flow_ctx.save_data.has("sanctum"):
 			var party_ids: Array = flow_ctx.save_data["sanctum"].get("active_party_ids", [])
 			var roster: Array = flow_ctx.save_data["sanctum"].get("roster", [])
-			# A benched Echo (C8, D-26) takes no seat. Placement draws no RNG on a terrain board, and the seeds are keyed by
+			# An Echo that is Out (benched, C8 D-26, or fallen, V2-PROG-017 D-03) takes no seat. Placement draws no RNG on a terrain board, and the seeds are keyed by
 			# encounter id, so the other units spawn as for a party without her.
-			var _benched: Array = StageBondInterruptScript.benched_in_party(flow_ctx.save_data, RealmService.selected_stage(flow_ctx))
+			var _out: Array = StageBondInterruptScript.out_in_stage(flow_ctx.save_data, RealmService.selected_stage(flow_ctx))
 			for echo in roster:
-				if echo.get("id", "") in party_ids and not _benched.has(str(echo.get("id", ""))):
+				if echo.get("id", "") in party_ids and not _out.has(str(echo.get("id", ""))):
 					echo_actors.append(EchoActor.from_echo(echo))
 			# V2-EMOTION-001: capture pre-encounter morale per echo for resolve delta.
 			for echo_v2 in roster:
 				var echo_2: Dictionary = echo_v2 if echo_v2 is Dictionary else {}
-				if str(echo_2.get("id", "")) in party_ids and not _benched.has(str(echo_2.get("id", ""))):
+				if str(echo_2.get("id", "")) in party_ids and not _out.has(str(echo_2.get("id", ""))):
 					var _emo_e: Dictionary = echo_2.get("emotion", {})
 					flow_ctx.encounter_ctx.pre_encounter_morale[str(echo_2.get("id", ""))] = \
 						int(_emo_e.get("morale_current", 50))

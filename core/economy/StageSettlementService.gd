@@ -284,10 +284,11 @@ func _echo_home(realm_model: Dictionary, reward_cfg: Dictionary,
 		var all_lost := ActiveStageService.lost_echo_names_with(flow_ctx, ectx.actors)
 		tally = RewardCalc.echo_tally(ectx.actors, all_lost)
 		tally["lost"] = all_lost
-		# A benched Echo is not an actor but counts as home (D-41). The branch below reads the party, so it counts her already.
-		var benched_n := StageBondInterruptScript.benched_in_party(flow_ctx.save_data, RealmService.selected_stage(flow_ctx)).size()
-		tally["started"] = int(tally["started"]) + benched_n
-		tally["alive"] = int(tally["alive"]) + benched_n
+		# An Echo that is Out is not an actor but counts as home (D-41), unless she fell in this stage. The branch below reads
+		# the party, so it counts her already.
+		for card: Dictionary in StageBondInterruptScript.benched_out_rows(flow_ctx.save_data, RealmService.selected_stage(flow_ctx), ectx.actors):
+			tally["started"] = int(tally["started"]) + 1
+			tally["alive"] = int(tally["alive"]) + (0 if all_lost.has(card["name"]) else 1)
 	else:
 		var sanctum_v: Variant = flow_ctx.save_data.get("sanctum", {})
 		var sanctum: Dictionary = sanctum_v if sanctum_v is Dictionary else {}
@@ -403,10 +404,11 @@ static func carry_table(reward_cfg: Dictionary, retention_mul: float,
 ## Items follow the same outcome after the roll: "none" loses every entry, "all" carries every entry, "some"
 ## draws once per entry on `inventory.leave.<stage_id>.<run>.<settle_count>.<row|held>.<id>` (see `_keeps`).
 ## An entry is an open item row or a held piece. Nothing draws when no entry exists.
+## `keep_all` pays everything without a roll: a party that won its fight and has nobody left standing (V2-PROG-017 plan default 1).
 ## Returns { outcome, ase, ekwan, overcome, total, intel_count, items }; `outcome` is "none", "some", "all" or
 ## "nothing_new". `items` is { kept, lost, kept_count, lost_count } (see `_item_report`).
 static func settle_leave(ctx: FlowContext, cfg_service: ConfigService, econ_service: EconomyService,
-		retention_mul: float, reason: String, logger: StructuredLogger, t: int) -> Dictionary:
+		retention_mul: float, reason: String, logger: StructuredLogger, t: int, keep_all: bool = false) -> Dictionary:
 	var live := RealmService.selected_stage(ctx)
 	if not live.is_empty():
 		EarningsService.ensure_objective_rows(live, ConfigService.get_rewards_cfg(cfg_service), logger, t)
@@ -432,10 +434,12 @@ static func settle_leave(ctx: FlowContext, cfg_service: ConfigService, econ_serv
 		return result
 
 	var settle_count := maxi(0, int(stage_ref.get("settle_count", 0)))
-	var rng := CampaignSeed.get_rng_from(int(realm_model.get("seed", 0)),
-		"stage.settle.%s.%d.%d" % [ctx.stage_id, int(realm_model.get("run_count", 0)), settle_count])
-	var roll := float(rng.randi_range(0, 99))
-	var picked: Dictionary = table[table.size() - 1]
+	var picked: Dictionary = table[table.size() - 1]  # OUTCOME_ALL
+	var roll := 100.0
+	if not keep_all:
+		var rng := CampaignSeed.get_rng_from(int(realm_model.get("seed", 0)),
+			"stage.settle.%s.%d.%d" % [ctx.stage_id, int(realm_model.get("run_count", 0)), settle_count])
+		roll = float(rng.randi_range(0, 99))
 	var cum := 0.0
 	for row in table:
 		cum += float(row["pct"])

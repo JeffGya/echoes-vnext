@@ -7,6 +7,7 @@ extends RefCounted
 ##                 also raises current health, and a new Echo is full.
 ##   health_carry  the part of a point that healing still owes. Without it a floor on every update would cost
 ##                 low-health Echoes most of their healing.
+##   fallen        true from a fall in a fight until the Sanctum (D-03): the Echo is Out, on the next paths too.
 ## Stored on the Sanctum:
 ##   health_away   { path, lost: { echo_id: points missing when this path began } }: the party that is on a path.
 ##                 "Lost on this path" is measured from these values, so an old wound is not a new one.
@@ -15,6 +16,7 @@ extends RefCounted
 
 const LOST_KEY := "health_lost"
 const CARRY_KEY := "health_carry"
+const FALLEN_KEY := "fallen"
 const AWAY_KEY := "health_away"
 const CLOCK_KEY := "health_clock_unix"
 
@@ -83,8 +85,14 @@ static func write_fight(save_data: Dictionary, actors: Array, cfg: Dictionary) -
 
 
 ## What a fall in a fight costs (D-03). The one place that permadeath (V2-INFRA-005) replaces.
+## Who is Out is read from StageBondInterrupt.out_ids, which adds the Echoes that stay behind.
 static func apply_fall(echo: Dictionary, cfg: Dictionary) -> void:
+	echo[FALLEN_KEY] = true
 	_set_current(echo, int(floor(float(max_of(echo)) * float(cfg.get("fallen_share", 0.0)))))
+
+
+static func is_fallen(echo: Dictionary) -> bool:
+	return bool(echo.get(FALLEN_KEY, false))
 
 
 # ── The path ────────────────────────────────────────────────────────────────────
@@ -118,11 +126,14 @@ static func path_losses(save_data: Dictionary) -> Dictionary:
 	return out
 
 
-## The party is in the Sanctum: the others are paid up to now, then the party heals with them again.
+## The party is in the Sanctum: the others are paid up to now, then the party heals with them again. Nobody is fallen now.
 ## Returns true when something changed that a save must keep.
 static func return_home(save_data: Dictionary, cfg: Dictionary, now_unix: int) -> bool:
-	var healed := heal_elapsed(save_data, cfg, now_unix)
-	return _sanctum(save_data).erase(AWAY_KEY) or not healed.is_empty()
+	var changed := not heal_elapsed(save_data, cfg, now_unix).is_empty()
+	changed = _sanctum(save_data).erase(AWAY_KEY) or changed
+	for echo: Dictionary in _echoes(_sanctum(save_data)):
+		changed = echo.erase(FALLEN_KEY) or changed
+	return changed
 
 
 # ── Healing ─────────────────────────────────────────────────────────────────────

@@ -394,7 +394,7 @@ func handle_return_home(_action: Dictionary, t: int) -> FlowActionOutcome:
 ## packs (D-104 to D-106, ANSWERS #87), the Sanctum tick runs and the leave card is built.
 ## `reasons`: [save reason, ledger reason, transition reason].
 func _finish_leave(stage: Dictionary, explore_map: Dictionary, directive: Dictionary, run_type: String, reasons: Array,
-		t: int, thread_marked: bool = false) -> FlowActionOutcome:
+		t: int, thread_marked: bool = false, keep_all: bool = false) -> FlowActionOutcome:
 	explore_map["party_state"] = StageExploreModel.STATE_ESCAPED
 	stage["explore_map"] = explore_map
 	InventoryRules.clear_path_marks(stage)
@@ -402,7 +402,7 @@ func _finish_leave(stage: Dictionary, explore_map: Dictionary, directive: Dictio
 	flow_ctx.request_save(str(reasons[0]))
 
 	var _settle := StageSettlementService.settle_leave(flow_ctx, config_service, econ,
-		StageSettlementService.retention_mul(directive), str(reasons[1]), logger, t)
+		StageSettlementService.retention_mul(directive), str(reasons[1]), logger, t, keep_all)
 	flow_ctx.pending_scout_return_ase            = _settle["ase"]
 	flow_ctx.pending_scout_return_ekwan          = _settle["ekwan"]
 	flow_ctx.pending_scout_return_intel_count    = _settle["intel_count"]
@@ -527,7 +527,7 @@ func handle_bond_interrupt_resolve(action: Dictionary, t: int) -> FlowActionOutc
 	var distressed_id := str(record.get("echo_id", ""))
 	var party := StageBondInterruptScript.party_of(flow_ctx.save_data)
 	StageBarks.set_card_barks(explore_map, StageBondInterruptScript.answer_lines(info, distressed_id, party, bonds_before,
-		ConfigService.get_bond_cfg(config_service), StageBondInterruptScript.benched_ids(explore_map), record), flow_ctx.save_data, config_service)
+		ConfigService.get_bond_cfg(config_service), StageBondInterruptScript.out_ids(flow_ctx.save_data, explore_map), record), flow_ctx.save_data, config_service)
 	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.bond_interrupt.resolve")
 	var snap := StageExploreSnapshotBuilder.build(flow_ctx, t)
@@ -551,9 +551,22 @@ func _all_benched_leave(stage: Dictionary, explore_map: Dictionary, info: Dictio
 		RealmService.contribute_segment(flow_ctx, NO_COMBAT_GRADE, thread_cfg, t)
 		thread_marked = _segment_compromised(int(stage.get("index", -1)))
 	logger.info(t, "stage.bond_interrupt.all_benched", "Every party Echo is benched: the party leaves the path", {
-		"stage_id": flow_ctx.stage_id, "benched": StageBondInterruptScript.benched_ids(explore_map).duplicate() })
+		"stage_id": flow_ctx.stage_id, "benched": StageBondInterruptScript.out_ids(flow_ctx.save_data, explore_map) })
 	return _finish_leave(stage, explore_map, directive_service.get_active_directive(), "all_benched",
 		["stage.bond_interrupt.all_benched", "all_benched_settle", "stage.bond_interrupt.all_benched"], t, thread_marked)
+
+
+## Nobody of the party can fight (V2-PROG-017 plan default 1), so the path cannot go on. After a won fight the party
+## leaves with everything it carries: no roll, no defeat. Before a path, it goes to the Sanctum at once.
+func handle_party_out(after_fight: bool, t: int) -> FlowActionOutcome:
+	var stage := RealmService.selected_stage(flow_ctx)
+	logger.info(t, "stage.party_out", "Every party Echo is Out: the party returns to the Sanctum", {
+		"stage_id": flow_ctx.stage_id, "after_fight": after_fight })
+	if not after_fight or stage.is_empty():
+		return FlowActionOutcome.transition_outcome(FlowStateIds.SANCTUM, "stage.party_out")
+	PendingResultService.drop(flow_ctx.save_data)  # the fight card was read; the leave card is the result now
+	return _finish_leave(stage, stage.get("explore_map", {}), directive_service.get_active_directive(), "scout_return",
+		["stage.party_out", "party_out_settle", "stage.party_out"], t, false, true)
 
 
 ## True when the active realm's stored Thread segment for `stage_index` has `quality_tier` "compromised".
@@ -882,6 +895,8 @@ func handle_complete_stage(action: Dictionary, t: int) -> FlowActionOutcome:
 		return FlowActionOutcome.transition_outcome(FlowStateIds.REALM_SELECT, "realm.complete")
 
 	var dest: String = destination_override if destination_override != "" else FlowStateIds.STAGE_MAP
+	if StageBondInterruptScript.party_is_out(flow_ctx.save_data, stage):
+		dest = FlowStateIds.SANCTUM
 	# V2-SANCTUM-001: victory — apply emotion modifiers + vow release when routing back to Sanctum
 	if dest == FlowStateIds.SANCTUM:
 		_emotion_consequence_service().apply_run_emotion_modifiers("victory", t)

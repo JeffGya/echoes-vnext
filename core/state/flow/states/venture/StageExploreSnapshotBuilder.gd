@@ -235,7 +235,7 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 	var pp_bond_cfg: Dictionary = {}
 	if not pp_bonds.is_empty():
 		pp_bond_cfg = ConfigService.get_bond_cfg(flow_ctx.config_service)
-	var pp_benched: Array = StageBondInterruptScript.benched_ids(explore_map)
+	var pp_benched: Array = StageBondInterruptScript.out_ids(flow_ctx.save_data, explore_map)
 	for echo_id_v in active_ids:
 		if party_preview.size() >= party_max:
 			break

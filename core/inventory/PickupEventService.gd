@@ -106,9 +106,9 @@ static func open_after_win(flow_ctx: FlowContext, situation_id: String, rank: St
 		return {}
 
 	var party: Array = SanctumService.get_party_actors_static(flow_ctx.save_data)
-	# A benched Echo is not a chooser (D-41): she was not in the fight.
+	# An Echo that is Out is not a chooser (D-41): she was not in the fight.
 	var standing := PickupChooser.standing_ids(party.map(func(a: Dictionary) -> String: return str(a.get("id", ""))),
-		fallen_ids + StageBondInterruptScript.benched_in_party(flow_ctx.save_data, stage))
+		fallen_ids + StageBondInterruptScript.out_in_stage(flow_ctx.save_data, stage))
 	if standing.is_empty():
 		return {}
 	var drawn := PickupChooser.draw(realm_seed, flow_ctx.stage_id, run_count, situation_id, standing)

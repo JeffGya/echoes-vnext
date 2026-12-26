@@ -158,6 +158,12 @@ static func burn(echoes: Array, hp_share: float) -> Array:
 	return rows
 
 
+## Who a hazard on the path can burn: the party without the Echoes that are Out (V2-PROG-017 plan default 3).
+static func _burnable(save_data: Dictionary, explore_map: Dictionary) -> Array:
+	var out := StageBondInterruptScript.out_ids(save_data, explore_map)
+	return StageBondInterruptScript.party_of(save_data).filter(func(e: Dictionary) -> bool: return not out.has(str(e.get("id", ""))))
+
+
 ## The party steps on `entered` (from `from_cell`). `fx` carries: hazard_cfg, move_cfg (data.combat.movement.hazards), walkable,
 ## bounds, ledger (one per Advance), save_data, bands, logger, t, realm_seed, stage_index, turn.
 ## A hidden hazard that was not known is a missed one: it becomes known. Either way the known copy gets `triggered: true`.
@@ -227,7 +233,7 @@ static func trigger_entry(explore_map: Dictionary, entered: Dictionary, from_cel
 			burned = burned or str(e.get("type", "")) == "hazard.burning.end"
 		if not burned:
 			return out
-		var rows := burn(StageBondInterruptScript.party_of(fx["save_data"]),
+		var rows := burn(_burnable(fx["save_data"], explore_map),
 			float((effects.get("burning", {}) as Dictionary).get("hp_share", 0.0)))
 		var shown: Array = explore_map.get("hazard_damage", [])
 		for row: Dictionary in rows:
