@@ -494,16 +494,19 @@ static func _enemy_pos(ectx) -> Dictionary:
 
 ## Builds a real 1-echo-vs-1-enemy encounter, using the standard party+board setup, then trims
 ## the actor list to exactly those two and zeroes their offense so melee can never deal damage:
-## CombatService._melee_damage() computes base = max(0, atk - eff_def), so atk=0 already floors
-## it at 0 for the attacker's own hit, and def=999 on both sides adds a wide safety margin
-## against the +5 morale_bonus term (attacker morale 100 => (100-50)/10 = +5) that could
-## otherwise push a stray hit above 0 if either actor's morale drifts up during the fight.
+## atk=0 and def=999 make every hit glancing, and _allow_zero_damage() removes the minimum of 1.
 ## Returns {} on setup failure or if a living echo/enemy pair could not be found.
 static func _setup_no_progress(seed_tag: String) -> Dictionary:
 	var env: Dictionary = _setup(seed_tag, true, "off", EncounterResolutionModes.COMBAT)
 	if env.is_empty() or not _trim_to_stalled_pair(env["ectx"]):
 		return {}
+	_allow_zero_damage(env["runtime"])
 	return env
+
+
+## Shipped melee always deals at least 1. The stalemate fixtures need a fight with no damage.
+static func _allow_zero_damage(runtime) -> void:
+	runtime.config_service._balance["data"]["combat"]["melee_damage"]["min_damage"] = 0
 
 
 ## The trim of _setup_no_progress, callable on any freshly built encounter (a re-entered fight too).
@@ -526,10 +529,6 @@ static func _trim_to_stalled_pair(ectx: EncounterContext) -> bool:
 		a_stats["atk"] = 0
 		a_stats["def"] = 999
 		a["stats"] = a_stats
-		# morale/fear pinned too: _melee_damage() adds (morale-50)/10 - fear/20 after the atk/def
-		# floor, so an EchoFactory-derived actor with morale above 50 could land a stray positive
-		# hit from the morale term alone. Pinning both makes base=0 the actual floor, not just
-		# the intended one — see _setup_guide_escort's matching pin for the same reasoning.
 		a["morale"] = 50
 		a["fear"] = 0
 	# Spawn already adjacent (col 5,5 / 6,5). (5,5) alone is placed successfully in ~10 other
@@ -699,6 +698,7 @@ static func _setup_no_progress_purify(seed_tag: String) -> Dictionary:
 		a_stats["atk"] = 0
 		a_stats["def"] = 999
 	ectx.actors = [echo, enemy, shrine]
+	_allow_zero_damage(env["runtime"])
 	return env
 
 
@@ -848,12 +848,6 @@ static func _setup_guide_escort(seed_tag: String, reachable: bool) -> Dictionary
 				enemy_col = 13 if enemy_col >= 15 else enemy_col + 1
 
 	# No one can deal damage — only escort progress or the stalemate detector can end the fight.
-	# morale/fear are ALSO pinned, not just atk/def: _melee_damage() adds
-	# (morale-50)/10 - fear/20 AFTER the atk/def floor, so a freshly generated echo whose
-	# starting morale sits above 50 (EchoFactory-derived, not 50 by construction) could otherwise
-	# land a stray positive hit purely from the morale term with atk=0. Pinning morale=50 and
-	# fear=0 zeroes both bonus terms so base=0 (from atk=0) is the actual, not just intended,
-	# floor — same pin as _setup_no_progress uses for the same reason.
 	for a_v in ectx.actors:
 		if not (a_v is Dictionary): continue
 		if bool(a_v.get("is_structure", false)): continue
@@ -864,6 +858,7 @@ static func _setup_guide_escort(seed_tag: String, reachable: bool) -> Dictionary
 		a_v["morale"] = 50
 		a_v["fear"] = 0
 
+	_allow_zero_damage(env["runtime"])
 	return env
 
 

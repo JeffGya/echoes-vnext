@@ -232,6 +232,8 @@ func advance_turn(context: Dictionary, logger: StructuredLogger, t: int) -> Dict
 	#                                         in FlowEncounterState._derive_status() uses base value (80).
 	#   Refusing   (fear >= threshold):      Absolute Fear Rule fires; actor.refuse returned
 	#                                         before behavior module is called.
+	#                                         After refusal_max_in_row refusals the Echo acts for
+	#                                         refusal_free_turns turns, then the cycle restarts.
 	# V2-COMBAT-003 Phase 4 (D97, decision 3): the Absolute Fear Rule is an Echo-only
 	# consequence. An enemy runs this same state machine and receives every fear-raising
 	# term but none of the relief terms (outnumber, kill, ally-KO ripple, passive tick,
@@ -242,7 +244,19 @@ func advance_turn(context: Dictionary, logger: StructuredLogger, t: int) -> Dict
 	# required — measured: fear climbs to 100 and holds while the enemy is winning.
 	# Fear still degrades an enemy's score below (fear_factor in BehaviorArbiter); it
 	# simply never forces a permanent actor.refuse for a non-echo actor.
-	if str(_actor.get("faction", "")) == "echo" and int(_actor.get("fear", 0)) >= fear_threshold:
+	var refuses: bool = false
+	if str(_actor.get("faction", "")) == "echo":
+		if int(_actor.get("fear", 0)) < fear_threshold:
+			_actor.erase("_refusal_cycle")
+		else:
+			refuses = true
+			var max_in_row: int = int(expr_cfg.get("refusal_max_in_row", 0))
+			if max_in_row > 0:
+				# Position in the refuse/act cycle. Transient actor key, never saved.
+				var step: int = int(_actor.get("_refusal_cycle", 0))
+				refuses = step < max_in_row
+				_actor["_refusal_cycle"] = (step + 1) % (max_in_row + maxi(0, int(expr_cfg.get("refusal_free_turns", 0))))
+	if refuses:
 		var refuse_intent: Dictionary = {
 			"action_type": "actor.refuse",
 			"target_id":   "",

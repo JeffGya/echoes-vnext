@@ -83,7 +83,7 @@ func _voice_service() -> NarrativeVoiceService:
 ##   D) Outnumber relief             writes actor.fear
 ##   E) Witness-refuse               writes actor.fear, actor._witness_fear_taken
 ##   F) Overwhelmed                  writes actor.fear
-##   G) No-damage streak             writes actor.morale, actor._no_damage_streak
+##   G) Idle streak                  writes actor.morale, actor._no_damage_streak
 ##
 ## `round_number` and `leadership_expr_cfg` are passed in rather than recomputed: _end_round's shrine
 ## morale drain uses the same two values, and re-reading balance.json here would be a second
@@ -298,6 +298,7 @@ func apply_round_emotion_tick(
 	for t8_res in ectx.last_round_results:
 		if not (t8_res is Dictionary): continue
 		if str(t8_res.get("action_type", "")) != "melee_attack": continue
+		if bool(t8_res.get("glancing", false)): continue
 		var t8_tid: String = str(t8_res.get("target_id", ""))
 		if t8_tid.is_empty(): continue
 		t8_attack_counts[t8_tid] = t8_attack_counts.get(t8_tid, 0) + 1
@@ -314,7 +315,8 @@ func apply_round_emotion_tick(
 				"delta":          overwhelm_fear,
 			})
 
-	# G) Consecutive no-damage (T9): Echo that dealt no damage for N rounds loses morale.
+	# G) Consecutive idle (T9): an Echo that only stood idle for N rounds loses morale. A round with
+	# any other result (attack, guard, move, refusal, none) resets the streak.
 	var no_dmg_threshold: int = int(emo_tick_cfg.get("consecutive_no_damage_threshold", 2))
 	var no_dmg_morale: int    = int(emo_tick_cfg.get("morale_on_consecutive_no_damage", -3))
 	for t9_a in ectx.actors:
@@ -322,14 +324,15 @@ func apply_round_emotion_tick(
 		if t9_a.get("is_dead", false): continue
 		if str(t9_a.get("faction", "")) != "echo": continue
 		var t9_id: String = str(t9_a.get("id", ""))
-		var t9_dealt: bool = false
+		var t9_idle: bool = false
 		for t9_res in ectx.last_round_results:
 			if t9_res is Dictionary \
 					and str(t9_res.get("source_id", "")) == t9_id \
-					and int(t9_res.get("damage", 0)) > 0:
-				t9_dealt = true
+					and str(t9_res.get("action_type", "")) == "actor.idle" \
+					and int(t9_res.get("damage", 0)) <= 0:
+				t9_idle = true
 				break
-		if t9_dealt:
+		if not t9_idle:
 			t9_a["_no_damage_streak"] = 0
 		else:
 			t9_a["_no_damage_streak"] = int(t9_a.get("_no_damage_streak", 0)) + 1

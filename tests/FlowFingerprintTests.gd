@@ -670,7 +670,9 @@ static func _run_mode_fingerprint(
 # Thread re-record: the final snapshot data gained the key `thread_whole` on every victory card; FINAL moves in every mode, SAVE and ROUNDS held.
 # Re-recorded: stop_short.enabled true. ROUNDS moved.
 # Re-recorded: Directive stop cause. COMBAT_ROUNDS_HASH and COMBAT_SAVE_HASH moved; COMBAT_FINAL_HASH held.
-const COMBAT_ROUNDS_HASH := "15ad0156de8f96320453929010a15002fbf568b50e5006d5ea84c4d4073a66c3"
+# RE-RECORDED, balance step 1 (Echoes keep acting): new idle and afraid points, damage share and hit-fear rule.
+# RECOVER and PURSUE did not move.
+const COMBAT_ROUNDS_HASH := "17d356176d5380b180317e41024a47db56e1606e396f506129ceceb745b0d699"
 const COMBAT_FINAL_HASH  := "b151b90145a1f2f859423e5d6e51990316377a792fdd9c63a59b0f10205fe774"
 const COMBAT_SAVE_HASH   := "8a8db4a7ff94c93fb23ce44c3a7e20f3e1af2c7a984ec64a08aa82be136aba39"
 
@@ -752,7 +754,7 @@ static func test_combat() -> Dictionary:
 # Re-recorded: Directive stop cause. PURIFY_SHRINE_ROUNDS_HASH moved; PURIFY_SHRINE_FINAL_HASH and PURIFY_SHRINE_SAVE_HASH held.
 # Re-recorded: emotional-state pull and state steps in route scoring. PURIFY_SHRINE_ROUNDS_HASH moved; PURIFY_SHRINE_FINAL_HASH and PURIFY_SHRINE_SAVE_HASH held.
 # Re-recorded: group A, status reading in action layer and style (curved afraid value), composure computed before the movement profile, and initiative and bark triggers on the status. PURIFY_SHRINE_ROUNDS_HASH moved; PURIFY_SHRINE_FINAL_HASH and PURIFY_SHRINE_SAVE_HASH held.
-const PURIFY_SHRINE_ROUNDS_HASH := "9bdc7074ef56462b6e8f1c81ef41a57c1ecacef763654e7c9874f76db2a69bf9"
+const PURIFY_SHRINE_ROUNDS_HASH := "81cce3aa4411763701748d553c2947c173790ff7495b412f996fd61c2555cfa9"
 const PURIFY_SHRINE_FINAL_HASH  := "6093f5c01a19ec82acaf81b0b0d090b0512ed906f30873e18fb569102e879ddd"
 const PURIFY_SHRINE_SAVE_HASH   := "28bbceb1388c0580f17d9d9455d0487bb5e73ea17cb75ba87fe04112ac0ec219"
 
@@ -798,7 +800,7 @@ static func test_recover() -> Dictionary:
 # counts 1 reached enemy, 110/115. FINAL moves on rank only; ase 50 and SAVE held. ROUNDS held.
 # Re-recorded: stop_short.enabled true. ROUNDS moved.
 # Re-recorded: emotional-state pull and state steps in route scoring. PROTECT_ROUNDS_HASH moved; PROTECT_FINAL_HASH and PROTECT_SAVE_HASH held.
-const PROTECT_ROUNDS_HASH := "5da870dce4f2880d0fe05107241d133a915bad8cc0fe24ac0adaaf2b970c98bc"
+const PROTECT_ROUNDS_HASH := "69626b99e8718f74865fffda1f2c35fc82708835e600c358b581622f00576451"
 const PROTECT_FINAL_HASH  := "0b8ab57340ccbb86c30e6c98d6fbefa4e78d01e23887fcb77ec5832e7d55731e"
 const PROTECT_SAVE_HASH   := "9fe055bb97376feb37db422eb595527dec0aa5e90751d08b509a440cc7456d51"
 
@@ -825,7 +827,7 @@ static func test_protect() -> Dictionary:
 # Re-recorded: Directive stop cause. ENDURE_ROUNDS_HASH and ENDURE_FINAL_HASH moved; ENDURE_SAVE_HASH held.
 # Re-recorded: emotional-state pull and state steps in route scoring. ENDURE_ROUNDS_HASH, ENDURE_FINAL_HASH and ENDURE_SAVE_HASH moved; none held.
 # Re-recorded: group A, status reading in action layer and style (curved afraid value), composure computed before the movement profile, and initiative and bark triggers on the status. ENDURE_ROUNDS_HASH moved; ENDURE_FINAL_HASH and ENDURE_SAVE_HASH held.
-const ENDURE_ROUNDS_HASH := "7eb074ef162ab29d4c7241fabeba3b8968b6bb6091a45b9c416d5a95add1ca1a"
+const ENDURE_ROUNDS_HASH := "223a096f991f8183469d4ce5017ecec8aad45dd6117ae37e482ee908ea03ca14"
 const ENDURE_FINAL_HASH  := "a0d7eaabed1e0f9c73bcd0765e557dd79d585ad3446f0517179a20431b2055f6"
 const ENDURE_SAVE_HASH   := "28bbceb1388c0580f17d9d9455d0487bb5e73ea17cb75ba87fe04112ac0ec219"
 
@@ -949,8 +951,8 @@ static func test_pursue() -> Dictionary:
 # Re-recorded: Directive stop cause. GUIDE_SPIRIT_ROUNDS_HASH and GUIDE_SPIRIT_FINAL_HASH moved; GUIDE_SPIRIT_SAVE_HASH held.
 # Re-recorded: emotional-state pull and state steps in route scoring. GUIDE_SPIRIT_ROUNDS_HASH and GUIDE_SPIRIT_FINAL_HASH moved; GUIDE_SPIRIT_SAVE_HASH held.
 # Re-recorded: group A, status reading in action layer and style (curved afraid value), composure computed before the movement profile, and initiative and bark triggers on the status. GUIDE_SPIRIT_ROUNDS_HASH and GUIDE_SPIRIT_FINAL_HASH moved; GUIDE_SPIRIT_SAVE_HASH held.
-const GUIDE_SPIRIT_ROUNDS_HASH := "43b180d506f1524f13b76b375d123c8268e5ab7ce2afc21cf5e340635dde9432"
-const GUIDE_SPIRIT_FINAL_HASH  := "dfe5ba054c622929b4e2c5d33645cb4ff29dddec0462bc2f57fbe8f345431948"
+const GUIDE_SPIRIT_ROUNDS_HASH := "561906e9172dbada90190cb2e55314f100a05773f4ba74235da66fbb06e84de6"
+const GUIDE_SPIRIT_FINAL_HASH  := "e13a7f86276071f2ae48988670413495d8743719d0ad2ace2ea70b5721641d46"
 const GUIDE_SPIRIT_SAVE_HASH   := "9fe055bb97376feb37db422eb595527dec0aa5e90751d08b509a440cc7456d51"
 
 static func test_guide_spirit() -> Dictionary:

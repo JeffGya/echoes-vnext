@@ -794,7 +794,7 @@ static func _test_discovery_on_own_card() -> Dictionary:
 ## Every situation is revealed, so only the victory gate stops all_situations_scouted.
 static func _test_discovery_defeat_unlocks_nothing() -> Dictionary:
 	var env := PendingResultTests._objective_fight("vow_defeat", false, false, false,
-		Callable(VowServiceTests, "_prepare_lost_fight"))
+		Callable(VowServiceTests, "_prepare_lost_fight"), 40)
 	if env.is_empty():
 		return { "ok": false, "error": "fixture: no fight" }
 	var fc: FlowContext = (env["runtime"] as FlowRuntime).flow_ctx

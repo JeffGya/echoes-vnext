@@ -760,9 +760,9 @@
 					"exposure_acceptance": -0.3
 				},
 				"actor.idle": {
-					"survival_bias": 1.0,
-					"prefer_disengage": 1.0,
-					"resource_efficiency": 1.0,
+					"survival_bias": 0.0,
+					"prefer_disengage": 0.0,
+					"resource_efficiency": 0.0,
 					"exposure_acceptance": -0.2,
 					"clue_seeking_priority": 0.5,
 					"reporting_priority": 0.3
@@ -778,11 +778,11 @@
 			"state_action_points": {
 				"_comment": "PROPOSED DEFAULT. Points the emotional status adds to an action, inside the fear bracket: afraid x afraid + bold x bold, where afraid and bold are the two ends of the status lean (data.combat.movement.felt_state.band_lean) after composure; afraid is curved by afraid_curve_exponent. A calm status adds nothing. max_abs is the largest allowed size of one end.",
 				"max_abs": 30.0,
-				"melee_attack": { "afraid": -20.0, "bold": 13.0 },
+				"melee_attack": { "afraid": -10.0, "bold": 13.0 },
 				"protect_ally": { "afraid": -8.0, "bold": 8.0 },
-				"actor.guard": { "afraid": 25.0, "bold": -9.0 },
-				"actor.idle": { "afraid": 19.0, "bold": -9.0 },
-				"actor.move": { "afraid": -20.0, "bold": 11.0 }
+				"actor.guard": { "afraid": 12.0, "bold": -9.0 },
+				"actor.idle": { "afraid": 0.0, "bold": -9.0 },
+				"actor.move": { "afraid": -10.0, "bold": 11.0 }
 			},
 			"directive_base_bonus": 20.0,
 			"fear_active_dampen": 0.55,
@@ -1284,6 +1284,9 @@
 				"grounded": 88,
 				"whole": 95
 			},
+			"_comment_refusal_limit": "An Echo refuses at most refusal_max_in_row turns in a row, then acts for refusal_free_turns turns. 0 max = no limit.",
+			"refusal_max_in_row": 2,
+			"refusal_free_turns": 2,
 			"identity_weight_scale": {
 				"_comment": "V2-PROG-010: Additional multiplier on trait_bonus and vector_bonus, scaled by interpretation_width (V2-PROG-012 Phase 6, derived from autonomy_outputs.judgment below — NOT rank_strength; see BehaviorArbiter._score()'s doc comment on the identity-weight-scaling block). At interpretation_width=0.0 multiplier=1.0x; at interpretation_width=1.0 multiplier=1.0+scale. Paired with directive_interpretation_mul below as the two halves of ONE budgeted axis — see interpretation_swing_max's _comment for the identity:directive ratio these two blocks are jointly checked against (config-integrity test: tests/BehaviorArbiterTests.gd). V2-PROG-012 Phase 6 Item 2: lowered from 0.6/0.6 (the pre-fix DEFECT 2 value) to 0.35/0.35 — PROPOSED DEFAULT, chosen to fit inside the action layer ceiling interpretation_swing_max.layer_max.action: (1.0 + scale) / directive_interpretation_mul.low must stay at or below it. The acceptance layer and the Directive stop cause share one floor under the same budget (data.combat.movement.directive_judgment).",
 				"trait": 0.35,
@@ -1923,8 +1926,14 @@
 				},
 				"morale_drain_per_wave": 5.0
 			},
+			"melee_damage": {
+				"_comment": "Damage = base x (1 + morale_damage_share x morale lean - fear_damage_share x fear/100). min_damage applies after all multipliers.",
+				"morale_damage_share": 0.15,
+				"fear_damage_share": 0.15,
+				"min_damage": 1
+			},
 			"emotion": {
-				"_comment": "In-combat emotion accumulation. Applied to runtime actor dicts only — does NOT affect save data (save gets standard exit deltas). fear_per_hit: fear added to defender on each melee hit. fear_per_ally_ko: fear added to all living same-faction actors when a comrade is KO'd. fear_per_round: baseline fear tick applied to all living actors at end of each round. morale_decay_n_rounds: morale decays every N rounds. morale_decay_amount: morale lost per decay tick (echo actors only).",
+				"_comment": "In-combat emotion accumulation. Applied to runtime actor dicts only — does NOT affect save data (save gets standard exit deltas). fear_per_hit: fear added to defender on each melee hit that gets through armour. fear_per_ally_ko: fear added to all living same-faction actors when a comrade is KO'd. fear_per_round: baseline fear tick applied to all living actors at end of each round. morale_decay_n_rounds: morale decays every N rounds. morale_decay_amount: morale lost per decay tick (echo actors only).",
 				"fear_per_hit": 2.0,
 				"fear_per_ally_ko": 4.0,
 				"fear_per_round": 1.0,
