@@ -462,7 +462,7 @@ The walkable set is threaded by `FlowEncounterState.enter()` (placement) and `Fl
 
 **Per-mode win/lose conditions (V2-STAGE-004 Phase 3 + Distinctiveness — `CombatState.check_end_condition(actors, objective, combat_state={})`):**
 
-`all_enemies_defeated` is the **universal first win** check — fires before any mode-specific check **except ENDURE** (see below). COMBAT and PURIFY_SHRINE are byte-identical to pre-P3 (pass empty `combat_state={}`). Mode-specific branches:
+`all_echoes_dead` runs **before every win** (V2-PROG-017 D-29): when no Echo in the fight stands at the end of the round, it is a loss, also when the last enemy died or the goal was reached in that round. Only `quarry_escaped` and `spirit_killed`, two other losses, run before it. `all_enemies_defeated` is the **universal first win** check — fires before any mode-specific check **except ENDURE** and the escort win (see below). COMBAT and PURIFY_SHRINE are byte-identical to pre-P3 (pass empty `combat_state={}`). Mode-specific branches:
 
 | Mode | Win condition | Lose condition |
 |------|--------------|---------------|
@@ -506,7 +506,7 @@ The walkable set is threaded by `FlowEncounterState.enter()` (placement) and `Fl
 - **PROTECT variant — guard-to-count.** A skittish spirit flees **1 deterministic away-step** when an enemy is within `skittish_radius` (3) and no echo is adjacent. Win = `guide_protect_counter ≥ duration_turns`; the counter advances **only** on rounds a living echo is within `escort_radius` (2, Chebyshev) of the living spirit and **NEVER resets** (accumulates). Reason `"spirit_protected"` sets `guide_spirit_protected: true` in the final snapshot (V2-ITEM-002 free-summon seam — flag only; reward wiring deferred).
 - **ESCORT variant.** The spirit steps **1 cell/round** via `StageTerrain.next_step` toward the destination **only** when `escort_started` (a first-adjacency latch) AND a living echo is within `escort_radius`; if the next cell is occupied it waits. Win `"spirit_escorted"` on `destination_reached` (priority over `all_enemies_defeated`, mirrors PURSUE). Destination = a **seeded random walkable EDGE cell**, min-distance-guarded.
 - **Both variants.** Spirit killed → `"spirit_killed"` defeat (early guard, priority over kill-win). A **joined** spirit is excluded from the `all_echoes_dead` check.
-- **End-priority ladder:** 0 PURSUE `quarry_escaped` → **0b GUIDE_SPIRIT `spirit_killed` / `spirit_escorted`** → 1 `all_enemies_defeated` → … → 9 GUIDE_SPIRIT protect guard-to-count win.
+- **End-priority ladder:** 0 PURSUE `quarry_escaped` → **0b GUIDE_SPIRIT `spirit_killed`** → **0c `all_echoes_dead`** → **0d GUIDE_SPIRIT `spirit_escorted`** → 1 `all_enemies_defeated` → … → 9 GUIDE_SPIRIT protect guard-to-count win.
 
 **GUIDE_SPIRIT board override:** long/winding board via `data.combat.board.guide_spirit_override.long_multiplier` (5.0), randomised wide-or-tall per encounter seed (same POST-clamp exception as PURSUE — intentionally exceeds `max_cols`/`max_rows`).
 
@@ -794,9 +794,9 @@ Pure-static `RefCounted`. V2-WEAVE-002 foundation rite loop (deterministic; no R
 - `check_end_condition(actors, objective) -> { over: bool, victory: bool, reason: String }`
 
 End condition priority:
-1. `all_enemies_defeated` → victory
-2. `shrine_destroyed` → defeat (purify_shrine objective only)
-3. `all_echoes_dead` → defeat
+1. `all_echoes_dead` → defeat (before every win, V2-PROG-017 D-29)
+2. `all_enemies_defeated` → victory
+3. `shrine_destroyed` → defeat (purify_shrine objective only)
 
 **Readiness score** (V2-COMBAT-001): determines turn order — asks "how ready is this Echo *right now*?"
 

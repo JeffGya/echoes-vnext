@@ -38,6 +38,10 @@ static func register(runner: CoreTestRunner) -> void:
 		"a_standing_rise_heals_fully",
 		"only_an_accepted_rite_heals",
 		"the_trial_recovery_is_sent_once",
+		"closed_time_moves_the_path_start",
+		"a_fighter_who_is_not_in_the_roster_is_skipped",
+		"the_return_from_a_result_writes_the_file",
+		"pay_counts_a_stayer_with_the_name_of_a_fallen_echo",
 	]:
 		runner.register_test("health/" + name, Callable(HealthTests, "_t_" + name))
 
@@ -684,6 +688,68 @@ static func _t_the_trial_recovery_is_sent_once() -> Dictionary:
 		_go(rt, FlowStateIds.ECHO_PARTY)
 		var second: Dictionary = rt.dispatch({ "type": "flow.go_state", "to": FlowStateIds.SANCTUM })
 		_eq(errs, "not on the second visit", [second["type"], second["data"].has("health_recovery")], [FlowStateIds.SANCTUM, false])
+	return _result(errs)
+
+
+# ---- Repairs after the check of steps 1 to 5 ----
+
+## Closed with a result card open: everybody heals and the path goes on. A loss after that counts in full.
+static func _t_closed_time_moves_the_path_start() -> Dictionary:
+	var errs: Array = []
+	# [missing at the start of the path, lost on the path before the close, lost after it, loss on the path at the end]
+	for row: Array in [[50, 0, 45, 45], [90, 0, 10, 10], [20, 90, 0, 48]]:
+		var save := _save_with(row[0])
+		var echo: Dictionary = save["sanctum"]["roster"][0]
+		HealthService.depart(save, "path", _cfg(), T0)
+		HealthService.lose(echo, row[1])
+		HealthService.heal_elapsed(save, _cfg(), T0 + 8 * 3600, true)
+		HealthService.lose(echo, row[2])
+		_eq(errs, str(row), HealthService.path_losses(save).get("echo_h", 0), row[3])
+	return _result(errs)
+
+
+static func _t_a_fighter_who_is_not_in_the_roster_is_skipped() -> Dictionary:
+	var errs: Array = []
+	var save := _save_with(10)
+	var before := save.duplicate(true)
+	HealthService.write_fight(save, [{ "id": "echo_gone", "faction": "echo", "current_hp": 1 },
+		{ "id": "echo_gone_too", "faction": "echo", "is_dead": true }], { "fallen_share": 0.1 })
+	_eq(errs, "nothing written", save, before)
+	return _result(errs)
+
+
+static func _t_the_return_from_a_result_writes_the_file() -> Dictionary:
+	var errs: Array = []
+	var rt := _fight("return_file")
+	_win(rt, [0])
+	_go(rt, FlowStateIds.STAGE_EXPLORE)
+	rt.dispatch({ "type": "stage.return_home" })
+	_eq(errs, "on the result card", str(rt.flow_machine._current_state_id), FlowStateIds.RESOLVE)
+	var marks := func() -> Array:
+		var sanctum: Dictionary = _saved(rt)["sanctum"]
+		return [sanctum.has("health_away"), (sanctum["roster"] as Array).any(func(e: Dictionary) -> bool: return e.has("fallen"))]
+	_eq(errs, "the file before: away, one fallen", marks.call(), [true, true])
+	_go(rt, FlowStateIds.SANCTUM)
+	_eq(errs, "the file after: home, nobody fallen", marks.call(), [false, false])
+	return _result(errs)
+
+
+static func _t_pay_counts_a_stayer_with_the_name_of_a_fallen_echo() -> Dictionary:
+	var errs: Array = []
+	var rt := _fight("same_name")
+	_win(rt, [0])
+	_go(rt, FlowStateIds.STAGE_EXPLORE)
+	var fallen := _party_echo(rt, 0)
+	var stayer := _party_echo(rt, 1)
+	stayer["name"] = fallen["name"]
+	var stage := RealmService.selected_stage(rt.flow_ctx)
+	OutScript.bench(stage["explore_map"], rt.flow_ctx.save_data, str(stayer["id"]))
+	RealmService.write_stage_back(rt.flow_ctx, stage)
+	_engage_next(rt)
+	_eq(errs, "3 seats", _fighters(rt).size(), 3)
+	var service := StageSettlementService.new(rt.flow_ctx, rt.config_service, null, null)
+	var home := service._echo_home(RealmService.get_active(rt.flow_ctx), ConfigService.get_rewards_cfg(rt.config_service), null, 0)
+	_eq(errs, "only the fallen one is lost", [home["alive"], home["started"]], [4, 5])
 	return _result(errs)
 
 

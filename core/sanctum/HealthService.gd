@@ -139,7 +139,8 @@ static func return_home(save_data: Dictionary, cfg: Dictionary, now_unix: int) -
 # ── Healing ─────────────────────────────────────────────────────────────────────
 
 ## The only healing over time (D-04, D-05). Pays the time since the clock and moves the clock to `now_unix`.
-## Open game: every Echo that is not away. Closed game (`offline`): everyone, on the Ase curve.
+## Open game: every Echo that is not away. Closed game (`offline`): everyone, on the Ase curve; the start value of a
+## path that still goes on (an open result card) moves with the healing.
 ## `cfg` is ConfigService.get_health_cfg. `rate_mul` is the seam for house condition and institutions (V2-SANCTUM-004,
 ## V2-ECONOMY-002). Returns [{ echo_id, gained, became_full }] for the Echoes that gained health.
 ## A `now_unix` of 0 or less means the caller has no time: nothing happens. A clock in the future only resets.
@@ -153,15 +154,17 @@ static func heal_elapsed(save_data: Dictionary, cfg: Dictionary, now_unix: int, 
 	var share := (closed_share(seconds, cfg) if offline else open_share(seconds, cfg)) * maxf(0.0, rate_mul)
 	if share <= 0.0:
 		return rows
-	var away: Dictionary = {} if offline else _away(sanctum).get("lost", {})
+	var away: Dictionary = _away(sanctum).get("lost", {})
 	for echo: Dictionary in _echoes(sanctum):
 		var id := str(echo.get("id", ""))
-		if away.has(id) or missing_of(echo) == 0:
+		if (away.has(id) and not offline) or missing_of(echo) == 0:
 			continue
 		var owed := float(max_of(echo)) * share + float(echo.get(CARRY_KEY, 0.0))
 		var points := int(floor(owed + 0.000001))
 		echo[CARRY_KEY] = maxf(0.0, owed - float(points))
 		var gained := gain(echo, points)
+		if away.has(id):  # the path goes on from the healed value, so a new loss counts in full
+			away[id] = maxi(0, int(away[id]) - gained)
 		if gained > 0:
 			rows.append({ "echo_id": id, "gained": gained, "became_full": missing_of(echo) == 0 })
 	return rows
