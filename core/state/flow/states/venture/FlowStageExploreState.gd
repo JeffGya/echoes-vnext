@@ -44,6 +44,7 @@ func enter(ctx: RefCounted, t: int) -> void:
 	# Map layout (situation positions, revealed flags) is preserved.
 	# Position and pending engagement are NOT — the party always starts fresh.
 	_reset_session_state(flow_ctx, t)
+	HealthService.depart(flow_ctx.save_data, _path_id(flow_ctx))
 
 	# V2-STAGE-004 P5 (playtest fix): event-driven Anansi snippet on entry.
 	# Runs AFTER _reset_session_state (which rebuilds explore_map with a clean travel_snippet)
@@ -51,6 +52,11 @@ func enter(ctx: RefCounted, t: int) -> void:
 	_fire_entry_anansi_snippets(flow_ctx, was_locked, t)
 
 	flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(flow_ctx, t)
+
+
+## One run of one stage. The run count separates a replay of a completed Realm.
+static func _path_id(flow_ctx: FlowContext) -> String:
+	return "%s|%s|%d" % [flow_ctx.realm_id, flow_ctx.stage_id, int(RealmService.get_active(flow_ctx).get("run_index", 0))]
 
 
 static func _reset_session_state(flow_ctx: FlowContext, t: int) -> void:
@@ -124,7 +130,6 @@ static func _reset_session_state(flow_ctx: FlowContext, t: int) -> void:
 		"hidden_hazards":      (old_map.get("hidden_hazards", []) as Array).duplicate(true),
 		"known_hazards":       (old_map.get("known_hazards", []) as Array).duplicate(true),
 		"stop_events_seen":    (old_map.get("stop_events_seen", {}) as Dictionary).duplicate(true),
-		"stage_damage":        (old_map.get("stage_damage", {}) as Dictionary).duplicate(true),
 	}
 	explore_map.merge(carry_journey(old_map, locked), true)
 	StageBondInterruptScript.drop_stale_stop(explore_map, flow_ctx.save_data, flow_ctx.logger, t)

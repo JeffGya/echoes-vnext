@@ -13,6 +13,11 @@ static func register(runner: CoreTestRunner) -> void:
 		"step_adds_its_points",
 		"config_reads_balance_and_ase_curve",
 		"hurt_echo_starts_the_fight_hurt",
+		"burn_on_the_path_then_fight",
+		"path_losses_count_from_the_path_start",
+		"stage_entry_stores_the_path_start",
+		"every_sanctum_entry_ends_the_path",
+		"sanctum_return_asks_for_one_save",
 	]:
 		runner.register_test("health/" + name, Callable(HealthTests, "_t_" + name))
 
@@ -90,7 +95,101 @@ static func _t_hurt_echo_starts_the_fight_hurt() -> Dictionary:
 	return _result(errs)
 
 
+# ---- Step 2: burns write the stored value, and a path knows what was lost on it ----
+
+## A real Advance over a burning cell (5% of 120 = 6), then the real encounter setup.
+static func _t_burn_on_the_path_then_fight() -> Dictionary:
+	var errs: Array = []
+	var rt: FlowRuntime = StageHazardEffectsTests._walk([StageHazardEffectsTests._hz("haz.0", "burning", 14, 5)])["runtime"]
+	rt.flow_ctx.encounter_id = "realm.01.stage.0.health_burn"
+	_eq(errs, "stored loss", int(_party_echo(rt, 0).get("health_lost", 0)), 6)
+	_eq(errs, "fight start", _spawn_health(rt), { "echo_he_0": 114, "echo_he_1": 114 })
+	return _result(errs)
+
+
+static func _t_path_losses_count_from_the_path_start() -> Dictionary:
+	var errs: Array = []
+	var rt := _party_runtime()
+	var save := rt.flow_ctx.save_data
+	HealthService.lose(_party_echo(rt, 0), 50)
+	HealthService.depart(save, "a")
+	_eq(errs, "an old wound is no loss on this path", HealthService.path_losses(save), {})
+	HealthService.lose(_party_echo(rt, 0), 30)
+	_eq(errs, "a new wound is", HealthService.path_losses(save), { "echo_he_0": 30 })
+	HealthService.depart(save, "a")
+	_eq(errs, "a re-entry of the same path keeps the start", HealthService.path_losses(save), { "echo_he_0": 30 })
+	HealthService.depart(save, "b")
+	_eq(errs, "a new path starts from the health she has", HealthService.path_losses(save), {})
+	var loaded: Dictionary = JSON.parse_string(JSON.stringify(save))
+	HealthService.lose(loaded["sanctum"]["roster"][0], 3)
+	_eq(errs, "after a save and a load", HealthService.path_losses(loaded), { "echo_he_0": 3 })
+	return _result(errs)
+
+
+## An Echo sent out hurt is not in distress because of the old wound (41% of max is missing here, the stop line is 25%).
+static func _t_stage_entry_stores_the_path_start() -> Dictionary:
+	var errs: Array = []
+	var rt := _party_runtime()
+	HealthService.lose(_party_echo(rt, 0), 50)
+	rt.flow_machine.transition(FlowStateIds.STAGE_EXPLORE, rt.flow_ctx, rt.logger, 0, "test.enter")
+	var save := rt.flow_ctx.save_data
+	var party: Array = save["sanctum"]["roster"]
+	var cfg := ConfigService.get_balance_data(rt.config_service)
+	_eq(errs, "sent out hurt: no distress", BondService.distressed_ids(party, HealthService.path_losses(save), cfg), [])
+	HealthService.lose(_party_echo(rt, 0), 30)
+	_eq(errs, "a quarter lost on the path: distress", BondService.distressed_ids(party, HealthService.path_losses(save), cfg), ["echo_he_0"])
+	return _result(errs)
+
+
+static func _on_a_path() -> FlowRuntime:
+	var rt := _party_runtime()
+	HealthService.depart(rt.flow_ctx.save_data, "a")
+	return rt
+
+
+static func _is_away(rt: FlowRuntime) -> bool:
+	return (rt.flow_ctx.save_data["sanctum"] as Dictionary).has("health_away")
+
+
+## complete_stage, the contact return and the Weaving Rite confirm all end in the transition call of the last loop.
+static func _t_every_sanctum_entry_ends_the_path() -> Dictionary:
+	var errs: Array = []
+	for action: Dictionary in [{ "type": "flow.go_state", "to": FlowStateIds.SANCTUM }, { "type": "flow.advance", "to": FlowStateIds.SANCTUM },
+			{ "type": "flow.continue" }]:
+		var rt := _on_a_path()
+		_skip_onboarding(rt)
+		rt.dispatch(action)
+		_eq(errs, "%s reached the Sanctum" % action["type"], str(rt.flow_machine._current_state_id), FlowStateIds.SANCTUM)
+		_eq(errs, "%s ends the path" % action["type"], _is_away(rt), false)
+	for reason: String in ["ui.flow.complete_stage", "ui.contact.return_sanctum", "ui.weave.confirm"]:
+		var rt := _on_a_path()
+		rt.flow_ctx.realm_id = ""
+		rt.flow_ctx.stage_id = ""
+		rt.flow_machine.transition(FlowStateIds.SANCTUM, rt.flow_ctx, rt.logger, 0, reason)
+		_eq(errs, "%s ends the path" % reason, _is_away(rt), false)
+	return _result(errs)
+
+
+static func _t_sanctum_return_asks_for_one_save() -> Dictionary:
+	var errs: Array = []
+	var rt := _on_a_path()
+	rt.flow_ctx.save_request_reason = ""
+	FlowSanctumState.new().enter(rt.flow_ctx, 0)
+	_eq(errs, "the return is saved", rt.flow_ctx.save_request_reason.contains("sanctum.health_return"), true)
+	rt.flow_ctx.save_request_reason = ""
+	FlowSanctumState.new().enter(rt.flow_ctx, 0)
+	_eq(errs, "a second entry changes nothing", rt.flow_ctx.save_request_reason.contains("sanctum.health_return"), false)
+	return _result(errs)
+
+
 # ---- Fixtures ----
+
+static func _skip_onboarding(rt: FlowRuntime) -> void:
+	var ob: Dictionary = rt.flow_ctx.save_data.get("onboarding", {})
+	ob.merge({ "chapter_one_complete": true, "chapter_one_step": OnboardingService.STEP_COMPLETE,
+		"keeper_intro_complete": true, "keeper_intro_step": "complete" }, true)
+	rt.flow_ctx.save_data["onboarding"] = ob
+
 
 ## A booted runtime with the two-Echo roster of the hazard tests on realm.01 stage.0.
 static func _party_runtime() -> FlowRuntime:

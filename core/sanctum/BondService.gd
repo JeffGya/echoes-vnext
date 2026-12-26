@@ -558,11 +558,11 @@ static func pull_band(pull: float, cfg: Dictionary) -> String:
 
 ## The one Echo (id) a bond stop speaks for when several are distressed in one Advance (D-12).
 ## Order: the larger damage share, then fear at the refusal level over damage alone, then the lowest id.
-## `ctx.stage_damage` is explore_map.stage_damage. "" when no id in `distressed_ids` is in `party`.
+## `ctx.path_losses` is HealthService.path_losses. "" when no id in `distressed_ids` is in `party`.
 static func strongest_distress(distressed_ids: Array, party: Array, ctx: Dictionary, _cfg: Dictionary) -> String:
 	var cfg_data_v: Variant = ctx.get("cfg_data", {})
 	var cfg_data: Dictionary = cfg_data_v if cfg_data_v is Dictionary else {}
-	var damage_v: Variant = ctx.get("stage_damage", {})
+	var damage_v: Variant = ctx.get("path_losses", {})
 	var damage: Dictionary = damage_v if damage_v is Dictionary else {}
 	var best_id: String = ""
 	var best_share: float = 0.0
@@ -622,11 +622,11 @@ static func _pull_from_echo(echo: Dictionary, rescued_id: String, ctx: Dictionar
 	}
 
 
-## Distress on the path (D-01): fear at the refusal level, or stage damage at a config share of max health.
-## `echo` is a roster Echo, `stage_damage` is explore_map.stage_damage, `cfg_data` is the balance `data` block (not the bond cfg).
+## Distress on the path (D-01): fear at the refusal level, or health lost on this path at a config share of max health.
+## `echo` is a roster Echo, `path_losses` is HealthService.path_losses, `cfg_data` is the balance `data` block (not the bond cfg).
 ## Band and threshold come from the same calls as combat (`last_echo_standing` is false on the path). Pure: no pairs, RNG or writes.
 ## Returns { in_distress, cause: "fear"|"damage"|"both"|"", echo_id, fear, threshold, damage_share, damage_share_min }.
-static func distress_of(echo: Dictionary, stage_damage: Dictionary, cfg_data: Dictionary) -> Dictionary:
+static func distress_of(echo: Dictionary, path_losses: Dictionary, cfg_data: Dictionary) -> Dictionary:
 	var expr_v: Variant = cfg_data.get("maturity_expression", {})
 	var expr_cfg: Dictionary = expr_v if expr_v is Dictionary else {}
 	var band: String = MaturityExpressionService.get_expression_band(int(echo.get("rank", 1)), expr_cfg.get("band_by_standing", {}))
@@ -639,7 +639,7 @@ static func distress_of(echo: Dictionary, stage_damage: Dictionary, cfg_data: Di
 	var max_hp: int = int((stats_v as Dictionary).get("max_hp", 0)) if stats_v is Dictionary else 0
 	var echo_id: String = str(echo.get("id", ""))
 	var share_min: float = _distress_share_min(cfg_data)
-	var share: float = float(int(stage_damage.get(echo_id, 0))) / float(max_hp) if max_hp > 0 else 0.0
+	var share: float = float(int(path_losses.get(echo_id, 0))) / float(max_hp) if max_hp > 0 else 0.0
 	var by_fear: bool = fear >= threshold
 	var by_damage: bool = share >= share_min - 0.000001
 	return {
@@ -655,12 +655,12 @@ static func distress_of(echo: Dictionary, stage_damage: Dictionary, cfg_data: Di
 
 ## Ids of the distressed Echoes in `party` order. One call per Echo, O(party). A party of fewer than two Echoes returns []:
 ## nobody is there to answer.
-static func distressed_ids(party: Array, stage_damage: Dictionary, cfg_data: Dictionary) -> Array:
+static func distressed_ids(party: Array, path_losses: Dictionary, cfg_data: Dictionary) -> Array:
 	var ids: Array = []
 	if party.size() < 2:
 		return ids
 	for echo_v in party:
-		if echo_v is Dictionary and bool(distress_of(echo_v, stage_damage, cfg_data)["in_distress"]):
+		if echo_v is Dictionary and bool(distress_of(echo_v, path_losses, cfg_data)["in_distress"]):
 			ids.append(str((echo_v as Dictionary).get("id", "")))
 	return ids
 

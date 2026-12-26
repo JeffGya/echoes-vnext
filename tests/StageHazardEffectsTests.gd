@@ -33,9 +33,9 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_effects/burning_once_per_advance_via_ledger", Callable(t, "_t_ledger_once"))
 	runner.register_test("hazard_effects/burning_once_per_advance", Callable(t, "_t_walk_once"))
 	runner.register_test("hazard_effects/ledger_fresh_per_advance", Callable(t, "_t_ledger_fresh"))
-	runner.register_test("hazard_effects/burning_adds_stage_damage_five_percent_min_one", Callable(t, "_t_damage_numbers"))
-	runner.register_test("hazard_effects/unstable_binding_add_no_stage_damage", Callable(t, "_t_no_damage_others"))
-	runner.register_test("hazard_effects/stage_damage_survives_reset_and_save", Callable(t, "_t_survives"))
+	runner.register_test("hazard_effects/burning_costs_five_percent_min_one", Callable(t, "_t_damage_numbers"))
+	runner.register_test("hazard_effects/unstable_binding_cost_no_health", Callable(t, "_t_no_damage_others"))
+	runner.register_test("hazard_effects/burn_survives_reset_and_save", Callable(t, "_t_survives"))
 	runner.register_test("hazard_effects/hazards_survive_json_roundtrip", Callable(t, "_t_roundtrip"))
 	runner.register_test("hazard_effects/emotion_through_service_not_direct_write", Callable(t, "_t_emotion_service"))
 	runner.register_test("hazard_effects/emotion_values_from_config", Callable(t, "_t_emotion_values"))
@@ -80,6 +80,15 @@ static func _roster(fear: int, morale: int, traits: Array = []) -> Dictionary:
 	return {"roster": roster, "active_party_ids": ids, "bonds": []}
 
 
+## { echo_id: health lost } of the party, only for Echoes that lost some.
+static func _lost(rt: FlowRuntime) -> Dictionary:
+	return HealthService.path_losses(rt.flow_ctx.save_data)
+
+
+static func _lost_in(fx: Dictionary) -> Dictionary:
+	return HealthService.path_losses(fx["save_data"])
+
+
 # Unit fixture: a runtime for config and logger, a two-Echo roster, one shared ledger.
 static func _fx(walkable: Dictionary, turn: int = 1, runtime: FlowRuntime = null) -> Dictionary:
 	var rt := runtime if runtime != null else TraversalModelTests._make_runtime()
@@ -94,7 +103,7 @@ static func _fx(walkable: Dictionary, turn: int = 1, runtime: FlowRuntime = null
 
 
 static func _map(hazards: Array, known: Array = []) -> Dictionary:
-	return {"hidden_hazards": hazards.duplicate(true), "known_hazards": known.duplicate(true), "hazard_beats": [], "stage_damage": {}}
+	return {"hidden_hazards": hazards.duplicate(true), "known_hazards": known.duplicate(true), "hazard_beats": []}
 
 
 static func _step(em: Dictionary, fx: Dictionary, entered: Dictionary, from_cell: Dictionary) -> Dictionary:
@@ -213,7 +222,7 @@ static func _known_triggered(w: Dictionary, id: String) -> bool:
 # Hand: slip onto burning = one burn, 5% of max_hp 120 = 6 per Echo. Mutation: drop the chained trigger_entry -> damage {} fails.
 static func _t_chain_burning() -> Dictionary:
 	var w := _chain("burning")
-	var damage: Dictionary = TraversalModelTests._read_em(w["runtime"], "stage_damage")
+	var damage: Dictionary = _lost(w["runtime"])
 	if str(damage) != str({"echo_he_0": 6, "echo_he_1": 6}) or w["kind"] != "held_up" or (w["path"] as Array).back() != "14,6":
 		return _fail("the slip onto burning must burn once and end on 14,6; got %s %s %s" % [damage, w["kind"], w["path"]])
 	if w["note"] != "burned":
@@ -228,7 +237,7 @@ static func _t_chain_binding() -> Dictionary:
 	var w := _chain("binding")
 	if not _known_triggered(w, "haz.2") or w["kind"] != "held_up" or (w["path"] as Array).back() != "14,6":
 		return _fail("the slip onto binding must fire it and end the Advance; got %s %s" % [w["kind"], w["path"]])
-	if not (TraversalModelTests._read_em(w["runtime"], "stage_damage") as Dictionary).is_empty():
+	if not _lost(w["runtime"]).is_empty():
 		return _fail("binding adds no stage damage")
 	return {"ok": true}
 
@@ -246,7 +255,7 @@ static func _t_chain_unstable() -> Dictionary:
 # Hand: a plain pocket gives the old result: slipped, party on 14,6, no damage, no chained hazard. Mutation: fire a hazard on any cell -> fails.
 static func _t_chain_plain() -> Dictionary:
 	var w := _walk([_hz("haz.0", "unstable", HAZARD_COL, ROW)], [[HAZARD_COL, ROW + 1]])
-	if w["note"] != "slipped" or (w["path"] as Array).back() != "14,6" or not (TraversalModelTests._read_em(w["runtime"], "stage_damage") as Dictionary).is_empty():
+	if w["note"] != "slipped" or (w["path"] as Array).back() != "14,6" or not _lost(w["runtime"]).is_empty():
 		return _fail("a plain slip must be unchanged; got %s %s" % [w["note"], w["path"]])
 	return {"ok": true}
 
@@ -255,7 +264,7 @@ static func _t_chain_plain() -> Dictionary:
 # burning at 14,6, which finds the ledger spent, so damage stays 6. Mutation: ignore the ledger -> 12.
 static func _t_chain_burn_guard() -> Dictionary:
 	var w := _chain("burning", [_hz("haz.0", "burning", 13, ROW)], false)
-	var damage: Dictionary = TraversalModelTests._read_em(w["runtime"], "stage_damage")
+	var damage: Dictionary = _lost(w["runtime"])
 	if str(damage) != str({"echo_he_0": 6, "echo_he_1": 6}):
 		return _fail("one burn per Advance even through a chain; got %s" % [damage])
 	return {"ok": true}
@@ -270,7 +279,7 @@ static func _t_no_side() -> Dictionary:
 	var out := _step(em, fx, {"col": 5, "row": 3}, {"col": 4, "row": 3})
 	if not (out["slip"] as Dictionary).is_empty() or not bool(out["stop"]) or str(out["note"]) != "held":
 		return _fail("no side cell must hold the party (stop, note held), got %s" % [out])
-	if not (em["stage_damage"] as Dictionary).is_empty():
+	if not _lost_in(fx).is_empty():
 		return _fail("a hold costs no health (D-49)")
 	if int(_echo_emotion(fx, 0)["fear_current"]) != 3 or int(_echo_emotion(fx, 0)["morale_current"]) != 68:
 		return _fail("fear and morale still apply on a hold (D-49): %s" % [_echo_emotion(fx, 0)])
@@ -301,7 +310,7 @@ static func _t_burning_stops() -> Dictionary:
 	var w := _walk([_hz("haz.0", "burning", HAZARD_COL, ROW)])
 	if str(w["path"]) != str(["13,5", "14,5"]) or w["kind"] != "held_up" or w["note"] != "burned":
 		return _fail("burning must end the Advance on its cell; got %s %s %s" % [w["path"], w["kind"], w["note"]])
-	if str(TraversalModelTests._read_em(w["runtime"], "stage_damage")) != str({"echo_he_0": 6, "echo_he_1": 6}):
+	if str(_lost(w["runtime"])) != str({"echo_he_0": 6, "echo_he_1": 6}):
 		return _fail("the burn still costs 6 per Echo")
 	var off := _walk([_hz("haz.0", "burning", HAZARD_COL, ROW)], [], [], false, false)
 	if (off["path"] as Array).size() <= 2 or off["kind"] == "held_up" or off["note"] != "burned":
@@ -316,8 +325,8 @@ static func _t_ledger_once() -> Dictionary:
 	var second := _step(em, fx, {"col": 6, "row": 3}, {"col": 5, "row": 3})
 	if not bool(first["stop"]) or bool(second["stop"]):
 		return _fail("the burn that lands stops; a burn already spent this Advance does not: %s then %s" % [first["stop"], second["stop"]])
-	if first["note"] != "burned" or second["note"] != "" or int((em["stage_damage"] as Dictionary).get("echo_he_0", 0)) != 6:
-		return _fail("one ledger burns once: %s then %s, damage %s" % [first["note"], second["note"], em["stage_damage"]])
+	if first["note"] != "burned" or second["note"] != "" or int(_lost_in(fx).get("echo_he_0", 0)) != 6:
+		return _fail("one ledger burns once: %s then %s, damage %s" % [first["note"], second["note"], _lost_in(fx)])
 	if int(_echo_emotion(fx, 0)["fear_current"]) != 5:
 		return _fail("the second burn must add no fear: %s" % [_echo_emotion(fx, 0)])
 	return {"ok": true}
@@ -328,11 +337,11 @@ static func _t_ledger_once() -> Dictionary:
 static func _t_walk_once() -> Dictionary:
 	var hz := [_hz("haz.0", "burning", 13, ROW), _hz("haz.1", "burning", 14, ROW)]
 	var on := _walk(hz)
-	var damage: Dictionary = TraversalModelTests._read_em(on["runtime"], "stage_damage")
+	var damage: Dictionary = _lost(on["runtime"])
 	if (on["path"] as Array).back() != "13,5" or int(damage.get("echo_he_0", 0)) != 6:
 		return _fail("stop on: the walk ends on 13 with one share of 6; path %s, damage %s" % [on["path"], damage])
 	var off := _walk(hz, [], [], false, false)
-	damage = TraversalModelTests._read_em(off["runtime"], "stage_damage")
+	damage = _lost(off["runtime"])
 	if not (off["path"] as Array).has("14,5") or int(damage.get("echo_he_0", 0)) != 6 or int(damage.get("echo_he_1", 0)) != 6:
 		return _fail("stop off: two burning cells in one Advance add one share of 6 each; path %s, damage %s" % [off["path"], damage])
 	return {"ok": true}
@@ -359,9 +368,9 @@ static func _t_snapshot_hp() -> Dictionary:
 # A third Echo at max_hp 1 adds 0 and gets no row. A second burn on max_hp 2 (counter 1 already, cap 1) adds 0 and gets no row.
 # Mutation: drop the (damage > before) test -> the max_hp 1 Echo gets a row with amount 0 and fails.
 static func _t_damage_rows() -> Dictionary:
-	var em := {"stage_damage": {"d": 1}}
-	var actors := [{"id": "a", "stats": {"max_hp": 20}}, {"id": "b", "stats": {"max_hp": 100}}, {"id": "c", "stats": {"max_hp": 1}}, {"id": "d", "stats": {"max_hp": 2}}]
-	var rows := Hazards.add_stage_damage(em, actors, 0.05)
+	var echoes := [{"id": "a", "stats": {"max_hp": 20}}, {"id": "b", "stats": {"max_hp": 100}}, {"id": "c", "stats": {"max_hp": 1}},
+		{"id": "d", "stats": {"max_hp": 2}, "health_lost": 1}]
+	var rows := Hazards.burn(echoes, 0.05)
 	var want := [{"echo_id": "a", "amount": 1, "hp_before": 20, "hp_after": 19, "max_hp": 20},
 		{"echo_id": "b", "amount": 5, "hp_before": 100, "hp_after": 95, "max_hp": 100}]
 	if str(rows) != str(want):
@@ -382,40 +391,38 @@ static func _t_damage_rows() -> Dictionary:
 
 static func _t_ledger_fresh() -> Dictionary:
 	var em := _map([_hz("haz.0", "burning", 5, 3)])
+	var fx := _fx(_grid(12, 8))
 	for turn in 2:
-		var fx := _fx(_grid(12, 8), turn + 1)
+		fx.merge({"turn": turn + 1, "ledger": MovementHazardService.new_ledger()}, true)
 		_step(em, fx, {"col": 5, "row": 3}, {"col": 4, "row": 3})
-	if int((em["stage_damage"] as Dictionary).get("echo_he_0", 0)) != 12:
-		return _fail("two Advances (two ledgers) must burn twice: %s" % [em["stage_damage"]])
+	if int(_lost_in(fx).get("echo_he_0", 0)) != 12:
+		return _fail("two Advances (two ledgers) must burn twice: %s" % [_lost_in(fx)])
 	# The walk builds one ledger per Advance: a second Advance on the same stage burns again.
 	var w := _walk([_hz("haz.0", "burning", 13, ROW), _hz("haz.1", "burning", 14, ROW)])
 	var svc := TraversalModelTests._adv_service(w["runtime"])
-	var before := int((TraversalModelTests._read_em(w["runtime"], "stage_damage") as Dictionary).get("echo_he_0", 0))
+	var before := int(_lost(w["runtime"]).get("echo_he_0", 0))
 	var rt: FlowRuntime = w["runtime"]
 	var emap: Dictionary = rt.flow_ctx.save_data["realms"]["realm.01"]["stages"][0]["explore_map"]
 	emap["party_pos"] = {"col": 12, "row": ROW}
 	svc.advance_turn(rt.directive_service, 2)
-	var after := int((TraversalModelTests._read_em(rt, "stage_damage") as Dictionary).get("echo_he_0", 0))
+	var after := int(_lost(rt).get("echo_he_0", 0))
 	if after != before + 6:
 		return _fail("a second Advance over the same burning cells must add 6 again: %d -> %d" % [before, after])
 	return {"ok": true}
 
 
 static func _t_damage_numbers() -> Dictionary:
-	var em := {"stage_damage": {}}
-	var actors := [{"id": "a", "stats": {"max_hp": 100}}, {"id": "b", "stats": {"max_hp": 10}}, {"id": "c", "stats": {"max_hp": 41}}]
-	Hazards.add_stage_damage(em, actors, 0.05)
-	if str(em["stage_damage"]) != str({"a": 5, "b": 1, "c": 3}):
-		return _fail("100 -> 5, 10 -> 1 (not 0.5), 41 -> 3; got %s" % [em["stage_damage"]])
+	var echoes := [{"id": "a", "stats": {"max_hp": 100}}, {"id": "b", "stats": {"max_hp": 10}}, {"id": "c", "stats": {"max_hp": 41}}, {"id": "d", "stats": {"max_hp": 1}}]
+	Hazards.burn(echoes, 0.05)
+	var lost: Array = echoes.map(func(e: Dictionary) -> int: return HealthService.missing_of(e))
+	if lost != [5, 1, 3, 0]:
+		return _fail("100 -> 5, 10 -> 1 (not 0.5), 41 -> 3, 1 -> 0 (D-57); got %s" % [lost])
 	for _i in 12:
-		Hazards.add_stage_damage(em, [{"id": "b", "stats": {"max_hp": 10}}], 0.05)
-	if int(em["stage_damage"]["b"]) != 9:
-		return _fail("the stored value never exceeds max_hp - 1 (9), got %s" % [em["stage_damage"]["b"]])
-	Hazards.add_stage_damage(em, [{"id": "d", "stats": {"max_hp": 1}}], 0.05)
-	if int(em["stage_damage"]["d"]) != 0:
-		return _fail("max_hp 1 adds 0 (D-57), got %s" % [em["stage_damage"]["d"]])
+		Hazards.burn([echoes[1]], 0.05)
+	if HealthService.current_of(echoes[1]) != 1:
+		return _fail("burns always leave 1, got %s" % [echoes[1]])
 	var w := _walk([_hz("haz.0", "burning", HAZARD_COL, ROW)])
-	var damage: Dictionary = TraversalModelTests._read_em(w["runtime"], "stage_damage")
+	var damage: Dictionary = _lost(w["runtime"])
 	if str(damage) != str({"echo_he_0": 6, "echo_he_1": 6}):
 		return _fail("each Echo (max_hp 120) gets its own 6, got %s" % [damage])
 	return {"ok": true}
@@ -424,9 +431,10 @@ static func _t_damage_numbers() -> Dictionary:
 static func _t_no_damage_others() -> Dictionary:
 	for type: String in ["unstable", "binding"]:
 		var em := _map([_hz("haz.0", type, 5, 3)])
-		_step(em, _fx(_grid(12, 8)), {"col": 5, "row": 3}, {"col": 4, "row": 3})
-		if not (em["stage_damage"] as Dictionary).is_empty():
-			return _fail("%s must leave stage_damage empty, got %s" % [type, em["stage_damage"]])
+		var fx := _fx(_grid(12, 8))
+		_step(em, fx, {"col": 5, "row": 3}, {"col": 4, "row": 3})
+		if not _lost_in(fx).is_empty():
+			return _fail("%s must cost no health, got %s" % [type, _lost_in(fx)])
 	return {"ok": true}
 
 
@@ -434,13 +442,12 @@ static func _t_survives() -> Dictionary:
 	var w := _walk([_hz("haz.0", "burning", HAZARD_COL, ROW)])
 	var rt: FlowRuntime = w["runtime"]
 	FlowStageExploreState._reset_session_state(rt.flow_ctx, 1)
-	var after_reset: Dictionary = TraversalModelTests._read_em(rt, "stage_damage")
+	var after_reset: Dictionary = _lost(rt)
 	if str(after_reset) != str({"echo_he_0": 6, "echo_he_1": 6}):
-		return _fail("_reset_session_state dropped or changed stage_damage: %s" % [after_reset])
-	var parsed: Variant = JSON.parse_string(JSON.stringify(rt.flow_ctx.save_data["realms"]))
-	var saved: Dictionary = (((parsed as Dictionary)["realm.01"] as Dictionary)["stages"] as Array)[0]["explore_map"]["stage_damage"]
+		return _fail("_reset_session_state changed the lost health: %s" % [after_reset])
+	var saved := HealthService.path_losses(JSON.parse_string(JSON.stringify(rt.flow_ctx.save_data)))
 	if int(saved.get("echo_he_0", -1)) != 6 or int(saved.get("echo_he_1", -1)) != 6:
-		return _fail("stage_damage did not survive a save round trip: %s" % [saved])
+		return _fail("the lost health did not survive a save round trip: %s" % [saved])
 	return {"ok": true}
 
 
@@ -466,8 +473,8 @@ static func _t_roundtrip() -> Dictionary:
 	var damage := {"echo_he_0": 6, "echo_he_1": 6}
 	for w: Dictionary in [plain, trip]:
 		var rt: FlowRuntime = w["runtime"]
-		if str(TraversalModelTests._read_em(rt, "stage_damage")) != str(damage):
-			return _fail("stage_damage must be %s, got %s" % [damage, TraversalModelTests._read_em(rt, "stage_damage")])
+		if str(_lost(rt)) != str(damage):
+			return _fail("health lost must be %s, got %s" % [damage, _lost(rt)])
 		var beats: Array = TraversalModelTests._read_em(rt, "hazard_beats")
 		if beats.size() != 1 or beats[0]["mode"] != "missed" or int(beats[0]["col"]) != HAZARD_COL:
 			return _fail("want one missed beat at col %d; got %s" % [HAZARD_COL, beats])
@@ -580,7 +587,7 @@ static func _t_no_legal_cell() -> Dictionary:
 		return _fail("held: the walk must be exactly 13,5 then 14,5, got %s" % [w["path"]])
 	if str(TraversalModelTests._read_em(rt, "party_pos")) != str({"col": 14, "row": 5}):
 		return _fail("held: party_pos must stay on the hazard cell")
-	if not (TraversalModelTests._read_em(rt, "stage_damage") as Dictionary).is_empty():
+	if not _lost(rt).is_empty():
 		return _fail("held: no stage damage (D-49)")
 	if w["kind"] != "held_up" or w["note"] != "held":
 		return _fail("held: stop held_up and note held, got %s %s" % [w["kind"], w["note"]])

@@ -2,7 +2,6 @@ class_name FlowSanctumState
 
 extends State
 
-const StageHazardServiceScript = preload("res://core/realms/StageHazardService.gd")
 const StageBondInterruptScript = preload("res://core/realms/StageBondInterrupt.gd")
 
 func _init(id: String = FlowStateIds.SANCTUM) -> void:
@@ -18,11 +17,11 @@ func enter(ctx: RefCounted, t:int) -> void:
 	# Condition logic is in VowService.release_vow_if_due (testable in isolation).
 	VowService.release_vow_if_due(flow_ctx.save_data, flow_ctx, flow_ctx.logger, t)
 
-	# D-56: an unused stage damage counter clears on every entry here. Idempotent; saves only when it changed something.
-	if StageHazardServiceScript.clear_all_stage_damage(flow_ctx.save_data) > 0:
-		flow_ctx.request_save("stage.damage_cleared")
+	# The party is back: every entry passes here. Idempotent; saves only when it changed something.
+	if HealthService.return_home(flow_ctx.save_data):
+		flow_ctx.request_save("sanctum.health_return")
 
-	# D-81, D-82: the bench and the bond stop guards end on every Sanctum entry, like the stage damage above. Idempotent.
+	# D-81, D-82: the bench and the bond stop guards end on every Sanctum entry, like the path above. Idempotent.
 	if StageBondInterruptScript.clear_path_state(flow_ctx.save_data) > 0:
 		flow_ctx.request_save("stage.bench_cleared")
 

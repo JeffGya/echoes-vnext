@@ -3275,7 +3275,7 @@
 			"escape_base_threshold": 40,
 			"_comment_escape_base_threshold": "PROPOSED DEFAULT. Return-home roll (0 to 100) succeeds when roll > escape_base_threshold - bent escape bonus. Value 40 is the literal it replaced; Scout bonus 20 gives 20, Seek bonus 0 gives 40.",
 			"bond_interrupt": {
-				"_comment": "V2-BOND-004 C1. PROPOSED DEFAULT (D-37). distress.hp_share_min: an Echo is in distress when stage damage reaches this share of max health (range 0.10 to 0.95). Fear distress uses the refusal level, not a key here.",
+				"_comment": "V2-BOND-004 C1. PROPOSED DEFAULT (D-37). distress.hp_share_min: an Echo is in distress when the health it lost on this path reaches this share of max health (range 0.10 to 0.95). Fear distress uses the refusal level, not a key here.",
 				"distress": { "hp_share_min": 0.25 },
 				"_comment_enabled": "V2-BOND-004 C3. Gates the bond stop on the path. TRUE since D5: the stop can be answered on the path screen. false means no new stop fires.",
 				"enabled": true,

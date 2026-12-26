@@ -229,7 +229,6 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 	var roster_v: Variant = sanctum.get("roster", [])
 	var roster: Array = roster_v if roster_v is Array else []
 	var party_preview: Array = []
-	var pp_damage := _dict(explore_map.get("stage_damage", {}))
 	var party_max := ConfigService.get_party_max_size(flow_ctx.config_service)
 	var pp_bonds_v: Variant = sanctum.get("bonds", [])
 	var pp_bonds: Array = pp_bonds_v if pp_bonds_v is Array else []
@@ -249,10 +248,9 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 				var pp_emo_v: Variant = echo.get("emotion", {})
 				var pp_emo: Dictionary = pp_emo_v if pp_emo_v is Dictionary else {}
 				var pp_emotional_status := EmotionStatusLean.status_of_emotion(pp_emo)
-				var pp_max_hp := int((EchoActor.from_echo(echo).get("stats", {}) as Dictionary).get("max_hp", 0))
 				party_preview.append({
-					"hp":               maxi(pp_max_hp - int(pp_damage.get(echo_id, 0)), mini(pp_max_hp, 1)),
-					"max_hp":           pp_max_hp,
+					"hp":               HealthService.current_of(echo),
+					"max_hp":           HealthService.max_of(echo),
 					"id":               echo_id,
 					"name":             str(echo.get("name", "")),
 					"rank":             int(echo.get("rank", 1)),

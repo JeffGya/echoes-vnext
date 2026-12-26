@@ -54,9 +54,9 @@ static func after_walk(explore_map: Dictionary, save_data: Dictionary, config_se
 				explore_map.erase(COOLDOWN_KEY)
 		return {}
 	var party := party_of(save_data)
-	var damage: Dictionary = explore_map.get("stage_damage", {}) if explore_map.get("stage_damage", {}) is Dictionary else {}
+	var losses := HealthService.path_losses(save_data)
 	var cfg_data := ConfigService.get_balance_data(config_service)
-	var distressed := BondService.distressed_ids(party, damage, cfg_data)
+	var distressed := BondService.distressed_ids(party, losses, cfg_data)
 	if distressed.is_empty():
 		return {}
 	var seen: Dictionary = explore_map.get("stop_events_seen", {}) if explore_map.get("stop_events_seen", {}) is Dictionary else {}
@@ -73,7 +73,7 @@ static func after_walk(explore_map: Dictionary, save_data: Dictionary, config_se
 		var id := str(id_v)
 		if not seen.has(GUARD_PREFIX + id) and (_has_friend(id, party, bonds, bond_cfg) or standing == [id]):
 			eligible.append(id)
-	var ctx := { "party": party, "bonds": bonds, "cfg_data": cfg_data, "stage_damage": damage }
+	var ctx := { "party": party, "bonds": bonds, "cfg_data": cfg_data, "path_losses": losses }
 	var echo_id := BondService.strongest_distress(eligible, party, ctx, bond_cfg)
 	if echo_id.is_empty():
 		return {}
@@ -87,7 +87,7 @@ static func after_walk(explore_map: Dictionary, save_data: Dictionary, config_se
 	var cause := ""
 	for e_v in party:
 		if str((e_v as Dictionary).get("id", "")) == echo_id:
-			cause = str(BondService.distress_of(e_v, damage, cfg_data)["cause"])
+			cause = str(BondService.distress_of(e_v, losses, cfg_data)["cause"])
 	var pos: Dictionary = explore_map.get("party_pos", {}) if explore_map.get("party_pos", {}) is Dictionary else {}
 	var record := {
 		"echo_id": echo_id, "cause": cause, "candidates": candidates,
@@ -317,8 +317,7 @@ static func benched_ids(explore_map: Dictionary) -> Array:
 	return v if v is Array else []
 
 
-## Sanctum entry (D-81, D-82): erases the bench, the guard and the override count in every stage of every realm, like
-## `StageHazardService.clear_all_stage_damage` (D-56). Returns how many stages changed. Idempotent.
+## Sanctum entry (D-81, D-82): erases the bench, the guard and the override count in every stage of every realm. Returns how many stages changed. Idempotent.
 static func clear_path_state(save_data: Dictionary) -> int:
 	var cleared := 0
 	var realms_v: Variant = save_data.get("realms", {})
@@ -357,14 +356,11 @@ static func benched_in_party(save_data: Dictionary, stage: Dictionary) -> Array:
 
 
 ## The out cards of the fight bar (D-54): one row per benched party Echo. `seat` is its index in the party order.
-## Health is the value the spawn would give (StageHazardService.consume_spawn_damage), without consuming the damage.
+## Health is the value she would start the fight with.
 static func benched_cards(save_data: Dictionary, stage: Dictionary) -> Array:
 	var ids := benched_in_party(save_data, stage)
 	if ids.is_empty():
 		return []
-	var map_v: Variant = stage.get("explore_map", {})
-	var damage_v: Variant = (map_v as Dictionary).get("stage_damage", {}) if map_v is Dictionary else {}
-	var damage: Dictionary = damage_v if damage_v is Dictionary else {}
 	var party_ids := _party_ids(save_data)
 	var out: Array = []
 	for e_v in party_of(save_data):
@@ -372,9 +368,7 @@ static func benched_cards(save_data: Dictionary, stage: Dictionary) -> Array:
 		if not ids.has(id):
 			continue
 		var actor := EchoActor.from_echo(e_v)
-		var max_hp := int((actor.get("stats", {}) as Dictionary).get("max_hp", 1))
-		var hp := maxi(1, max_hp - int(damage[id])) if damage.has(id) else int(actor.get("current_hp", max_hp))
-		out.append({ "id": id, "name": str(actor.get("name", "")), "hp": hp, "max_hp": max_hp,
+		out.append({ "id": id, "name": str(actor.get("name", "")), "hp": HealthService.current_of(e_v), "max_hp": HealthService.max_of(e_v),
 			"calling_origin": str(actor.get("calling_origin", "")), "seat": party_ids.find(id),
 			"emotional_status": EmotionStatusLean.status_of(actor) })
 	return out
