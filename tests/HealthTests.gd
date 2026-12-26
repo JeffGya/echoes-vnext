@@ -26,6 +26,10 @@ static func register(runner: CoreTestRunner) -> void:
 		"no_second_counts_twice_on_leave_and_return",
 		"continue_pays_the_closed_time_once",
 		"bank_update_heals_and_the_sanctum_shows_it",
+		"a_reload_keeps_the_last_finished_round",
+		"won_lost_and_standoff_write_health",
+		"back_writes_only_a_running_fight",
+		"the_trial_leaves_no_damage",
 	]:
 		runner.register_test("health/" + name, Callable(HealthTests, "_t_" + name))
 
@@ -348,6 +352,143 @@ static func _t_bank_update_heals_and_the_sanctum_shows_it() -> Dictionary:
 	_tick(rt, now)
 	_eq(errs, "one update", _missing(rt), [91, 91])
 	_eq(errs, "an actor reads it at once", int(SanctumService.get_party_actors_static(rt.flow_ctx.save_data)[0]["current_hp"]), 29)
+	return _result(errs)
+
+
+# ---- Step 4: fights write health ----
+
+## A real fight on the path, started through stage.engage_situation. The clock stands still at T0.
+static func _fight(tag: String, start: bool = true) -> FlowRuntime:
+	var env := CombatRoundtripIntegrationTests._setup_two_combat_situations("health_" + tag)
+	var rt: FlowRuntime = env["runtime"]
+	_skip_onboarding(rt)
+	rt.clock = func() -> int: return T0
+	rt.dispatch({ "type": "stage.engage_situation", "situation_id": str(env["sit_ids"][0]) })
+	if start:
+		rt.dispatch({ "type": "combat.init" })
+	return rt
+
+
+static func _fighters(rt: FlowRuntime, faction: String = "echo") -> Array:
+	return rt.flow_ctx.encounter_ctx.actors.filter(func(a: Dictionary) -> bool: return str(a.get("faction", "")) == faction)
+
+
+static func _kill(actor: Dictionary) -> void:
+	actor["current_hp"] = 0
+	actor["is_dead"] = true
+
+
+static func _play_round(rt: FlowRuntime) -> void:
+	rt.dispatch({ "type": "combat.confirm_round" })
+	for _i in 60:
+		var ectx := rt.flow_ctx.encounter_ctx
+		if ectx == null or str(ectx.combat_state.get("round_phase", "")) != "in_round":
+			return
+		rt.dispatch({ "type": "combat.next_actor" })
+
+
+## { id: health } the roster should hold after the fight's current state: a fallen Echo has 10% of max, rounded down.
+static func _expected(rt: FlowRuntime) -> Dictionary:
+	var out: Dictionary = {}
+	for a: Dictionary in _fighters(rt):
+		out[str(a["id"])] = int(floor(int(a["stats"]["max_hp"]) * 0.1)) if bool(a["is_dead"]) else int(a["current_hp"])
+	return out
+
+
+static func _roster_health(save: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for echo: Dictionary in save["sanctum"]["roster"]:
+		out[str(echo["id"])] = HealthService.current_of(echo)
+	return out
+
+
+static func _saved(rt: FlowRuntime) -> Dictionary:
+	return SaveService.load_from_file(rt.save_path, rt.logger, 0)["data"]
+
+
+static func _t_a_reload_keeps_the_last_finished_round() -> Dictionary:
+	var errs: Array = []
+	var rt := _fight("reload")
+	for enemy: Dictionary in _fighters(rt, "enemy"):
+		enemy["current_hp"] = 100000
+	_fighters(rt)[0]["current_hp"] = 9
+	_kill(_fighters(rt)[1])
+	_play_round(rt)
+	_eq(errs, "the fight goes on", bool(rt.flow_ctx.encounter_ctx.combat_state.get("combat_over", false)), false)
+	var want := _expected(rt)
+	_eq(errs, "health in the save file", _roster_health(_saved(rt)), want)
+	rt.dispatch({ "type": "combat.confirm_round" })
+	_fighters(rt)[2]["current_hp"] = 1
+	var again := FlowRuntime.new(rt.logger, ConfigService.new(), rt.save_path)
+	again.boot()
+	again.clock = func() -> int: return T0
+	again.dispatch({ "type": "flow.continue" })
+	_eq(errs, "opens in the Sanctum", str(again.flow_machine._current_state_id), FlowStateIds.SANCTUM)
+	_eq(errs, "health after the game was closed in the next round", _roster_health(again.flow_ctx.save_data), want)
+	return _result(errs)
+
+
+static func _t_won_lost_and_standoff_write_health() -> Dictionary:
+	var errs: Array = []
+	for how: String in ["won", "lost"]:
+		var rt := _fight(how)
+		_fighters(rt)[0]["current_hp"] = 9
+		for a: Dictionary in _fighters(rt, "enemy" if how == "won" else "echo"):
+			_kill(a)
+		_play_round(rt)
+		var ectx := rt.flow_ctx.encounter_ctx
+		_eq(errs, how + ": over, victory", [ectx.combat_state["combat_over"], ectx.combat_result.get("victory")], [true, how == "won"])
+		_eq(errs, how + ": health in the save file", _roster_health(_saved(rt)), _expected(rt))
+	var still := _fight("standoff")
+	_fighters(still)[0]["current_hp"] = 9
+	var want := _expected(still)
+	still._resolve_forced_retreat(9)
+	_eq(errs, "standoff", _roster_health(still.flow_ctx.save_data), want)
+	return _result(errs)
+
+
+static func _t_back_writes_only_a_running_fight() -> Dictionary:
+	var errs: Array = []
+	var before := _fight("back_before", false)
+	_fighters(before)[0]["current_hp"] = 9
+	var full := _roster_health(before.flow_ctx.save_data)
+	_go(before, FlowStateIds.SANCTUM)
+	_eq(errs, "Back before the fight starts writes nothing", _roster_health(before.flow_ctx.save_data), full)
+	var rt := _fight("back")
+	rt.dispatch({ "type": "combat.confirm_round" })
+	_fighters(rt)[0]["current_hp"] = 9
+	var want := _expected(rt)
+	_go(rt, FlowStateIds.SANCTUM)
+	_eq(errs, "Back in the middle of a round, in the save file", _roster_health(_saved(rt)), want)
+	var over := _fight("back_over")
+	for enemy: Dictionary in _fighters(over, "enemy"):
+		_kill(enemy)
+	_play_round(over)
+	want = _roster_health(over.flow_ctx.save_data)
+	_fighters(over)[0]["current_hp"] = 9
+	_go(over, FlowStateIds.SANCTUM)
+	_eq(errs, "an ended fight is not written again", _roster_health(over.flow_ctx.save_data), want)
+	return _result(errs)
+
+
+## A trial round, and Back out of the trial: the first Echo stays full (D-10).
+static func _t_the_trial_leaves_no_damage() -> Dictionary:
+	var errs: Array = []
+	for how: String in ["round", "back"]:
+		var rt := OnboardingTests._prepare_named_runtime()
+		rt.dispatch({ "type": "keeper_intro.call.answer" })
+		rt.dispatch({ "type": "combat.init" })
+		_eq(errs, how + ": the trial runs", KeeperIntroService.is_trial_active(rt.flow_ctx), true)
+		_fighters(rt)[0]["current_hp"] = int(_fighters(rt)[0]["stats"]["max_hp"]) - 5
+		if how == "round":
+			for enemy: Dictionary in _fighters(rt, "enemy"):
+				enemy["current_hp"] = 100000
+				enemy["stats"]["atk"] = 1  # a fall would rewind the trial
+			_play_round(rt)
+			_eq(errs, "a round was played", int(rt.flow_ctx.encounter_ctx.combat_state.get("round_counter", 0)) > 0, true)
+		else:
+			rt._write_fight_health()
+		_eq(errs, how + ": no health is missing", HealthService.missing_of(_party_echo(rt, 0)), 0)
 	return _result(errs)
 
 

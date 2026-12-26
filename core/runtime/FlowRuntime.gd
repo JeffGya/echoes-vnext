@@ -227,6 +227,10 @@ func dispatch(action: Dictionary) -> Dictionary:
 					# V2-SANCTUM-001: from RESOLVE or ENCOUNTER — emotion modifier (none before a fight starts) + vow release.
 					var _from_id: String = str(flow_machine._current_state_id)
 					if _from_id == FlowStateIds.RESOLVE or _from_id == FlowStateIds.ENCOUNTER:
+						# Back in the middle of a fight. A fight that ended has written its health already.
+						if flow_ctx.encounter_ctx != null and not bool(flow_ctx.encounter_ctx.combat_state.get("combat_over", false)) \
+								and _write_fight_health():
+							_mark_save_requested("combat.left")
 						var _modifier := _sanctum_return_modifier()
 						# V2-COMBAT-001: null ctx so re-entry initialises a fresh encounter.
 						# FIX (P4 review bug 2): this path skipped ally-field
@@ -1405,6 +1409,7 @@ func _resolve_forced_retreat(t: int) -> void:
 
 	_stage_explore_session_service().record_fight_deaths(t)
 	FlowEncounterState.sync_emotion_to_roster(flow_ctx, flow_ctx.encounter_ctx)
+	_write_fight_health()
 	var facts: Dictionary = StandoffService.resolve(flow_ctx, t)
 
 	_recruitment_consequence_service().clear_ally_fields_if_present(t)
@@ -1848,6 +1853,7 @@ func _end_round(t: int) -> void:
 		# the snapshot builder. The card reads the union of the record and this fight, so order
 		# against build_final_snapshot does not matter.
 		_stage_explore_session_service().record_fight_deaths(t)
+		_write_fight_health()  # encounter.reward saves this dispatch
 
 		# V2-STAGE-002: on victory, resolve the situation AND mark objective complete BEFORE
 		# the final snapshot so objectives_remaining is accurate AND the situation is not
@@ -1928,7 +1934,20 @@ func _end_round(t: int) -> void:
 		var round_snap: Dictionary = EncounterSnapshotBuilder.build_round_snapshot(flow_ctx, t)
 		ectx.last_round_snapshot = round_snap
 		flow_ctx.last_snapshot   = round_snap
+		# D-06: one save per round, so a closed game cannot take back damage.
+		if _write_fight_health():
+			_mark_save_requested("combat.round_health")
 	flow_machine.refresh_snapshot(flow_ctx, logger, t)
+
+
+## The fight's health goes to the roster. False when there is nothing to write: no fight has started, or it is the
+## Keeper's trial, which leaves no lasting damage (V2-PROG-017 D-10).
+func _write_fight_health() -> bool:
+	var ectx: EncounterContext = flow_ctx.encounter_ctx
+	if ectx == null or ectx.combat_state.is_empty() or KeeperIntroService.is_trial_active(flow_ctx):
+		return false
+	HealthService.write_fight(flow_ctx.save_data, ectx.actors, ConfigService.get_health_cfg(config_service))
+	return true
 
 
 ## The pickup event of a won fight (D-16, D-58). With an event, `flow.pickup` (intro) is published and the Resolve

@@ -63,6 +63,30 @@ static func _set_current(echo: Dictionary, value: int) -> int:
 	return after - before
 
 
+# ── Fights ──────────────────────────────────────────────────────────────────────
+
+## The health of the fight's Echoes goes to the roster. An actor that is no roster Echo (enemy, ally, spirit, shrine) is
+## skipped. A dead Echo gets the fall instead.
+static func write_fight(save_data: Dictionary, actors: Array, cfg: Dictionary) -> void:
+	var by_id: Dictionary = {}
+	for actor_v: Variant in actors:
+		if actor_v is Dictionary and str((actor_v as Dictionary).get("faction", "")) == "echo":
+			by_id[str((actor_v as Dictionary).get("id", ""))] = actor_v
+	for echo: Dictionary in _echoes(_sanctum(save_data)):
+		var actor: Dictionary = by_id.get(str(echo.get("id", "")), {})
+		if actor.is_empty():
+			continue
+		if bool(actor.get("is_dead", false)):
+			apply_fall(echo, cfg)
+		else:
+			_set_current(echo, int(actor.get("current_hp", 0)))
+
+
+## What a fall in a fight costs (D-03). The one place that permadeath (V2-INFRA-005) replaces.
+static func apply_fall(echo: Dictionary, cfg: Dictionary) -> void:
+	_set_current(echo, int(floor(float(max_of(echo)) * float(cfg.get("fallen_share", 0.0)))))
+
+
 # ── The path ────────────────────────────────────────────────────────────────────
 
 ## The party enters the path `path_id`. The healing up to now is paid first; then the party stops healing (D-05).
