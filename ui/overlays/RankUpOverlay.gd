@@ -58,8 +58,8 @@ const _BADGE_AMBIVALENT: String = "Ambivalent"
 @onready var reveal_name: Label            = %RevealName
 @onready var reveal_text_label: Label      = %RevealText
 @onready var calling_stirs_label: Label    = %CallingStirs
+@onready var health_restored_label: Label = %HealthRestoredLabel
 @onready var continue_button: Button       = %ContinueButton
-@onready var reveal_health_bar: HealthBar  = %RevealHealthBar
 
 # ── Scene refs — CallingPanel ───────────────────────────────────────────────
 @onready var calling_panel: VBoxContainer      = %CallingPanel
@@ -146,12 +146,9 @@ func show_reveal(rank_up_event: Dictionary) -> void:
 	calling_stirs_label.text    = _CALLING_STIRS.replace("{name}", echo_name)
 	calling_stirs_label.visible = calling_eligible
 
-	# V2-PROG-017 D-11: the rise gives full health. An Echo who was already full gets no bar.
-	var health_max := int(rank_up_event.get("health_max", 0))
-	reveal_health_bar.visible = int(rank_up_event.get("health_before", health_max)) < health_max
-	if reveal_health_bar.visible:
-		reveal_health_bar.play_rise(int(rank_up_event.get("health_before", health_max)), health_max, health_max,
-			HealthBar.seconds("full_heal_delay_seconds", 0.4), HealthBar.seconds("full_heal_fill_seconds", 1.0), true)
+	# V2-PROG-017 D-36: said only when the rise healed the Echo.
+	health_restored_label.visible = bool(rank_up_event.get("health_restored", false))
+	health_restored_label.text    = StageWhyText.text("ui", "health_restored").replace("{name}", echo_name)
 
 	# Store calling context so ContinueButton can route to CallingPanel.
 	_calling_echo_id = echo_id_from_event

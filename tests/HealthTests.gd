@@ -48,6 +48,7 @@ static func register(runner: CoreTestRunner) -> void:
 		"the_fight_flags_low_health_on_both_sides",
 		"the_result_card_shows_the_health_she_keeps",
 		"the_rite_screen_and_the_party_rows_get_health",
+		"no_health_bar_in_the_rite_or_on_the_standing_card",
 		"debug_health_sets_a_share_within_limits",
 		"debug_health_is_refused_in_a_fight",
 		"debug_health_lowered_on_a_path_is_a_new_loss",
@@ -641,7 +642,9 @@ static func _t_a_standing_rise_heals_fully() -> Dictionary:
 	var data := ConfigService.get_balance_data(rt.config_service)
 	var event := ProgressionService.execute_rank_up(echo, rt.flow_ctx.campaign_seed, data["progression"], data["summoning"], {}, null, 0)
 	_eq(errs, "full", [HealthService.missing_of(echo), echo.has("health_lost")], [0, false])
-	_eq(errs, "the event has both numbers", [event["health_before"], event["health_max"]], [20, HealthService.max_of(echo)])
+	_eq(errs, "the event says it healed", event["health_restored"], true)
+	var again := ProgressionService.execute_rank_up(echo, rt.flow_ctx.campaign_seed, data["progression"], data["summoning"], {}, null, 0)
+	_eq(errs, "a full Echo is not healed", again["health_restored"], false)
 	return _result(errs)
 
 
@@ -672,8 +675,7 @@ static func _t_only_an_accepted_rite_heals() -> Dictionary:
 		_eq(errs, str(row[0]) + ": numbers in the result", [got.get("health_before"), got.get("health_max")],
 			[before, HealthService.max_of(echo)] if heals else [null, null])
 		var data: Dictionary = rt.flow_ctx.last_snapshot["data"]
-		_eq(errs, str(row[0]) + ": numbers on the screen", [data.get("health_before"), data.get("health_max")],
-			[before, HealthService.max_of(echo)] if heals else [null, null])
+		_eq(errs, str(row[0]) + ": the screen is told", data.get("health_restored", false), heals)
 	return _result(errs)
 
 
@@ -775,6 +777,29 @@ static func _t_the_rite_screen_and_the_party_rows_get_health() -> Dictionary:
 	_eq(errs, "the row", [row.get("id"), row.get("hp"), row.get("max_hp"), row.get("health_low"), row.get("out_reason")],
 		[str(echo["id"]), MAX_HP / 10, MAX_HP, true, "fell"])
 	_eq(errs, "the motion numbers", data.get("health_presentation", {}).get("heal_rise_seconds"), 0.8)
+	return _result(errs)
+
+
+## D-36: neither scene holds a bar, so no step of the rite and no Standing card can show one. One line says the heal, only
+## after a heal: not at full health and not after Reject (those send no flag, see only_an_accepted_rite_heals).
+static func _t_no_health_bar_in_the_rite_or_on_the_standing_card() -> Dictionary:
+	var errs: Array = []
+	for path: String in ["res://ui/screens/sanctum/WeavingRiteScreen.tscn", "res://ui/overlays/RankUpOverlay.tscn"]:
+		var m := StageStopUITests._mount(load(path))
+		var screen := m[1] as Control
+		_eq(errs, path, screen.find_children("*", "ProgressBar", true, false).filter(func(n: Node) -> bool: return n is HealthBar).size(), 0)
+		var line := screen.get_node("%HealthRestoredLabel") as Label
+		for healed: bool in [true, false]:
+			if screen.has_method("show_reveal"):
+				screen.call("show_reveal", { "echo_name": "Efua", "new_standing": 2, "health_restored": healed })
+			else:
+				var data := { "phase": "aftermath", "selected_echo": { "name": "Efua" } }
+				if healed:
+					data["health_restored"] = true
+				screen.call("set_snapshot", { "type": "flow.weaving_rite", "data": data, "actions": {} })
+			_eq(errs, "%s, healed %s" % [path, healed], [line.visible, line.text if healed else ""],
+				[healed, "Efua is back to full Health." if healed else ""])
+		m[0].free()
 	return _result(errs)
 
 

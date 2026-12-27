@@ -13,15 +13,13 @@ signal thread_zoom_requested(action: Dictionary)
 @onready var _echo_panel: VBoxContainer = %EchoPanel
 @onready var _echo_picker_section: VBoxContainer = %EchoPickerSection
 @onready var _resolution_panel: VBoxContainer = %ResolutionPanel
+@onready var _health_restored_label: Label = %HealthRestoredLabel
 @onready var _empty_thread_label: Label = %EmptyThreadLabel
 @onready var _empty_candidate_label: Label = %EmptyCandidateLabel
 
 @onready var _echo_panel_title: Label = %EchoPanelTitle
 @onready var _outcome_label: Label = %OutcomeLabel
 @onready var _rite_bark_label: Label = %RiteBarkLabel
-@onready var _rite_health: VBoxContainer = %RiteHealth
-@onready var _rite_health_name: Label = %RiteHealthName
-@onready var _rite_health_bar: HealthBar = %RiteHealthBar
 
 @onready var _fallout_scroll: KeyboardScroll = %FalloutScroll
 @onready var _fallout_box: RiteFalloutBox = %FalloutBox
@@ -365,16 +363,11 @@ func _render_resolution(data: Dictionary) -> void:
 			label.text = ""
 			label.visible = false
 
-	# V2-PROG-017 D-11: only an accepted rite that healed something sends these two numbers.
-	_rite_health.visible = data.has("health_max")
-	if _rite_health.visible:
-		var health_max := int(data["health_max"])
-		var echo_v: Variant = data.get("selected_echo", {})
-		_rite_health_name.text = str((echo_v as Dictionary).get("name", "")) if echo_v is Dictionary else ""
-		_rite_health_bar.custom_minimum_size.x = minf(560.0, get_viewport_rect().size.x - 112.0)
-		_rite_health_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		_rite_health_bar.play_rise(int(data.get("health_before", health_max)), health_max, health_max,
-			HealthBar.seconds("full_heal_delay_seconds", 0.4), HealthBar.seconds("full_heal_fill_seconds", 1.0), true)
+	# V2-PROG-017 D-36: said only when the accepted rite healed the Echo.
+	_health_restored_label.visible = bool(data.get("health_restored", false))
+	var echo_v: Variant = data.get("selected_echo", {})
+	_health_restored_label.text = StageWhyText.text("ui", "health_restored").replace("{name}",
+		str((echo_v as Dictionary).get("name", "")) if echo_v is Dictionary else "")
 
 	var non_chosen_v: Variant = data.get("non_chosen", [])
 	var non_chosen: Array = non_chosen_v if non_chosen_v is Array else []

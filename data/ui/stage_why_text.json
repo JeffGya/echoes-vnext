@@ -74,6 +74,7 @@
 		"health_low_more": "{a} and {b} are low on Health.",
 		"pill_fell": "Fell",
 		"health_fell_why": "Fell. Out until the Sanctum.",
+		"health_restored": "{name} is back to full Health.",
 		"bond_list_and": "and",
 		"_bond_bar_status": "APPROVED (Jeff 2026-12-23, D-175, D-176; bond_cost_rest and bond_cost_sits_out D-155, D-156).",
 		"bond_cause_damage": "{possessive} Health is low.",

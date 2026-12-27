@@ -2,7 +2,6 @@
 
 [ext_resource type="Script" uid="uid://ckk5mnvdxsgxy" path="res://ui/overlays/RankUpOverlay.gd" id="1_rankup"]
 [ext_resource type="Script" path="res://ui/components/SafeAreaContainer.gd" id="2_safe"]
-[ext_resource type="PackedScene" path="res://ui/components/HealthBar.tscn" id="9_healthbar"]
 
 [node name="RankUpOverlay" type="Control" unique_id=200000001]
 visible = false
@@ -132,10 +131,12 @@ theme_type_variation = &"SanctumKicker"
 text = "★ A Calling stirs within {name}."
 horizontal_alignment = 1
 
-[node name="RevealHealthBar" parent="SafeFrame/Center/Panel/Margin/Root/RevealPanel" instance=ExtResource("9_healthbar")]
+[node name="HealthRestoredLabel" type="Label" parent="SafeFrame/Center/Panel/Margin/Root/RevealPanel"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
+autowrap_mode = 3
+horizontal_alignment = 1
 
 [node name="ContinueButton" type="Button" parent="SafeFrame/Center/Panel/Margin/Root/RevealPanel" unique_id=200000017]
 unique_name_in_owner = true
