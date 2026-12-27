@@ -31,6 +31,7 @@ const _COMPACT_SCROLL_STEP := 64
 @onready var _prep_row: HBoxContainer       = %PrepRow
 @onready var _back_button: Button           = %BackButton
 @onready var _enter_button: Button          = %EnterButton
+const _WARNING_GAP := 12
 @onready var _low_warning: HBoxContainer     = %LowWarning
 @onready var _low_warning_label: Label       = %LowWarningLabel
 @onready var _detail_complete_label: Label  = %DetailCompleteLabel
@@ -55,6 +56,7 @@ var _layout: Dictionary = {}
 func _ready() -> void:
 	_back_button.pressed.connect(_on_back_pressed)
 	_enter_button.pressed.connect(_on_enter_pressed)
+	resized.connect(func() -> void: _fit_low_warning.call_deferred())
 	_stage_scroll.gui_input.connect(_on_stage_scroll_gui_input)
 
 func set_snapshot(snap: Dictionary) -> void:
@@ -234,9 +236,26 @@ func _show_low_warning(preview: Variant) -> void:
 	var size_v: Variant = _layout.get("logical_size", Vector2(1280, 720))
 	_low_warning_label.add_theme_font_size_override("font_size",
 		int(ShareSize.px({}, "health_low_warning", (size_v as Vector2).y, 0.0222, 14.0, 19.0)))
+	_fit_low_warning.call_deferred()
 	if appears and not StopMarkMotion.reduced and is_inside_tree():
 		_low_warning.modulate.a = 0.0
 		create_tween().tween_property(_low_warning, "modulate:a", 1.0, HealthBar.seconds("low_fade_seconds", 0.2))
+
+
+## The text takes its own width up to what Enter leaves, then wraps (V2-PROG-017). Enter never moves or shrinks.
+func _fit_low_warning() -> void:
+	var bar := _low_warning.get_parent() as HBoxContainer
+	bar.add_theme_constant_override("separation", _WARNING_GAP)
+	var mark := _low_warning.get_child(0) as Control
+	# From the screen width: the bar itself grows with a text that does not wrap.
+	var safe := get_node("SafeFrame") as MarginContainer
+	var room := size.x - safe.get_theme_constant("margin_left") - safe.get_theme_constant("margin_right") \
+		- _enter_button.get_combined_minimum_size().x - _WARNING_GAP \
+		- mark.custom_minimum_size.x - _low_warning.get_theme_constant("separation")
+	var font := _low_warning_label.get_theme_font("font")
+	var text_w := ceilf(font.get_string_size(_low_warning_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		_low_warning_label.get_theme_font_size("font_size")).x) + 2.0
+	_low_warning_label.custom_minimum_size.x = maxf(0.0, minf(text_w, room))
 
 
 ## "Efua is low on Health.", "Efua and Kofi are low on Health.", "Efua, Kofi and Yaw are low on Health."

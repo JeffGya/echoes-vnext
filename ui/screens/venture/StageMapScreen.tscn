@@ -201,6 +201,8 @@ layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_type_variation = &"HealthWarning"
+horizontal_alignment = 2
+autowrap_mode = 3
 
 [node name="EnterButton" type="Button" parent="SafeFrame/MainVBox/BottomBar" unique_id=387500688]
 unique_name_in_owner = true

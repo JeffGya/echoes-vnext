@@ -17,6 +17,8 @@ const THEME_TYPE := &"HealthBar"
 
 ## The green of a recovery wash (mockup v1).
 const _WASH := Color(0.345, 0.8, 0.533)
+## How far toward white the fill goes in the one pulse after a recovery.
+const _PULSE_FLASH := 0.35
 
 ## data.health_presentation of the last Sanctum snapshot (balance.json data.sanctum.health.presentation). Every bar, card
 ## and token takes its motion times from here; the defaults in the code are the same numbers.
@@ -106,16 +108,14 @@ func play_rise(from: int, to: int, max_hp: int, delay: float, duration: float, w
 	var pulse := seconds("rise_pulse_seconds", 0.2)
 	_motion.tween_method(_set_wash, 0.0, peak, wash_s * 0.2).set_delay(delay)
 	_motion.tween_method(_set_wash, peak, 0.0, wash_s * 0.8).set_delay(delay + wash_s * 0.2)
-	_motion.tween_property(self, "scale", Vector2(1.03, 1.12), pulse * 0.5).set_delay(delay + duration)
-	_motion.tween_property(self, "scale", Vector2.ONE, pulse * 0.5).set_delay(delay + duration + pulse * 0.5)
-	pivot_offset = size * 0.5
+	_motion.tween_property(self, "flash", _PULSE_FLASH, pulse * 0.5).set_delay(delay + duration)
+	_motion.tween_property(self, "flash", 0.0, pulse * 0.5).set_delay(delay + duration + pulse * 0.5)
 
 
 func _stop_motion() -> void:
 	if _motion != null:
 		_motion.kill()
 		_motion = null
-		scale = Vector2.ONE
 		flash = 0.0
 		_set_wash(0.0)
 
