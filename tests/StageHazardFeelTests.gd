@@ -668,8 +668,8 @@ static func _t_hp_held() -> Dictionary:
 		return _fail(m, "the impact must start the drop")
 	tw.custom_step(0.25)
 	var mid := hurt.hp_bar.value
-	# Test values: hit-stop 0.05 s, drop 0.4 s, ease power 2, recoil 0.05 of 12 = 0.6 past 7. Half way (0.2 s in) is 10 - 3.6 * 0.75 = 7.3.
-	if not _near(mid, 7.3, 0.02) or hurt.hp_bar.text() != "7/12":
+	# Test values: hit-stop 0.05 s, drop 0.4 s, ease power 2, no dip below 7 (V2-PROG-017). Half way (0.2 s in) is 10 - 3 * 0.75 = 7.75.
+	if not _near(mid, 7.75, 0.02) or hurt.hp_bar.text() != "7/12":
 		return _fail(m, "half way the bar is between and the label shows the new health, got %f '%s'" % [mid, hurt.hp_bar.text()])
 	tw.custom_step(0.6)
 	var ok: bool = hurt.hp_bar.value == 7.0 and _at_rest(hurt)
@@ -1464,8 +1464,8 @@ static func _t_weight_pop() -> Dictionary:
 	return { "ok": ok, "error": "scale at 0.05 s %f (wanted %f), peak %f (wanted over 1.22), end %f, lean %f then %f" % [early, 0.5 + 0.7 * u, peak, at_end, lean_early, lean_late] }
 
 
-# The bar eases out (fast first), dips past the real health by 0.05 of the bar, then recoils. Test values: 10 to 7 of 12, drop 0.4 s,
-# power 2, low point 6.4, recoil 0.25 s. Mutations: linear again; no recoil; recoil share ignored; misspell the power key.
+# The bar eases out (fast first) and stops on the real health; it never passes it (V2-PROG-017). Test values: 10 to 7 of
+# 12, drop 0.4 s, power 2. Mutations: linear again; a dip below 7; misspell the power key.
 static func _t_weight_bar() -> Dictionary:
 	var m := _fired(1)
 	var card := _cards(m)[0] as EchoCardItem
@@ -1474,16 +1474,11 @@ static func _t_weight_bar() -> Dictionary:
 	var quarter := card.hp_bar.value
 	tw.custom_step(0.1)
 	var half := card.hp_bar.value
-	tw.custom_step(0.2)
-	var low := card.hp_bar.value
-	tw.custom_step(0.125)
-	var recoil_mid := card.hp_bar.value
 	tw.custom_step(0.5)
 	var end := card.hp_bar.value
 	m[0].free()
-	var ok: bool = _near(quarter, 10.0 - 3.6 * (1.0 - 0.5625), 0.02) and _near(half, 7.3, 0.02) and _near(low, 6.4, 0.02) \
-		and _near(recoil_mid, 6.4 + 0.6 * 0.75, 0.02) and end == 7.0
-	return { "ok": ok, "error": "bar values %f %f %f %f %f (wanted 8.375 7.3 6.4 6.85 7.0)" % [quarter, half, low, recoil_mid, end] }
+	var ok: bool = _near(quarter, 10.0 - 3.0 * (1.0 - 0.5625), 0.02) and _near(half, 7.75, 0.02) and end == 7.0
+	return { "ok": ok, "error": "bar values %f %f %f (wanted 8.6875 7.75 7.0)" % [quarter, half, end] }
 
 
 # The chip pops with a back-out from 1 to 1.08 over its fade-in (15 percent of 0.8 s). Test overshoot 3.0: at x = 0.5 the factor is 1.25.

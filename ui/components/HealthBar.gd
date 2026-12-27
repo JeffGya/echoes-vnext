@@ -29,6 +29,13 @@ var _mark_tween: Tween
 var _was_low := false
 var _wash := 0.0
 
+## The health the colour and the low mark read while a motion moves the fill; -1 reads `value`. A motion holds the old
+## health here and clears it when the fill arrives, so a passing value never looks low (V2-PROG-017).
+var look := -1.0:
+	set(v):
+		look = v
+		_refresh()
+
 ## Brightens the fill for a hit, 0 at rest.
 var flash := 0.0:
 	set(v):
@@ -72,21 +79,26 @@ func show_health(hp: int, max_hp: int) -> void:
 	_stop_motion()
 	max_value = max_hp
 	value = clampi(hp, 0, max_hp)
+	look = -1.0
 	set_numbers(int(value), max_hp)
 
 
 ## Health rises from `from` to `to` after `delay`. A recovery (`washed`) also turns the fill green and lifts the bar once.
 ## Reduced motion shows `to` at once.
 func play_rise(from: int, to: int, max_hp: int, delay: float, duration: float, washed: bool) -> void:
-	show_health(to, max_hp)
 	if StopMarkMotion.reduced or from >= to or not is_inside_tree():
+		show_health(to, max_hp)
 		return
 	show_health(from, max_hp)
+	_settle_low_mark()
+	look = from
 	var power := maxf(1.0, seconds("rise_ease_power", 3.0))
 	_motion = create_tween().set_parallel(true)
 	_motion.tween_method(func(t: float) -> void:
 		value = lerpf(from, to, 1.0 - pow(1.0 - t, power))
 		set_numbers(int(value), max_hp), 0.0, 1.0, duration).set_delay(delay)
+	# The colour and the low mark change once, when the fill has arrived.
+	_motion.tween_callback(func() -> void: look = -1.0).set_delay(delay + duration)
 	if not washed:
 		return
 	var wash_s := seconds("wash_seconds", 0.8)
@@ -104,7 +116,17 @@ func _stop_motion() -> void:
 		_motion.kill()
 		_motion = null
 		scale = Vector2.ONE
+		flash = 0.0
 		_set_wash(0.0)
+
+
+## Ends the pop or fade of the mark: a rise starts from a mark that is already there.
+func _settle_low_mark() -> void:
+	if _mark_tween != null:
+		_mark_tween.kill()
+	low_mark.modulate.a = 1.0
+	low_mark.scale = Vector2.ONE
+	low_mark.visible = _was_low
 
 
 func _set_wash(amount: float) -> void:
@@ -146,14 +168,19 @@ func fraction() -> float:
 
 
 func is_low() -> bool:
-	return value > 0.0 and value * 100.0 < float(get_theme_constant(&"low_percent", THEME_TYPE)) * max_value
+	var seen := _seen()
+	return seen > 0.0 and seen * 100.0 < float(get_theme_constant(&"low_percent", THEME_TYPE)) * max_value
+
+
+func _seen() -> float:
+	return look if look >= 0.0 else value
 
 
 ## The colour of the fill at this health: low below the low line, middle up to half, high above.
 func tint() -> Color:
 	if is_low():
 		return get_theme_color(&"low", THEME_TYPE)
-	if value * 100.0 <= float(get_theme_constant(&"mid_percent", THEME_TYPE)) * max_value:
+	if _seen() * 100.0 <= float(get_theme_constant(&"mid_percent", THEME_TYPE)) * max_value:
 		return get_theme_color(&"mid", THEME_TYPE)
 	return get_theme_color(&"high", THEME_TYPE)
 

@@ -82,6 +82,13 @@ var _inset_right := 0
 
 func _ready() -> void:
 	detail_panel.visible = false
+	# The panel's other rows can be wider than the panel (an older overflow). The bar takes the visible width only,
+	# so its number stays on screen (V2-PROG-017).
+	_detail_scroll = detail_panel.get_parent() as ScrollContainer
+	detail_hp_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_detail_scroll.resized.connect(_fit_detail_bar)
+	_detail_scroll.get_v_scroll_bar().visibility_changed.connect(_fit_detail_bar)
+	_fit_detail_bar()
 	calling_info_overlay.visible = false
 	calling_info_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	compare_party_toggle.button_pressed = false
@@ -222,6 +229,7 @@ func _rebuild_echo_list() -> void:
 		var echo_id: String = str(e.get("id", ""))
 		var name_lbl := _row_node(row, "NameLabel") as Label
 		name_lbl.text = str(e.get("name", "Unknown"))
+		name_lbl.tooltip_text = name_lbl.text
 
 		# V2-STAGE-004 P4 S15 UI-A2: recruited allies stay in the roster as durable Companions.
 		var companion_tag := _row_node(row, "CompanionTag") as Label
@@ -248,6 +256,14 @@ func _rebuild_echo_list() -> void:
 		select_btn.modulate = tint
 		echo_rows.add_child(row)
 		_fill_health(_row_node(row, "RowHealthBar") as HealthBar, e)
+
+
+var _detail_scroll: ScrollContainer
+
+
+func _fit_detail_bar() -> void:
+	var bar_w := _detail_scroll.get_v_scroll_bar()
+	detail_hp_bar.custom_minimum_size.x = maxf(0.0, _detail_scroll.size.x - (bar_w.size.x if bar_w.visible else 0.0))
 
 
 ## The Echo's real health (V2-PROG-017 D-08), from the shared health fields of the snapshot.

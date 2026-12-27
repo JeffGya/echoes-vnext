@@ -371,7 +371,11 @@ func _render() -> void:
 	var data_v: Variant = _snapshot.get("data", {})
 	var data: Dictionary = data_v if data_v is Dictionary else {}
 	HealthBar.motion_pres = data.get("health_presentation", HealthBar.motion_pres)
-	_health_recovery = data.get("health_recovery", {})
+	# The runtime sends one recovery once. The same snapshot can be drawn again, so a new one is a new dictionary.
+	if data.has("health_recovery") and not is_same(data["health_recovery"], _health_recovery):
+		_health_recovery = data["health_recovery"]
+		_recovery_started_at = -1
+		_recovery_held = bool(data.get("show_awakening_overlay", false))
 	var sanctum_name := str(data.get("sanctum_name", ""))
 	var suggested := str(data.get("sanctum_name_suggested", "Sanctum"))
 	var ase_balance := int(data.get("ase_balance", 0))
@@ -542,18 +546,51 @@ func _rebuild_party_list(party_slots: Array) -> void:
 ## Echo id -> the health its row showed last, and the recovery that already played (V2-PROG-017 D-10).
 var _last_health: Dictionary = {}
 var _health_recovery: Dictionary = {}
-var _recovery_shown := ""
+## True while the "Ase Flame Stirs" window covers the Sanctum: the row holds the health from after the trial.
+var _recovery_held := false
+var _recovery_started_at := -1
+var _recovery_bar: HealthBar
+
+
+## The window has closed (SanctumShell.on_modal_dismissed): the recovery starts now.
+func release_recovery() -> void:
+	if not _recovery_held:
+		return
+	_recovery_held = false
+	if _recovery_bar != null and is_instance_valid(_recovery_bar) and _recovery_started_at < 0:
+		_start_recovery(_recovery_bar, int(_health_recovery.get("to", 0)), int(_health_recovery.get("max", 1)))
+
+
+func _start_recovery(bar: HealthBar, hp: int, max_hp: int) -> void:
+	_recovery_started_at = Time.get_ticks_msec()
+	bar.play_rise(int(_health_recovery.get("from", hp)), hp, max_hp,
+		HealthBar.seconds("recovery_delay_seconds", 0.5), HealthBar.seconds("recovery_fill_seconds", 1.4), true)
 
 
 ## The first Sanctum visit after the trial plays the first Echo's recovery. Later, a higher value rises from the old one.
 func _play_health(bar: HealthBar, id: String, hp: int, max_hp: int) -> void:
 	var before := int(_last_health.get(id, hp))
 	_last_health[id] = hp
-	if id != "" and str(_health_recovery.get("echo_id", "")) == id and _recovery_shown != id:
-		_recovery_shown = id
-		bar.play_rise(int(_health_recovery.get("from", hp)), hp, max_hp,
-			HealthBar.seconds("recovery_delay_seconds", 0.5), HealthBar.seconds("recovery_fill_seconds", 1.4), true)
-		return
+	if id != "" and str(_health_recovery.get("echo_id", "")) == id:
+		_recovery_bar = bar
+		if _recovery_started_at < 0:
+			if _recovery_held and not StopMarkMotion.reduced:
+				bar.show_health(int(_health_recovery.get("from", hp)), max_hp)
+			elif not _recovery_held:
+				_start_recovery(bar, hp, max_hp)
+			else:
+				bar.show_health(hp, max_hp)
+			return
+		# A rebuilt row during the recovery goes on where it was; it plays once.
+		var left := HealthBar.seconds("recovery_delay_seconds", 0.5) + HealthBar.seconds("recovery_fill_seconds", 1.4) \
+			- (Time.get_ticks_msec() - _recovery_started_at) / 1000.0
+		if left > 0.0:
+			var fill := HealthBar.seconds("recovery_fill_seconds", 1.4)
+			var from := int(_health_recovery.get("from", hp))
+			var done := clampf(1.0 - left / fill, 0.0, 1.0)
+			var at := int(lerpf(from, hp, 1.0 - pow(1.0 - done, HealthBar.seconds("rise_ease_power", 3.0))))
+			bar.play_rise(at, hp, max_hp, maxf(0.0, left - fill), minf(left, fill), true)
+			return
 	bar.play_rise(before, hp, max_hp, 0.0, HealthBar.seconds("heal_rise_seconds", 0.8), false)
 
 

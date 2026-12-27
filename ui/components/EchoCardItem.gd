@@ -127,7 +127,6 @@ var _hit_last_x := 0.0
 var _hit_side := 1.0
 var _hit_strength := 1.0
 var _hp_start := 0.0
-var _hp_low := 0.0
 var _hp_power := 3.0
 
 func _ready() -> void:
@@ -638,9 +637,9 @@ func _settle_hit() -> void:
 		pivot_offset = Vector2.ZERO
 
 
-## The effect hurt this Echo: the bar drops from `hp_before` fast then slower (ease-out power curve) to a little below the real health,
-## then recoils back to it, with one white-fill pulse (alpha up, same hue). The label shows the new health when the drop starts.
-## The drop starts after the hit-stop and the stagger. Reduced motion shows the real health at once.
+## The effect hurt this Echo: the bar drops from `hp_before` fast then slower (ease-out power curve) to the real health and
+## never below it, with one white-fill pulse (alpha up, same hue). The label shows the new health when the drop starts; the
+## colour and the low mark change when the fill arrives (V2-PROG-017). Reduced motion shows the real health at once.
 func play_hp_drop(hp_before: int, order: int = 0) -> void:
 	if StopMarkMotion.reduced or not _has_hp or hp_before <= _hp:
 		_settle_hp()
@@ -655,23 +654,19 @@ func play_hp_drop(hp_before: int, order: int = 0) -> void:
 	var rest := StopMarkMotion.pres(p, "hp_flash_alpha_rest", 0.4)
 	_hp_power = maxf(1.0, StopMarkMotion.pres(p, "hp_drop_ease_power", 3.0))
 	_hp_start = float(hp_before)
-	_hp_low = float(_hp) - StopMarkMotion.pres(p, "hp_drop_recoil_share", 0.03) * float(_max_hp)
 	_show_hp(hp_before)
+	hp_bar.look = hp_before
 	_hp_tween = create_tween().set_parallel(true)
 	_hp_tween.tween_callback(_set_hp_label.bind(_hp)).set_delay(delay)
 	_hp_tween.tween_method(_set_hp_drop, 0.0, 1.0, drop).set_delay(delay)
-	_hp_tween.tween_method(_set_hp_recoil, 0.0, 1.0, StopMarkMotion.pres(p, "hp_drop_recoil_seconds", 0.2)).set_delay(delay + drop)
+	_hp_tween.tween_callback(func() -> void: hp_bar.look = -1.0).set_delay(delay + drop)
 	_hp_tween.tween_property(hp_bar, "flash", peak - rest, flash_half).set_delay(delay)
 	_hp_tween.tween_property(hp_bar, "flash", 0.0, flash_half).set_delay(delay + flash_half)
 	_hp_tween.chain().tween_callback(_settle_hp)
 
 
 func _set_hp_drop(t: float) -> void:
-	hp_bar.value = lerpf(_hp_start, _hp_low, 1.0 - pow(1.0 - t, _hp_power))
-
-
-func _set_hp_recoil(t: float) -> void:
-	hp_bar.value = lerpf(_hp_low, float(_hp), 1.0 - pow(1.0 - t, _hp_power))
+	hp_bar.value = lerpf(_hp_start, float(_hp), 1.0 - pow(1.0 - t, _hp_power))
 
 
 ## The Echo fell in this step (D-27, ACTION-24): the card stays as it was until the health has dropped, then turns into
@@ -711,6 +706,7 @@ func _settle_hp() -> void:
 	hp_bar.flash = 0.0
 	if _has_hp:
 		_show_hp(_hp)
+	hp_bar.look = -1.0
 
 
 func _show_hp(hp: int) -> void:

@@ -578,7 +578,10 @@ theme_override_constants/separation = 8
 [node name="NameLabel" type="Label" parent="RootVBox/Templates/EchoRowTemplate/RowColumn/MetaRow" unique_id=1236477830]
 layout_mode = 2
 size_flags_horizontal = 3
+mouse_filter = 1
 text = "Echo Name"
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="CompanionTag" type="Label" parent="RootVBox/Templates/EchoRowTemplate/RowColumn/MetaRow" unique_id=1236477901]
 visible = false

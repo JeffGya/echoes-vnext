@@ -260,6 +260,8 @@ func on_modal_dismissed(modal_id: StringName) -> void:
 		_inventory_panels.note_discard_modal_closed()
 	_run_moments(_sanctum_string())
 	_run_result_arrival()
+	if modal_id == &"awakening" and _active_overlay != null and _active_overlay.has_method("release_recovery"):
+		_active_overlay.call("release_recovery")
 	if _active_modal_id != modal_id:
 		return
 	_active_modal_id = &""
