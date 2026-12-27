@@ -2598,8 +2598,8 @@ static func _t_c8_round_snapshot_benched_only_while_benched() -> Dictionary:
 	var max_hp := _max_hp(a, 1)
 	# D-162: the out card shows the status word, from the reader the other rows use.
 	_eq(errs, "one out card", rows, [{ "id": _id(a, 1), "name": str(a.flow_ctx.save_data["sanctum"]["roster"][1]["name"]),
-		"hp": max_hp - 30, "max_hp": max_hp, "calling_origin": "", "seat": 1,
-		"emotional_status": EmotionStatusLean.status_of(EchoActor.from_echo(a.flow_ctx.save_data["sanctum"]["roster"][1])) }])
+		"calling_origin": "", "seat": 1, "emotional_status": EmotionStatusLean.status_of(EchoActor.from_echo(a.flow_ctx.save_data["sanctum"]["roster"][1])),
+		"hp": max_hp - 30, "max_hp": max_hp, "out_reason": "stayed" }])
 	return _res(errs)
 
 
@@ -2742,7 +2742,7 @@ static func _t_c8_all_benched_forced_leave() -> Dictionary:
 
 
 ## D-162: the forced-leave rows carry the health the fight bar would show, and a reload gives it back as int.
-## Other leave cards carry none.
+## A player leave carries it too (V2-PROG-017 step 9).
 static func _t_d162_forced_leave_rows_carry_health() -> Dictionary:
 	var errs: Array = []
 	var rt := _rt_second_stop(2, 1)
@@ -2751,23 +2751,23 @@ static func _t_d162_forced_leave_rows_carry_health() -> Dictionary:
 	for i in 2:
 		var max_hp := _max_hp(rt, i)
 		var hp := max_hp - _lost(rt, i)
-		want.append([hp, hp, max_hp])
-	_eq(errs, "fixture: an Echo is hurt", want[0][0] < want[0][2], true)
+		want.append([hp, max_hp])
+	_eq(errs, "fixture: an Echo is hurt", want[0][0] < want[0][1], true)
 	_eq(errs, "live card", _row_health(rt.flow_ctx.last_snapshot["data"]), want)
 	rt.flow_ctx.save_data["flow"]["pending_result"] = JSON.parse_string(JSON.stringify(PendingResultService.read(rt.flow_ctx.save_data)))
 	var replay: Dictionary = PendingResultService.build_snapshot(rt.flow_ctx, 9)["data"]
 	_eq(errs, "replayed card", _row_health(replay), want)
 	for row: Dictionary in replay["actors"]:
-		for key: String in ["hp", "current_hp", "max_hp"]:
+		for key: String in ["hp", "max_hp"]:
 			_eq(errs, "replayed %s is int" % key, typeof(row.get(key)), TYPE_INT)
 	var leave: Dictionary = VentureResolveSnapshotBuilder.build_scout_return_snapshot(_rt_out_mixed().flow_ctx, 6)["data"]
-	_eq(errs, "a player leave card has no health", (leave["actors"] as Array).any(func(a: Dictionary) -> bool: return a.has("hp")), false)
+	_eq(errs, "a player leave card has health", (leave["actors"] as Array).all(func(a: Dictionary) -> bool: return a.has("hp")), true)
 	return _res(errs)
 
 
 static func _row_health(card_data: Dictionary) -> Array:
 	return (card_data.get("actors", []) as Array).map(func(a: Dictionary) -> Array:
-		return [a.get("hp"), a.get("current_hp"), a.get("max_hp")])
+		return [a.get("hp"), a.get("max_hp")])
 
 
 static func _out_ids(card_data: Dictionary) -> Array:
@@ -2818,7 +2818,7 @@ static func _t_d3b1_victory_card_adds_the_benched_echo_out_row() -> Dictionary:
 		if str(a["id"]) == _id(rt, 0):
 			var keys: Array = a.keys()
 			keys.sort()
-			_eq(errs, "added row fields", keys, ["calling_origin", "emotional_status", "id", "name", "out"])
+			_eq(errs, "added row fields", keys, ["calling_origin", "emotional_status", "health_low", "hp", "id", "max_hp", "name", "out", "out_reason"])
 		else:
 			_eq(errs, "fighter %s has no out key" % str(a["id"]), a.has("out"), false)
 	_eq(errs, "fighters unchanged: two echo rows with a faction", (card["actors"] as Array).filter(

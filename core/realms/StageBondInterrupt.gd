@@ -382,9 +382,16 @@ static func bench(explore_map: Dictionary, save_data: Dictionary, echo_id: Strin
 	return party_is_out(save_data, { "explore_map": explore_map })
 
 
+## The health fields of an Echo that is Out, with why: "fell" (until the Sanctum) wins over "stayed" (this path).
+static func out_view(echo: Dictionary, health_cfg: Dictionary) -> Dictionary:
+	var view := HealthService.view(echo, health_cfg)
+	view["out_reason"] = view.get("out_reason", "stayed")
+	return view
+
+
 ## The out cards of the fight bar (D-54): one row per party Echo that is Out and has no seat. `seat` is its index in the
-## party order. Health is the value she would start the fight with.
-static func benched_cards(save_data: Dictionary, stage: Dictionary, seated: Array = []) -> Array:
+## party order. Health is the value she would start the fight with; `out_reason` is "fell" or "stayed".
+static func benched_cards(save_data: Dictionary, stage: Dictionary, health_cfg: Dictionary, seated: Array = []) -> Array:
 	var ids := out_in_stage(save_data, stage, seated)
 	if ids.is_empty():
 		return []
@@ -395,15 +402,16 @@ static func benched_cards(save_data: Dictionary, stage: Dictionary, seated: Arra
 		if not ids.has(id):
 			continue
 		var actor := EchoActor.from_echo(e_v)
-		out.append({ "id": id, "name": str(actor.get("name", "")), "hp": HealthService.current_of(e_v), "max_hp": HealthService.max_of(e_v),
-			"calling_origin": str(actor.get("calling_origin", "")), "seat": party_ids.find(id),
-			"emotional_status": EmotionStatusLean.status_of(actor) })
+		var card := { "id": id, "name": str(actor.get("name", "")), "calling_origin": str(actor.get("calling_origin", "")),
+			"seat": party_ids.find(id), "emotional_status": EmotionStatusLean.status_of(actor) }
+		card.merge(out_view(e_v, health_cfg))
+		out.append(card)
 	return out
 
 
-## The party Echoes that are Out and have no seat as Resolve actor rows (D-110): the four fields of the party preview row. A Resolve
+## The party Echoes that are Out and have no seat as Resolve actor rows (D-110): the four fields of the party preview row and `out_view`. A Resolve
 ## card builder marks them "out" with `ResolveSnapshotBuilder.add_out_marks`. Party order; [] for a stage with no bench.
-static func benched_out_rows(save_data: Dictionary, stage: Dictionary, seated: Array = []) -> Array:
+static func benched_out_rows(save_data: Dictionary, stage: Dictionary, health_cfg: Dictionary, seated: Array = []) -> Array:
 	var ids := out_in_stage(save_data, stage, seated)
 	var rows: Array = []
 	if ids.is_empty():
@@ -412,8 +420,10 @@ static func benched_out_rows(save_data: Dictionary, stage: Dictionary, seated: A
 		if not ids.has(str((e_v as Dictionary).get("id", ""))):
 			continue
 		var actor := EchoActor.from_echo(e_v)
-		rows.append({ "id": str(actor.get("id", "")), "name": str(actor.get("name", "")),
-			"calling_origin": str(actor.get("calling_origin", "")), "emotional_status": EmotionStatusLean.status_of(actor) })
+		var row := { "id": str(actor.get("id", "")), "name": str(actor.get("name", "")),
+			"calling_origin": str(actor.get("calling_origin", "")), "emotional_status": EmotionStatusLean.status_of(actor) }
+		row.merge(out_view(e_v, health_cfg))
+		rows.append(row)
 	return rows
 
 

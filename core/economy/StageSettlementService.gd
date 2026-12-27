@@ -287,7 +287,7 @@ func _echo_home(realm_model: Dictionary, reward_cfg: Dictionary,
 		var lost_ids := ActiveStageService.lost_echo_ids_with(flow_ctx, ectx.actors)
 		# An Echo that is Out is not an actor but counts as home (D-41), unless she fell in this stage. The branch below reads
 		# the party, so it counts her already.
-		for card: Dictionary in StageBondInterruptScript.benched_out_rows(flow_ctx.save_data, RealmService.selected_stage(flow_ctx), ectx.actors):
+		for card: Dictionary in StageBondInterruptScript.benched_out_rows(flow_ctx.save_data, RealmService.selected_stage(flow_ctx), {}, ectx.actors):
 			tally["started"] = int(tally["started"]) + 1
 			tally["alive"] = int(tally["alive"]) + (0 if lost_ids.has(card["id"]) else 1)
 	else:

@@ -123,6 +123,7 @@ static func _build_echo_detail_roster(
 		var lines: Array = BondService.left_behind_lines(bonds, str(echo.get("id", "")), roster)
 		if not lines.is_empty():
 			detail["left_behind_lines"] = lines
+		detail.merge(HealthService.view(echo, cfg_data.get("sanctum", {}).get("health", {})))
 		out.append(detail)
 	return out
 

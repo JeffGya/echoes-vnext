@@ -42,6 +42,11 @@ static func register(runner: CoreTestRunner) -> void:
 		"a_fighter_who_is_not_in_the_roster_is_skipped",
 		"the_return_from_a_result_writes_the_file",
 		"pay_counts_a_stayer_with_the_name_of_a_fallen_echo",
+		"health_fields_exist_only_while_they_mean_something",
+		"every_screen_gets_health_and_the_low_flag",
+		"every_screen_says_why_she_is_out",
+		"the_fight_flags_low_health_on_both_sides",
+		"the_result_card_shows_the_health_she_keeps",
 	]:
 		runner.register_test("health/" + name, Callable(HealthTests, "_t_" + name))
 
@@ -784,3 +789,111 @@ static func _party_echo(rt: FlowRuntime, index: int) -> Dictionary:
 ## Runs the real encounter setup and returns { echo_id: health at spawn }.
 static func _spawn_health(rt: FlowRuntime) -> Dictionary:
 	return StageHazardCombatTests._enter(rt)["hp"]
+
+
+# ---- Step 9: health on every screen ----
+
+static func _t_health_fields_exist_only_while_they_mean_something() -> Dictionary:
+	var errs: Array = []
+	var cfg := _cfg()
+	_eq(errs, "full", HealthService.view(_echo(), cfg), { "hp": 120, "max_hp": 120 })
+	_eq(errs, "35 percent is not low", HealthService.view(_echo(78), cfg), { "hp": 42, "max_hp": 120 })
+	_eq(errs, "one point less is low", HealthService.view(_echo(79), cfg), { "hp": 41, "max_hp": 120, "health_low": true })
+	var fallen := _echo()
+	HealthService.apply_fall(fallen, { "fallen_share": 0.1 })
+	_eq(errs, "fallen", HealthService.view(fallen, cfg), { "hp": 12, "max_hp": 120, "health_low": true, "out_reason": "fell" })
+	_eq(errs, "0 is not low", HealthService.is_low(0, 120, cfg), false)
+	return _result(errs)
+
+
+## The health fields of the row called `name`.
+static func _row_health(rows: Array, name: String) -> Dictionary:
+	for row: Dictionary in rows:
+		if str(row.get("name", "")) == name:
+			var out: Dictionary = {}
+			for key: String in ["hp", "max_hp", "health_low", "out_reason", "benched"]:
+				if row.has(key):
+					out[key] = row[key]
+			return out
+	return { "missing": name }
+
+
+## { screen: rows } of the five screens with a party list outside a fight.
+static func _screens(rt: FlowRuntime) -> Dictionary:
+	var out: Dictionary = {}
+	for row: Array in [[FlowStateIds.STAGE_MAP, "party_preview"], [FlowStateIds.STAGE, "party_preview"], [FlowStateIds.STAGE_EXPLORE, "party_preview"],
+			[FlowStateIds.ECHO_PARTY, "echoes"], [FlowStateIds.SANCTUM, "echo_detail_roster"]]:
+		rt.flow_machine.transition(str(row[0]), rt.flow_ctx, rt.logger, 0, "test.screen")
+		var snap := rt.flow_ctx.last_snapshot
+		out[row[0]] = (snap["data"] as Dictionary).get(row[1], []) if str(snap.get("type", "")) == str(row[0]) else []
+	return out
+
+
+static func _t_every_screen_gets_health_and_the_low_flag() -> Dictionary:
+	var errs: Array = []
+	var rt := _party_runtime()
+	var low := _party_echo(rt, 0)
+	var well := _party_echo(rt, 1)
+	var max_hp := HealthService.max_of(low)
+	HealthService.lose(low, max_hp - 3)
+	HealthService.lose(well, 1)
+	var screens := _screens(rt)
+	for screen: String in screens:
+		_eq(errs, screen + ": low", _row_health(screens[screen], str(low["name"])), { "hp": 3, "max_hp": max_hp, "health_low": true })
+		_eq(errs, screen + ": one point down", _row_health(screens[screen], str(well["name"])), { "hp": HealthService.max_of(well) - 1, "max_hp": HealthService.max_of(well) })
+	return _result(errs)
+
+
+static func _t_every_screen_says_why_she_is_out() -> Dictionary:
+	var errs: Array = []
+	var rt := _party_runtime()
+	var fell := _party_echo(rt, 0)
+	var stayed := _party_echo(rt, 1)
+	HealthService.apply_fall(fell, _cfg())
+	for to: String in [FlowStateIds.STAGE_MAP, FlowStateIds.STAGE]:
+		rt.flow_machine.transition(to, rt.flow_ctx, rt.logger, 0, "test.screen")
+		_eq(errs, to + ": fell", _row_health(rt.flow_ctx.last_snapshot["data"]["party_preview"], str(fell["name"])).get("out_reason"), "fell")
+	rt.flow_machine.transition(FlowStateIds.STAGE_EXPLORE, rt.flow_ctx, rt.logger, 0, "test.screen")
+	var stage := RealmService.selected_stage(rt.flow_ctx)
+	stage["explore_map"][OutScript.BENCH_KEY] = [str(fell["id"]), str(stayed["id"])]
+	RealmService.write_stage_back(rt.flow_ctx, stage)
+	var path: Array = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)["data"]["party_preview"]
+	_eq(errs, "path: a fall wins over staying", [_row_health(path, str(fell["name"])).get("out_reason"), _row_health(path, str(fell["name"])).get("benched")], ["fell", true])
+	_eq(errs, "path: stayed", [_row_health(path, str(stayed["name"])).get("out_reason"), _row_health(path, str(stayed["name"])).get("benched")], ["stayed", true])
+	var home: Array = VentureResolveSnapshotBuilder.build_scout_return_snapshot(rt.flow_ctx, 1)["data"]["actors"]
+	_eq(errs, "the way home: both reasons", [_row_health(home, str(fell["name"])).get("out_reason"), _row_health(home, str(stayed["name"])).get("out_reason")], ["fell", "stayed"])
+	_eq(errs, "the way home: each has a bar", home.all(func(r: Dictionary) -> bool: return r.has("hp") and r.has("max_hp")), true)
+	return _result(errs)
+
+
+static func _t_the_fight_flags_low_health_on_both_sides() -> Dictionary:
+	var errs: Array = []
+	var rt := _fight("flags")
+	var foe: Dictionary = _fighters(rt, "enemy")[0]
+	foe["current_hp"] = 1
+	foe["stats"]["max_hp"] = 100
+	_fighters(rt)[0]["current_hp"] = 1
+	_kill(_fighters(rt)[1])
+	var rows: Array = EncounterSnapshotBuilder.build_round_snapshot(rt.flow_ctx, 1)["data"]["actors"]
+	var flag := func(id: String) -> Array:
+		var row: Dictionary = rows.filter(func(r: Dictionary) -> bool: return r["id"] == id)[0]
+		return [row["hp"], row.has("health_low"), row.has("out_reason")]
+	_eq(errs, "an enemy", flag.call(str(foe["id"])), [1, true, false])
+	_eq(errs, "an Echo", flag.call(str(_fighters(rt)[0]["id"])), [1, true, false])
+	_eq(errs, "she fell: 0 while the fight is shown", flag.call(str(_fighters(rt)[1]["id"])), [0, false, false])
+	_eq(errs, "unhurt", flag.call(str(_fighters(rt)[2]["id"]))[1], false)
+	return _result(errs)
+
+
+## The fight showed 0. The card shows the 10 percent she keeps.
+static func _t_the_result_card_shows_the_health_she_keeps() -> Dictionary:
+	var errs: Array = []
+	var rt := _fight("card")
+	_win(rt, [0])
+	var rows: Array = rt.flow_ctx.last_snapshot["data"]["actors"]
+	var fell := _party_echo(rt, 0)
+	_eq(errs, "fixture: the result card", str(rt.flow_ctx.last_snapshot["type"]), FlowStateIds.RESOLVE)
+	_eq(errs, "she fell", _row_health(rows, str(fell["name"])), { "hp": HealthService.max_of(fell) / 10, "max_hp": HealthService.max_of(fell), "health_low": true, "out_reason": "fell" })
+	var other := _party_echo(rt, 1)
+	_eq(errs, "another fighter", _row_health(rows, str(other["name"]))["hp"], HealthService.current_of(other))
+	return _result(errs)

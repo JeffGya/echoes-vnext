@@ -46,6 +46,21 @@ static func low_share(cfg: Dictionary) -> float:
 	return clampf(float(cfg.get("low_share", 0.35)), 0.0, 1.0)
 
 
+## True below the low share, and never for 0 health: a fallen fighter has her own look.
+static func is_low(health: int, max_hp: int, cfg: Dictionary) -> bool:
+	return health > 0 and health * 100 < roundi(low_share(cfg) * 100.0) * max_hp
+
+
+## The health fields of one roster Echo in a snapshot: hp, max_hp, and only when true health_low and out_reason "fell".
+static func view(echo: Dictionary, cfg: Dictionary) -> Dictionary:
+	var out := { "hp": current_of(echo), "max_hp": max_of(echo) }
+	if is_low(out["hp"], out["max_hp"], cfg):
+		out["health_low"] = true
+	if is_fallen(echo):
+		out["out_reason"] = "fell"
+	return out
+
+
 ## Lowers health, never below 1. Returns the points lost.
 static func lose(echo: Dictionary, amount: int) -> int:
 	return -_set_current(echo, current_of(echo) - maxi(0, amount))
