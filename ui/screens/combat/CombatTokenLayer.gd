@@ -295,7 +295,8 @@ func _draw() -> void:
 		var damage_text: String = str(tok.get("damage_text", ""))
 		if not damage_text.is_empty():
 			draw_string(
-				font,
+				# The health bar's own font (D-35).
+				_THEME.get_font(&"font", &"HealthBarValue"),
 				Vector2(pos.x - extent, pos.y - extent - 16.0),
 				damage_text,
 				HORIZONTAL_ALIGNMENT_CENTER,

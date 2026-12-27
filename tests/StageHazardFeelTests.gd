@@ -744,8 +744,9 @@ static func _t_number_look() -> Dictionary:
 		return { "ok": false, "error": "fill %s stroke %s (wanted ff8d79 and 2b1f1c from the theme)" % [fill, stroke] }
 	if text != "\u22123" or text.unicode_at(0) != 0x2212:
 		return { "ok": false, "error": "the text must be a true minus and the amount, got '%s'" % text }
-	if font == null or not font.resource_path.ends_with("Spectral-Bold.ttf") or not font.has_char(0x2212):
-		return { "ok": false, "error": "the number must use Spectral Bold, which has the minus glyph" }
+	var bar_font := EmotionPresentation.LIVING_TREE_THEME.get_font(&"font", &"HealthBarValue")
+	if font == null or font != bar_font or not font.has_char(0x2212):
+		return { "ok": false, "error": "the number must use the health bar's font (D-35), which has the minus glyph" }
 	return { "ok": outline == 6, "error": "outline at 720 must be 6 with the test values, got %d" % outline }
 
 
