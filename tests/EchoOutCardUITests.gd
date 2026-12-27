@@ -11,6 +11,7 @@ const DROPS := [4.0, 5.0, 7.0]
 
 
 static func register(runner: CoreTestRunner) -> void:
+	runner.register_test("out_card_ui/bar_low_line_is_the_data_low_share", Callable(EchoOutCardUITests, "_t_low_line"))
 	runner.register_test("out_card_ui/path_out_card_look_and_size_three_sizes", Callable(EchoOutCardUITests, "_t_path_look"))
 	runner.register_test("out_card_ui/path_out_card_tags_hidden_pill_word_no_hue_only_cue", Callable(EchoOutCardUITests, "_t_tags_and_cue"))
 	runner.register_test("out_card_ui/path_out_card_tap_and_enter_open_the_popover", Callable(EchoOutCardUITests, "_t_popover"))
@@ -98,7 +99,7 @@ static func _t_path_look() -> Dictionary:
 		var gold := (plain.get_theme_stylebox("panel") as StyleBoxFlat).border_color
 		if edge.is_equal_approx(gold) or edge.get_luminance() > 0.3:
 			return StageStopUITests._fail(m, "at %s: the Out edge must be ink, not the card gold: %s %s" % [str(size), str(edge), str(gold)])
-		if not is_equal_approx(out.hp_bar.self_modulate.a, 0.7) or not is_equal_approx(plain.hp_bar.self_modulate.a, 1.0) or out.hp_bar.modulate.a < 1.0:
+		if not is_equal_approx(_art_alpha(out), 0.7) or not is_equal_approx(_art_alpha(plain), 1.0) or out.hp_bar.modulate.a < 1.0:
 			return StageStopUITests._fail(m, "at %s: Out health must be dim (0.7), others full" % str(size))
 		var portrait := out.get_node("%PortraitPanel") as ColorRect
 		var plain_portrait := plain.get_node("%PortraitPanel") as ColorRect
@@ -194,7 +195,7 @@ static func _t_back() -> Dictionary:
 	StageStopUITests._settle_layout(shell)
 	var card := _card(shell, "e1")
 	var ok: bool = card.pill_kind == "" and not (card.get_node("%OutPill") as Control).visible and card.theme_type_variation == &"" \
-		and absf(card.position.y) < 0.01 and is_equal_approx(card.hp_bar.self_modulate.a, 1.0) \
+		and absf(card.position.y) < 0.01 and is_equal_approx(_art_alpha(card), 1.0) \
 		and (card.get_node("%PortraitPanel") as ColorRect).color.is_equal_approx(_card(shell, "e0").get_node("%PortraitPanel").color) \
 		and (card.get_node("%BondTags") as Control).visible
 	m[0].free()
@@ -261,7 +262,7 @@ static func _t_dark_name_hp() -> Dictionary:
 	var m := _shell(Vector2(1280, 720), _path_snap(-1))
 	var card := _card(m[1], "e0")
 	var name_label := card.get_node("%NameLabel") as Label
-	var hp_label := card.get_node("%HpLabel") as Label
+	var hp_label := card.hp_label
 	var theme: Theme = EmotionPresentation.LIVING_TREE_THEME
 	var cream: Color = theme.get_color(&"font_color", &"RealmModalBody")
 	var ink: Color = theme.get_color(&"font_color", &"Label")
@@ -274,15 +275,11 @@ static func _t_dark_name_hp() -> Dictionary:
 			card.setup_spirit(actor, "")
 		if name_label.get_theme_color("font_color") != cream or ResolveBondUITests._contrast(cream, backs[promote]) < 4.5:
 			return StageStopUITests._fail(m, "%s: the name must be cream and readable" % promote)
-		# The empty part must be opaque: the card is see-through and the board behind it changes.
-		var empty: Color = (card.hp_bar.get_theme_stylebox("background") as StyleBoxFlat).bg_color
-		var fill: Color = (card.hp_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color
-		var filled := empty.lerp(Color(fill, 1.0), fill.a)
-		var hp_ink := hp_label.get_theme_color("font_color")
-		if empty.a < 1.0 or hp_ink != ink or ResolveBondUITests._contrast(hp_ink, empty) < 4.5 or ResolveBondUITests._contrast(hp_ink, filled) < 4.5:
-			return StageStopUITests._fail(m, "%s: the health text must be readable on both parts of the bar" % promote)
+		# The number is cream with an ink outline on the painted bar of every card.
+		if not _reads(hp_label):
+			return StageStopUITests._fail(m, "%s: the health text must be readable on the bar" % promote)
 		card.setup(actor)
-		if name_label.get_theme_color("font_color") != ink or hp_label.get_theme_color("font_color") != ink or card.hp_bar.has_theme_stylebox_override("background"):
+		if name_label.get_theme_color("font_color") != ink or not _reads(hp_label):
 			return StageStopUITests._fail(m, "after %s, the party card must look as before" % promote)
 	m[0].free()
 	return { "ok": true, "error": "" }
@@ -458,29 +455,37 @@ static func _t_abandon_refresh() -> Dictionary:
 	return { "ok": ok, "error": "the shell must draw the Out card from the dispatched snapshot" }
 
 
-## D-162: the Out card is dimmed, but its health text reads on both parts of the bar. Every alpha that reaches
-## the bar and the text is composited, over the worst backdrops (black and white behind the see-through card).
+## The bar turns red and shows the mark below the same share as core (data.sanctum.health.low_share, D-08, D-26).
+static func _t_low_line() -> Dictionary:
+	var cs := ConfigService.new()
+	if not cs.load_balance():
+		return { "ok": false, "error": "could not load balance.json" }
+	var want := roundi(HealthService.low_share(ConfigService.get_health_cfg(cs)) * 100.0)
+	var got := EmotionPresentation.LIVING_TREE_THEME.get_constant(&"low_percent", &"HealthBar")
+	return { "ok": got == want, "error": "theme HealthBar/low_percent %d, data %d" % [got, want] }
+
+
+## D-162: the Out card dims the painted bar only; the number and its outline stay at full strength.
 static func _t_out_hp_contrast() -> Dictionary:
 	var m := _shell(Vector2(1280, 720), _path_snap(1))
 	var out := _card(m[1], "e1")
-	var panel := (out.get_theme_stylebox("panel") as StyleBoxFlat).bg_color
-	var back := (out.hp_bar.get_theme_stylebox("background") as StyleBoxFlat).bg_color
-	var fill := (out.hp_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color
-	var ink := out.hp_label.get_theme_color("font_color")
-	var bar_alpha := out.hp_bar.modulate.a * out.hp_bar.self_modulate.a
 	var text_alpha := out.hp_bar.modulate.a * out.hp_label.modulate.a * out.hp_label.self_modulate.a
-	if bar_alpha > 0.71:
-		return StageStopUITests._fail(m, "the Out bar must stay dimmed, alpha %s" % str(bar_alpha))
-	for behind: Color in [Color.BLACK, Color.WHITE]:
-		var card := behind.lerp(Color(panel, 1.0), panel.a)
-		var empty := card.lerp(Color(back, 1.0), back.a * bar_alpha)
-		var filled := empty.lerp(Color(fill, 1.0), fill.a * bar_alpha)
-		for part: Color in [empty, filled]:
-			var shown := part.lerp(Color(ink, 1.0), ink.a * text_alpha)
-			if ResolveBondUITests._contrast(shown, part) < 4.5:
-				return StageStopUITests._fail(m, "health text %.2f over %s" % [ResolveBondUITests._contrast(shown, part), str(behind)])
+	if _art_alpha(out) > 0.71:
+		return StageStopUITests._fail(m, "the Out bar must stay dimmed, alpha %s" % str(_art_alpha(out)))
+	if text_alpha < 1.0 or not _reads(out.hp_label):
+		return StageStopUITests._fail(m, "the health text of the Out card must stay at full strength")
 	m[0].free()
 	return { "ok": true }
+
+
+static func _art_alpha(card: EchoCardItem) -> float:
+	return (card.hp_bar.get_node("%Art") as Control).modulate.a
+
+
+## The health number reads on any part of the bar: it carries its own outline.
+static func _reads(label: Label) -> bool:
+	return label.get_theme_constant("outline_size") >= 4 \
+		and ResolveBondUITests._contrast(label.get_theme_color("font_color"), label.get_theme_color("font_outline_color")) >= 4.5
 
 
 ## D-162: the fight's benched row carries the status word, the forced-leave rows carry health.

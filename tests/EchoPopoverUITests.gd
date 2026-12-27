@@ -843,24 +843,18 @@ static func _t_chip_shared() -> Dictionary:
 	return { "ok": ok, "error": "BondRow and the drawer row must instance LeftBehindChip.tscn" }
 
 
-## D-162: the popover bar is the card's grey bar, and "HP n/m" reads on the filled and the empty part.
+## D-162: the popover bar is the card's bar: the same component, the same number.
 static func _t_grey_bar() -> Dictionary:
 	var m := _shell(Vector2(1280, 720), _snap())
 	var shell := m[1] as RealmShell
 	var card := _card(shell, "e0")
 	card.card_pressed.emit("e0")
-	var bar := _pop(shell).get_node("%HpBar") as ProgressBar
-	var label := _pop(shell).get_node("%HpLabel") as Label
-	var back := (bar.get_theme_stylebox("background") as StyleBoxFlat).bg_color
-	var fill := (bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color
-	var card_fill := (card.hp_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color
-	var want_back := (load("res://ui/components/EchoCardDarkHpBack.tres") as StyleBoxFlat).bg_color
-	if back != want_back or fill != card_fill or bar.fill_mode != card.hp_bar.fill_mode or label.get_theme_font("font") != card.hp_label.get_theme_font("font"):
-		return StageStopUITests._fail(m, "the popover bar must look as the card bar: back %s fill %s" % [str(back), str(fill)])
-	var ink := label.get_theme_color("font_color")
-	var filled := back.lerp(Color(fill, 1.0), fill.a)
-	if back.a < 1.0 or ResolveBondUITests._contrast(ink, back) < 4.5 or ResolveBondUITests._contrast(ink, filled) < 4.5:
-		return StageStopUITests._fail(m, "health text contrast %.2f on empty, %.2f on filled" % [ResolveBondUITests._contrast(ink, back), ResolveBondUITests._contrast(ink, filled)])
+	var bar := _pop(shell).get_node("%HpBar") as HealthBar
+	if bar == null or bar.scene_file_path != card.hp_bar.scene_file_path or bar.fill_mode != card.hp_bar.fill_mode \
+			or bar.label.theme_type_variation != card.hp_label.theme_type_variation:
+		return StageStopUITests._fail(m, "the popover bar must be the card's bar")
+	if not EchoOutCardUITests._reads(bar.label):
+		return StageStopUITests._fail(m, "the popover health text must be readable")
 	m[0].free()
 	return { "ok": true }
 

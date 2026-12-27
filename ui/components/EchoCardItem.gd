@@ -28,15 +28,12 @@ const _SPIRIT_PANEL_STYLE: StyleBox = preload("res://ui/components/EchoCardSpiri
 # Mist Blue accent border applied only to the combat RECRUITED_ALLY slot. Authored declaratively
 # as a standalone StyleBox resource; script only toggles it on for the ally variant.
 const _ALLY_PANEL_STYLE: StyleBox = preload("res://ui/components/EchoCardAllyAccent.tres")
-# The empty health bar of those two cards: the colour a plain card shows, but opaque, so the board behind cannot darken it.
-const _DARK_HP_BACK: StyleBox = preload("res://ui/components/EchoCardDarkHpBack.tres")
 # The waiting ring takes its colour here (D-65): gold on an Echo card, ink on the parchment party card.
 const _WAIT_GOLD := Color(0.831, 0.686, 0.216, 1.0)
 const _WAIT_INK := Color(0.239, 0.157, 0.09, 1.0)
 
-@onready var hp_bar: ProgressBar     = %HpBar
-@onready var hp_label: Label         = %HpLabel
-@onready var _fill: StyleBoxFlat     = hp_bar.get_theme_stylebox("fill") as StyleBoxFlat
+@onready var hp_bar: HealthBar       = %HpBar
+@onready var hp_label: Label         = hp_bar.label
 @onready var portrait_label: Label   = %PortraitLabel
 @onready var name_label: Label       = %NameLabel
 @onready var status_label: Label     = %StatusLabel
@@ -129,8 +126,6 @@ var _hit_strength := 1.0
 var _hp_start := 0.0
 var _hp_low := 0.0
 var _hp_power := 3.0
-# The fill alpha the scene authors (white at 40 percent). Settle returns to it exactly.
-@onready var _fill_rest: float = _fill.bg_color.a
 
 func _ready() -> void:
 	focus_exited.connect(queue_redraw)
@@ -366,8 +361,9 @@ func set_pill(kind: String) -> void:
 		_help_pill_name_label.text = _help_pill_label.text
 	theme_type_variation = &"EchoCardOut" if out else &""
 	_portrait.color = _out_portrait_color() if out else _portrait_rest
-	# self_modulate dims the bar only: the health text stays full ink, so it keeps its contrast (D-162).
-	hp_bar.self_modulate.a = _OUT_HP_ALPHA if out else 1.0
+	# Dims the painted bar only: the health text stays at full strength, so it keeps its contrast (D-162).
+	hp_bar.art_alpha = _OUT_HP_ALPHA if out else 1.0
+	hp_bar.show_low_mark = not out
 	if out:
 		_out_pill_label.text = StageWhyText.text("ui", "pill_out")
 	accessibility_name = _out_accessible_name()
@@ -659,8 +655,8 @@ func play_hp_drop(hp_before: int, order: int = 0) -> void:
 	_hp_tween.tween_callback(_set_hp_label.bind(_hp)).set_delay(delay)
 	_hp_tween.tween_method(_set_hp_drop, 0.0, 1.0, drop).set_delay(delay)
 	_hp_tween.tween_method(_set_hp_recoil, 0.0, 1.0, StopMarkMotion.pres(p, "hp_drop_recoil_seconds", 0.2)).set_delay(delay + drop)
-	_hp_tween.tween_property(_fill, "bg_color:a", peak, flash_half).set_delay(delay)
-	_hp_tween.tween_property(_fill, "bg_color:a", rest, flash_half).set_delay(delay + flash_half)
+	_hp_tween.tween_property(hp_bar, "flash", peak - rest, flash_half).set_delay(delay)
+	_hp_tween.tween_property(hp_bar, "flash", 0.0, flash_half).set_delay(delay + flash_half)
 	_hp_tween.chain().tween_callback(_settle_hp)
 
 
@@ -687,7 +683,7 @@ func settle_feedback() -> void:
 
 func _settle_hp() -> void:
 	_kill(_hp_tween)
-	_fill.bg_color.a = _fill_rest
+	hp_bar.flash = 0.0
 	if _has_hp:
 		_show_hp(_hp)
 
@@ -710,10 +706,6 @@ func _show_status(status: String) -> void:
 func _apply_card_colours() -> void:
 	_on_dark = has_theme_stylebox_override("panel")
 	name_label.theme_type_variation = &"RealmModalBody" if _on_dark else &""
-	if _on_dark:
-		hp_bar.add_theme_stylebox_override("background", _DARK_HP_BACK)
-	else:
-		hp_bar.remove_theme_stylebox_override("background")
 	if _status != "":
 		_show_status(_status)
 

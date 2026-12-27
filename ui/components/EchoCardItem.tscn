@@ -8,7 +8,7 @@
 [ext_resource type="Texture2D" path="res://assets/ui/path_icons/icon_seat.svg" id="6_seat"]
 [ext_resource type="Texture2D" path="res://assets/ui/path_icons/icon_bond_friend.svg" id="7_friend"]
 [ext_resource type="Texture2D" path="res://assets/ui/path_icons/icon_bond_rival.svg" id="8_rival"]
-[ext_resource type="StyleBox" path="res://ui/components/EchoCardHpFill.tres" id="9_hpfill"]
+[ext_resource type="PackedScene" path="res://ui/components/HealthBar.tscn" id="9_hpbar"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_token"]
 bg_color = Color(0.2, 0.45, 0.9, 1)
@@ -131,28 +131,9 @@ size_flags_horizontal = 3
 alignment = 1
 theme_override_constants/separation = 1
 
-[node name="HpBar" type="ProgressBar" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol" unique_id=334035574]
+[node name="HpBar" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol" unique_id=334035574 instance=ExtResource("9_hpbar")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 20)
 layout_mode = 2
-mouse_filter = 2
-theme_override_styles/fill = ExtResource("9_hpfill")
-value = 100.0
-show_percentage = false
-
-[node name="HpLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol/HpBar" unique_id=1121921990]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_fonts/font = ExtResource("2_gnycu")
-theme_override_font_sizes/font_size = 14
-text = "HP 128/128"
-horizontal_alignment = 1
-vertical_alignment = 1
 
 [node name="PartyLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol"]
 unique_name_in_owner = true

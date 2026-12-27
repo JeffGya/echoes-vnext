@@ -31,9 +31,12 @@ void fragment() {
 	float aa = max(fwidth(point.x), 1.0);
 	// Read the horizontal paint at native scale and sample the ink separately.
 	float u = 64.0 + mod(point.x, 1280.0);
-	vec4 paint = texture(TEXTURE, vec2(u / 1400.0, y));
+	// Gradients from the position, not from u: u wraps, and a mip chosen from the jump draws a dark line.
+	vec2 gx = vec2(dFdx(point.x) / 1400.0, dFdx(y));
+	vec2 gy = vec2(dFdy(point.x) / 1400.0, dFdy(y));
+	vec4 paint = textureGrad(TEXTURE, vec2(u / 1400.0, y), gx, gy);
 	float ink_x = clamp((point.x - tip) / ink, -1.0, 0.0);
-	vec4 line = texture(TEXTURE, vec2((1399.5 + 14.0 * ink_x) / 1400.0, y));
+	vec4 line = textureGrad(TEXTURE, vec2((1399.5 + 14.0 * ink_x) / 1400.0, y), gx, gy);
 	float band = smoothstep(tip - ink - aa, tip - ink + aa, point.x);
 	band *= 1.0 - smoothstep(0.975, 1.0, fraction);
 	vec4 color = mix(paint, line, band);

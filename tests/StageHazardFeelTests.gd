@@ -1074,18 +1074,15 @@ static func _t_weight_sort_wins() -> Dictionary:
 	return { "ok": ok, "error": report }
 
 
-## The bar fill is white at 40 percent from the scene; a pulse only moves its alpha.
-static func _fill_color(card: EchoCardItem) -> Color:
-	return (card.hp_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color
-
-
+## A pulse only brightens the fill. At rest the fill has the colour of its health.
 static func _at_rest(card: EchoCardItem) -> bool:
-	return _fill_color(card) == Color(1, 1, 1, 0.4) and card.hp_bar.modulate == Color.WHITE and card.hp_label.modulate == Color.WHITE
+	return card.hp_bar.flash == 0.0 and card.hp_bar.fill.self_modulate.is_equal_approx(card.hp_bar.tint()) \
+		and card.hp_bar.modulate == Color.WHITE and card.hp_label.modulate == Color.WHITE
 
 
-# D-116: one pulse of the fill alpha, 0.4 up to the peak and back to the rest value; the hue stays white, the bar and the label
-# keep modulate white, an unhurt card keeps its own fill. Test values: peak 0.9, rest 0.5, 0.3 s long.
-# Mutations: alpha never rises; tint the hue; drop the rest restore in _settle_hp; brighten the bar (label follows); misspell the peak key.
+# D-116: one pulse brightens the fill by (peak - rest) and returns. An unhurt card does not change, and the bar and
+# the label keep modulate white. Test values: peak 0.9, rest 0.5, 0.3 s long.
+# Mutations: the flash never rises; drop the reset in _settle_hp; brighten the bar (label follows); misspell the peak key.
 static func _t_flash() -> Dictionary:
 	var m := _hshell(2, [_row("e0", 10, 7)])
 	_plan_and_fire(m)
@@ -1093,16 +1090,17 @@ static func _t_flash() -> Dictionary:
 	var other := _cards(m)[1] as EchoCardItem
 	var tw := _hp_tween(card)
 	tw.custom_step(0.05 + 0.15)
-	var c := _fill_color(card)
-	var ok: bool = _near(c.a, 0.9, 0.001) and c.r == 1.0 and c.g == 1.0 and c.b == 1.0
+	var peak := card.hp_bar.flash
+	var ok: bool = _near(peak, 0.4, 0.001) \
+		and card.hp_bar.fill.self_modulate.is_equal_approx(card.hp_bar.tint().lerp(Color.WHITE, peak))
 	ok = ok and card.hp_bar.modulate == Color.WHITE and card.hp_label.modulate == Color.WHITE and _at_rest(other)
 	tw.custom_step(0.1)
-	var falling := _fill_color(card)
-	ok = ok and _near(falling.a, 0.9 - 0.4 * (0.1 / 0.15), 0.01) and falling.r == 1.0 and falling.g == 1.0 and falling.b == 1.0
+	var falling := card.hp_bar.flash
+	ok = ok and _near(falling, 0.4 - 0.4 * (0.1 / 0.15), 0.01)
 	tw.custom_step(0.7)
 	ok = ok and _at_rest(card) and _at_rest(other)
 	m[0].free()
-	return { "ok": ok, "error": "the fill pulse must reach 0.9 (white), fall toward 0.5 and end at the authored 0.4; got peak %s, falling %s" % [str(c), str(falling)] }
+	return { "ok": ok, "error": "the fill must pulse bright and return to rest; got peak %s, falling %s" % [str(peak), str(falling)] }
 
 
 # Each number shows its own Echo's amount; an Echo hit twice shows the sum and its first before. Mutation: take row 0 for all.
@@ -1166,7 +1164,8 @@ static func _t_hp_fallback() -> Dictionary:
 	return { "ok": ok, "error": "the fallback must show the real health at 2.0 s" }
 
 
-# The production config carries all 16 health and number keys as numbers, and its rest alpha matches the scene fill. Mutation: rename a key in balance.json: this fails.
+# The production config carries all 16 health and number keys as numbers. The bar brightens by peak minus rest.
+# Mutation: rename a key in balance.json: this fails.
 static func _t_health_keys() -> Dictionary:
 	var cs := ConfigService.new()
 	if not cs.load_balance():
@@ -1180,11 +1179,8 @@ static func _t_health_keys() -> Dictionary:
 	for k in DEAD_KEYS:
 		if pres.has(k):
 			return { "ok": false, "error": "the dead key %s must be gone" % k }
-	var card := CardScene.instantiate() as Control
-	var authored := ((card.get_node("VBoxContainer/BodyMargin/BodyRow/InfoCol/HpBar") as ProgressBar).get_theme_stylebox("fill") as StyleBoxFlat).bg_color
-	card.free()
-	return { "ok": authored == Color(1, 1, 1, float(pres["hp_flash_alpha_rest"])),
-		"error": "hp_flash_alpha_rest must equal the scene fill alpha (white, %s)" % str(authored) }
+	return { "ok": float(pres["hp_flash_alpha_peak"]) > float(pres["hp_flash_alpha_rest"]),
+		"error": "the hit pulse must be brighter than rest" }
 
 
 # Mutation: cap the number loop at three (used < 3): the fourth and fifth Echo get none.
@@ -1262,8 +1258,8 @@ static func _t_weight_hitstop() -> Dictionary:
 	hit.custom_step(0.04)
 	_hp_tween(card).custom_step(0.04)
 	_ntween(n).custom_step(0.04)
-	if card.scale != Vector2.ONE or card.hp_bar.value != 10.0 or n.modulate.a != 0.0 or not _near(_fill_color(card).a, 0.4, 0.001):
-		return _fail(m, "inside the hit-stop the card must not move: scale %s bar %f number alpha %f fill %f" % [str(card.scale), card.hp_bar.value, n.modulate.a, _fill_color(card).a])
+	if card.scale != Vector2.ONE or card.hp_bar.value != 10.0 or n.modulate.a != 0.0 or card.hp_bar.flash != 0.0:
+		return _fail(m, "inside the hit-stop the card must not move: scale %s bar %f number alpha %f flash %f" % [str(card.scale), card.hp_bar.value, n.modulate.a, card.hp_bar.flash])
 	hit.custom_step(0.02)
 	_hp_tween(card).custom_step(0.02)
 	_ntween(n).custom_step(0.02)
