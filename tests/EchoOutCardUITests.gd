@@ -39,6 +39,9 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("out_card_ui/the_fight_bar_says_fell_for_a_fall_and_out_for_a_leave", Callable(EchoOutCardUITests, "_t_fight_fell_or_out"))
 	runner.register_test("out_card_ui/the_token_bar_turns_red_below_the_low_line", Callable(EchoOutCardUITests, "_t_token_red"))
 	runner.register_test("out_card_ui/an_empty_health_bar_draws_no_fill", Callable(EchoOutCardUITests, "_t_empty_fill"))
+	runner.register_test("out_card_ui/a_hit_that_crosses_the_low_line_shows_no_mark_until_the_fill_arrives", Callable(EchoOutCardUITests, "_t_no_mark_flash"))
+	runner.register_test("out_card_ui/a_redrawn_sanctum_row_goes_on_with_the_recovery", Callable(EchoOutCardUITests, "_t_recovery_redraw"))
+	runner.register_test("out_card_ui/a_long_party_list_name_always_ends_in_dots", Callable(EchoOutCardUITests, "_t_name_dots"))
 
 
 static func _path_snap(benched_index: int) -> Dictionary:
@@ -571,6 +574,73 @@ static func _t_empty_fill() -> Dictionary:
 	var one := bar.fill.visible
 	mb[0].free()
 	return { "ok": not empty and one, "error": "fill drawn at 0: %s, at 1: %s" % [str(empty), str(one)] }
+
+
+## The card is set up with the new, low health and the hit then starts from the old one, as the shell does it. The test
+## steps the motion frame by frame: the mark may show only when the fill has arrived on the real health.
+static func _t_no_mark_flash() -> Dictionary:
+	var was := StopMarkMotion.reduced
+	StopMarkMotion.reduced = false
+	var errs: Array = []
+	for hazard: bool in [false, true]:
+		var m := _shell(Vector2(1280, 720), _path_snap(-1))
+		var card := _card(m[1] as RealmShell, "e0")
+		card.setup({ "id": "e0", "name": "Echo 0", "hp": 2, "max_hp": 12, "emotional_status": "grounded" })
+		if hazard:
+			card.hold_before(10)
+		else:
+			card.play_hp_drop(10)
+		if card.hp_bar.low_mark.visible:
+			errs.append("hazard %s: the mark shows before the first step" % hazard)
+		var first := -1
+		for frame in 90:
+			if hazard and frame == 6:
+				card.play_hp_drop(10)
+			for tween: Tween in (Engine.get_main_loop() as SceneTree).get_processed_tweens():
+				if tween.is_valid():
+					tween.custom_step(1.0 / 60.0)
+			if card.hp_bar.low_mark.visible:
+				if first < 0:
+					first = frame
+				if not is_equal_approx(card.hp_bar.value, 2.0):
+					errs.append("hazard %s, frame %d: the mark shows while the fill is at %.2f" % [hazard, frame, card.hp_bar.value])
+					break
+			elif first >= 0:
+				errs.append("hazard %s, frame %d: the mark went away again" % [hazard, frame])
+				break
+		if first < 0:
+			errs.append("hazard %s: the mark never showed" % hazard)
+		m[0].free()
+	StopMarkMotion.reduced = was
+	return { "ok": errs.is_empty(), "error": "; ".join(errs) }
+
+
+static func _t_recovery_redraw() -> Dictionary:
+	var was := StopMarkMotion.reduced
+	StopMarkMotion.reduced = false
+	var screen := (load("res://ui/screens/sanctum/SanctumScreen.tscn") as PackedScene).instantiate()
+	screen.set("_health_recovery", { "echo_id": "e1", "from": 10, "to": 100, "max": 100 })
+	var first := _bar()
+	var second := _bar()
+	screen.call("_play_health", first[1], "e1", 100, 100)
+	(first[1] as HealthBar).skip_motion(1.0)
+	var before := (first[1] as HealthBar).value
+	screen.call("_play_health", second[1], "e1", 100, 100)
+	var after := (second[1] as HealthBar).value
+	screen.free()
+	first[0].free()
+	second[0].free()
+	StopMarkMotion.reduced = was
+	return { "ok": before > 10.0 and before < 100.0 and absf(after - before) < 0.5,
+		"error": "the fill was at %f, the redrawn row starts at %f" % [before, after] }
+
+
+static func _t_name_dots() -> Dictionary:
+	var screen := (load("res://ui/screens/sanctum/EchoPartyScreen.tscn") as PackedScene).instantiate()
+	var label := screen.find_child("NameLabel", true, false) as Label
+	var got := label.text_overrun_behavior
+	screen.free()
+	return { "ok": got == TextServer.OVERRUN_TRIM_ELLIPSIS_FORCE, "error": "overrun behaviour %d" % got }
 
 
 ## D-27: motion starts from the old value, ends on the real one when it is cut off, and reduced motion shows the end at once.

@@ -92,7 +92,7 @@ func play_rise(from: int, to: int, max_hp: int, delay: float, duration: float, w
 		show_health(to, max_hp)
 		return
 	show_health(from, max_hp)
-	_settle_low_mark()
+	settle_low_mark()
 	look = from
 	var power := maxf(1.0, seconds("rise_ease_power", 3.0))
 	_motion = create_tween().set_parallel(true)
@@ -120,8 +120,19 @@ func _stop_motion() -> void:
 		_set_wash(0.0)
 
 
-## Ends the pop or fade of the mark: a rise starts from a mark that is already there.
-func _settle_low_mark() -> void:
+## How far the running motion is, in seconds; `done` when no motion runs.
+func motion_elapsed(done: float) -> float:
+	return _motion.get_total_elapsed_time() if _motion != null and _motion.is_valid() else done
+
+
+## Moves the motion that just started on by `seconds`.
+func skip_motion(seconds_in: float) -> void:
+	if _motion != null and seconds_in > 0.0:
+		_motion.custom_step(seconds_in)
+
+
+## Ends the pop or fade of the mark: it shows what `look` and `value` say now, with no motion.
+func settle_low_mark() -> void:
 	if _mark_tween != null:
 		_mark_tween.kill()
 	low_mark.modulate.a = 1.0

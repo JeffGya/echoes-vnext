@@ -581,7 +581,7 @@ size_flags_horizontal = 3
 mouse_filter = 1
 text = "Echo Name"
 clip_text = true
-text_overrun_behavior = 3
+text_overrun_behavior = 5
 
 [node name="CompanionTag" type="Label" parent="RootVBox/Templates/EchoRowTemplate/RowColumn/MetaRow" unique_id=1236477901]
 visible = false

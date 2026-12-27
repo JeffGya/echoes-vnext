@@ -529,6 +529,8 @@ func hold_before(hp_before: int = -1) -> void:
 		return
 	if _has_hp and hp_before > _hp:
 		_show_hp(hp_before)
+		# setup() showed the new health for a moment: the mark must not fade out over the old one.
+		hp_bar.settle_low_mark()
 	if _prev_status != "" and Engine.get_process_frames() == _prev_frame:
 		_show_status(_prev_status)
 	_arm_fallback()
@@ -656,6 +658,7 @@ func play_hp_drop(hp_before: int, order: int = 0) -> void:
 	_hp_start = float(hp_before)
 	_show_hp(hp_before)
 	hp_bar.look = hp_before
+	hp_bar.settle_low_mark()
 	_hp_tween = create_tween().set_parallel(true)
 	_hp_tween.tween_callback(_set_hp_label.bind(_hp)).set_delay(delay)
 	_hp_tween.tween_method(_set_hp_drop, 0.0, 1.0, drop).set_delay(delay)
