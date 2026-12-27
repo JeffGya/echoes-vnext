@@ -2420,6 +2420,8 @@ static func _t_snapshot_updates_cards_in_place() -> Dictionary:
 	var same := after.size() == before.size()
 	for i in range(mini(after.size(), before.size())):
 		same = same and after[i] == before[i]
+	# A lost point moves the bar first (V2-PROG-017); any interruption ends on the real value.
+	first.settle_feedback()
 	var text_after := first.hp_bar.text()
 	vp.free()
 	if not same:

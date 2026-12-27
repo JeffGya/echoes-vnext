@@ -373,9 +373,8 @@ func _render_resolution(data: Dictionary) -> void:
 		_rite_health_name.text = str((echo_v as Dictionary).get("name", "")) if echo_v is Dictionary else ""
 		_rite_health_bar.custom_minimum_size.x = minf(560.0, get_viewport_rect().size.x - 112.0)
 		_rite_health_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		_rite_health_bar.max_value = health_max
-		_rite_health_bar.value = health_max
-		_rite_health_bar.set_numbers(health_max, health_max)
+		_rite_health_bar.play_rise(int(data.get("health_before", health_max)), health_max, health_max,
+			HealthBar.seconds("full_heal_delay_seconds", 0.4), HealthBar.seconds("full_heal_fill_seconds", 1.0), true)
 
 	var non_chosen_v: Variant = data.get("non_chosen", [])
 	var non_chosen: Array = non_chosen_v if non_chosen_v is Array else []

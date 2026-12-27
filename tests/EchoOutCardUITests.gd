@@ -14,6 +14,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("out_card_ui/bar_low_line_is_the_data_low_share", Callable(EchoOutCardUITests, "_t_low_line"))
 	runner.register_test("out_card_ui/a_fallen_card_says_fell_and_a_low_card_says_so", Callable(EchoOutCardUITests, "_t_fell_and_low"))
 	runner.register_test("out_card_ui/the_warning_line_names_every_low_echo", Callable(EchoOutCardUITests, "_t_warning_line"))
+	runner.register_test("out_card_ui/a_fall_and_a_rise_end_on_the_real_value", Callable(EchoOutCardUITests, "_t_health_motion"))
 	runner.register_test("out_card_ui/path_out_card_look_and_size_three_sizes", Callable(EchoOutCardUITests, "_t_path_look"))
 	runner.register_test("out_card_ui/path_out_card_tags_hidden_pill_word_no_hue_only_cue", Callable(EchoOutCardUITests, "_t_tags_and_cue"))
 	runner.register_test("out_card_ui/path_out_card_tap_and_enter_open_the_popover", Callable(EchoOutCardUITests, "_t_popover"))
@@ -471,6 +472,29 @@ static func _t_fell_and_low() -> Dictionary:
 	got.append(card.hp_bar.text())
 	m[0].free()
 	var want: Array = ["Fell", "Out", "Efua, low Health", "3/30"]
+	return { "ok": got == want, "error": "got %s, want %s" % [str(got), str(want)] }
+
+
+## D-27: motion starts from the old value, ends on the real one when it is cut off, and reduced motion shows the end at once.
+static func _t_health_motion() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _path_snap(1))
+	var card := _card(m[1] as RealmShell, "e1")
+	var was := StopMarkMotion.reduced
+	var got: Array = []
+	for reduced: bool in [false, true]:
+		StopMarkMotion.reduced = reduced
+		card.setup({ "id": "e1", "name": "Efua", "hp": 0, "max_hp": 30, "benched": true, "out_reason": "fell" })
+		card.play_fall(0.5)
+		got.append(card.pill_kind)
+		card.settle_feedback()
+		got.append(card.pill_kind)
+		card.hp_bar.play_rise(3, 30, 30, 0.0, 1.0, true)
+		got.append(card.hp_bar.text())
+		card.hp_bar.show_health(30, 30)
+		got.append(card.hp_bar.text())
+	StopMarkMotion.reduced = was
+	m[0].free()
+	var want: Array = ["", "out", "3/30", "30/30", "out", "out", "30/30", "30/30"]
 	return { "ok": got == want, "error": "got %s, want %s" % [str(got), str(want)] }
 
 

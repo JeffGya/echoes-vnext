@@ -203,7 +203,14 @@
 					"wash_peak_alpha": 0.75,
 					"wash_seconds": 0.8,
 					"low_pop_seconds": 0.25,
-					"low_fade_seconds": 0.2
+					"low_fade_seconds": 0.2,
+					"fight_contact_seconds": 0.14,
+					"fight_card_delay_seconds": 0.12,
+					"fight_emphasis_seconds": 1.5,
+					"fight_dim_delay_seconds": 0.25,
+					"fight_dim_seconds": 0.3,
+					"fight_dim_alpha": 0.35,
+					"fight_fall_hold_seconds": 0.4
 				}
 			},
 			"party_max_size": 5.0,

@@ -1437,7 +1437,8 @@ func _show_cta(label: String, act: Dictionary) -> void:
 func _schedule_auto_dispatch(act: Dictionary) -> void:
 	_step_timer.stop()
 	_pending_dispatch_action    = act
-	_step_timer.wait_time = _step_delay
+	# A fall holds the fight a moment, also at Fast (mockup v1). Input stays open.
+	_step_timer.wait_time = maxf(_step_delay, _token_layer.fall_hold_left())
 	_step_timer.start()
 
 

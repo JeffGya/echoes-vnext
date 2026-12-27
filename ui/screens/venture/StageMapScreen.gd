@@ -228,8 +228,15 @@ func _show_low_warning(preview: Variant) -> void:
 	for row: Variant in (preview if preview is Array else []):
 		if row is Dictionary and bool((row as Dictionary).get("health_low", false)):
 			names.append(str((row as Dictionary).get("name", "")))
+	var appears := not names.is_empty() and not _low_warning.visible
 	_low_warning.visible = not names.is_empty()
 	_low_warning_label.text = low_line(names)
+	var size_v: Variant = _layout.get("logical_size", Vector2(1280, 720))
+	_low_warning_label.add_theme_font_size_override("font_size",
+		int(ShareSize.px({}, "health_low_warning", (size_v as Vector2).y, 0.0222, 14.0, 19.0)))
+	if appears and not StopMarkMotion.reduced and is_inside_tree():
+		_low_warning.modulate.a = 0.0
+		create_tween().tween_property(_low_warning, "modulate:a", 1.0, HealthBar.seconds("low_fade_seconds", 0.2))
 
 
 ## "Efua is low on Health.", "Efua and Kofi are low on Health.", "Efua, Kofi and Yaw are low on Health."

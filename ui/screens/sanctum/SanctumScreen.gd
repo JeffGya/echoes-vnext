@@ -369,6 +369,8 @@ func set_bottom_content_exclusion(value: int) -> void:
 func _render() -> void:
 	var data_v: Variant = _snapshot.get("data", {})
 	var data: Dictionary = data_v if data_v is Dictionary else {}
+	HealthBar.motion_pres = data.get("health_presentation", HealthBar.motion_pres)
+	_health_recovery = data.get("health_recovery", {})
 	var sanctum_name := str(data.get("sanctum_name", ""))
 	var suggested := str(data.get("sanctum_name_suggested", "Sanctum"))
 	var ase_balance := int(data.get("ase_balance", 0))
@@ -531,11 +533,27 @@ func _rebuild_party_list(party_slots: Array) -> void:
 		var bar := row.find_child("EntryHealthBar", true, false) as HealthBar
 		var max_hp := maxi(1, int(slot.get("max_hp", 1)))
 		bar.visible = slot.has("max_hp")
-		bar.max_value = max_hp
-		bar.value = clampi(int(slot.get("hp", max_hp)), 0, max_hp)
-		bar.set_numbers(int(bar.value), max_hp)
+		_play_health(bar, str(slot.get("id", "")), clampi(int(slot.get("hp", max_hp)), 0, max_hp), max_hp)
 
 	call_deferred("_sync_party_scroll_height")
+
+
+## Echo id -> the health its row showed last, and the recovery that already played (V2-PROG-017 D-10).
+var _last_health: Dictionary = {}
+var _health_recovery: Dictionary = {}
+var _recovery_shown := ""
+
+
+## The first Sanctum visit after the trial plays the first Echo's recovery. Later, a higher value rises from the old one.
+func _play_health(bar: HealthBar, id: String, hp: int, max_hp: int) -> void:
+	var before := int(_last_health.get(id, hp))
+	_last_health[id] = hp
+	if id != "" and str(_health_recovery.get("echo_id", "")) == id and _recovery_shown != id:
+		_recovery_shown = id
+		bar.play_rise(int(_health_recovery.get("from", hp)), hp, max_hp,
+			HealthBar.seconds("recovery_delay_seconds", 0.5), HealthBar.seconds("recovery_fill_seconds", 1.4), true)
+		return
+	bar.play_rise(before, hp, max_hp, 0.0, HealthBar.seconds("heal_rise_seconds", 0.8), false)
 
 
 func _sync_party_scroll_height() -> void:

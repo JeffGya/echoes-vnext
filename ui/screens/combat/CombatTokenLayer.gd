@@ -44,6 +44,7 @@ func apply_snapshot(tokens: Array[Dictionary], active_actor_id: String = "", las
 		visual_config = CombatTokenVisualConfigScript.new()
 
 	_tokens = _normalize_tokens(tokens)
+	_watch_health()
 	_active_actor_id = active_actor_id
 	_presentation_state.motion_scale = visual_config.motion_scale
 	var benefit: String = str((last_actor_action.get("stop_short", {}) as Dictionary).get("benefit", ""))
@@ -60,6 +61,81 @@ func apply_snapshot(tokens: Array[Dictionary], active_actor_id: String = "", las
 			_presentation_state.set_pose_angle(actor_id, nearest_enemy_angle(_tokens, actor_id))
 	queue_redraw()
 	return telegraph_event
+
+
+## actor id -> seconds since the fall / since the first low crossing (V2-PROG-017 D-27, ACTION-23 and 24).
+var _fall_age: Dictionary = {}
+var _low_age: Dictionary = {}
+## actor id -> [hp_ratio, dead] at the last snapshot, and the ids that have crossed the low line in this fight.
+var _seen_health: Dictionary = {}
+var _fell_now := false
+
+
+## Seconds the fight holds for a fall in this step: the card's drop, then the hold. 0 when nobody fell.
+func fall_hold_left() -> float:
+	if not _fell_now:
+		return 0.0
+	return HealthBar.seconds("fight_contact_seconds", 0.14) + HealthBar.seconds("fight_card_delay_seconds", 0.12) \
+		+ 0.35 + HealthBar.seconds("fight_fall_hold_seconds", 0.4)
+
+
+func _watch_health() -> void:
+	_fell_now = false
+	for tok in _tokens:
+		var id: String = str(tok.get("actor_id", ""))
+		var ratio := float(tok.get("hp_ratio", 1.0))
+		var dead := str(tok.get("status", "")) == "dead"
+		var was: Array = _seen_health.get(id, [])
+		_seen_health[id] = [ratio, dead]
+		if bool(tok.get("is_structure", false)):
+			continue
+		var low := float(_THEME.get_constant(&"low_percent", &"HealthBar")) / 100.0
+		if dead:
+			if not _fall_age.has(id):
+				# A token first seen dead is already dim.
+				_fall_age[id] = 0.0 if not was.is_empty() else INF
+				_fell_now = _fell_now or not was.is_empty()
+		elif not was.is_empty() and float(was[0]) >= low and ratio < low and not _low_age.has(id):
+			_low_age[id] = 0.0
+
+
+func _fade_of(actor_id: String) -> float:
+	if not _fall_age.has(actor_id):
+		return 1.0
+	var dim := HealthBar.seconds("fight_dim_alpha", 0.35)
+	if StopMarkMotion.reduced:
+		return dim
+	var age := float(_fall_age[actor_id]) - HealthBar.seconds("fight_dim_delay_seconds", 0.25)
+	return lerpf(1.0, dim, clampf(age / maxf(0.001, HealthBar.seconds("fight_dim_seconds", 0.3)), 0.0, 1.0))
+
+
+func _faded(colour: Color, actor_id: String) -> Color:
+	return Color(colour, colour.a * _fade_of(actor_id))
+
+
+## The strength of the one low-health emphasis, 0 when it does not show.
+func _emphasis_of(actor_id: String) -> float:
+	if not _low_age.has(actor_id):
+		return 0.0
+	var total := HealthBar.seconds("fight_emphasis_seconds", 1.5)
+	var age := float(_low_age[actor_id]) - HealthBar.seconds("fight_contact_seconds", 0.14)
+	if age < 0.0 or age > total:
+		return 0.0
+	if StopMarkMotion.reduced:
+		return 1.0
+	var k := age / total
+	return k / 0.12 if k < 0.12 else 1.0 - (k - 0.12) / 0.88
+
+
+## True while a fall or an emphasis still moves.
+func _advance_health(delta: float) -> bool:
+	var moving := false
+	for ages: Dictionary in [_fall_age, _low_age]:
+		for id in ages:
+			if float(ages[id]) < 2.0:
+				ages[id] = float(ages[id]) + delta
+				moving = true
+	return moving
 
 
 func set_brighten(actor_id: String, amount: float) -> void:
@@ -80,6 +156,10 @@ func clear_brighten() -> void:
 
 
 func clear_tokens() -> void:
+	_fall_age.clear()
+	_low_age.clear()
+	_seen_health.clear()
+	_fell_now = false
 	_brighten.clear()
 	_tokens = []
 	_active_actor_id = ""
@@ -110,7 +190,8 @@ func is_settled(actor_id: String) -> bool:
 func _process(delta: float) -> void:
 	_presentation_state.motion_scale = visual_config.motion_scale
 	var zoom: float = _view_zoom()
-	if _presentation_state.advance(delta) or not is_equal_approx(zoom, _last_zoom):
+	var health_moving := _advance_health(delta)
+	if _presentation_state.advance(delta) or health_moving or not is_equal_approx(zoom, _last_zoom):
 		_last_zoom = zoom
 		queue_redraw()
 	for settled_id in _presentation_state.take_settled():
@@ -142,8 +223,8 @@ func _draw() -> void:
 				visual_config.shadow_size.y * 0.5 * body_k,
 				Color(visual_config.shadow_color, visual_config.shadow_color.a + 0.12 * maxf(air, 0.0))
 			)
-			draw_circle(pos, extent * body_k, fill_color)
-			draw_arc(pos, extent * body_k, 0.0, TAU, 32, Color(0, 0, 0, 0.7), 2.0, true)
+			draw_circle(pos, extent * body_k, _faded(fill_color, actor_id))
+			draw_arc(pos, extent * body_k, 0.0, TAU, 32, _faded(Color(0, 0, 0, 0.7), actor_id), 2.0, true)
 		else:
 			draw_rect(
 				Rect2(
@@ -160,7 +241,7 @@ func _draw() -> void:
 			HORIZONTAL_ALIGNMENT_CENTER,
 			extent * 2.0,
 			FONT_SIZE,
-			Color.WHITE
+			_faded(Color.WHITE, actor_id)
 		)
 
 		if not _active_actor_id.is_empty() and actor_id == _active_actor_id:
@@ -247,10 +328,13 @@ func _draw_hp_bar(tok: Dictionary, zoom: float) -> void:
 	var bar_x: float = bar_pos.x - extent
 	var bar_y: float = bar_pos.y - extent - visual_config.hp_bar_offset_y
 	var groove := Rect2(bar_x, bar_y, bar_w, visual_config.hp_bar_height)
-	draw_rect(groove.grow(1.0), visual_config.hp_bar_edge_color)
-	draw_rect(groove, visual_config.hp_bar_background_color)
+	draw_rect(groove.grow(1.0), _faded(visual_config.hp_bar_edge_color, actor_id))
+	draw_rect(groove, _faded(visual_config.hp_bar_background_color, actor_id))
 	if hp_ratio > 0.0:
-		draw_rect(Rect2(bar_x, bar_y, bar_w * hp_ratio, visual_config.hp_bar_height), _hp_color(hp_ratio))
+		draw_rect(Rect2(bar_x, bar_y, bar_w * hp_ratio, visual_config.hp_bar_height), _faded(_hp_color(hp_ratio), actor_id))
+	var emphasis := _emphasis_of(actor_id)
+	if emphasis > 0.0:
+		draw_rect(groove.grow(3.0), Color(_THEME.get_color(&"font_color", &"HealthBarValue"), emphasis), false, 2.5)
 
 
 func _view_zoom() -> float:

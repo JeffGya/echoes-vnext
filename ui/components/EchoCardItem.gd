@@ -87,6 +87,7 @@ var presentation: Dictionary = {}
 var pill_kind := ""
 ## True when the Out card is for a fall (actor.out_reason "fell"): the pill reads "Fell".
 var _fell := false
+var _fall_tween: Tween
 ## How far the Out card sits below the others, in px. Set by RealmShell from a share of the logical height.
 var out_drop_px := 0.0
 const _OUT_PORTRAIT_MIX := 0.25
@@ -673,8 +674,27 @@ func _set_hp_recoil(t: float) -> void:
 	hp_bar.value = lerpf(_hp_low, float(_hp), 1.0 - pow(1.0 - t, _hp_power))
 
 
+## The Echo fell in this step (D-27, ACTION-24): the card stays as it was until the health has dropped, then turns into
+## the Out card with "Fell". Reduced motion shows the Out card at once.
+func play_fall(delay: float) -> void:
+	_kill(_fall_tween)
+	if StopMarkMotion.reduced or pill_kind != "out":
+		return
+	set_pill("")
+	_fall_tween = create_tween()
+	_fall_tween.tween_interval(delay)
+	_fall_tween.tween_callback(play_out_drop.bind(StopMarkMotion.pres(presentation, "out_card_drop_seconds", 0.25)))
+
+
+func health() -> int:
+	return _hp if _has_hp else -1
+
+
 ## Ends any feedback or hold at once and shows the real word. The one safe point: setup() and every press call it.
 func settle_feedback() -> void:
+	if _fall_tween != null and _fall_tween.is_valid():
+		set_pill("out")
+	_kill(_fall_tween)
 	_kill(_fallback)
 	_kill(_feedback)
 	_dim.color.a = 0.0

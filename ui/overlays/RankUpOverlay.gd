@@ -150,9 +150,8 @@ func show_reveal(rank_up_event: Dictionary) -> void:
 	var health_max := int(rank_up_event.get("health_max", 0))
 	reveal_health_bar.visible = int(rank_up_event.get("health_before", health_max)) < health_max
 	if reveal_health_bar.visible:
-		reveal_health_bar.max_value = health_max
-		reveal_health_bar.value = health_max
-		reveal_health_bar.set_numbers(health_max, health_max)
+		reveal_health_bar.play_rise(int(rank_up_event.get("health_before", health_max)), health_max, health_max,
+			HealthBar.seconds("full_heal_delay_seconds", 0.4), HealthBar.seconds("full_heal_fill_seconds", 1.0), true)
 
 	# Store calling context so ContinueButton can route to CallingPanel.
 	_calling_echo_id = echo_id_from_event
