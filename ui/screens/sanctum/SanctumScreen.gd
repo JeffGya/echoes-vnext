@@ -46,6 +46,7 @@ const EmotionPresentation := preload("res://ui/components/EmotionPresentation.gd
 @onready var party_empty_label: Label = %PartyEmptyLabel
 @onready var party_scroll: ScrollContainer = %PartyScroll
 @onready var party_list: VBoxContainer = %PartyList
+@onready var party_list_margin: MarginContainer = %PartyListMargin
 @onready var party_entry_template: VBoxContainer = %PartyEntryTemplate
 @onready var _thread_string: ThreadString = %ThreadString
 @onready var _ase_card: PanelContainer = %AseCard
@@ -561,13 +562,15 @@ func _sync_party_scroll_height() -> void:
 		return
 	var content_height := party_list.get_combined_minimum_size().y
 	# V2-PROG-017 (mockup v1): the list takes a share of the screen, so the taller rows do not hide the party.
-	var max_visible_height := ShareSize.px({}, "departure_party_list", get_viewport_rect().size.y, 0.37, 150.0, 320.0)
+	var max_visible_height := ShareSize.px({}, "departure_party_list", get_viewport_rect().size.y, 0.38, 150.0, 320.0)
 	# A short screen has less room than the share: the panel must not grow up over the header card.
 	var body := left_stack.get_parent() as Control
 	var room := body.size.y - (left_stack.get_combined_minimum_size().y - party_scroll.custom_minimum_size.y)
 	if body.size.y > 0.0:
 		max_visible_height = minf(max_visible_height, maxf(0.0, room))
 	party_scroll.custom_minimum_size.y = minf(content_height, max_visible_height)
+	# A list that scrolls keeps a gap, so the scroll bar does not touch the row text.
+	party_list_margin.add_theme_constant_override("margin_right", 6 if content_height > max_visible_height else 0)
 
 
 ## The string hangs from the bottom edge of the Ase card.
