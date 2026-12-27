@@ -33,6 +33,7 @@ const _TESTS: Array = [
 	"stop_fires_with_friend_bond",
 	"no_stop_unbonded_rival_or_neutral",
 	"health_stop_needs_no_friend",
+	"an_out_friend_still_counts",
 	"health_stop_only_after_a_new_loss",
 	"health_roll_is_seeded_and_survives_a_reload",
 	"no_stop_when_disabled",
@@ -855,6 +856,25 @@ static func _t_health_stop_needs_no_friend() -> Dictionary:
 	var friend := _rt(3, [[0, 1, 50]], { 0: 90 })
 	_adv(friend)
 	_eq(errs, "with a friend there is help", _pending(friend).has("no_helper"), false)
+	return _res(errs)
+
+
+## D-31: the only friend fell and a third Echo is there. The friend still counts, so the third helps, reluctantly, at a cost.
+static func _t_an_out_friend_still_counts() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt(3, [[0, 1, 50]], { 0: 90 })
+	var friend: Dictionary = rt.flow_ctx.save_data["sanctum"]["roster"][1]
+	HealthService.apply_fall(friend, ConfigService.get_health_cfg(rt.config_service))
+	_adv(rt)
+	var p := _pending(rt)
+	_eq(errs, "she stops with help", [p.get("echo_id"), p.has("no_helper")], [_id(rt, 0), false])
+	_eq(errs, "the third helps, reluctant", (p.get("candidates", []) as Array).map(func(c: Dictionary) -> Array: return [c["echo_id"], c["reluctant"]]),
+		[[_id(rt, 2), true]])
+	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+	var before := JSON.stringify(rt.flow_ctx.save_data["sanctum"]["bonds"])
+	var lines := _spoken(rt, "rescue")
+	_eq(errs, "the reluctant line", lines.has(_line(rt, 2, _said("reluctant"))), true)
+	_eq(errs, "the bond pays", JSON.stringify(rt.flow_ctx.save_data["sanctum"]["bonds"]) != before, true)
 	return _res(errs)
 
 

@@ -47,6 +47,7 @@ static func register(runner: CoreTestRunner) -> void:
 		"every_screen_says_why_she_is_out",
 		"the_fight_flags_low_health_on_both_sides",
 		"the_result_card_shows_the_health_she_keeps",
+		"the_rite_screen_and_the_party_rows_get_health",
 	]:
 		runner.register_test("health/" + name, Callable(HealthTests, "_t_" + name))
 
@@ -667,6 +668,9 @@ static func _t_only_an_accepted_rite_heals() -> Dictionary:
 		_eq(errs, str(row[0]) + ": missing health", HealthService.missing_of(echo), 0 if heals else 10)
 		_eq(errs, str(row[0]) + ": numbers in the result", [got.get("health_before"), got.get("health_max")],
 			[before, HealthService.max_of(echo)] if heals else [null, null])
+		var data: Dictionary = rt.flow_ctx.last_snapshot["data"]
+		_eq(errs, str(row[0]) + ": numbers on the screen", [data.get("health_before"), data.get("health_max")],
+			[before, HealthService.max_of(echo)] if heals else [null, null])
 	return _result(errs)
 
 
@@ -755,6 +759,19 @@ static func _t_pay_counts_a_stayer_with_the_name_of_a_fallen_echo() -> Dictionar
 	var service := StageSettlementService.new(rt.flow_ctx, rt.config_service, null, null)
 	var home := service._echo_home(RealmService.get_active(rt.flow_ctx), ConfigService.get_rewards_cfg(rt.config_service), null, 0)
 	_eq(errs, "only the fallen one is lost", [home["alive"], home["started"]], [4, 5])
+	return _result(errs)
+
+
+static func _t_the_rite_screen_and_the_party_rows_get_health() -> Dictionary:
+	var errs: Array = []
+	var rt := _party_runtime()
+	var echo := _party_echo(rt, 0)
+	HealthService.apply_fall(echo, ConfigService.get_health_cfg(rt.config_service))
+	var data: Dictionary = SanctumSnapshotBuilder.build(rt.flow_ctx, 1)["data"]
+	var row: Dictionary = data["party_slots"][0]
+	_eq(errs, "the row", [row.get("id"), row.get("hp"), row.get("max_hp"), row.get("health_low"), row.get("out_reason")],
+		[str(echo["id"]), MAX_HP / 10, MAX_HP, true, "fell"])
+	_eq(errs, "the motion numbers", data.get("health_presentation", {}).get("heal_rise_seconds"), 0.8)
 	return _result(errs)
 
 

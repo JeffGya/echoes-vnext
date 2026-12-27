@@ -420,7 +420,10 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 	data["roster_count"] = roster.size()
 	data["active_party_count"] = active_party_ids.size()
 
-	# SANCTUM-003 Subtask 4: party_slots projection (player-facing only, no IDs)
+	# SANCTUM-003 Subtask 4: party_slots projection. `id` and the health fields let a row keep its bar across updates
+	# (V2-PROG-017); the id is never shown.
+	var health_cfg := ConfigService.get_health_cfg(flow_ctx.config_service)
+	data["health_presentation"] = (health_cfg.get("presentation", {}) as Dictionary).duplicate()
 	var party_slots: Array = []
 	for pid_v in active_party_ids:
 		var pid := str(pid_v)
@@ -432,7 +435,8 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 			var echo2: Dictionary = echo_v2
 			if str(echo2.get("id", "")) == pid:
 				var _emo_p: Dictionary = echo2.get("emotion", {})
-				party_slots.append({
+				var slot := {
+					"id":               pid,
 					"name":             str(echo2.get("name", "")),
 					"step":             int(echo2.get("level", 1)),
 					"standing":         int(echo2.get("rank", 1)),
@@ -440,7 +444,9 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 					"emotional_status": EmotionStatusLean.status_of_emotion(_emo_p),
 					# V2-STAGE-004 P4 S15 UI-A3: player-facing companion attribute (no id exposed).
 					"origin":           str(echo2.get("origin", "")),
-				})
+				}
+				slot.merge(HealthService.view(echo2, health_cfg))
+				party_slots.append(slot)
 				break
 	data["party_slots"] = party_slots
 

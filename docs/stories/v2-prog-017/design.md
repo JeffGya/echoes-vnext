@@ -51,7 +51,7 @@ All three are deterministic. B and C add one new derived stream and move no exis
 | Lost health | The Echo lost health on this path (burn or fight) | New |
 | Line | current health ÷ max health < personal line | Replaces the 25% burn share |
 | Not Out | The Echo is not Out | New (F2) |
-| Friend | A friend is in the party, or the Echo is the last one not Out | Existing |
+| Friend | Fear only: a friend is in the party, or the Echo is the last one not Out. Low health needs no friend (D-18). | Existing |
 | Guard and cooldown | One stop per Echo per path; 3 walking Advances | Existing |
 | Party | Two or more Echoes | Existing |
 
@@ -121,7 +121,7 @@ The bark teaches the player the Echo's kind without a number. It uses the existi
 
 ### 2.5 Several Echoes qualify
 
-1. Drop each Echo that is Out, already stopped, or without a friend.
+1. Drop each Echo that is Out or already stopped. Drop a fear-only Echo without a friend (D-18).
 2. Pick the lowest health share.
 3. On a tie, fear beats health only.
 4. On a tie, the lower id wins.
@@ -133,9 +133,9 @@ This keeps the shape of `strongest_distress` (`BondService.gd:564`). Only "damag
 | Case | Result (existing rules) |
 |---|---|
 | Friend in party | The stop can fire. The friend helps on "Go back". |
-| Rival only | No stop, unless the Echo is the last one not Out. |
+| Rival only | Fear: no stop, unless the Echo is the last one not Out. Low health: the stop fires and nobody helps (D-18). |
 | Friend and rival | The stop fires. The rival is reluctant. "Go back" forces the rival. A split can follow. |
-| Fallen friend only | The stop can fire. No Out Echo helps. The line is "I need to rest." |
+| Fallen friend only | The friend still counts. The Echoes who can walk help, also reluctantly, at the present cost (D-31). |
 
 Bonds do not change the line. An option is in OPEN A3.
 
@@ -151,7 +151,7 @@ Bonds do not change the line. An option is in OPEN A3.
 | All fall | The party returns to the Sanctum. It counts as one defeat. The Thread gets the compromised segment, as when all are Out today (`VentureController.gd:543`). | The defeat card, then the Sanctum |
 | Some stayed behind and the rest fall | Same as all fall. Echoes that stayed behind keep their health. | Same |
 | The last free Echo chooses "Keep going" | Existing all-Out leave | Unchanged |
-| The fallen Echo was the only friend | See section 2.6 | No helper |
+| The fallen Echo was the only friend | See section 2.6 | The others help, reluctantly (D-31) |
 | Soft defeat bond effect | Apply shared-defeat bond changes once. Do not add a second set if the fight already applied one. | One bond notice |
 | Player leaves the fight with Back | The fall stays (D-06). The fight restarts without that Echo. | Out card in the new fight |
 | Game closed mid-round | That round is lost (D-06) | Health of the last finished round |
