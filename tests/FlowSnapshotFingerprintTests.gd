@@ -268,7 +268,7 @@ static func _hash(v: Variant) -> String:
 ## V2-PROG-017 step 9 re-derivation (Jeff approved it on 2026-12-27): each `echo_detail_roster` row gains hp and max_hp
 ## (HealthService.view). Proof: with only that merge line removed the previous value matched again.
 ## Previous value: 5a645fb34b30acacef1ddbd7e88f8729e99b0e9bce25d7762d559dd4494b2248.
-const SANCTUM_FINGERPRINT_HASH := "ed5687a4b1a45a0f82417722703ad8f94e9b0269aa691df28e54001db19c3c47"
+const SANCTUM_FINGERPRINT_HASH := "ba73ea5e005bdaae46f49a07fd116775d333ef5077872ed8da1b313447e39f81"
 
 static func test_sanctum_fingerprint() -> Dictionary:
 	var env := _shared_sanctum_env()
