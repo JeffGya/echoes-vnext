@@ -38,10 +38,13 @@ var art_alpha := 1.0:
 @onready var _channel: NinePatchRect = %Channel
 @onready var fill: NinePatchRect = %Fill
 @onready var low_mark: Control = %LowMark
-@onready var _material := fill.material as ShaderMaterial
+var _material: ShaderMaterial = null
 
 
 func _ready() -> void:
+	# Each bar needs its own fill material. A list that duplicates a template row would share it.
+	_material = fill.material.duplicate() as ShaderMaterial
+	fill.material = _material
 	value_changed.connect(_refresh.unbind(1))
 	changed.connect(_refresh)
 	resized.connect(_layout)

@@ -46,7 +46,7 @@ const EmotionPresentation := preload("res://ui/components/EmotionPresentation.gd
 @onready var party_empty_label: Label = %PartyEmptyLabel
 @onready var party_scroll: ScrollContainer = %PartyScroll
 @onready var party_list: VBoxContainer = %PartyList
-@onready var party_entry_template: HBoxContainer = %PartyEntryTemplate
+@onready var party_entry_template: VBoxContainer = %PartyEntryTemplate
 @onready var _thread_string: ThreadString = %ThreadString
 @onready var _ase_card: PanelContainer = %AseCard
 @onready var _layout_root: Control = %LayoutRoot
@@ -181,6 +181,7 @@ const FAMILY_ABBREV: Dictionary = {
 }
 
 func _ready() -> void:
+	(%LeftStack.get_parent() as Control).resized.connect(_sync_party_scroll_height, CONNECT_DEFERRED)
 	detail_back_button.pressed.connect(_on_detail_close_pressed)
 	detail_prev_button.pressed.connect(_on_detail_prev_pressed)
 	detail_next_button.pressed.connect(_on_detail_next_pressed)
@@ -506,7 +507,8 @@ func _rebuild_party_list(party_slots: Array) -> void:
 		if not (slot_v is Dictionary):
 			continue
 		var slot: Dictionary = slot_v
-		var row := party_entry_template.duplicate() as HBoxContainer
+		var row := party_entry_template.duplicate() as VBoxContainer
+		var top_row := row.find_child("EntryTopRow", true, false) as HBoxContainer
 		row.visible = true
 		var existing_chip := row.find_child("EntryMoodChip", true, false)
 		if existing_chip != null:
@@ -515,8 +517,8 @@ func _rebuild_party_list(party_slots: Array) -> void:
 		var chip := EmotionChipScene.instantiate()
 		chip.name = "EntryMoodChip"
 		chip.call("setup", str(slot.get("emotional_status", "")))
-		row.add_child(chip)
-		row.move_child(chip, 1)
+		top_row.add_child(chip)
+		top_row.move_child(chip, 1)
 		(row.find_child("EntryStepLabel", true, false) as Label).text = "Standing %d  Step %d" % [
 			int(slot.get("standing", 1)),
 			int(slot.get("step", 1))
@@ -526,6 +528,12 @@ func _rebuild_party_list(party_slots: Array) -> void:
 		if companion_tag != null:
 			companion_tag.visible = str(slot.get("origin", "")) == "recruited_ally"
 		party_list.add_child(row)
+		var bar := row.find_child("EntryHealthBar", true, false) as HealthBar
+		var max_hp := maxi(1, int(slot.get("max_hp", 1)))
+		bar.visible = slot.has("max_hp")
+		bar.max_value = max_hp
+		bar.value = clampi(int(slot.get("hp", max_hp)), 0, max_hp)
+		bar.label.text = "HP %d/%d" % [int(bar.value), max_hp]
 
 	call_deferred("_sync_party_scroll_height")
 
@@ -534,7 +542,13 @@ func _sync_party_scroll_height() -> void:
 	if party_scroll == null or party_list == null:
 		return
 	var content_height := party_list.get_combined_minimum_size().y
-	var max_visible_height := 112.0
+	# V2-PROG-017 (mockup v1): the list takes a share of the screen, so the taller rows do not hide the party.
+	var max_visible_height := ShareSize.px({}, "departure_party_list", get_viewport_rect().size.y, 0.37, 150.0, 320.0)
+	# A short screen has less room than the share: the panel must not grow up over the header card.
+	var body := left_stack.get_parent() as Control
+	var room := body.size.y - (left_stack.get_combined_minimum_size().y - party_scroll.custom_minimum_size.y)
+	if body.size.y > 0.0:
+		max_visible_height = minf(max_visible_height, maxf(0.0, room))
 	party_scroll.custom_minimum_size.y = minf(content_height, max_visible_height)
 
 

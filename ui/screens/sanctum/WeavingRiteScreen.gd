@@ -19,6 +19,9 @@ signal thread_zoom_requested(action: Dictionary)
 @onready var _echo_panel_title: Label = %EchoPanelTitle
 @onready var _outcome_label: Label = %OutcomeLabel
 @onready var _rite_bark_label: Label = %RiteBarkLabel
+@onready var _rite_health: VBoxContainer = %RiteHealth
+@onready var _rite_health_name: Label = %RiteHealthName
+@onready var _rite_health_bar: HealthBar = %RiteHealthBar
 
 @onready var _fallout_scroll: KeyboardScroll = %FalloutScroll
 @onready var _fallout_box: RiteFalloutBox = %FalloutBox
@@ -361,6 +364,18 @@ func _render_resolution(data: Dictionary) -> void:
 		else:
 			label.text = ""
 			label.visible = false
+
+	# V2-PROG-017 D-11: only an accepted rite that healed something sends these two numbers.
+	_rite_health.visible = data.has("health_max")
+	if _rite_health.visible:
+		var health_max := int(data["health_max"])
+		var echo_v: Variant = data.get("selected_echo", {})
+		_rite_health_name.text = str((echo_v as Dictionary).get("name", "")) if echo_v is Dictionary else ""
+		_rite_health_bar.custom_minimum_size.x = minf(560.0, get_viewport_rect().size.x - 112.0)
+		_rite_health_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_rite_health_bar.max_value = health_max
+		_rite_health_bar.value = health_max
+		_rite_health_bar.label.text = "HP %d/%d" % [health_max, health_max]
 
 	var non_chosen_v: Variant = data.get("non_chosen", [])
 	var non_chosen: Array = non_chosen_v if non_chosen_v is Array else []

@@ -59,6 +59,7 @@ const _BADGE_AMBIVALENT: String = "Ambivalent"
 @onready var reveal_text_label: Label      = %RevealText
 @onready var calling_stirs_label: Label    = %CallingStirs
 @onready var continue_button: Button       = %ContinueButton
+@onready var reveal_health_bar: HealthBar  = %RevealHealthBar
 
 # ── Scene refs — CallingPanel ───────────────────────────────────────────────
 @onready var calling_panel: VBoxContainer      = %CallingPanel
@@ -144,6 +145,14 @@ func show_reveal(rank_up_event: Dictionary) -> void:
 
 	calling_stirs_label.text    = _CALLING_STIRS.replace("{name}", echo_name)
 	calling_stirs_label.visible = calling_eligible
+
+	# V2-PROG-017 D-11: the rise gives full health. An Echo who was already full gets no bar.
+	var health_max := int(rank_up_event.get("health_max", 0))
+	reveal_health_bar.visible = int(rank_up_event.get("health_before", health_max)) < health_max
+	if reveal_health_bar.visible:
+		reveal_health_bar.max_value = health_max
+		reveal_health_bar.value = health_max
+		reveal_health_bar.label.text = "HP %d/%d" % [health_max, health_max]
 
 	# Store calling context so ContinueButton can route to CallingPanel.
 	_calling_echo_id = echo_id_from_event

@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" path="res://ui/components/thread/ThreadString.tscn" id="2_thread_string"]
 [ext_resource type="PackedScene" path="res://ui/components/RiteFalloutBox.tscn" id="3_fallout"]
 [ext_resource type="Script" path="res://ui/components/KeyboardScroll.gd" id="4_kbscroll"]
+[ext_resource type="PackedScene" path="res://ui/components/HealthBar.tscn" id="9_healthbar"]
 
 [node name="WeavingRiteScreen" type="Control"]
 layout_mode = 3
@@ -409,6 +410,19 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 3
+
+[node name="RiteHealth" type="VBoxContainer" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/ResolutionPanel"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="RiteHealthName" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/ResolutionPanel/RiteHealth"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="RiteHealthBar" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/ResolutionPanel/RiteHealth" instance=ExtResource("9_healthbar")]
+unique_name_in_owner = true
+layout_mode = 2
 
 [node name="NonChosenTitle" type="Label" parent="RootPanel/RootMargin/MainVBox/BodyRow/ContentScroll/ContentArea/ResolutionPanel"]
 layout_mode = 2

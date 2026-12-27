@@ -26,8 +26,8 @@ const _RADAR_AXIS_MAX: float = 100.0
 # V2-STAGE-004 P4 S15 UI-A2: Companion tag for recruited-ally roster echoes.
 @onready var detail_companion_tag: Label = %DetailCompanionTag
 @onready var detail_shout_label: Label = %DetailShout
-@onready var detail_hp_bar: ProgressBar = %DetailHPBar
-@onready var detail_hp_label: Label = %DetailHPLabel
+@onready var detail_hp_bar: HealthBar = %DetailHPBar
+@onready var detail_hp_label: Label = detail_hp_bar.label
 @onready var detail_calling_label: Label = %DetailCalling
 @onready var detail_rank_label: Label = %DetailRank
 @onready var detail_grade_label: Label = %DetailGrade
@@ -243,8 +243,21 @@ func _rebuild_echo_list() -> void:
 		var select_btn := _row_node(row, "SelectButton") as Button
 		select_btn.pressed.connect(_on_echo_selected.bind(echo_id))
 
-		row.modulate = Color(1.0, 0.9, 0.65) if echo_id == _selected_echo_id else Color(1, 1, 1)
+		# The selection tint stays off the bar: its colour says how hurt the Echo is.
+		var tint := Color(1.0, 0.9, 0.65) if echo_id == _selected_echo_id else Color(1, 1, 1)
+		(_row_node(row, "MetaRow") as Control).modulate = tint
+		select_btn.modulate = tint
 		echo_rows.add_child(row)
+		_fill_health(_row_node(row, "RowHealthBar") as HealthBar, e)
+
+
+## The Echo's real health (V2-PROG-017 D-08), from the shared health fields of the snapshot.
+func _fill_health(bar: HealthBar, e: Dictionary) -> void:
+	var max_hp := maxi(1, int(e.get("max_hp", e.get("hp_max", 1))))
+	var hp := clampi(int(e.get("hp", max_hp)), 0, max_hp)
+	bar.max_value = max_hp
+	bar.value = hp
+	bar.label.text = "HP %d/%d" % [hp, max_hp]
 
 
 func _rebuild_party_cards() -> void:
@@ -319,9 +332,7 @@ func _render_detail(e: Dictionary) -> void:
 	detail_shout_label.text = shout
 	detail_shout_label.visible = not shout.is_empty()
 
-	detail_hp_bar.max_value = maxi(1, hp_max)
-	detail_hp_bar.value = hp_max
-	detail_hp_label.text = "HP %d/%d" % [hp_max, hp_max]
+	_fill_health(detail_hp_bar, e)
 
 	detail_rank_label.text = "Standing %d" % standing
 	detail_grade_label.text = rarity.capitalize()

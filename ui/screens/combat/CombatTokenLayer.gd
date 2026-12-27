@@ -4,6 +4,7 @@
 class_name CombatTokenLayer
 extends Node2D
 
+const _THEME: Theme = preload("res://assets/theme/LivingTreeSystem.tres")
 const CombatTokenVisualConfigScript := preload("res://ui/screens/combat/CombatTokenVisualConfig.gd")
 const CombatTokenPresentationStateScript := preload("res://ui/screens/combat/CombatTokenPresentationState.gd")
 const MotionScript := preload("res://ui/screens/combat/CombatStopShortMotion.gd")
@@ -245,7 +246,9 @@ func _draw_hp_bar(tok: Dictionary, zoom: float) -> void:
 	var bar_w: float = extent * 2.0
 	var bar_x: float = bar_pos.x - extent
 	var bar_y: float = bar_pos.y - extent - visual_config.hp_bar_offset_y
-	draw_rect(Rect2(bar_x, bar_y, bar_w, visual_config.hp_bar_height), visual_config.hp_bar_background_color)
+	var groove := Rect2(bar_x, bar_y, bar_w, visual_config.hp_bar_height)
+	draw_rect(groove.grow(1.0), visual_config.hp_bar_edge_color)
+	draw_rect(groove, visual_config.hp_bar_background_color)
 	if hp_ratio > 0.0:
 		draw_rect(Rect2(bar_x, bar_y, bar_w * hp_ratio, visual_config.hp_bar_height), _hp_color(hp_ratio))
 
@@ -450,9 +453,10 @@ func _faction_color(faction: String) -> Color:
 	return FACTION_COLORS.get(faction, Color.WHITE)
 
 
+## The same three colours and low line as every other health bar (V2-PROG-017 D-25, D-26): the theme's HealthBar values.
 func _hp_color(hp_ratio: float) -> Color:
-	if hp_ratio > 0.5:
-		return Color.GREEN
-	if hp_ratio > 0.25:
-		return Color.YELLOW
-	return Color.RED
+	if hp_ratio * 100.0 < float(_THEME.get_constant(&"low_percent", &"HealthBar")):
+		return _THEME.get_color(&"low", &"HealthBar")
+	if hp_ratio * 100.0 <= float(_THEME.get_constant(&"mid_percent", &"HealthBar")):
+		return _THEME.get_color(&"mid", &"HealthBar")
+	return _THEME.get_color(&"high", &"HealthBar")
