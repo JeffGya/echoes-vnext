@@ -87,7 +87,7 @@ Views: 960x540, 1280x720, 1920x1080, with normal and reduced motion. Outlines ap
 | 5 | Fallen Echoes are Out until the Sanctum | `StageBondInterrupt.gd`, `EncounterSetupService.gd`, `CombatState.gd`, `PickupEventService.gd` | Ignore the flag: the fight-seat test must fail |
 | 6 | Full heals and the trial recovery data | `ProgressionService.gd`, `WeaveController.gd`, `OnboardingController.gd` | Heal on Reject: the rite test must fail |
 | 7 | Extend `risk_probe` with chains, later Realms and party sizes | `tests/RiskProbeTests.gd` | Change the setup: the mirror test must fail |
-| **Stop A** | **I show the difficulty table. Jeff sets the final numbers.** | | |
+| ~~Stop A~~ | Removed (D-30). The balance work owns the difficulty numbers. The probe of step 7 stays. | | |
 | 8 | Health stop with line and chance | `BondService.gd`, `StageBondInterrupt.gd` | Use an unseeded roll: the reload test must fail |
 | 9 | Send health, the low flag and the reason for Out to every screen | stage map, stage, party and Sanctum snapshot builders | Remove the new keys: the old hashes must return |
 
@@ -120,7 +120,7 @@ I show the cause and the proof, and ask Jeff before I record any new value.
 - **The probe may not match real play (D-12).** Step 7 first compares it with the real route into a fight. Jeff's lost fights are the best test cases. I will ask the balance thread for them first.
 - **The balance thread may change the same files** (`data/balance.json`, `tests/RiskProbeTests.gd`). I check main before step 7 and before each pull request.
 - **One more save per round** can cause a short pause. Step 4 measures it. If it shows, I bring options.
-- **The game may become much harder.** Stop A catches this before the screens are built. If Stop A changes a rule that the mockup shows, I update the mockup and show Jeff the change.
+- **The game may become much harder.** The balance work covers this (D-30). It can use the chain probe of step 7. If it changes a rule that the mockup shows, I show Jeff the change.
 
 ## Verification
 

@@ -9,6 +9,8 @@ const _TESTS: Array = [
 	"config_key_and_range",
 	"fear_below_at_above_every_band",
 	"damage_below_at_above_share",
+	"health_line_parts_and_clamps",
+	"health_chance_between_line_and_low",
 	"cause_both_and_none",
 	"same_number_as_combat",
 	"nascent_echo",
@@ -30,6 +32,9 @@ const _TESTS: Array = [
 	"stop_config_keys",
 	"stop_fires_with_friend_bond",
 	"no_stop_unbonded_rival_or_neutral",
+	"health_stop_needs_no_friend",
+	"health_stop_only_after_a_new_loss",
+	"health_roll_is_seeded_and_survives_a_reload",
 	"no_stop_when_disabled",
 	"no_distress_changes_nothing",
 	"two_distresses_fold_to_strongest",
@@ -262,8 +267,8 @@ static func _cfg(d: Dictionary) -> Dictionary:
 	return { "pull": ((d["sanctum"] as Dictionary)["bond_pull"] as Dictionary).duplicate(true) }
 
 
-static func _ctx(d: Dictionary, party: Array, bonds: Array, damage: Dictionary = {}) -> Dictionary:
-	return { "party": party, "bonds": bonds, "cfg_data": d, "path_losses": damage }
+static func _ctx(d: Dictionary, party: Array, bonds: Array) -> Dictionary:
+	return { "party": party, "bonds": bonds, "cfg_data": d }
 
 
 # ── tests ───────────────────────────────────────────────────────────────────
@@ -271,8 +276,70 @@ static func _ctx(d: Dictionary, party: Array, bonds: Array, damage: Dictionary =
 static func _t_config_key_and_range() -> Dictionary:
 	var errs: Array = []
 	var d: Dictionary = _data()
-	var share: float = float(((d["stages"] as Dictionary)["bond_interrupt"] as Dictionary)["distress"]["hp_share_min"])
-	_eq(errs, "hp_share_min", share, 0.25)
+	var h: Dictionary = d["stages"]["bond_interrupt"]["health"]
+	_eq(errs, "base, floor, exponent, fear, high spirits", [h["base"], h["floor"], h["chance_exponent"], h["afraid_points"], h["bold_points"]], [25.0, 12.0, 2.0, 10.0, 6.0])
+	_eq(errs, "low share", d["sanctum"]["health"]["low_share"], 0.35)
+	_eq(errs, "every combat bias has points", PersonalityArchetype.ARCHETYPES.all(func(a: String) -> bool: return (h["by_temperament"] as Dictionary).has(PersonalityArchetype.combat_bias(a))), true)
+	_eq(errs, "every Calling has points", (d["calling"]["definitions"] as Dictionary).keys().filter(func(c: String) -> bool: return not (h["by_calling"] as Dictionary).has(c)), [])
+	_eq(errs, "the old burn share is gone", (d["stages"]["bond_interrupt"] as Dictionary).has("distress"), false)
+	return _res(errs)
+
+
+## An Echo at `health` of `max_hp` whose line has only the given parts. The birth values are the ones that add 0.
+static func _worn(d: Dictionary, health: int, vector: String = "nurturer", archetype: String = "empathic", calling: String = "", max_hp: int = 100) -> Dictionary:
+	var e := _echo(d, 0, 6, 0, max_hp, calling)
+	e["dominant_vector"] = vector
+	e["archetype_birth"] = archetype
+	e["emotion"] = { "morale_current": 60, "fear_current": 0, "fear_base": 0 }
+	HealthService.lose(e, max_hp - health)
+	return e
+
+
+## Low health alone: does she stop with this roll? One point was lost on this path.
+static func _worn_stops(d: Dictionary, e: Dictionary, roll: int = 9999) -> bool:
+	return bool(BondService.distress_of(e, { str(e["id"]): 1 }, d, { str(e["id"]): roll })["in_distress"])
+
+
+static func _t_health_line_parts_and_clamps() -> Dictionary:
+	var errs: Array = []
+	var d: Dictionary = _data()
+	var line := func(vector: String, archetype: String, calling: String, emotion: Array) -> int:
+		var e := _worn(d, 100, vector, archetype, calling)
+		e["emotion"] = { "morale_current": emotion[0], "fear_current": emotion[1], "fear_base": 0 }
+		return BondService.health_line(e, d)
+	var calm := [60, 0]
+	_eq(errs, "base", line.call("nurturer", "empathic", "", calm), 25)
+	for row: Array in [["vanguard", 17], ["protector", 19], ["devoted", 20], ["pillar", 22], ["mediator", 27], ["seeker", 29], ["strategist", 31], ["opportunist", 31], ["skeptic", 33]]:
+		_eq(errs, row[0], line.call(row[0], "empathic", "", calm), row[1])
+	for row: Array in [["aduro", 17], ["okofor", 19], ["onyamesu", 21], ["okomfo", 29], ["sum_okwanfo", 29], ["kra_soro", 31]]:
+		_eq(errs, "%s replaces the vector" % row[0], line.call("skeptic", "empathic", row[0], calm), row[1])
+	for row: Array in [["valiant", 19], ["stoic", 21], ["canny", 25], ["reflective", 31]]:
+		_eq(errs, row[0], line.call("nurturer", row[0], "", calm), row[1])
+	_eq(errs, "cap", line.call("skeptic", "reflective", "", calm), 35)
+	_eq(errs, "floor", line.call("vanguard", "valiant", "", calm), 12)
+	var table: Dictionary = d["combat"]["movement"]["felt_state"]["band_lean"]
+	for mood: Array in [[100, 0], [60, 40], [30, 60], [5, 95]]:
+		var lean := EmotionStatusLean.lean(EmotionStatusLean.status_from(mood[0], mood[1], 0), table)
+		_eq(errs, "mood %s" % str(mood), line.call("nurturer", "empathic", "", mood), clampi(roundi(25.0 + 10.0 * maxf(0.0, -lean) - 6.0 * maxf(0.0, lean)), 12, 35))
+	_eq(errs, "deep fear raises it", line.call("nurturer", "empathic", "", [5, 95]) >= 34, true)
+	_eq(errs, "high spirits lower it", line.call("nurturer", "empathic", "", [100, 0]), 21)
+	return _res(errs)
+
+
+## Line 25: at it always, at 35 percent never, between them ((35 - h) / 10)^2 of the rolls.
+static func _t_health_chance_between_line_and_low() -> Dictionary:
+	var errs: Array = []
+	var d: Dictionary = _data()
+	_eq(errs, "on the line, worst roll", _worn_stops(d, _worn(d, 25)), true)
+	_eq(errs, "at 35 percent, best roll", _worn_stops(d, _worn(d, 35), 0), false)
+	_eq(errs, "full health", _worn_stops(d, _worn(d, 100), 0), false)
+	for row: Array in [[34, 100], [30, 2500], [26, 8100]]:
+		_eq(errs, "%d: last roll that stops" % row[0], _worn_stops(d, _worn(d, row[0]), row[1] - 1), true)
+		_eq(errs, "%d: first roll that does not" % row[0], _worn_stops(d, _worn(d, row[0]), row[1]), false)
+	_eq(errs, "line 35 leaves no gap", [_worn_stops(d, _worn(d, 34, "skeptic", "reflective")), _worn_stops(d, _worn(d, 35, "skeptic", "reflective"), 0)], [true, false])
+	_eq(errs, "line 12: a proud Echo walks on at 13", _worn_stops(d, _worn(d, 13, "vanguard", "valiant")), false)
+	_eq(errs, "line 12: and stops at 12", _worn_stops(d, _worn(d, 12, "vanguard", "valiant")), true)
+	_eq(errs, "no roll given: only the line stops her", BondService.distress_of(_worn(d, 26), { "echo_0001": 1 }, d)["in_distress"], false)
 	return _res(errs)
 
 
@@ -296,16 +363,12 @@ static func _t_fear_below_at_above_every_band() -> Dictionary:
 static func _t_damage_below_at_above_share() -> Dictionary:
 	var errs: Array = []
 	var d: Dictionary = _data()
-	var e: Dictionary = _echo(d, 0, 6, 0, 100)
-	var id: String = str(e["id"])
-	for pair: Array in [[24, false], [25, true], [26, true], [0, false], [99, true]]:
-		var r: Dictionary = BondService.distress_of(e, { id: pair[0] }, d)
-		_eq(errs, "damage %d" % pair[0], r["in_distress"], pair[1])
-		_eq(errs, "damage %d cause" % pair[0], r["cause"], "damage" if pair[1] else "")
-	var odd: Dictionary = _echo(d, 1, 6, 0, 90)
-	_eq(errs, "90 hp, 22 damage", BondService.distress_of(odd, { str(odd["id"]): 22 }, d)["in_distress"], false)
-	_eq(errs, "90 hp, 23 damage", BondService.distress_of(odd, { str(odd["id"]): 23 }, d)["in_distress"], true)
-	_eq(errs, "other echo's damage ignored", BondService.distress_of(e, { "echo_9999": 99 }, d)["in_distress"], false)
+	var r: Dictionary = BondService.distress_of(_worn(d, 20), { "echo_0001": 1 }, d)
+	_eq(errs, "low health", [r["in_distress"], r["cause"], r["health_share"]], [true, "damage", 0.2])
+	_eq(errs, "low, but nothing lost on this path", BondService.distress_of(_worn(d, 20), {}, d)["in_distress"], false)
+	_eq(errs, "another Echo's loss", BondService.distress_of(_worn(d, 20), { "echo_9999": 99 }, d)["in_distress"], false)
+	_eq(errs, "90 health, 22 left", _worn_stops(d, _worn(d, 22, "nurturer", "empathic", "", 90)), true)
+	_eq(errs, "90 health, 23 left", _worn_stops(d, _worn(d, 23, "nurturer", "empathic", "", 90)), false)
 	var zero: Dictionary = _echo(d, 2, 6, 0, 0)
 	_eq(errs, "zero max hp", BondService.distress_of(zero, { str(zero["id"]): 5 }, d)["in_distress"], false)
 	return _res(errs)
@@ -317,11 +380,12 @@ static func _t_cause_both_and_none() -> Dictionary:
 	var e: Dictionary = _echo(d, 0, 3, 0, 100)
 	var th: int = int(BondService.distress_of(e, {}, d)["threshold"])
 	(e["emotion"] as Dictionary)["fear_current"] = th
-	var dmg := { str(e["id"]): 40 }
+	var dmg := { str(e["id"]): 90 }
+	HealthService.lose(e, 90)
 	var r: Dictionary = BondService.distress_of(e, dmg, d)
 	_eq(errs, "both", r["cause"], "both")
 	_eq(errs, "both in_distress", r["in_distress"], true)
-	_eq(errs, "damage_share", r["damage_share"], 0.4)
+	_eq(errs, "health_share", r["health_share"], 0.1)
 	(e["emotion"] as Dictionary)["fear_current"] = 0
 	_eq(errs, "neither", BondService.distress_of(e, {}, d)["cause"], "")
 	return _res(errs)
@@ -375,18 +439,20 @@ static func _t_calling_offset_and_trait() -> Dictionary:
 static func _t_share_config_is_read_and_clamped() -> Dictionary:
 	var errs: Array = []
 	var d: Dictionary = _data()
-	var e: Dictionary = _echo(d, 0, 6, 0, 100)
-	var dmg := { str(e["id"]): 50 }
-	var bi: Dictionary = (d["stages"] as Dictionary)["bond_interrupt"]
-	for row: Array in [[0.5, true], [0.51, false], [0.0, true], [5.0, false]]:
-		(bi["distress"] as Dictionary)["hp_share_min"] = row[0]
-		_eq(errs, "share %s" % str(row[0]), BondService.distress_of(e, dmg, d)["in_distress"], row[1])
-	(bi["distress"] as Dictionary)["hp_share_min"] = 0.0
-	_eq(errs, "floor 0.10", BondService.distress_of(e, dmg, d)["damage_share_min"], 0.10)
-	(bi["distress"] as Dictionary)["hp_share_min"] = 5.0
-	_eq(errs, "cap 0.95", BondService.distress_of(e, dmg, d)["damage_share_min"], 0.95)
+	var h: Dictionary = d["stages"]["bond_interrupt"]["health"]
+	h["base"] = 30.0
+	_eq(errs, "base is read", BondService.health_line(_worn(d, 20), d), 30)
+	h["floor"] = 33.0
+	_eq(errs, "floor is read", BondService.health_line(_worn(d, 20), d), 33)
+	h["floor"] = 12.0
+	h["base"] = 25.0
+	d["sanctum"]["health"]["low_share"] = 0.20
+	_eq(errs, "low_share caps the line", BondService.health_line(_worn(d, 20), d), 20)
+	d["sanctum"]["health"]["low_share"] = 0.35
+	h["chance_exponent"] = 1.0
+	_eq(errs, "exponent 1 at 30: half", [_worn_stops(d, _worn(d, 30), 4999), _worn_stops(d, _worn(d, 30), 5000)], [true, false])
 	(d["stages"] as Dictionary).erase("bond_interrupt")
-	_eq(errs, "missing block reads 0.25", BondService.distress_of(e, dmg, d)["damage_share_min"], 0.25)
+	_eq(errs, "missing block reads 25", BondService.health_line(_worn(d, 20, "skeptic", "valiant"), d), 25)
 	return _res(errs)
 
 
@@ -397,7 +463,9 @@ static func _t_party_scan_order_and_small_parties() -> Dictionary:
 	var b: Dictionary = _echo(d, 1, 6, 99)
 	var c: Dictionary = _echo(d, 2, 6, 0)
 	var e2: Dictionary = _echo(d, 3, 6, 0)
-	var dmg := { str(c["id"]): 60, str(e2["id"]): 25 }
+	var dmg := { str(c["id"]): 90, str(e2["id"]): 90 }
+	HealthService.lose(c, 90)
+	HealthService.lose(e2, 90)
 	_eq(errs, "party order", BondService.distressed_ids([a, b, c, e2], dmg, d), [b["id"], c["id"], e2["id"]])
 	_eq(errs, "reversed party order", BondService.distressed_ids([e2, c, b, a], dmg, d), [e2["id"], c["id"], b["id"]])
 	_eq(errs, "none distressed", BondService.distressed_ids([a, c], {}, d), [])
@@ -430,7 +498,8 @@ static func _t_deterministic_and_pure() -> Dictionary:
 	var errs: Array = []
 	var d: Dictionary = _data()
 	var party: Array = [_echo(d, 0, 3, 90), _echo(d, 1, 6, 0), _echo(d, 2, 9, 0)]
-	var dmg := { str(party[1]["id"]): 30 }
+	var dmg := { str(party[1]["id"]): 90 }
+	HealthService.lose(party[1], 90)
 	var before: String = JSON.stringify([party, dmg, d])
 	var first: Variant = [BondService.distressed_ids(party, dmg, d), BondService.distress_of(party[0], dmg, d), BondService.distress_of(party[1], dmg, d)]
 	var second: Variant = [BondService.distressed_ids(party, dmg, d), BondService.distress_of(party[0], dmg, d), BondService.distress_of(party[1], dmg, d)]
@@ -619,19 +688,25 @@ static func _t_strongest_distress_tie_rules() -> Dictionary:
 	var ids: Array = []
 	for e: Dictionary in p:
 		ids.append(str(e["id"]))
+	var pick := func(who: Array, lost: Dictionary) -> String:
+		for e: Dictionary in p:
+			HealthService.restore_full(e)
+			HealthService.lose(e, int(lost.get(str(e["id"]), 0)))
+		return BondService.strongest_distress(who, p, _ctx(d, p, []), cfg)
 	var th: int = int(BondService.distress_of(p[0], {}, d)["threshold"])
-	_eq(errs, "none distressed", BondService.strongest_distress([], p, _ctx(d, p, []), cfg), "")
-	_eq(errs, "one distressed", BondService.strongest_distress([ids[2]], p, _ctx(d, p, [], { ids[2]: 30 }), cfg), ids[2])
-	_eq(errs, "bigger damage share wins", BondService.strongest_distress([ids[0], ids[1], ids[3]], p, _ctx(d, p, [], { ids[0]: 30, ids[1]: 60, ids[3]: 45 }), cfg), ids[1])
-	_eq(errs, "damage share beats fear", BondService.strongest_distress([ids[0], ids[1]], p, _ctx(d, p, [], { ids[0]: 25, ids[1]: 40 }), cfg), ids[1])
+	_eq(errs, "none distressed", pick.call([], {}), "")
+	_eq(errs, "one distressed", pick.call([ids[2]], { ids[2]: 30 }), ids[2])
+	_eq(errs, "lowest health wins", pick.call([ids[0], ids[1], ids[3]], { ids[0]: 30, ids[1]: 60, ids[3]: 45 }), ids[1])
+	_eq(errs, "health beats fear", pick.call([ids[0], ids[1]], { ids[0]: 25, ids[1]: 40 }), ids[1])
 	(p[3]["emotion"] as Dictionary)["fear_current"] = th
 	(p[2]["emotion"] as Dictionary)["fear_current"] = th
-	_eq(errs, "equal share: fear at the refusal level wins", BondService.strongest_distress([ids[0], ids[1], ids[3]], p, _ctx(d, p, [], { ids[0]: 30, ids[1]: 30, ids[3]: 30 }), cfg), ids[3])
-	_eq(errs, "equal share, equal fear: lowest id", BondService.strongest_distress([ids[3], ids[2]], p, _ctx(d, p, [], { ids[3]: 30, ids[2]: 30 }), cfg), ids[2])
-	_eq(errs, "no damage anywhere: fear first, then lowest id", BondService.strongest_distress([ids[3], ids[2], ids[0]], p, _ctx(d, p, []), cfg), ids[2])
-	_eq(errs, "no damage, no fear: lowest id", BondService.strongest_distress([ids[1], ids[0]], p, _ctx(d, p, []), cfg), ids[0])
-	_eq(errs, "list order does not matter", BondService.strongest_distress([ids[0], ids[1]], p, _ctx(d, p, [], { ids[0]: 30, ids[1]: 30 }), cfg), BondService.strongest_distress([ids[1], ids[0]], [p[1], p[0]], _ctx(d, p, [], { ids[0]: 30, ids[1]: 30 }), cfg))
-	_eq(errs, "an id outside the party", BondService.strongest_distress(["echo_9999"], p, _ctx(d, p, []), cfg), "")
+	_eq(errs, "equal share: fear at the refusal level wins", pick.call([ids[0], ids[1], ids[3]], { ids[0]: 30, ids[1]: 30, ids[3]: 30 }), ids[3])
+	_eq(errs, "equal share, equal fear: lowest id", pick.call([ids[3], ids[2]], { ids[3]: 30, ids[2]: 30 }), ids[2])
+	_eq(errs, "no damage anywhere: fear first, then lowest id", pick.call([ids[3], ids[2], ids[0]], {}), ids[2])
+	_eq(errs, "no damage, no fear: lowest id", pick.call([ids[1], ids[0]], {}), ids[0])
+	pick.call([], { ids[0]: 30, ids[1]: 30 })
+	_eq(errs, "list order does not matter", BondService.strongest_distress([ids[0], ids[1]], p, _ctx(d, p, []), cfg), BondService.strongest_distress([ids[1], ids[0]], [p[1], p[0]], _ctx(d, p, []), cfg))
+	_eq(errs, "an id outside the party", pick.call(["echo_9999"], {}), "")
 	return _res(errs)
 
 
@@ -641,8 +716,8 @@ static func _t_pull_deterministic_and_pure() -> Dictionary:
 	var cfg: Dictionary = _cfg(d)
 	var p: Array = [_echo(d, 0, 3, 90, 100, "aduro"), _echo(d, 1, 6, 0, 100, "okofor"), _echo(d, 2, 9, 0)]
 	var bonds: Array = [_edge(p[0], p[2], 60), _edge(p[1], p[2], 95)]
-	var dmg := { str(p[2]["id"]): 40 }
-	var ctx: Dictionary = _ctx(d, p, bonds, dmg)
+	HealthService.lose(p[2], 40)
+	var ctx: Dictionary = _ctx(d, p, bonds)
 	var before: String = JSON.stringify([p, ctx, cfg])
 	var ids: Array = [str(p[0]["id"]), str(p[2]["id"])]
 	var first: String = JSON.stringify([BondService.pulls_for(ids[1], p, ctx, cfg), BondService.pull_of(ids[0], ids[1], ctx, cfg), BondService.strongest_distress(ids, p, ctx, cfg)])
@@ -726,7 +801,7 @@ static func _t_stop_config_keys() -> Dictionary:
 
 static func _t_stop_fires_with_friend_bond() -> Dictionary:
 	var errs: Array = []
-	var rt := _rt(3, [[0, 1, 50], [0, 2, -50]], { 0: 30 })
+	var rt := _rt(3, [[0, 1, 50], [0, 2, -50]], { 0: 90 })
 	_eq(errs, "verdict", _adv(rt), "advanced")
 	var em := _map(rt)
 	var p := _pending(rt)
@@ -746,11 +821,12 @@ static func _t_stop_fires_with_friend_bond() -> Dictionary:
 	return _res(errs)
 
 
-## Unbonded, rival-only and neutral-only distressed Echoes make no stop and write no bond key.
+## Unbonded, rival-only and neutral-only frightened Echoes make no stop and write no bond key.
 static func _t_no_stop_unbonded_rival_or_neutral() -> Dictionary:
 	var errs: Array = []
 	for row: Array in [["unbonded", []], ["rival", [[0, 1, -50]]], ["neutral", [[0, 1, 20]]], ["friend of another Echo only", [[1, 2, 80]]]]:
-		var rt := _rt(3, row[1], { 0: 30 })
+		var rt := _rt(3, row[1], {})
+		_set_fear_at_refusal(rt, 0)
 		_adv(rt)
 		var em := _map(rt)
 		_eq(errs, "%s: no pending" % row[0], em.has(StageBondInterruptScript.PENDING_KEY), false)
@@ -759,9 +835,75 @@ static func _t_no_stop_unbonded_rival_or_neutral() -> Dictionary:
 	return _res(errs)
 
 
+## V2-PROG-017 D-18: low health stops the party without a friend, and then nobody helps. Keep going still has its witnesses (D-17).
+static func _t_health_stop_needs_no_friend() -> Dictionary:
+	var errs: Array = []
+	for row: Array in [["unbonded", []], ["rival", [[0, 1, -50]]], ["neutral", [[0, 1, 20]]], ["friend of another Echo only", [[1, 2, 80]]]]:
+		var rt := _rt(3, row[1], { 0: 90 })
+		_adv(rt)
+		_eq(errs, "%s: she stops" % row[0], [_pending(rt).get("echo_id"), _pending(rt).get("cause"), _pending(rt).get("no_helper")], [_id(rt, 0), "damage", true])
+		rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
+		var before := JSON.stringify(rt.flow_ctx.save_data["sanctum"]["bonds"])
+		_eq(errs, "%s: she speaks alone" % row[0], _spoken(rt, "rescue"), [_line(rt, 0, "I need to rest.")])
+		_eq(errs, "%s: no bond moves" % row[0], JSON.stringify(rt.flow_ctx.save_data["sanctum"]["bonds"]), before)
+		var stay := _rt(3, row[1], { 0: 90 })
+		_adv(stay)
+		stay.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(stay.flow_ctx, 1)
+		var info: Dictionary = _answer_info(stay, "abandon")["info"]
+		_eq(errs, "%s: nobody acts against Keep going" % row[0], info.has("override"), false)
+		_eq(errs, "%s: two saw her stay behind" % row[0], (info["others"] as Array).size(), 2)
+	var friend := _rt(3, [[0, 1, 50]], { 0: 90 })
+	_adv(friend)
+	_eq(errs, "with a friend there is help", _pending(friend).has("no_helper"), false)
+	return _res(errs)
+
+
+static func _t_health_stop_only_after_a_new_loss() -> Dictionary:
+	var errs: Array = []
+	var rt := _rt(2, [], { 0: 90 })
+	HealthService.depart(rt.flow_ctx.save_data, "next", {}, 0)
+	_adv(rt)
+	_eq(errs, "sent out hurt: she walks", _pending(rt), {})
+	HealthService.lose(rt.flow_ctx.save_data["sanctum"]["roster"][0], 1)
+	_adv(rt, 1)
+	_eq(errs, "one more point: she stops", _pending(rt).get("echo_id"), _id(rt, 0))
+	return _res(errs)
+
+
+## Twelve Echoes between their line and 35 percent: some stop and some do not, each the same way after a save and a load.
+static func _t_health_roll_is_seeded_and_survives_a_reload() -> Dictionary:
+	var errs: Array = []
+	var losses: Dictionary = {}
+	for i in 12:
+		losses["echo_%04d" % i] = 1
+	var rolls := HealthService.stop_rolls(losses, 77, "stage.01")
+	_eq(errs, "same seed, same rolls", HealthService.stop_rolls(losses, 77, "stage.01"), rolls)
+	_eq(errs, "another stage, other rolls", HealthService.stop_rolls(losses, 77, "stage.02") == rolls, false)
+	_eq(errs, "another Realm, other rolls", HealthService.stop_rolls(losses, 78, "stage.01") == rolls, false)
+	_eq(errs, "0 to 9999", rolls.values().all(func(r: int) -> bool: return r >= 0 and r < 10000), true)
+	var stopped := 0
+	for i in 12:
+		var rt := _rt(2, [], {})
+		var e: Dictionary = rt.flow_ctx.save_data["sanctum"]["roster"][0]
+		e["id"] = "echo_r%02d" % i
+		rt.flow_ctx.save_data["sanctum"]["active_party_ids"][0] = e["id"]
+		e["dominant_vector"] = "nurturer"
+		e["archetype_birth"] = "empathic"
+		_set_lost(rt, 0, 72)
+		var loaded := _rt(2, [], {})
+		loaded.flow_ctx.save_data = JSON.parse_string(JSON.stringify(rt.flow_ctx.save_data))
+		_adv(rt)
+		_adv(loaded)
+		_eq(errs, "Echo %d after a reload" % i, _pending(loaded).is_empty(), _pending(rt).is_empty())
+		if not _pending(rt).is_empty():
+			stopped += 1
+	_eq(errs, "some stop, some walk on (%d of 12)" % stopped, stopped > 0 and stopped < 12, true)
+	return _res(errs)
+
+
 static func _t_no_stop_when_disabled() -> Dictionary:
 	var errs: Array = []
-	var rt := _rt(2, [[0, 1, 90]], { 0: 30, 1: 30 }, false)
+	var rt := _rt(2, [[0, 1, 90]], { 0: 90, 1: 90 }, false)
 	_set_fear_at_refusal(rt, 0)
 	_adv(rt)
 	_eq(errs, "no pending", _map(rt).has(StageBondInterruptScript.PENDING_KEY), false)
@@ -790,13 +932,20 @@ static func _t_no_distress_changes_nothing() -> Dictionary:
 
 static func _t_two_distresses_fold_to_strongest() -> Dictionary:
 	var errs: Array = []
-	var rt := _rt(3, [[0, 2, 50], [1, 2, 50]], { 0: 30, 1: 50 })
+	var rt := _rt(3, [[0, 2, 50], [1, 2, 50]], { 0: 90, 1: 95 })
 	_adv(rt)
 	_eq(errs, "bigger share wins", _pending(rt).get("echo_id", ""), _id(rt, 1))
 	_eq(errs, "one guard only", (_map(rt)["stop_events_seen"] as Dictionary).keys().filter(func(k: String) -> bool: return k.begins_with("party:")).size(), 1)
-	var rt2 := _rt(3, [[0, 2, 50]], { 0: 30, 1: 50 })
+	var rt2 := _rt(3, [[0, 2, 50]], { 0: 90, 1: 95 })
 	_adv(rt2)
-	_eq(errs, "a friendless Echo does not hide a bonded one", _pending(rt2).get("echo_id", ""), _id(rt2, 0))
+	_eq(errs, "low health needs no friend", _pending(rt2).get("echo_id", ""), _id(rt2, 1))
+	var rt3 := _rt(3, [[0, 2, 50]], { 0: 90 })
+	_set_fear_at_refusal(rt3, 1)
+	HealthService.lose(rt3.flow_ctx.save_data["sanctum"]["roster"][1], 60)
+	HealthService.depart(rt3.flow_ctx.save_data, "p", {}, 0)
+	HealthService.lose(rt3.flow_ctx.save_data["sanctum"]["roster"][0], 1)
+	_adv(rt3)
+	_eq(errs, "a frightened Echo without a friend hides nobody", _pending(rt3).get("echo_id", ""), _id(rt3, 0))
 	return _res(errs)
 
 
@@ -814,10 +963,10 @@ static func _walk_and_finish(rt: FlowRuntime, n: int) -> Array:
 
 static func _t_guard_one_stop_per_echo_per_path() -> Dictionary:
 	var errs: Array = []
-	var rt := _rt(2, [[0, 1, 50]], { 0: 30 })
+	var rt := _rt(2, [[0, 1, 50]], { 0: 90 })
 	var fired := _walk_and_finish(rt, 6)
 	_eq(errs, "one stop in six Advances", fired, [_id(rt, 0), "", "", "", "", ""])
-	_set_lost(rt, 1, 30)
+	_set_lost(rt, 1, 90)
 	_eq(errs, "another Echo may still stop", _walk_and_finish(rt, 1), [_id(rt, 1)])
 	return _res(errs)
 
@@ -847,15 +996,15 @@ static func _t_cooldown_three_walking_advances() -> Dictionary:
 ## An Advance with no step (the D-43 tending Advance has commit depth 0) does not count down and fires no stop.
 static func _t_tending_advance_does_not_count() -> Dictionary:
 	var errs: Array = []
-	var rt := _rt(2, [[0, 1, 50]], { 0: 30, 1: 30 })
+	var rt := _rt(2, [[0, 1, 50]], { 0: 90, 1: 90 })
 	var lg := StructuredLogger.new()
 	lg.set_level("off")
 	var em := _map(rt)
 	em[StageBondInterruptScript.COOLDOWN_KEY] = 3
 	for i in 4:
-		_eq(errs, "still paused %d" % i, StageBondInterruptScript.after_walk(em, rt.flow_ctx.save_data, rt.config_service, false, lg, 0), {})
+		_eq(errs, "still paused %d" % i, StageBondInterruptScript.after_walk(em, rt.flow_ctx.save_data, rt.config_service, false, lg, 0, 1, "s"), {})
 	_eq(errs, "no step, no count", em[StageBondInterruptScript.COOLDOWN_KEY], 3)
-	StageBondInterruptScript.after_walk(em, rt.flow_ctx.save_data, rt.config_service, true, lg, 0)
+	StageBondInterruptScript.after_walk(em, rt.flow_ctx.save_data, rt.config_service, true, lg, 0, 1, "s")
 	_eq(errs, "a step counts", em[StageBondInterruptScript.COOLDOWN_KEY], 2)
 	return _res(errs)
 
@@ -863,7 +1012,7 @@ static func _t_tending_advance_does_not_count() -> Dictionary:
 ## The handler refuses: same save bytes, no save request, no stance built (so no party read and no bond read), bare refresh.
 static func _t_advance_rejected_while_pending() -> Dictionary:
 	var errs: Array = []
-	var rt := _rt(2, [[0, 1, 50]], { 0: 30, 1: 30 })
+	var rt := _rt(2, [[0, 1, 50]], { 0: 90, 1: 90 })
 	_adv(rt)
 	if _pending(rt).is_empty():
 		return { "ok": false, "error": "fixture: no stop" }
@@ -881,7 +1030,7 @@ static func _t_advance_rejected_while_pending() -> Dictionary:
 
 static func _t_snapshot_bond_interrupt_only_while_pending() -> Dictionary:
 	var errs: Array = []
-	var rt := _rt(3, [[0, 1, 50], [0, 2, -50]], { 0: 30 })
+	var rt := _rt(3, [[0, 1, 50], [0, 2, -50]], { 0: 90 })
 	var idle := StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
 	_eq(errs, "idle: no key", (idle["data"] as Dictionary).has("bond_interrupt"), false)
 	_adv(rt)
@@ -907,7 +1056,7 @@ static func _t_snapshot_bond_interrupt_only_while_pending() -> Dictionary:
 
 static func _t_session_reset_keeps_pending() -> Dictionary:
 	var errs: Array = []
-	var rt := _rt(2, [[0, 1, 50]], { 0: 30, 1: 30 })
+	var rt := _rt(2, [[0, 1, 50]], { 0: 90, 1: 90 })
 	_adv(rt)
 	var want := JSON.stringify(_pending(rt))
 	StageExploreStateScript._reset_session_state(rt.flow_ctx, 3)
@@ -934,7 +1083,7 @@ static func _t_order_engagement_popup_waits() -> Dictionary:
 	for distress: bool in [false, true]:
 		var sit: Dictionary = SituationModel.make("sit.npc", SituationModel.TYPE_NPC, 2, 5, 901, false)
 		sit["revealed"] = true
-		var rt := _rt(2, [[0, 1, 50]], { 0: 30 } if distress else {}, true, TraversalModelTests._corridor_terrain(30, 11, 5), [sit])
+		var rt := _rt(2, [[0, 1, 50]], { 0: 90 } if distress else {}, true, TraversalModelTests._corridor_terrain(30, 11, 5), [sit])
 		_adv(rt)
 		var em := _map(rt)
 		ids.append([str(em.get("pending_situation_id", "")), str(_pending(rt).get("deferred_situation_id", "-"))])
@@ -955,7 +1104,7 @@ static func _t_order_ambush_waits() -> Dictionary:
 		for c in 30:
 			cells.append([c, 5])
 		var terrain := { "bounds": { "w": 30, "h": 11 }, "plateaus": [{ "col": 0, "row": 0, "w": 30, "h": 11, "cells": cells }], "bridges": [], "islands": [] }
-		var rt := _rt(2, [[0, 1, 50]], { 0: 30 } if distress else {}, true, terrain, [], { "col": 12, "row": 5 }, "directive.seek_signs")
+		var rt := _rt(2, [[0, 1, 50]], { 0: 90 } if distress else {}, true, terrain, [], { "col": 12, "row": 5 }, "directive.seek_signs")
 		(rt.config_service._balance["data"]["stages"]["hazards"]["look"] as Dictionary)["max_notice_share"] = 0.0
 		var realm: Dictionary = rt.flow_ctx.save_data["realms"]["realm.01"]
 		realm["run_index"] = 1
@@ -982,7 +1131,7 @@ static func _t_stop_deterministic_double_run() -> Dictionary:
 	var errs: Array = []
 	var runs: Array = []
 	for i in 2:
-		var rt := _rt(3, [[0, 1, 50], [1, 2, 70], [0, 2, 40]], { 0: 30, 2: 30 })
+		var rt := _rt(3, [[0, 1, 50], [1, 2, 70], [0, 2, 40]], { 0: 90, 2: 90 })
 		_set_fear_at_refusal(rt, 1)
 		runs.append(JSON.stringify([_walk_and_finish(rt, 6), rt.flow_ctx.save_data["realms"]]))
 	_eq(errs, "same save, same result", runs[0] == runs[1], true)
@@ -994,7 +1143,7 @@ static func _t_escape_seed_unchanged() -> Dictionary:
 	var errs: Array = []
 	var seeds: Array = []
 	for enabled: bool in [false, true]:
-		var rt := _rt(2, [[0, 1, 50]], { 0: 30 }, enabled)
+		var rt := _rt(2, [[0, 1, 50]], { 0: 90 }, enabled)
 		_adv(rt)
 		seeds.append("stage.escape.%s.%d" % [rt.flow_ctx.stage_id, int(_map(rt)["turn_count"])])
 		_eq(errs, "stop only when on", _pending(rt).is_empty(), not enabled)
@@ -1007,7 +1156,7 @@ static func _t_escape_seed_unchanged() -> Dictionary:
 
 ## A runtime whose first Advance raised a bond stop for Echo 0 (friend Echo 1), with the snapshot on the path.
 static func _rt_stopped(sits: Array = [], terrain: Dictionary = {}) -> FlowRuntime:
-	var rt := _rt(2, [[0, 1, 50]], { 0: 30 }, true, terrain, sits)
+	var rt := _rt(2, [[0, 1, 50]], { 0: 90 }, true, terrain, sits)
 	_adv(rt)
 	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
 	rt.flow_ctx.save_request = false
@@ -1154,7 +1303,7 @@ static func _t_gated_actions_pass_when_idle() -> Dictionary:
 
 static func _t_bond_slots_only_while_pending() -> Dictionary:
 	var errs: Array = []
-	var rt := _rt(2, [[0, 1, 50]], { 0: 30 })
+	var rt := _rt(2, [[0, 1, 50]], { 0: 90 })
 	var idle: Array = (StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)["actions"] as Dictionary).keys()
 	idle.sort()
 	_adv(rt)
@@ -1199,7 +1348,7 @@ static func _t_dispatch_count_and_action_listed() -> Dictionary:
 
 ## A runtime stopped for Echo 0 (stage damage 30, fear `fear0`). `bonds` rows as in _rt; Echo 0 needs a friend.
 static func _rt_c5(n: int, bonds: Array, fear0: int = 20) -> FlowRuntime:
-	var rt := _rt(n, bonds, { 0: 30 })
+	var rt := _rt(n, bonds, { 0: 90 })
 	for i in n:
 		(rt.flow_ctx.save_data["sanctum"]["roster"][i]["emotion"] as Dictionary)["fear_current"] = fear0 if i == 0 else 20
 	_adv(rt)
@@ -1357,7 +1506,7 @@ static func _t_c5_gain_limit_across_two_stops() -> Dictionary:
 	(rt.config_service._balance["data"]["sanctum"]["bond_situations"]["rescue"] as Dictionary)["friend_gain"] = 15
 	_answer(rt, "rescue", 5)
 	_eq(errs, "first +15", _str(rt, 0, 1), 65)
-	_set_lost(rt, 1, 30)
+	_set_lost(rt, 1, 90)
 	var fired: Array = []
 	for t in 5:
 		_adv(rt, 10 + t)
@@ -1484,7 +1633,7 @@ static func _t_c5_no_echofactory_and_one_stream() -> Dictionary:
 ## With the flag off a burnt, bonded party walks on: no stop, no bond write, no mark, no gains key, no emotion write.
 static func _t_c5_disabled_flow_changes_nothing() -> Dictionary:
 	var errs: Array = []
-	var rt := _rt(3, [[0, 1, 50], [0, 2, -40]], { 0: 30, 1: 30 }, false)
+	var rt := _rt(3, [[0, 1, 50], [0, 2, -40]], { 0: 90, 1: 90 }, false)
 	var bonds_before := JSON.stringify(rt.flow_ctx.save_data["sanctum"])
 	for t in 4:
 		_adv(rt, t)
@@ -1628,7 +1777,7 @@ static func _t_c6_empty_pack_still_rescues() -> Dictionary:
 	_eq(errs, "no error", _answer(rt, "rescue").error_code, "")
 	_eq(errs, "no row", _stage(rt)["earnings"], [])
 	_eq(errs, "stop ended", _map(rt).has(StageBondInterruptScript.PENDING_KEY), false)
-	_eq(errs, "no health cost", _lost(rt, 0), 30)
+	_eq(errs, "no health cost", _lost(rt, 0), 90)
 	_eq(errs, "tending still armed", _map(rt).get(StageBondInterruptScript.TENDING_KEY, 0), 1)
 	var rt2 := _rt_c6(0, 5, "fear")
 	_answer(rt2, "rescue")
@@ -1788,7 +1937,7 @@ static func _t_c6_flag_off_changes_nothing() -> Dictionary:
 	var errs: Array = []
 	var out: Array = []
 	for with_cost: bool in [false, true]:
-		var rt := _rt(2, [[0, 1, 50]], { 0: 30 }, false)
+		var rt := _rt(2, [[0, 1, 50]], { 0: 90 }, false)
 		_stage(rt)["earnings"] = [EarningsService.make_row("found:c6", EarningsService.SOURCE_FOUND, "money", 156, 18)]
 		for t in 3:
 			_adv(rt, t)
@@ -1846,7 +1995,7 @@ static func _rt_c7(specs: Array, extra: Array = [], fear: Dictionary = {}) -> Fl
 	var bonds: Array = extra.duplicate()
 	for k in specs.size():
 		bonds.append([0, k + 1, int(specs[k][2])])
-	var rt := _rt(specs.size() + 1, bonds, { 0: 30 })
+	var rt := _rt(specs.size() + 1, bonds, { 0: 90 })
 	var roster: Array = rt.flow_ctx.save_data["sanctum"]["roster"]
 	for i in roster.size():
 		var e: Dictionary = roster[i]
@@ -1999,7 +2148,7 @@ static func _t_c7_ceiling_one_per_echo_per_path() -> Dictionary:
 		var rt := _rt_c7(specs, extra)
 		var tag := "third" if with_third else "two"
 		_eq(errs, "%s: first stop overridden by Echo 1" % tag, _answer_info(rt, "abandon")["info"].get("override", {}).get("echo_id", ""), _id(rt, 1))
-		_set_lost(rt, 2, 30)
+		_set_lost(rt, 2, 90)
 		_eq(errs, "%s: second stop for Echo 2" % tag, _until_stop(rt, 10), _id(rt, 2))
 		var cands: Array = _pending(rt).get("candidates", [])
 		_eq(errs, "%s: Echo 1 still medium and willing" % tag, [str(cands[1]["band"]), bool(cands[1]["reluctant"])], ["medium", false])
@@ -2247,7 +2396,7 @@ static func _t_c7b_go_back_and_weak_obey_carry_no_price() -> Dictionary:
 
 static func _t_c7b_flag_off_changes_nothing() -> Dictionary:
 	var errs: Array = []
-	var rt := _rt(3, [[0, 1, 70], [0, 2, 35], [1, 2, _OBEYER_PAIR]], { 0: 30 }, false)
+	var rt := _rt(3, [[0, 1, 70], [0, 2, 35], [1, 2, _OBEYER_PAIR]], { 0: 90 }, false)
 	var before := JSON.stringify(rt.flow_ctx.save_data["sanctum"])
 	for k in 4:
 		_adv(rt, k)
@@ -2335,7 +2484,7 @@ static func _bench(rt: FlowRuntime) -> Array:
 static func _rt_second_stop(n: int, next: int) -> FlowRuntime:
 	var rt := _rt_c8(n)
 	_answer(rt, "abandon")
-	_set_lost(rt, next, 30)
+	_set_lost(rt, next, 90)
 	_until_stop(rt, 10)
 	_obey(rt)
 	return rt
@@ -2408,7 +2557,7 @@ static func _t_c8_benched_echo_is_no_candidate() -> Dictionary:
 	StageBondInterruptScript.finish(_map(rt4), rt4.config_service)
 	_map(rt4)[StageBondInterruptScript.BENCH_KEY] = [_id(rt4, 1)]
 	_map(rt4).erase(StageBondInterruptScript.COOLDOWN_KEY)
-	_set_lost(rt4, 2, 30)
+	_set_lost(rt4, 2, 90)
 	_until_stop(rt4, 10)
 	_eq(errs, "fixture: stop for Echo 2", str(_pending(rt4).get("echo_id", "")), _id(rt4, 2))
 	_eq(errs, "benched medium friend is no candidate", (_pending(rt4)["candidates"] as Array).map(func(c: Dictionary) -> String: return str(c["echo_id"])).has(_id(rt4, 1)), false)
@@ -2727,7 +2876,7 @@ static func _t_c8_all_benched_packs_match_player_leave() -> Dictionary:
 		var rt := _rt_c8(2)
 		_stage(rt)["earnings"] = [EarningsService.make_row("found:c8", EarningsService.SOURCE_FOUND, "money", 40, 6)]
 		_answer(rt, "abandon")
-		_set_lost(rt, 1, 30)
+		_set_lost(rt, 1, 90)
 		_until_stop(rt, 10)
 		var out: FlowActionOutcome
 		if forced:
@@ -2760,7 +2909,7 @@ static func _t_c8_all_benched_deterministic_double_run() -> Dictionary:
 
 static func _t_c8_flag_off_changes_nothing() -> Dictionary:
 	var errs: Array = []
-	var rt := _rt(2, [[0, 1, 50]], { 0: 30 }, false)
+	var rt := _rt(2, [[0, 1, 50]], { 0: 90 }, false)
 	for k in 4:
 		_adv(rt, k)
 	_eq(errs, "no bench key", _map(rt).has(StageBondInterruptScript.BENCH_KEY), false)
@@ -3017,7 +3166,7 @@ static func _real_rescue(rt: FlowRuntime) -> Array:
 
 static func _t_d2_costs_absent_without_a_stop_and_built_only_while_pending() -> Dictionary:
 	var errs: Array = []
-	var rt := _rt(3, [[0, 1, 50]], { 0: 30 })
+	var rt := _rt(3, [[0, 1, 50]], { 0: 90 })
 	var idle := StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
 	_eq(errs, "idle: no costs text anywhere", JSON.stringify(idle).contains("costs"), false)
 	var rt2 := _rt_c6(100, 10, "damage")
@@ -3430,7 +3579,7 @@ static func _t_d3c1_mark_and_lines_survive_save_and_load_then_show() -> Dictiona
 
 ## A runtime stopped for Echo 0 by a walk along row 5 that ends on a hidden burn at (`col`, 5).
 static func _rt_burn(col: int) -> FlowRuntime:
-	var rt := _rt(2, [[0, 1, 50]], { 0: 30 }, true, TraversalModelTests._corridor_terrain(30, 11, 5), [], _cell(0, 5),
+	var rt := _rt(2, [[0, 1, 50]], { 0: 90 }, true, TraversalModelTests._corridor_terrain(30, 11, 5), [], _cell(0, 5),
 		"directive.seek_signs")
 	(rt.config_service._balance["data"]["stages"]["hazards"]["look"] as Dictionary)["max_notice_share"] = 0.0
 	var em := _map(rt)
@@ -3504,7 +3653,7 @@ static func _t_d4_step_back_stays_after_a_slip() -> Dictionary:
 	for c in 30:
 		cells.append([c, 5])
 	var terrain := { "bounds": { "w": 30, "h": 11 }, "plateaus": [{ "col": 0, "row": 0, "w": 30, "h": 11, "cells": cells }], "bridges": [], "islands": [] }
-	var rt := _rt(2, [[0, 1, 50]], { 0: 30 }, true, terrain, [], _cell(12, 5), "directive.seek_signs")
+	var rt := _rt(2, [[0, 1, 50]], { 0: 90 }, true, terrain, [], _cell(12, 5), "directive.seek_signs")
 	(rt.config_service._balance["data"]["stages"]["hazards"]["look"] as Dictionary)["max_notice_share"] = 0.0
 	var em := _map(rt)
 	var explored: Dictionary = {}
@@ -3720,7 +3869,7 @@ static func _t_d4_lines_no_friend_and_benched_friend() -> Dictionary:
 	BondService.get_edge(lone.flow_ctx.save_data["sanctum"]["bonds"], _id(lone, 0), _id(lone, 1))["strength"] = 20
 	_eq(errs, "no friend: one row", _spoken(lone, "rescue"), [_line(lone, 0, _said("rescued"))])
 	for choice: String in ["rescue", "abandon"]:
-		var rt := _rt(3, [[0, 1, 80], [0, 2, 50]], { 0: 30 })
+		var rt := _rt(3, [[0, 1, 80], [0, 2, 50]], { 0: 90 })
 		_map(rt)[StageBondInterruptScript.BENCH_KEY] = [_id(rt, 1)]
 		_adv(rt)
 		rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
@@ -3749,7 +3898,7 @@ static func _t_d4_lines_one_reluctant_echo_speaks() -> Dictionary:
 ## D-175: the line of the Echo that stays behind says why, by the stop record's cause.
 static func _t_d5_left_behind_line_by_cause() -> Dictionary:
 	var errs: Array = []
-	for row: Array in [["fear", 100, 0], ["damage", 20, 30], ["both", 100, 30]]:
+	for row: Array in [["fear", 100, 0], ["damage", 20, 90], ["both", 100, 90]]:
 		var rt := _rt(2, [[0, 1, 50]], { 0: row[2] })
 		(rt.flow_ctx.save_data["sanctum"]["roster"][0]["emotion"] as Dictionary)["fear_current"] = row[1]
 		(rt.flow_ctx.save_data["sanctum"]["roster"][1]["emotion"] as Dictionary)["fear_current"] = 20
@@ -3763,7 +3912,7 @@ static func _t_d5_left_behind_line_by_cause() -> Dictionary:
 
 ## D-176: Echo 0 is hurt, `out` are Out, Echo 0 has no friend unless `bonds` gives one.
 static func _rt_last(n: int, out: Array, bonds: Array = [], extra: Dictionary = {}) -> FlowRuntime:
-	var rt := _rt(n, bonds, { 0: 30 })
+	var rt := _rt(n, bonds, { 0: 90 })
 	if not out.is_empty():
 		_map(rt)[StageBondInterruptScript.BENCH_KEY] = out.map(func(i: int) -> String: return _id(rt, i))
 	for key: String in extra:
@@ -3783,7 +3932,7 @@ static func _t_d5_a_fallen_echo_is_out() -> Dictionary:
 		rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)
 		return rt
 	_eq(errs, "she raises no stop", _pending(fell.call(3, 0, [[0, 1, 50]], {})), {})
-	var last: FlowRuntime = fell.call(2, 1, [[0, 1, 50]], { 0: 30 })
+	var last: FlowRuntime = fell.call(2, 1, [[0, 1, 50]], { 0: 90 })
 	_eq(errs, "the last one standing stops", str(_pending(last).get("echo_id", "")), _id(last, 0))
 	_eq(errs, "the fallen friend does not help", _pending(last).get("candidates"), [])
 	_eq(errs, "Keep going then ends the path", _answer_info(last, "abandon")["info"].get("all_benched"), true)
@@ -3796,10 +3945,14 @@ static func _t_d5_last_echo_stops_without_a_friend() -> Dictionary:
 	_eq(errs, "bond 20, friend Out: stop", str(_pending(two).get("echo_id", "")), _id(two, 0))
 	_eq(errs, "bond 20: costs", _costs(two)["abandon"], { "benched": false, "bond": "thinner", "ends_path": true })
 	_eq(errs, "two of three Out: stop", _pending(_rt_last(3, [1, 2])).is_empty(), false)
-	_eq(errs, "one of three Out, no friend: none", _pending(_rt_last(3, [1])), {})
+	_eq(errs, "one of three Out, no friend: low health stops her", _pending(_rt_last(3, [1])).get("no_helper"), true)
 	_eq(errs, "solo party: none", _pending(_rt_last(1, [])), {})
-	_eq(errs, "friendless pair, nobody Out: none", _pending(_rt_last(2, [])), {})
-	var guarded := _rt(2, [], { 0: 30 })
+	var scared := _rt(3, [], {})
+	_map(scared)[StageBondInterruptScript.BENCH_KEY] = [_id(scared, 1)]
+	_set_fear_at_refusal(scared, 0)
+	_adv(scared)
+	_eq(errs, "one of three Out, fear without a friend: none", _pending(scared), {})
+	var guarded := _rt(2, [], { 0: 90 })
 	_map(guarded)[StageBondInterruptScript.BENCH_KEY] = [_id(guarded, 1)]
 	_map(guarded)["stop_events_seen"] = { StageBondInterruptScript.GUARD_PREFIX + _id(guarded, 0): true }
 	_adv(guarded)
@@ -3989,7 +4142,7 @@ static func _t_d4_lines_reload_then_advance() -> Dictionary:
 
 static func _t_d4_lines_all_benched_writes_none() -> Dictionary:
 	var errs: Array = []
-	var rt := _rt(2, [[0, 1, 50]], { 0: 30 })
+	var rt := _rt(2, [[0, 1, 50]], { 0: 90 })
 	_map(rt)[StageBondInterruptScript.BENCH_KEY] = [_id(rt, 1)]
 	_adv(rt)
 	rt.flow_ctx.last_snapshot = StageExploreSnapshotBuilder.build(rt.flow_ctx, 1)

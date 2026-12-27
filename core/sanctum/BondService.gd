@@ -24,9 +24,6 @@ const DEFAULT_RIVAL_MAX: int = -30
 const DEFAULT_FRIEND_MIN: int = 30
 const DEFAULT_MAX_BONDS: float = 4.0
 const DEFAULT_RING_SIZE: int = 12
-const DEFAULT_DISTRESS_SHARE: float = 0.25
-const DISTRESS_SHARE_FLOOR: float = 0.10
-const DISTRESS_SHARE_CAP: float = 0.95
 const PULL_WEIGHTS: Dictionary = { "bond": 0.45, "lean": 0.20, "emotion": 0.15, "judgment": 0.20 }
 const PULL_WEAK_BELOW: float = 0.40
 const PULL_WEAK_RANGE: Array = [0.25, 0.55]
@@ -557,27 +554,25 @@ static func pull_band(pull: float, cfg: Dictionary) -> String:
 
 
 ## The one Echo (id) a bond stop speaks for when several are distressed in one Advance (D-12).
-## Order: the larger damage share, then fear at the refusal level over damage alone, then the lowest id.
-## `ctx.path_losses` is HealthService.path_losses. "" when no id in `distressed_ids` is in `party`.
+## Order: the lower health share, then fear at the refusal level over low health alone, then the lowest id.
+## "" when no id in `distressed_ids` is in `party`.
 static func strongest_distress(distressed_ids: Array, party: Array, ctx: Dictionary, _cfg: Dictionary) -> String:
 	var cfg_data_v: Variant = ctx.get("cfg_data", {})
 	var cfg_data: Dictionary = cfg_data_v if cfg_data_v is Dictionary else {}
-	var damage_v: Variant = ctx.get("path_losses", {})
-	var damage: Dictionary = damage_v if damage_v is Dictionary else {}
 	var best_id: String = ""
-	var best_share: float = 0.0
+	var best_share: float = 1.0
 	var best_fear: bool = false
 	for echo_v in party:
 		if not (echo_v is Dictionary) or not (str((echo_v as Dictionary).get("id", "")) in distressed_ids):
 			continue
-		var read: Dictionary = distress_of(echo_v, damage, cfg_data)
+		var read: Dictionary = distress_of(echo_v, {}, cfg_data)
 		var id: String = str(read["echo_id"])
-		var share: float = float(read["damage_share"])
+		var share: float = float(read["health_share"])
 		var by_fear: bool = int(read["fear"]) >= int(read["threshold"])
 		var better: bool = best_id.is_empty()
 		if not better:
 			if absf(share - best_share) > PULL_EDGE_EPSILON:
-				better = share > best_share
+				better = share < best_share
 			elif by_fear != best_fear:
 				better = by_fear
 			else:
@@ -622,11 +617,12 @@ static func _pull_from_echo(echo: Dictionary, rescued_id: String, ctx: Dictionar
 	}
 
 
-## Distress on the path (D-01): fear at the refusal level, or health lost on this path at a config share of max health.
+## Distress on the path: fear at the refusal level (V2-BOND-004 D-01), or low health (V2-PROG-017 D-15).
 ## `echo` is a roster Echo, `path_losses` is HealthService.path_losses, `cfg_data` is the balance `data` block (not the bond cfg).
+## `rolls` is { echo_id: 0..9999 }, the one health roll of this path; an Echo without one stops at her line only.
 ## Band and threshold come from the same calls as combat (`last_echo_standing` is false on the path). Pure: no pairs, RNG or writes.
-## Returns { in_distress, cause: "fear"|"damage"|"both"|"", echo_id, fear, threshold, damage_share, damage_share_min }.
-static func distress_of(echo: Dictionary, path_losses: Dictionary, cfg_data: Dictionary) -> Dictionary:
+## Returns { in_distress, cause: "fear"|"damage"|"both"|"", echo_id, fear, threshold, health_share }. "damage" is low health.
+static func distress_of(echo: Dictionary, path_losses: Dictionary, cfg_data: Dictionary, rolls: Dictionary = {}) -> Dictionary:
 	var expr_v: Variant = cfg_data.get("maturity_expression", {})
 	var expr_cfg: Dictionary = expr_v if expr_v is Dictionary else {}
 	var band: String = MaturityExpressionService.get_expression_band(int(echo.get("rank", 1)), expr_cfg.get("band_by_standing", {}))
@@ -635,32 +631,82 @@ static func distress_of(echo: Dictionary, path_losses: Dictionary, cfg_data: Dic
 	var threshold: int = MaturityExpressionService.refusal_threshold(band, calling, traits_v if traits_v is Array else [], false, cfg_data)
 	var emotion_v: Variant = echo.get("emotion", {})
 	var fear: int = int((emotion_v as Dictionary).get("fear_current", 0)) if emotion_v is Dictionary else 0
-	var stats_v: Variant = echo.get("stats", {})
-	var max_hp: int = int((stats_v as Dictionary).get("max_hp", 0)) if stats_v is Dictionary else 0
 	var echo_id: String = str(echo.get("id", ""))
-	var share_min: float = _distress_share_min(cfg_data)
-	var share: float = float(int(path_losses.get(echo_id, 0))) / float(max_hp) if max_hp > 0 else 0.0
+	var max_hp: int = HealthService.max_of(echo)
 	var by_fear: bool = fear >= threshold
-	var by_damage: bool = share >= share_min - 0.000001
+	var by_health: bool = int(path_losses.get(echo_id, 0)) > 0 and _health_stops(echo, int(rolls.get(echo_id, HealthService.STOP_ROLL_SIZE)), cfg_data)
 	return {
-		"in_distress": by_fear or by_damage,
-		"cause": "both" if by_fear and by_damage else ("fear" if by_fear else ("damage" if by_damage else "")),
+		"in_distress": by_fear or by_health,
+		"cause": "both" if by_fear and by_health else ("fear" if by_fear else ("damage" if by_health else "")),
 		"echo_id": echo_id,
 		"fear": fear,
 		"threshold": threshold,
-		"damage_share": share,
-		"damage_share_min": share_min,
+		"health_share": float(HealthService.current_of(echo)) / float(max_hp) if max_hp > 0 else 1.0,
 	}
+
+
+## The health, in whole percent of max, at which this Echo always stops the party (D-15). A higher line stops sooner.
+## base + identity (the confirmed calling, else the dominant vector) + temperament (archetype) + feeling (status), from
+## `floor` to the low-health share. Fear and morale count once, through the status.
+static func health_line(echo: Dictionary, cfg_data: Dictionary) -> int:
+	var cfg: Dictionary = _health_stop_cfg(cfg_data)
+	var by_calling: Dictionary = cfg.get("by_calling", {})
+	var calling: String = str(echo.get("calling", ""))
+	var identity: float = float(by_calling[calling]) if by_calling.has(calling) \
+		else float((cfg.get("by_vector", {}) as Dictionary).get(str(echo.get("dominant_vector", "")), 0))
+	var bias: String = PersonalityArchetype.combat_bias(str(echo.get("archetype_birth", "")))
+	var temperament: float = float((cfg.get("by_temperament", {}) as Dictionary).get(bias, 0))
+	var emotion_v: Variant = echo.get("emotion", {})
+	var combat_v: Variant = cfg_data.get("combat", {})
+	var movement: Dictionary = (combat_v as Dictionary).get("movement", {}) if combat_v is Dictionary else {}
+	var lean: float = EmotionStatusLean.lean(EmotionStatusLean.status_of_emotion(emotion_v if emotion_v is Dictionary else {}),
+		EmotionStatusLean.table_of(movement))
+	var feeling: float = float(cfg.get("afraid_points", 0)) * EmotionStatusLean.afraid(lean) \
+		- float(cfg.get("bold_points", 0)) * EmotionStatusLean.bold(lean)
+	var line: int = roundi(float(cfg.get("base", 25)) + identity + temperament + feeling)
+	return clampi(line, int(cfg.get("floor", 12)), _low_percent(cfg_data))
+
+
+## At the line or below: true. At the low-health share or above: false. Between them the chance is
+## ((low - health) / (low - line))^chance_exponent against `roll`. Whole numbers only, so the edges are exact.
+static func _health_stops(echo: Dictionary, roll: int, cfg_data: Dictionary) -> bool:
+	var max_hp: int = HealthService.max_of(echo)
+	var health: int = HealthService.current_of(echo) * 100
+	var low: int = _low_percent(cfg_data)
+	if max_hp <= 0 or health >= low * max_hp:
+		return false
+	var line: int = health_line(echo, cfg_data)
+	if health <= line * max_hp:
+		return true
+	var below: int = low * max_hp - health
+	var span: int = (low - line) * max_hp
+	var left: int = roll
+	var right: int = HealthService.STOP_ROLL_SIZE
+	for _i in clampi(int(_health_stop_cfg(cfg_data).get("chance_exponent", 2)), 1, 3):
+		left *= span
+		right *= below
+	return left < right
+
+
+## data.sanctum.health.low_share as a whole percent: the red bar and the top of the health stop are one number.
+static func _low_percent(cfg_data: Dictionary) -> int:
+	return roundi(HealthService.low_share((cfg_data.get("sanctum", {}) as Dictionary).get("health", {})) * 100.0)
+
+
+static func _health_stop_cfg(cfg_data: Dictionary) -> Dictionary:
+	var bi_v: Variant = (cfg_data.get("stages", {}) as Dictionary).get("bond_interrupt", {})
+	var h_v: Variant = (bi_v as Dictionary).get("health", {}) if bi_v is Dictionary else {}
+	return h_v if h_v is Dictionary else {}
 
 
 ## Ids of the distressed Echoes in `party` order. One call per Echo, O(party). A party of fewer than two Echoes returns []:
 ## nobody is there to answer.
-static func distressed_ids(party: Array, path_losses: Dictionary, cfg_data: Dictionary) -> Array:
+static func distressed_ids(party: Array, path_losses: Dictionary, cfg_data: Dictionary, rolls: Dictionary = {}) -> Array:
 	var ids: Array = []
 	if party.size() < 2:
 		return ids
 	for echo_v in party:
-		if echo_v is Dictionary and bool(distress_of(echo_v, path_losses, cfg_data)["in_distress"]):
+		if echo_v is Dictionary and bool(distress_of(echo_v, path_losses, cfg_data, rolls)["in_distress"]):
 			ids.append(str((echo_v as Dictionary).get("id", "")))
 	return ids
 
@@ -1077,7 +1123,7 @@ static func _resolve_distress_rescue(inputs: Dictionary, bonds: Array, cfg: Dict
 	var ov: Dictionary = inputs.get("override", {}) if inputs.get("override", {}) is Dictionary else {}
 	var rows: Array = []
 	var wanting: Array = []
-	for c_v in _candidates_in_party(rec, party):
+	for c_v in [] if bool(rec.get("no_helper", false)) else _candidates_in_party(rec, party):
 		var c: Dictionary = c_v
 		var id := str(c["echo_id"])
 		var pull: Dictionary = pull_of(id, rescued_id, ctx, cfg)
@@ -1213,8 +1259,8 @@ static func _resolve_soft_defeat(inputs: Dictionary, cfg: Dictionary) -> Diction
 
 
 ## The Echo that acts against Keep going (D-09, D-46), or {}. Threshold only, no draw.
-## Qualifies: a stop record candidate in `party`, not reluctant, band medium or strong (stop-time values), with fewer
-## than `pull.override_max` overrides in `used` ({ echo_id: count on this path }).
+## Nobody does when the record has `no_helper`. Qualifies: a stop record candidate in `party`, not reluctant, band medium or strong
+## (stop-time values), with fewer than `pull.override_max` overrides in `used` ({ echo_id: count on this path }).
 ## Order: strong before medium, then the higher pair strength now, then the lower id.
 ## Returns { echo_id, band, break_away } where break_away is true for the strong band.
 static func override_pick(rec: Dictionary, party: Array, bonds: Array, cfg: Dictionary, used: Dictionary) -> Dictionary:
@@ -1226,7 +1272,7 @@ static func override_pick(rec: Dictionary, party: Array, bonds: Array, cfg: Dict
 		var c: Dictionary = c_v
 		var id := str(c.get("echo_id", ""))
 		var band := str(c.get("band", ""))
-		if bool(c.get("reluctant", true)) or not OVERRIDE_BAND_RANK.has(band) or int(used.get(id, 0)) >= max_n:
+		if bool(rec.get("no_helper", false)) or bool(c.get("reluctant", true)) or not OVERRIDE_BAND_RANK.has(band) or int(used.get(id, 0)) >= max_n:
 			continue
 		var key: Array = [int(OVERRIDE_BAND_RANK[band]), int(view(bonds, cfg, id, rescued_id)["strength"])]
 		if best.is_empty() or key[0] > best_key[0] or (key[0] == best_key[0] and (key[1] > best_key[1] or (key[1] == best_key[1] and id < str(best["echo_id"])))):
@@ -1545,15 +1591,6 @@ static func _situation_block(cfg: Dictionary, block: String) -> Dictionary:
 	var s_v: Variant = cfg.get("situations", {})
 	var b_v: Variant = (s_v as Dictionary).get(block, {}) if s_v is Dictionary else {}
 	return b_v if b_v is Dictionary else {}
-
-
-## data.stages.bond_interrupt.distress.hp_share_min, clamped to its range. A missing key reads 0.25.
-static func _distress_share_min(cfg_data: Dictionary) -> float:
-	var stages_v: Variant = cfg_data.get("stages", {})
-	var bi_v: Variant = (stages_v as Dictionary).get("bond_interrupt", {}) if stages_v is Dictionary else {}
-	var d_v: Variant = (bi_v as Dictionary).get("distress", {}) if bi_v is Dictionary else {}
-	var raw: Variant = (d_v as Dictionary).get("hp_share_min", DEFAULT_DISTRESS_SHARE) if d_v is Dictionary else DEFAULT_DISTRESS_SHARE
-	return clampf(float(raw), DISTRESS_SHARE_FLOOR, DISTRESS_SHARE_CAP)
 
 
 ## data.sanctum.bond_pull with floors and caps. A missing key reads today's default. Weights are used as given

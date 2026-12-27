@@ -1483,7 +1483,7 @@ Records: `docs/stories/v2-stage-010/decisions.md` (D-01 to D-127) and `handoff.m
 Records: `docs/stories/v2-bond-004/decisions.md`. Core: `core/realms/StageBondInterrupt.gd`, `VentureController.handle_bond_interrupt_resolve`, `StageExploreSnapshotBuilder.gd`. `data.stages.bond_interrupt.enabled` is `true` in `data/balance.json` (D5). With `false`, no new stop fires.
 
 **Start and end** (`StageBondInterrupt.after_walk`, once per Advance, after the walk and the arrival check).
-- Distress: fear at the refusal level, or stage damage at `distress.hp_share_min` of max health or more. The party needs two or more Echoes. The stopped Echo needs a friend in the party, or it is the last Echo that is not Out (D-176).
+- Distress: fear at the refusal level, or low health after a loss on this path: at or below `BondService.health_line` always, between it and `sanctum.health.low_share` by one seeded roll per Echo per path (V2-PROG-017 D-15). The party needs two or more Echoes. A fear stop needs a friend in the party, or the last Echo that is not Out (D-176). A low-health stop needs no friend (V2-PROG-017 D-18).
 - One stop per Echo: `"party:<echo_id>"` in `explore_map.stop_events_seen`. Overrides are counted there as `"override:<echo_id>"`. A return home and a Sanctum entry erase both (D-82).
 - Cooldown: the answer sets `bond_interrupt_cooldown` to `cooldown_advances`. Only walking Advances count down. The Advance that ends the cooldown fires no stop.
 - A popup from the same Advance waits in `deferred_situation_id`. It comes back after the answer if its situation is not resolved.

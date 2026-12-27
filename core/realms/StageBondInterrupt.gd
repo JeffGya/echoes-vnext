@@ -1,9 +1,10 @@
 extends RefCounted
-## The bond stop on the path (V2-BOND-004 C3; D-12, D-26, D-42, D-43). Pure static, no RNG, no clock.
+## The bond stop on the path (V2-BOND-004 C3; D-12, D-26, D-42, D-43). Pure static, draws nothing itself, no clock.
 ## Saved keys exist only while they mean something, so a path with no distress saves the same map as before:
 ##   explore_map.bond_rescue_gains        { "a|b": rescue gain so far on this path } (gain limit, C5), written by a rescue
 ##   explore_map.pending_bond_interrupt  { echo_id, cause, candidates: [{ echo_id, band, reluctant }], col, row, turn,
-##                                         deferred_situation_id, back: { col, row } | {} (the Go back cell, D-141) }
+##                                         deferred_situation_id, back: { col, row } | {} (the Go back cell, D-141),
+##                                         no_helper: true } (only on a low-health stop without a friend, V2-PROG-017 D-18)
 ##   explore_map.bond_interrupt_cooldown  walking Advances left before a new bond stop may fire (erased at 0)
 ##   explore_map.bond_tending_advances    Advances left that take no step after a rescue (erased at 0)
 ##   explore_map.benched_echo_ids         Echoes abandoned on this path (C8; D-26, D-41): no fight seat until the path ends
@@ -25,15 +26,15 @@ const ANSWER_LINES: Dictionary = {
 	"reluctant": "All right. We go back.",
 	# Go back with no Echo who helped. APPROVED (Jeff 2026-12-23, D-176).
 	"rescued_alone": "I need to rest.",
-	# By the stop record's cause. APPROVED (Jeff 2026-12-23, D-175).
+	# By the stop record's cause; "damage" is low health. APPROVED (Jeff 2026-12-23, D-175; health lines V2-PROG-017 D-28).
 	"left_behind_fear": "My nerves are shot. Go on without me.",
-	"left_behind_damage": "The ground burned me. Go on without me.",
-	"left_behind_both": "I'm burned and my nerves are shot. Go on without me.",
+	"left_behind_damage": "I'm worn down. Go on without me.",
+	"left_behind_both": "I'm worn down and my nerves are shot. Go on without me.",
 	"friend_abandon": "I hate leaving {them} here.",
 	"turn_back": "No. We don't go without {them}.",
 }
 const COST_BANDS: Array = ["light", "heavy", "severe"]
-## Band by the stop record's cause (p1 group 6, ASSUMED mapping): fear only light, burn only heavy, both severe.
+## Band by the stop record's cause (p1 group 6, ASSUMED mapping): fear only light, low health only heavy, both severe.
 const CAUSE_BAND: Dictionary = { "fear": 0, "damage": 1, "both": 2 }
 
 
@@ -41,7 +42,7 @@ const CAUSE_BAND: Dictionary = { "fear": 0, "damage": 1, "both": 2 }
 ## Cost order (handoff PERFORMANCE): flag, cooldown, the O(party) distress scan; pair reads only after a distress.
 ## A popup that the same Advance queued moves into the record (D-42: one blocker at a time); `finish` gives it back.
 static func after_walk(explore_map: Dictionary, save_data: Dictionary, config_service: ConfigService, walked: bool,
-		logger: StructuredLogger, t: int) -> Dictionary:
+		logger: StructuredLogger, t: int, realm_seed: int, stage_id: String) -> Dictionary:
 	var bi_cfg := ConfigService.get_stage_bond_interrupt_cfg(config_service)
 	if not bool(bi_cfg.get("enabled", false)):
 		return {}
@@ -56,24 +57,31 @@ static func after_walk(explore_map: Dictionary, save_data: Dictionary, config_se
 	var party := party_of(save_data)
 	var losses := HealthService.path_losses(save_data)
 	var cfg_data := ConfigService.get_balance_data(config_service)
-	var distressed := BondService.distressed_ids(party, losses, cfg_data)
+	var rolls := HealthService.stop_rolls(losses, realm_seed, stage_id)
+	var distressed := BondService.distressed_ids(party, losses, cfg_data, rolls)
 	if distressed.is_empty():
 		return {}
 	var seen: Dictionary = explore_map.get("stop_events_seen", {}) if explore_map.get("stop_events_seen", {}) is Dictionary else {}
 	var sanctum: Dictionary = save_data.get("sanctum", {}) if save_data.get("sanctum", {}) is Dictionary else {}
 	var bonds: Array = sanctum.get("bonds", []) if sanctum.get("bonds", []) is Array else []
 	var bond_cfg := ConfigService.get_bond_cfg(config_service)
-	# Guarded or friendless Echoes are dropped before the fold, so one of them cannot hide a bonded Echo for the whole path.
-	# The last Echo that is not Out needs no friend (D-176). A solo party gets no stop: `distressed_ids` needs 2 Echoes.
+	# Guarded Echoes and frightened Echoes without a friend are dropped before the fold, so one of them cannot hide another
+	# Echo for the whole path. Low health needs no friend (V2-PROG-017 D-18), and the last Echo that is not Out needs none (D-176).
+	# A solo party gets no stop: `distressed_ids` needs 2 Echoes.
 	var out := out_ids(save_data, explore_map)
 	var standing: Array = party.map(func(e: Dictionary) -> String: return str(e.get("id", ""))) \
 		.filter(func(id: String) -> bool: return not out.has(id))
 	var eligible: Array = []
-	for id_v in distressed:
-		var id := str(id_v)
-		if not out.has(id) and not seen.has(GUARD_PREFIX + id) and (_has_friend(id, party, bonds, bond_cfg) or standing == [id]):
+	var causes: Dictionary = {}
+	for e: Dictionary in party:
+		var id := str(e.get("id", ""))
+		if not distressed.has(id) or out.has(id) or seen.has(GUARD_PREFIX + id):
+			continue
+		var cause_of := str(BondService.distress_of(e, losses, cfg_data, rolls)["cause"])
+		if cause_of != "fear" or standing == [id] or _has_friend(id, party, bonds, bond_cfg):
 			eligible.append(id)
-	var ctx := { "party": party, "bonds": bonds, "cfg_data": cfg_data, "path_losses": losses }
+			causes[id] = cause_of
+	var ctx := { "party": party, "bonds": bonds, "cfg_data": cfg_data }
 	var echo_id := BondService.strongest_distress(eligible, party, ctx, bond_cfg)
 	if echo_id.is_empty():
 		return {}
@@ -84,10 +92,7 @@ static func after_walk(explore_map: Dictionary, save_data: Dictionary, config_se
 		if out.has(str(row["rescuer_id"])):
 			continue
 		candidates.append({ "echo_id": str(row["rescuer_id"]), "band": str(row["band"]), "reluctant": bool(row["reluctant"]) })
-	var cause := ""
-	for e_v in party:
-		if str((e_v as Dictionary).get("id", "")) == echo_id:
-			cause = str(BondService.distress_of(e_v, losses, cfg_data)["cause"])
+	var cause := str(causes[echo_id])
 	var pos: Dictionary = explore_map.get("party_pos", {}) if explore_map.get("party_pos", {}) is Dictionary else {}
 	var record := {
 		"echo_id": echo_id, "cause": cause, "candidates": candidates,
@@ -96,6 +101,8 @@ static func after_walk(explore_map: Dictionary, save_data: Dictionary, config_se
 		# Saved here because a re-entry erases the walk fields while the stop still waits.
 		"back": cell_before(explore_map),
 	}
+	if not candidates.is_empty() and not _has_friend(echo_id, party, bonds, bond_cfg):
+		record["no_helper"] = true
 	explore_map["pending_situation_id"] = ""
 	seen[GUARD_PREFIX + echo_id] = true
 	explore_map["stop_events_seen"] = seen

@@ -2,7 +2,7 @@
 # V2-PROG-017 step 7: the table of full against lasting health, over chains of up to 5 fights.
 # Usage: scripts/risk-chain.sh <output folder> [chains per cell, default 12] [processes, default 6]
 # Reads and writes only the output folder: its own HOME and test saves, so no real save is touched.
-# Table meaning: docs/stories/v2-prog-017/step7-chains.md
+# Table meaning: scripts/risk_chain_table.py
 set -euo pipefail
 out=$(mkdir -p "$1" && cd "$1" && pwd); chains=${2:-12}; jobs=${3:-6}; root=$(cd "$(dirname "$0")/.." && pwd)
 export out root GODOT="${GODOT:-godot}"

@@ -521,7 +521,7 @@ static func _chain(seed_idx: int, realm_key: String, size: int, lasting: bool) -
 		return []
 	var ctx := rt.flow_ctx
 	var roster: Array = ctx.save_data["sanctum"]["roster"]
-	var share_min := BondService._distress_share_min(ConfigService.get_balance_data(rt.config_service))
+	var cfg_data := ConfigService.get_balance_data(rt.config_service)
 	var stopped := {}
 	var out: Array = []
 	for link in _CHAIN_LINKS:
@@ -544,8 +544,8 @@ static func _chain(seed_idx: int, realm_key: String, size: int, lasting: bool) -
 		var stops := 0
 		for echo: Dictionary in roster:
 			var id := str(echo["id"])
-			var lost := float(HealthService.missing_of(echo)) / float(HealthService.max_of(echo))
-			if lasting and not stopped.has(id) and not HealthService.is_fallen(echo) and lost >= share_min:
+			var at_line := HealthService.current_of(echo) * 100 <= BondService.health_line(echo, cfg_data) * HealthService.max_of(echo)
+			if lasting and not stopped.has(id) and not HealthService.is_fallen(echo) and at_line:
 				stopped[id] = true
 				stops += 1
 		out.append({ "link": link + 1, "mode": mode, "win": win, "reason": str(ectx.combat_result.get("reason", "round_cap")),

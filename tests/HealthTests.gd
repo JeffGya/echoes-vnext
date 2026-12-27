@@ -150,18 +150,18 @@ static func _t_path_losses_count_from_the_path_start() -> Dictionary:
 	return _result(errs)
 
 
-## An Echo sent out hurt is not in distress because of the old wound (41% of max is missing here, the stop line is 25%).
+## An Echo sent out hurt is not in distress because of the old wound, only after a new loss.
 static func _t_stage_entry_stores_the_path_start() -> Dictionary:
 	var errs: Array = []
 	var rt := _party_runtime()
-	HealthService.lose(_party_echo(rt, 0), 50)
+	HealthService.lose(_party_echo(rt, 0), HealthService.max_of(_party_echo(rt, 0)) - 5)
 	rt.flow_machine.transition(FlowStateIds.STAGE_EXPLORE, rt.flow_ctx, rt.logger, 0, "test.enter")
 	var save := rt.flow_ctx.save_data
 	var party: Array = save["sanctum"]["roster"]
 	var cfg := ConfigService.get_balance_data(rt.config_service)
 	_eq(errs, "sent out hurt: no distress", BondService.distressed_ids(party, HealthService.path_losses(save), cfg), [])
-	HealthService.lose(_party_echo(rt, 0), 30)
-	_eq(errs, "a quarter lost on the path: distress", BondService.distressed_ids(party, HealthService.path_losses(save), cfg), ["echo_he_0"])
+	HealthService.lose(_party_echo(rt, 0), 1)
+	_eq(errs, "one more point lost on the path: distress", BondService.distressed_ids(party, HealthService.path_losses(save), cfg), ["echo_he_0"])
 	return _result(errs)
 
 

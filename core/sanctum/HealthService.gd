@@ -1,6 +1,7 @@
 class_name HealthService
 extends RefCounted
-## Lasting Echo health (V2-PROG-017). Pure static, no RNG, no clock: the caller passes the time in.
+## Lasting Echo health (V2-PROG-017). Pure static, no clock: the caller passes the time in.
+## The one draw is `stop_rolls`, on its own seed stream.
 ## The only place that reads or changes the health of a roster Echo.
 ## Stored on the roster Echo, and only while it means something, so a full Echo saves no health key:
 ##   health_lost   health points missing from max. Current health is derived, so a Step that raises max health
@@ -19,6 +20,8 @@ const CARRY_KEY := "health_carry"
 const FALLEN_KEY := "fallen"
 const AWAY_KEY := "health_away"
 const CLOCK_KEY := "health_clock_unix"
+## A stop roll is 0 to this minus 1.
+const STOP_ROLL_SIZE := 10000
 
 
 ## Effective max health. Gear (V2-ITEM-003) and house effects add here.
@@ -36,6 +39,11 @@ static func current_of(echo: Dictionary) -> int:
 ## Points missing from max.
 static func missing_of(echo: Dictionary) -> int:
 	return max_of(echo) - current_of(echo)
+
+
+## The share of max below which an Echo counts as low: the red bar and the top of the health stop. `cfg` is data.sanctum.health.
+static func low_share(cfg: Dictionary) -> float:
+	return clampf(float(cfg.get("low_share", 0.35)), 0.0, 1.0)
 
 
 ## Lowers health, never below 1. Returns the points lost.
@@ -124,6 +132,15 @@ static func path_losses(save_data: Dictionary) -> Dictionary:
 		if points > 0:
 			out[id] = points
 	return out
+
+
+## { echo_id: roll } for the health stop (D-15): one roll per Echo in `losses` on this path. It has its own seed stream, so
+## a reload and every later Advance read the same number and no other draw moves.
+static func stop_rolls(losses: Dictionary, realm_seed: int, stage_id: String) -> Dictionary:
+	var rolls: Dictionary = {}
+	for id: String in losses:
+		rolls[id] = CampaignSeed.get_rng_from(realm_seed, "bond.health_stop.%s.%s" % [stage_id, id]).randi_range(0, STOP_ROLL_SIZE - 1)
+	return rolls
 
 
 ## The party is in the Sanctum: the others are paid up to now, then the party heals with them again. Nobody is fallen now.

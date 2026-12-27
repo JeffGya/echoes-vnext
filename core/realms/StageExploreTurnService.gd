@@ -587,7 +587,8 @@ func advance_turn(directive_service: DirectiveService, t: int) -> String:
 		explore_map["target_situation_id"] = target_sit_id if not is_frontier else ""
 
 	# After the arrival check, so a popup or ambush queued by this Advance waits inside the bond stop (D-42).
-	var bond_stop := StageBondInterruptScript.after_walk(explore_map, flow_ctx.save_data, config_service, not stepped.is_empty(), logger, t)
+	var bond_stop := StageBondInterruptScript.after_walk(explore_map, flow_ctx.save_data, config_service, not stepped.is_empty(), logger, t,
+		_adv_realm_seed, flow_ctx.stage_id)
 
 	# V2-STAGE-004 Phase 5: travel-beat selection (bark or Anansi snippet).
 	# Fires only when the party actually travelled this turn (stepped ≥1 tile).

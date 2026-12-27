@@ -186,10 +186,11 @@
 		},
 		"sanctum": {
 			"health": {
-				"_comment": "V2-PROG-017. Lasting Echo health (D-03, D-04). PROPOSED until the difficulty table. open_share_per_min: share of max health healed per minute while the game is open. open_cap_seconds: the most time one open payment covers (a computer that slept), as Ase does. Closed game: the same rate on data.economy.offline_start_factor and offline_cap_seconds. fallen_share: health of a fallen Echo.",
+				"_comment": "V2-PROG-017. Lasting Echo health (D-03, D-04). PROPOSED until the difficulty table. open_share_per_min: share of max health healed per minute while the game is open. open_cap_seconds: the most time one open payment covers (a computer that slept), as Ase does. Closed game: the same rate on data.economy.offline_start_factor and offline_cap_seconds. fallen_share: health of a fallen Echo. low_share: below this share of max health an Echo is low (red bar, and the top of the health stop, D-08, D-15).",
 				"open_share_per_min": 0.02,
 				"open_cap_seconds": 3600,
-				"fallen_share": 0.10
+				"fallen_share": 0.10,
+				"low_share": 0.35
 			},
 			"party_max_size": 5.0,
 			"rival_archetypes": [
@@ -3276,8 +3277,17 @@
 			"escape_base_threshold": 40,
 			"_comment_escape_base_threshold": "PROPOSED DEFAULT. Return-home roll (0 to 100) succeeds when roll > escape_base_threshold - bent escape bonus. Value 40 is the literal it replaced; Scout bonus 20 gives 20, Seek bonus 0 gives 40.",
 			"bond_interrupt": {
-				"_comment": "V2-BOND-004 C1. PROPOSED DEFAULT (D-37). distress.hp_share_min: an Echo is in distress when the health it lost on this path reaches this share of max health (range 0.10 to 0.95). Fear distress uses the refusal level, not a key here.",
-				"distress": { "hp_share_min": 0.25 },
+				"_comment": "V2-PROG-017 D-15, D-18, D-20. The health stop, in percent of max health. An Echo that lost health on this path always stops the party at her line or below. line = base + by_calling (confirmed calling, else by_vector) + by_temperament (PersonalityArchetype.combat_bias) + afraid_points x afraid part - bold_points x bold part (data.combat.movement.felt_state.band_lean), from floor to data.sanctum.health.low_share. Between the line and low_share the chance is ((low - health) / (low - line))^chance_exponent (1 to 3), one seeded roll per Echo per path. Fear distress uses the refusal level, not a key here.",
+				"health": {
+					"base": 25,
+					"floor": 12,
+					"chance_exponent": 2,
+					"by_vector": { "vanguard": -8, "protector": -6, "devoted": -5, "pillar": -3, "nurturer": 0, "mediator": 2, "seeker": 4, "strategist": 6, "opportunist": 6, "skeptic": 8 },
+					"by_calling": { "aduro": -8, "okofor": -6, "onyamesu": -4, "okomfo": 4, "sum_okwanfo": 4, "kra_soro": 6 },
+					"by_temperament": { "aggressive": -6, "steadfast": -4, "supportive": 0, "balanced": 0, "cautious": 6 },
+					"afraid_points": 10,
+					"bold_points": 6
+				},
 				"_comment_enabled": "V2-BOND-004 C3. Gates the bond stop on the path. TRUE since D5: the stop can be answered on the path screen. false means no new stop fires.",
 				"enabled": true,
 				"_comment_cooldown_advances": "V2-BOND-004 C3. PROPOSED DEFAULT (D-12, D-43). Walking Advances after a bond stop ends in which no new bond stop can fire (range 1 to 12). An Advance with no step (the tending Advance) does not count.",
