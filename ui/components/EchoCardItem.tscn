@@ -134,7 +134,6 @@ theme_override_constants/separation = 1
 [node name="HpBar" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol" unique_id=334035574 instance=ExtResource("9_hpbar")]
 unique_name_in_owner = true
 layout_mode = 2
-show_word = false
 
 [node name="PartyLabel" type="Label" parent="VBoxContainer/BodyMargin/BodyRow/InfoCol"]
 unique_name_in_owner = true

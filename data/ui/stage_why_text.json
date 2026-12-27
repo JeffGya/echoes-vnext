@@ -69,7 +69,6 @@
 		"pill_out": "Out",
 		"_health_status": "APPROVED (Jeff 2026-12-26, V2-PROG-017 D-28: T1 to T15; {x} and {y} are health numbers, the one exception to the no-number rule).",
 		"health_bar": "Health {x}/{y}",
-		"health_bar_value": "Health {x}",
 		"health_low_spoken": "low Health",
 		"health_low_one": "{a} is low on Health.",
 		"health_low_more": "{a} and {b} are low on Health.",

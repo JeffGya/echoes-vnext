@@ -15,12 +15,6 @@ const THEME_TYPE := &"HealthBar"
 		show_low_mark = v
 		_refresh()
 
-## True where there is room for the word "Health"; the small cards show the numbers only (D-24).
-@export var show_word := true:
-	set(v):
-		show_word = v
-		_write_numbers()
-
 ## The green of a recovery wash (mockup v1).
 const _WASH := Color(0.345, 0.8, 0.533)
 
@@ -125,7 +119,7 @@ func set_numbers(shown: int, max_hp: int) -> void:
 	_write_numbers()
 
 
-## What the bar reads, as one line: "Health 31/97", or "31/97" on a small card. "" before the first numbers.
+## What the bar reads, as one line: "31/97" (D-33: numbers only on every bar; the spoken name keeps the word). "" before the first numbers.
 func text() -> String:
 	return label.text + max_label.text
 
@@ -141,8 +135,7 @@ func spoken() -> String:
 func _write_numbers() -> void:
 	if label == null:
 		return
-	var word := StageWhyText.text("ui", "health_bar_value") if show_word else "{x}"
-	label.text = word.replace("{x}", str(_shown)) if _shown_max > 0 else ""
+	label.text = str(_shown) if _shown_max > 0 else ""
 	max_label.text = "/%d" % _shown_max if _shown_max > 0 else ""
 	accessibility_name = spoken()
 
