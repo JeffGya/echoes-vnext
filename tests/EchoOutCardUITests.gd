@@ -33,6 +33,12 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("out_card_ui/party_screen_status_word_uses_the_ink", Callable(EchoOutCardUITests, "_t_party_screen_ink"))
 	runner.register_test("out_card_ui/out_card_health_text_is_readable_and_the_bar_stays_dim", Callable(EchoOutCardUITests, "_t_out_hp_contrast"))
 	runner.register_test("out_card_ui/fight_and_forced_leave_out_cards_show_status_word_and_health_three_sizes", Callable(EchoOutCardUITests, "_t_out_word_and_hp"))
+	runner.register_test("out_card_ui/every_health_bar_has_its_own_fill_material", Callable(EchoOutCardUITests, "_t_own_material"))
+	runner.register_test("out_card_ui/exactly_35_percent_health_is_not_red", Callable(EchoOutCardUITests, "_t_exactly_35"))
+	runner.register_test("out_card_ui/an_interrupted_health_motion_ends_on_the_real_health", Callable(EchoOutCardUITests, "_t_interrupted"))
+	runner.register_test("out_card_ui/the_fight_bar_says_fell_for_a_fall_and_out_for_a_leave", Callable(EchoOutCardUITests, "_t_fight_fell_or_out"))
+	runner.register_test("out_card_ui/the_token_bar_turns_red_below_the_low_line", Callable(EchoOutCardUITests, "_t_token_red"))
+	runner.register_test("out_card_ui/an_empty_health_bar_draws_no_fill", Callable(EchoOutCardUITests, "_t_empty_fill"))
 
 
 static func _path_snap(benched_index: int) -> Dictionary:
@@ -473,6 +479,98 @@ static func _t_fell_and_low() -> Dictionary:
 	m[0].free()
 	var want: Array = ["Fell", "Out", "Efua, low Health", "3/30"]
 	return { "ok": got == want, "error": "got %s, want %s" % [str(got), str(want)] }
+
+
+## [viewport, bar], in the running tree so the bar is ready. Free the viewport.
+static func _bar() -> Array:
+	var m := StageStopUITests._mount(load("res://ui/components/HealthBar.tscn"))
+	(m[1] as Control).size = Vector2(200, 14)
+	return m
+
+
+static func _t_own_material() -> Dictionary:
+	var ma := _bar()
+	var a := ma[1] as HealthBar
+	# A list that duplicates a row duplicates the bar, and the copy starts with the same material.
+	var b := a.duplicate() as HealthBar
+	a.get_parent().add_child(b)
+	a.show_health(10, 100)
+	b.show_health(90, 100)
+	var ok: bool = a.fill.material != b.fill.material \
+		and is_equal_approx(float((a.fill.material as ShaderMaterial).get_shader_parameter(&"fraction")), 0.1)
+	ma[0].free()
+	return { "ok": ok, "error": "two bars must not share one fill material" }
+
+
+static func _t_exactly_35() -> Dictionary:
+	var mb := _bar()
+	var bar := mb[1] as HealthBar
+	bar.show_health(35, 100)
+	var at := [bar.is_low(), bar.tint() == bar.get_theme_color(&"low", &"HealthBar")]
+	bar.show_health(34, 100)
+	var below := [bar.is_low(), bar.tint() == bar.get_theme_color(&"low", &"HealthBar")]
+	mb[0].free()
+	return { "ok": at == [false, false] and below == [true, true], "error": "35: %s, 34: %s" % [str(at), str(below)] }
+
+
+## A rise or a hit that is cut off leaves the real number, fill and colour.
+static func _t_interrupted() -> Dictionary:
+	var was := StopMarkMotion.reduced
+	StopMarkMotion.reduced = false
+	var mb := _bar()
+	var bar := mb[1] as HealthBar
+	bar.play_rise(10, 90, 100, 0.0, 1.0, true)
+	var rise: Tween = bar.get("_motion")
+	bar.show_health(50, 100)
+	if rise.is_valid():
+		rise.custom_step(0.5)
+	var got: Array = [bar.value, bar.text(), bar.is_low(), bar.flash]
+	mb[0].free()
+	var m := _shell(Vector2(1280, 720), _path_snap(-1))
+	var card := _card(m[1] as RealmShell, "e0")
+	card.setup({ "id": "e0", "name": "Echo 0", "hp": 2, "max_hp": 12, "emotional_status": "grounded" })
+	card.play_hp_drop(10)
+	var drop: Tween = card.get("_hp_tween")
+	card.settle_feedback()
+	if drop.is_valid():
+		drop.custom_step(0.2)
+	got.append_array([card.hp_bar.value, card.hp_bar.text(), card.hp_bar.is_low()])
+	m[0].free()
+	StopMarkMotion.reduced = was
+	var want: Array = [50.0, "50/100", false, 0.0, 2.0, "2/12", true]
+	return { "ok": got == want, "error": "got %s, want %s" % [str(got), str(want)] }
+
+
+static func _t_fight_fell_or_out() -> Dictionary:
+	var snap := _fight_snap([_out_row(1)])
+	var fallen: Dictionary = (snap["data"]["actors"] as Array)[0]
+	fallen["status"] = "dead"
+	fallen["hp"] = 0
+	var m := _shell(Vector2(1280, 720), snap, true)
+	var got: Array = []
+	for id: String in ["a0", "out1"]:
+		got.append((_card(m[1] as RealmShell, id).get_node("%OutPillLabel") as Label).text)
+	m[0].free()
+	return { "ok": got == ["Fell", "Out"], "error": "got %s" % str(got) }
+
+
+static func _t_token_red() -> Dictionary:
+	var layer: Object = load("res://ui/screens/combat/CombatTokenLayer.gd").new()
+	var red := EmotionPresentation.LIVING_TREE_THEME.get_color(&"low", &"HealthBar")
+	var got := [layer.call("_hp_color", 0.34) == red, layer.call("_hp_color", 0.35) == red, layer.call("_hp_color", 0.9) == red]
+	layer.free()
+	return { "ok": got == [true, false, false], "error": "red at 0.34, 0.35, 0.9: %s" % str(got) }
+
+
+static func _t_empty_fill() -> Dictionary:
+	var mb := _bar()
+	var bar := mb[1] as HealthBar
+	bar.show_health(0, 100)
+	var empty := bar.fill.visible
+	bar.show_health(1, 100)
+	var one := bar.fill.visible
+	mb[0].free()
+	return { "ok": not empty and one, "error": "fill drawn at 0: %s, at 1: %s" % [str(empty), str(one)] }
 
 
 ## D-27: motion starts from the old value, ends on the real one when it is cut off, and reduced motion shows the end at once.
