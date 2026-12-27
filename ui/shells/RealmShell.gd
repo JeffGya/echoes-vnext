@@ -567,7 +567,8 @@ func _fill_popover() -> void:
 		var status_word := EmotionPresentation.display_name(EmotionPresentation.normalize(str(row.get("emotional_status", "")))) \
 			if not (bool(row.get("benched", false)) and str(row.get("emotional_status", "")).strip_edges().is_empty()) else ""
 		if _popover_card.pill_kind == "out":
-			status_word = StageWhyText.text("ui", "pill_out") if status_word.is_empty() else "%s, %s" % [status_word, StageWhyText.text("ui", "pill_out")]
+			var out_word := StageWhyText.text("ui", "pill_fell" if str(row.get("out_reason", "")) == "fell" else "pill_out")
+			status_word = out_word if status_word.is_empty() else "%s, %s" % [status_word, out_word]
 		header = { "name": str(row.get("name", "")), "status": status_word }
 		if row.has("hp") and row.has("max_hp"):
 			header["hp"] = row["hp"]
@@ -580,6 +581,14 @@ func _fill_popover() -> void:
 		why.set_glyph_px(_why_glyph_px)
 		why.set_wrap_width(_popover.content_width(width))
 		why.fill(_stop_why)
+	elif not is_party and _popover_card.pill_kind == "out":
+		# V2-PROG-017 T14: an Out card says why she does not walk or fight.
+		var line := Label.new()
+		line.theme_type_variation = &"RealmExploreHudPrimary"
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.custom_minimum_size.x = _popover.content_width(width)
+		line.text = StageWhyText.text("ui", "health_fell_why" if str(row.get("out_reason", "")) == "fell" else "bond_cost_sits_out")
+		_popover.add_section(StageWhyText.text("ui", "popover_why_title"), line)
 	if not is_party:
 		var bonds_v: Variant = row.get("bonds", [])
 		var section := BondsSectionScene.instantiate() as BondsSection

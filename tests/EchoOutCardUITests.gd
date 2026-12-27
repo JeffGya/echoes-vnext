@@ -12,6 +12,8 @@ const DROPS := [4.0, 5.0, 7.0]
 
 static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("out_card_ui/bar_low_line_is_the_data_low_share", Callable(EchoOutCardUITests, "_t_low_line"))
+	runner.register_test("out_card_ui/a_fallen_card_says_fell_and_a_low_card_says_so", Callable(EchoOutCardUITests, "_t_fell_and_low"))
+	runner.register_test("out_card_ui/the_warning_line_names_every_low_echo", Callable(EchoOutCardUITests, "_t_warning_line"))
 	runner.register_test("out_card_ui/path_out_card_look_and_size_three_sizes", Callable(EchoOutCardUITests, "_t_path_look"))
 	runner.register_test("out_card_ui/path_out_card_tags_hidden_pill_word_no_hue_only_cue", Callable(EchoOutCardUITests, "_t_tags_and_cue"))
 	runner.register_test("out_card_ui/path_out_card_tap_and_enter_open_the_popover", Callable(EchoOutCardUITests, "_t_popover"))
@@ -156,8 +158,8 @@ static func _t_popover() -> Dictionary:
 	if out.focus_mode != Control.FOCUS_ALL or out.mouse_filter == Control.MOUSE_FILTER_IGNORE:
 		return StageStopUITests._fail(m, "the Out card must take focus and taps like the others")
 	out.card_pressed.emit("e1")
-	if not pop.is_open() or pop.header_name() != "Echo 1" or pop.section_titles() != ["Bonds"]:
-		return StageStopUITests._fail(m, "a tap on the Out card must open the popover with its bonds")
+	if not pop.is_open() or pop.header_name() != "Echo 1" or pop.section_titles() != ["Why", "Bonds"]:
+		return StageStopUITests._fail(m, "a tap on the Out card must open the popover with why it is Out and its bonds, got %s" % str(pop.section_titles()))
 	var word := StageWhyText.text("ui", "pill_out")
 	if not pop.get_node("%StatusLabel").text.contains(word):
 		return StageStopUITests._fail(m, "the popover header must say the pill word")
@@ -215,7 +217,7 @@ static func _t_fight_seats() -> Dictionary:
 			if ids != want:
 				return StageStopUITests._fail(m, "at %s seat %d: card order %s, wanted %s" % [str(size), seat, str(ids), str(want)])
 			var out := cards[seat] as EchoCardItem
-			if out.pill_kind != "out" or out.display_name() != "Efua" or out.hp_label.text != "HP 20/30":
+			if out.pill_kind != "out" or out.display_name() != "Efua" or out.hp_bar.text() != "20/30":
 				return StageStopUITests._fail(m, "at %s seat %d: the Out card keeps name and health" % [str(size), seat])
 			var plain := cards[(seat + 1) % 3] as EchoCardItem
 			if absf(out.size.x - plain.size.x) > 0.5 or absf(out.size.y - plain.size.y) > 0.5:
@@ -456,6 +458,31 @@ static func _t_abandon_refresh() -> Dictionary:
 
 
 ## The bar turns red and shows the mark below the same share as core (data.sanctum.health.low_share, D-08, D-26).
+## D-28 T13, T15: a fall reads "Fell", keep going reads "Out", and a low card is heard as low.
+static func _t_fell_and_low() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _path_snap(1))
+	var card := _card(m[1] as RealmShell, "e1")
+	var got: Array = []
+	for why: String in ["fell", "stayed"]:
+		card.setup({ "id": "e1", "name": "Efua", "hp": 3, "max_hp": 30, "emotional_status": "grounded", "benched": true, "out_reason": why })
+		got.append((card.get_node("%OutPillLabel") as Label).text)
+	card.setup({ "id": "e1", "name": "Efua", "hp": 3, "max_hp": 30, "emotional_status": "grounded" })
+	got.append(card.accessibility_name)
+	got.append(card.hp_bar.text())
+	m[0].free()
+	var want: Array = ["Fell", "Out", "Efua, low Health", "3/30"]
+	return { "ok": got == want, "error": "got %s, want %s" % [str(got), str(want)] }
+
+
+## D-28 T6 to T8.
+static func _t_warning_line() -> Dictionary:
+	var got: Array = []
+	for names: Array in [[], ["Efua"], ["Efua", "Kofi"], ["Efua", "Kofi", "Yaw"]]:
+		got.append(load("res://ui/screens/venture/StageMapScreen.gd").low_line(PackedStringArray(names)))
+	var want: Array = ["", "Efua is low on Health.", "Efua and Kofi are low on Health.", "Efua, Kofi and Yaw are low on Health."]
+	return { "ok": got == want, "error": "got %s" % str(got) }
+
+
 static func _t_low_line() -> Dictionary:
 	var cs := ConfigService.new()
 	if not cs.load_balance():
@@ -500,13 +527,13 @@ static func _t_out_word_and_hp() -> Dictionary:
 			rows.append({ "id": "o%d" % i, "name": "Echo %d" % i, "calling_origin": "x", "emotional_status": "uncertain", "out": true,
 				"hp": 9, "current_hp": 9, "max_hp": 30 })
 		var forced := _shell(size, { "type": "flow.resolve", "data": { "run_type": "all_benched", "actors": rows } }, true)
-		for pair: Array in [[fight, "out1", "HP 20/30"], [forced, "o1", "HP 9/30"]]:
+		for pair: Array in [[fight, "out1", "20/30"], [forced, "o1", "9/30"]]:
 			var out := _card(pair[0][1], pair[1])
 			var word := out.get_node("%StatusLabel") as Label
 			var pill := out.get_node("%OutPill") as Control
 			if not word.is_visible_in_tree() or word.text != "Uncertain" or not pill.is_visible_in_tree() \
-					or not out.hp_bar.is_visible_in_tree() or out.hp_label.text != pair[2]:
-				return StageStopUITests._fail(pair[0], "at %s: word '%s', bar %s '%s'" % [str(size), word.text, str(out.hp_bar.visible), out.hp_label.text])
+					or not out.hp_bar.is_visible_in_tree() or out.hp_bar.text() != pair[2]:
+				return StageStopUITests._fail(pair[0], "at %s: word '%s', bar %s '%s'" % [str(size), word.text, str(out.hp_bar.visible), out.hp_bar.text()])
 			var rect := out.get_global_rect()
 			if word.size.x + 0.5 < word.get_minimum_size().x or not rect.grow(0.5).encloses(word.get_global_rect()) \
 					or not rect.grow(0.5).encloses(pill.get_global_rect()) or word.get_global_rect().intersects(pill.get_global_rect()):

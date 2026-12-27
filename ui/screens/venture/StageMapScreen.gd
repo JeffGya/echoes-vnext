@@ -31,6 +31,8 @@ const _COMPACT_SCROLL_STEP := 64
 @onready var _prep_row: HBoxContainer       = %PrepRow
 @onready var _back_button: Button           = %BackButton
 @onready var _enter_button: Button          = %EnterButton
+@onready var _low_warning: HBoxContainer     = %LowWarning
+@onready var _low_warning_label: Label       = %LowWarningLabel
 @onready var _detail_complete_label: Label  = %DetailCompleteLabel
 @onready var _detail_title_label: Label     = %DetailTitleLabel
 @onready var _detail_status_label: Label    = %DetailStatusLabel
@@ -113,6 +115,8 @@ func _render(data: Dictionary, actions: Dictionary) -> void:
 	else:
 		_back_button.visible = false
 		_back_action = {}
+
+	_show_low_warning(data.get("party_preview", []))
 
 	# cta.enter_stage
 	var enter_action: Variant = actions.get("cta.enter_stage", {})
@@ -216,6 +220,25 @@ func _reset_detail_panel() -> void:
 func _on_back_pressed() -> void:
 	if not _back_action.is_empty():
 		action_requested.emit(_back_action)
+
+
+## V2-PROG-017 D-08: one line beside Enter names every party Echo who is below the low line. It cannot be pressed.
+func _show_low_warning(preview: Variant) -> void:
+	var names: PackedStringArray = []
+	for row: Variant in (preview if preview is Array else []):
+		if row is Dictionary and bool((row as Dictionary).get("health_low", false)):
+			names.append(str((row as Dictionary).get("name", "")))
+	_low_warning.visible = not names.is_empty()
+	_low_warning_label.text = low_line(names)
+
+
+## "Efua is low on Health.", "Efua and Kofi are low on Health.", "Efua, Kofi and Yaw are low on Health."
+static func low_line(names: PackedStringArray) -> String:
+	if names.is_empty():
+		return ""
+	if names.size() == 1:
+		return StageWhyText.text("ui", "health_low_one").replace("{a}", names[0])
+	return StageWhyText.text("ui", "health_low_more").replace("{a}", ", ".join(names.slice(0, -1))).replace("{b}", names[names.size() - 1])
 
 
 func _on_enter_pressed() -> void:

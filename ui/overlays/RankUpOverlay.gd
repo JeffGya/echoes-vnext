@@ -152,7 +152,7 @@ func show_reveal(rank_up_event: Dictionary) -> void:
 	if reveal_health_bar.visible:
 		reveal_health_bar.max_value = health_max
 		reveal_health_bar.value = health_max
-		reveal_health_bar.label.text = "HP %d/%d" % [health_max, health_max]
+		reveal_health_bar.set_numbers(health_max, health_max)
 
 	# Store calling context so ContinueButton can route to CallingPanel.
 	_calling_echo_id = echo_id_from_event

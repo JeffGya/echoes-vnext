@@ -533,7 +533,7 @@ func _rebuild_party_list(party_slots: Array) -> void:
 		bar.visible = slot.has("max_hp")
 		bar.max_value = max_hp
 		bar.value = clampi(int(slot.get("hp", max_hp)), 0, max_hp)
-		bar.label.text = "HP %d/%d" % [int(bar.value), max_hp]
+		bar.set_numbers(int(bar.value), max_hp)
 
 	call_deferred("_sync_party_scroll_height")
 

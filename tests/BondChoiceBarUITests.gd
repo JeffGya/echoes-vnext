@@ -422,7 +422,7 @@ static func _t_close_line() -> Dictionary:
 
 ## D-175 P1 to P3 with the Echo's pronouns, and the joining word and button words from the label map and the cta slots.
 static func _t_words() -> Dictionary:
-	for c: Array in [["fear", "her", "Her nerves are shot."], ["damage", "him", "The ground burned him."], ["both", "his", "Burned, and his nerves are shot."], ["other", "her", ""]]:
+	for c: Array in [["fear", "her", "Her nerves are shot."], ["damage", "his", "His Health is low."], ["both", "his", "Low on Health, and his nerves are shot."], ["other", "her", ""]]:
 		var got := BondChoiceBar.reason_line(c[0], c[1], c[1])
 		if got != c[2]:
 			return { "ok": false, "error": "%s reason '%s', want '%s'" % [c[0], got, c[2]] }

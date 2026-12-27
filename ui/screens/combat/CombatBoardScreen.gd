@@ -1136,7 +1136,7 @@ func _render_objective_banner(obj_state: Dictionary, obj_type: String) -> void:
 		"purify_shrine":
 			glyph = "◆"
 			instruction = _objective_instruction_text(obj_type, obj_state)
-			progress = "Shrine HP %d" % int(obj_state.get("shrine_hp", 0))
+			progress = "Shrine Health %d" % int(obj_state.get("shrine_hp", 0))
 		"recover":
 			glyph = "◆"
 			instruction = _objective_instruction_text(obj_type, obj_state)
@@ -1151,7 +1151,7 @@ func _render_objective_banner(obj_state: Dictionary, obj_type: String) -> void:
 				urgent = true
 			else:
 				instruction = _objective_instruction_text(obj_type, obj_state)
-			progress = "Guard %d/%d · HP %d" % [
+			progress = "Guard %d/%d · Health %d" % [
 				int(obj_state.get("protect_progress", 0)),
 				int(obj_state.get("protect_required", 0)),
 				int(obj_state.get("objective_hp", 0)),

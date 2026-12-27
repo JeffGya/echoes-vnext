@@ -27,7 +27,6 @@ const _RADAR_AXIS_MAX: float = 100.0
 @onready var detail_companion_tag: Label = %DetailCompanionTag
 @onready var detail_shout_label: Label = %DetailShout
 @onready var detail_hp_bar: HealthBar = %DetailHPBar
-@onready var detail_hp_label: Label = detail_hp_bar.label
 @onready var detail_calling_label: Label = %DetailCalling
 @onready var detail_rank_label: Label = %DetailRank
 @onready var detail_grade_label: Label = %DetailGrade
@@ -257,7 +256,7 @@ func _fill_health(bar: HealthBar, e: Dictionary) -> void:
 	var hp := clampi(int(e.get("hp", max_hp)), 0, max_hp)
 	bar.max_value = max_hp
 	bar.value = hp
-	bar.label.text = "HP %d/%d" % [hp, max_hp]
+	bar.set_numbers(hp, max_hp)
 
 
 func _rebuild_party_cards() -> void:

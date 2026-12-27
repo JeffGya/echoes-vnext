@@ -375,7 +375,7 @@ func _render_resolution(data: Dictionary) -> void:
 		_rite_health_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		_rite_health_bar.max_value = health_max
 		_rite_health_bar.value = health_max
-		_rite_health_bar.label.text = "HP %d/%d" % [health_max, health_max]
+		_rite_health_bar.set_numbers(health_max, health_max)
 
 	var non_chosen_v: Variant = data.get("non_chosen", [])
 	var non_chosen: Array = non_chosen_v if non_chosen_v is Array else []

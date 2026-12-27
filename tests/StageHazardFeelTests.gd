@@ -645,8 +645,8 @@ static func _t_hp_shown() -> Dictionary:
 	var m := _hshell(2, [])
 	for c in _cards(m):
 		var card := c as EchoCardItem
-		if not card.hp_bar.visible or card.hp_label.text != "HP 7/12" or card.hp_bar.value != 7.0:
-			return _fail(m, "a stage card must show its health, got '%s'" % card.hp_label.text)
+		if not card.hp_bar.visible or card.hp_bar.text() != "7/12" or card.hp_bar.value != 7.0:
+			return _fail(m, "a stage card must show its health, got '%s'" % card.hp_bar.text())
 	m[0].free()
 	return { "ok": true }
 
@@ -658,9 +658,9 @@ static func _t_hp_held() -> Dictionary:
 	var hurt := _cards(m)[0] as EchoCardItem
 	var spared := _cards(m)[1] as EchoCardItem
 	m[1].call("_on_hazard_effect_planned")
-	if hurt.hp_bar.value != 10.0 or hurt.hp_label.text != "HP 10/12":
-		return _fail(m, "the hurt card must hold the health from before, got %f '%s'" % [hurt.hp_bar.value, hurt.hp_label.text])
-	if spared.hp_bar.value != 7.0 or spared.hp_label.text != "HP 7/12":
+	if hurt.hp_bar.value != 10.0 or hurt.hp_bar.text() != "10/12":
+		return _fail(m, "the hurt card must hold the health from before, got %f '%s'" % [hurt.hp_bar.value, hurt.hp_bar.text()])
+	if spared.hp_bar.value != 7.0 or spared.hp_bar.text() != "7/12":
 		return _fail(m, "an Echo with no burn row keeps its real health")
 	m[1].call("_on_hazard_effect_fired")
 	var tw := _hp_tween(hurt)
@@ -669,8 +669,8 @@ static func _t_hp_held() -> Dictionary:
 	tw.custom_step(0.25)
 	var mid := hurt.hp_bar.value
 	# Test values: hit-stop 0.05 s, drop 0.4 s, ease power 2, recoil 0.05 of 12 = 0.6 past 7. Half way (0.2 s in) is 10 - 3.6 * 0.75 = 7.3.
-	if not _near(mid, 7.3, 0.02) or hurt.hp_label.text != "HP 7/12":
-		return _fail(m, "half way the bar is between and the label shows the new health, got %f '%s'" % [mid, hurt.hp_label.text])
+	if not _near(mid, 7.3, 0.02) or hurt.hp_bar.text() != "7/12":
+		return _fail(m, "half way the bar is between and the label shows the new health, got %f '%s'" % [mid, hurt.hp_bar.text()])
 	tw.custom_step(0.6)
 	var ok: bool = hurt.hp_bar.value == 7.0 and _at_rest(hurt)
 	m[0].free()
@@ -783,7 +783,7 @@ static func _t_hp_settle() -> Dictionary:
 	var after := { "id": "e0", "name": "Echo 0", "emotional_status": "grounded", "hp": 7, "max_hp": 12 }
 	m[1].call("_on_hazard_effect_planned")
 	card.setup(after)
-	if card.hp_bar.value != 7.0 or card.hp_label.text != "HP 7/12":
+	if card.hp_bar.value != 7.0 or card.hp_bar.text() != "7/12":
 		return _fail(m, "a new snapshot must release the held health")
 	_plan_and_fire(m)
 	_hp_tween(card).custom_step(0.1)
@@ -803,7 +803,7 @@ static func _t_hp_reduced() -> Dictionary:
 	for c in _cards(m):
 		var card := c as EchoCardItem
 		var tw := _hp_tween(card)
-		ok = ok and card.hp_bar.value == 7.0 and card.hp_label.text == "HP 7/12" and _at_rest(card) \
+		ok = ok and card.hp_bar.value == 7.0 and card.hp_bar.text() == "7/12" and _at_rest(card) \
 			and (tw == null or not tw.is_valid())
 	StopMarkMotion.reduced = false
 	m[0].free()
@@ -1109,11 +1109,11 @@ static func _t_number_text() -> Dictionary:
 	var m := _hshell(3, rows)
 	m[1].call("_on_hazard_effect_planned")
 	var third := _cards(m)[2] as EchoCardItem
-	var held := third.hp_label.text
+	var held := third.hp_bar.text()
 	m[1].call("_on_hazard_effect_fired")
 	var texts: Array = _visible_numbers(m).map(func(n: Node) -> String: return (n as Label).text)
 	m[0].free()
-	return { "ok": texts == ["\u22123", "\u22125", "\u22126"] and held == "HP 9/12", "error": "texts %s, held '%s'" % [str(texts), held] }
+	return { "ok": texts == ["\u22123", "\u22125", "\u22126"] and held == "9/12", "error": "texts %s, held '%s'" % [str(texts), held] }
 
 
 # Mutation: build a number for every card: the unhurt Echo gets one.
@@ -1142,7 +1142,7 @@ static func _t_hp_press() -> Dictionary:
 	var ok: bool = _visible_numbers(m).is_empty()
 	for c in _cards(m):
 		var card := c as EchoCardItem
-		ok = ok and card.hp_bar.value == 7.0 and _at_rest(card) and card.hp_label.text == "HP 7/12"
+		ok = ok and card.hp_bar.value == 7.0 and _at_rest(card) and card.hp_bar.text() == "7/12"
 	m[0].free()
 	return { "ok": ok, "error": "a press must hide the numbers and show the real health" }
 
@@ -1159,7 +1159,7 @@ static func _t_hp_fallback() -> Dictionary:
 	if card.hp_bar.value != 10.0:
 		return _fail(m, "the hold must last until the fallback time")
 	tw.custom_step(0.02)
-	var ok: bool = card.hp_bar.value == 7.0 and card.hp_label.text == "HP 7/12"
+	var ok: bool = card.hp_bar.value == 7.0 and card.hp_bar.text() == "7/12"
 	m[0].free()
 	return { "ok": ok, "error": "the fallback must show the real health at 2.0 s" }
 

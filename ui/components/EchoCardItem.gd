@@ -85,6 +85,8 @@ var _glyph_pressed := false
 var presentation: Dictionary = {}
 ## Which pill the card shows: "" for none, "out" or "needs_help".
 var pill_kind := ""
+## True when the Out card is for a fall (actor.out_reason "fell"): the pill reads "Fell".
+var _fell := false
 ## How far the Out card sits below the others, in px. Set by RealmShell from a share of the logical height.
 var out_drop_px := 0.0
 const _OUT_PORTRAIT_MIX := 0.25
@@ -365,7 +367,7 @@ func set_pill(kind: String) -> void:
 	hp_bar.art_alpha = _OUT_HP_ALPHA if out else 1.0
 	hp_bar.show_low_mark = not out
 	if out:
-		_out_pill_label.text = StageWhyText.text("ui", "pill_out")
+		_out_pill_label.text = StageWhyText.text("ui", "pill_fell" if _fell else "pill_out")
 	accessibility_name = _out_accessible_name()
 	_fit_row()
 	_hold_out_drop()
@@ -381,9 +383,12 @@ func _out_portrait_color() -> Color:
 ## The card's spoken name: the name, the pill word and the side counts. "" for a plain card without tags.
 func _out_accessible_name() -> String:
 	var tags := tag_line()
-	if _is_party or (pill_kind == "" and tags.is_empty()):
+	var low := hp_bar.visible and hp_bar.show_low_mark and hp_bar.is_low()
+	if _is_party or (pill_kind == "" and tags.is_empty() and not low):
 		return ""
 	var parts: PackedStringArray = [_full_name]
+	if low:
+		parts.append(StageWhyText.text("ui", "health_low_spoken"))
 	if pill_kind != "":
 		parts.append(_out_pill_label.text if pill_kind == "out" else _help_pill_label.text)
 	if not tags.is_empty():
@@ -694,7 +699,7 @@ func _show_hp(hp: int) -> void:
 
 
 func _set_hp_label(hp: int) -> void:
-	hp_label.text = "HP %d/%d" % [hp, _max_hp]
+	hp_bar.set_numbers(hp, _max_hp)
 
 
 func _show_status(status: String) -> void:
@@ -805,7 +810,7 @@ func setup(actor: Dictionary) -> void:
 		var max_hp: int = maxi(1, int(actor.get("max_hp", 1)))
 		hp_bar.max_value = max_hp
 		hp_bar.value     = clampi(hp, 0, max_hp)
-		hp_label.text    = "HP %d/%d" % [hp, max_hp]
+		hp_bar.set_numbers(hp, max_hp)
 		hp_bar.visible   = true
 		_hp = hp
 		_max_hp = max_hp
@@ -831,6 +836,7 @@ func setup(actor: Dictionary) -> void:
 	set_bond_tags(tags_v if tags_v is Dictionary else {}, levels_v if levels_v is Array else [])
 	# A benched Echo is drawn as the Out card. A row with no status field (the fight bar's benched row) shows no word: normalize() would invent one.
 	var benched := bool(actor.get("benched", false))
+	_fell = str(actor.get("out_reason", "")) == "fell"
 	if benched:
 		status_label.visible = str(actor.get("emotional_status", "")).strip_edges() != ""
 		set_pill("out")

@@ -467,7 +467,7 @@ static func _t_open() -> Dictionary:
 	var pop := _pop(shell)
 	var card := _card(shell, "e0")
 	card.card_pressed.emit("e0")
-	if not pop.is_open() or pop.header_name() != "Echo 0" or pop.hp_text() != "HP 10/12":
+	if not pop.is_open() or pop.header_name() != "Echo 0" or pop.hp_text() != "Health 10/12":
 		return StageStopUITests._fail(m, "tap must open the popover with name and health")
 	if pop.section_titles() != ["Bonds"]:
 		return StageStopUITests._fail(m, "Bonds must be the first section: %s" % str(pop.section_titles()))
@@ -608,7 +608,7 @@ static func _t_no_bonds() -> Dictionary:
 	var pop := _pop(m[1])
 	_card(m[1], "e2").card_pressed.emit("e2")
 	var section := pop.section_content(0) as BondsSection
-	if pop.header_name() != "Echo 2" or pop.hp_text() != "HP 10/12" or not section.empty_shown() or not section.rows().is_empty():
+	if pop.header_name() != "Echo 2" or pop.hp_text() != "Health 10/12" or not section.empty_shown() or not section.rows().is_empty():
 		return StageStopUITests._fail(m, "an Echo with no bonds shows header, health and the empty line")
 	m[0].free()
 	return { "ok": true }

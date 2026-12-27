@@ -1,8 +1,8 @@
 {
  "_status": "APPROVED (Jeff 2026-12-22, D-155, D-156, D-166, D-175 and D-176; the keep lines too). A word changes only with a new approval.",
- "bond_cause_damage": "The ground burned {object}.",
+ "bond_cause_damage": "{possessive} Health is low.",
  "bond_cause_fear": "{possessive} nerves are shot.",
- "bond_cause_both": "Burned, and {possessive} nerves are shot.",
+ "bond_cause_both": "Low on Health, and {possessive} nerves are shot.",
  "answer_bond_apart": "{a} and {b} grew apart.",
  "answer_bond_closer": "{a} and {b} grew closer.",
  "answer_cost_none": "Nothing lost",

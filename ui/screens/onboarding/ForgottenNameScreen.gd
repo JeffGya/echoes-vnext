@@ -118,7 +118,7 @@ func _render_meeting(data: Dictionary, actions: Dictionary) -> void:
 	]
 	var stats_v: Variant = echo.get("stats", {})
 	var stats: Dictionary = stats_v if stats_v is Dictionary else {}
-	_echo_stats.text = "HP %d\nATK %d  DEF %d\nAGI %d  INT %d  CHA %d" % [
+	_echo_stats.text = "Health %d\nATK %d  DEF %d\nAGI %d  INT %d  CHA %d" % [
 		int(stats.get("max_hp", 0)),
 		int(stats.get("atk", 0)),
 		int(stats.get("def", 0)),
