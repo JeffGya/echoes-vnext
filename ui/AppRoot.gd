@@ -328,6 +328,13 @@ func _on_debug_command(command: String) -> void:
 		return
 
 	# -------------------------
+	# health (V2-PROG-017, debug only)
+	# -------------------------
+	if head == "health":
+		_run_health_command(parts)
+		return
+
+	# -------------------------
 	# emotion (EMOTION-001)
 	# -------------------------
 	if head == "emotion":
@@ -419,7 +426,7 @@ func _on_debug_command(command: String) -> void:
 		return
 
 	_debug_print("Unknown command: " + cmd)
-	_debug_print("Try: tests | ase show | ase add 10 [reason] | ase spend 5 [reason] | ekwan show | ekwan add 1 | ekwan spend 1 | emotion [echo_id] | emotion set <echo_id> <fear|fear_base|morale> <0-100> | bond set <echo> <echo> <friend|close|none|number|level name, e.g. rival> | bond set party <word> | bond list | stopshort [on|off] | hero_info <echo_id> | combat_objective <combat|purify_shrine|recover|protect|endure|pursue|guide_spirit|show> (guide_spirit also takes [protect|escort] [join|nojoin]) | vow unlock <vow_id> | institution unlock <hearth|training_grounds|all> | spawn_ally | force_claimant_combat | force_charge_pressure [on|off] | force_recruit <success|fail|clear> | guide <hold|advance|protect|withdraw|engage|show|clear> [subject_id] | rankup [echo_id] | realm select <realm.01|realm.02> | realm show | recipe check|pay <type_id> <grade|ungraded> [make|upgrade] | inventory produce [direct|gather|event|arm] | pickup scene check|apply <event_now|arm> [yes] | thread grant <count> [virtue] [clean|compromised|broken] | thread age [steps] [trigger_id] (the thread commands are TEMPORARY: remove when V2-SANCTUM-004 wires the clock)")
+	_debug_print("Try: tests | ase show | ase add 10 [reason] | ase spend 5 [reason] | ekwan show | ekwan add 1 | ekwan spend 1 | emotion [echo_id] | emotion set <echo_id> <fear|fear_base|morale> <0-100> | bond set <echo> <echo> <friend|close|none|number|level name, e.g. rival> | bond set party <word> | bond list | health party <1-100> | health <name or id> <1-100> | health show | stopshort [on|off] | hero_info <echo_id> | combat_objective <combat|purify_shrine|recover|protect|endure|pursue|guide_spirit|show> (guide_spirit also takes [protect|escort] [join|nojoin]) | vow unlock <vow_id> | institution unlock <hearth|training_grounds|all> | spawn_ally | force_claimant_combat | force_charge_pressure [on|off] | force_recruit <success|fail|clear> | guide <hold|advance|protect|withdraw|engage|show|clear> [subject_id] | rankup [echo_id] | realm select <realm.01|realm.02> | realm show | recipe check|pay <type_id> <grade|ungraded> [make|upgrade] | inventory produce [direct|gather|event|arm] | pickup scene check|apply <event_now|arm> [yes] | thread grant <count> [virtue] [clean|compromised|broken] | thread age [steps] [trigger_id] (the thread commands are TEMPORARY: remove when V2-SANCTUM-004 wires the clock)")
 	
 	_flush_logs_to_console()
 	
@@ -1629,6 +1636,30 @@ func _run_bond_command(parts: Array) -> void:
 	var logs := logger.get_logs()
 	for i in range(start_idx, logs.size()):
 		if str(logs[i].get("type", "")).begins_with("debug.bond."):
+			_debug_print(str((logs[i].get("data", {}) as Dictionary).get("message", "")))
+	_flush_logs_to_console()
+
+
+# health party <percent> | health <name or id> <percent> | health show — see DebugController.handle_health_set.
+func _run_health_command(parts: Array) -> void:
+	var action: Dictionary = {}
+	if parts.size() == 2 and str(parts[1]) == "show":
+		action = { "type": "debug.health.show" }
+	elif parts.size() == 3 and str(parts[2]).is_valid_int():
+		action = { "type": "debug.health.set", "percent": int(str(parts[2])) }
+		if str(parts[1]) == "party":
+			action["party"] = true
+		else:
+			action["echo"] = str(parts[1])
+	else:
+		_debug_print(DebugController.HEALTH_USAGE)
+		_flush_logs_to_console()
+		return
+	var start_idx := logger.get_logs().size()
+	_render_snapshot(runtime.dispatch(action))
+	var logs := logger.get_logs()
+	for i in range(start_idx, logs.size()):
+		if str(logs[i].get("type", "")).begins_with("debug.health."):
 			_debug_print(str((logs[i].get("data", {}) as Dictionary).get("message", "")))
 	_flush_logs_to_console()
 

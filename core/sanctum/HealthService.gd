@@ -168,6 +168,21 @@ static func return_home(save_data: Dictionary, cfg: Dictionary, now_unix: int) -
 	return changed
 
 
+## Debug only (`health` commands): sets health to `percent` of max, at least 1 point. On a path, points taken away count
+## as a new loss, so the health stop can fire on the next step. It never makes an Echo fall.
+static func debug_set_share(save_data: Dictionary, echo: Dictionary, percent: int) -> void:
+	var sanctum := _sanctum(save_data)
+	var id := str(echo.get("id", ""))
+	var lost: Dictionary = _away(sanctum).get("lost", {})
+	var before := current_of(echo)
+	var path_loss := maxi(0, missing_of(echo) - int(lost.get(id, 0)))
+	var target := maxi(1, roundi(max_of(echo) * clampi(percent, 1, 100) / 100.0))
+	restore_full(echo)
+	lose(echo, max_of(echo) - target)
+	if lost.has(id) and current_of(echo) < before:
+		lost[id] = missing_of(echo) - (path_loss + before - current_of(echo))
+
+
 # ── Healing ─────────────────────────────────────────────────────────────────────
 
 ## The only healing over time (D-04, D-05). Pays the time since the clock and moves the clock to `now_unix`.

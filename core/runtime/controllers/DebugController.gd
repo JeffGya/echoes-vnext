@@ -15,7 +15,7 @@
 #     FlowRuntime.dispatch() via flow_ctx.request_save().
 #   - No UI or scene-tree reference.
 #
-# Owns 17 actions: debug.bond.set, debug.bond.list, debug.seed.show, debug.seed.set, debug.seed.reset, debug.echo.gen_test,
+# Owns 19 actions: debug.health.set, debug.health.show, debug.bond.set, debug.bond.list, debug.seed.show, debug.seed.set, debug.seed.reset, debug.echo.gen_test,
 # debug.ally.spawn, debug.claimant.force_combat, debug.charge_pressure.set, debug.guidance.set,
 # debug.progression.force_rank_up (temporary instrumentation for the progress.rank_up bark
 # rewrite — see handle_force_rank_up below), debug.emotion.set, debug.stop_short.set and
@@ -68,6 +68,8 @@ const ContactModelScript          := preload("res://core/realms/ContactModel.gd"
 const FlowEchoPartyStateScript     := preload("res://core/state/flow/states/sanctum/FlowEchoPartyState.gd")
 const SanctumSnapshotBuilderScript := preload("res://core/state/flow/states/sanctum/SanctumSnapshotBuilder.gd")
 const StageExploreSnapshotBuilderScript := preload("res://core/state/flow/states/venture/StageExploreSnapshotBuilder.gd")
+
+const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
 
 const BOND_USAGE := "Usage: bond set <echo> <echo> <friend|close|none|-100..100|level> | bond set party <word> | bond list. Levels: nemesis rival resentful tense wary indifferent familiar friendly trusted bonded kindred"
 
@@ -396,6 +398,74 @@ func handle_emotion_set(action: Dictionary, t: int) -> FlowActionOutcome:
 		"echo_id": echo_id, "field": field, "value": int(action.get("value", 0)),
 	})
 	return FlowActionOutcome.snapshot_outcome(flow_ctx.last_snapshot).with_save_reason("debug.emotion.set")
+
+
+const HEALTH_USAGE := "Usage: health party <1-100> | health <name or id> <1-100> | health show"
+
+
+## debug.health.set — { percent, party: true } or { percent, echo }. Debug builds only. Refused in a running fight, where
+## the fighters hold their own health. Every denial writes nothing. `message` in the log is what the console prints.
+func handle_health_set(action: Dictionary, t: int) -> FlowActionOutcome:
+	if not OS.is_debug_build():
+		return _health_denied("health: this command works in debug builds only.", t)
+	if str(flow_ctx.last_snapshot.get("type", "")) in [FlowStateIds.ENCOUNTER, FlowStateIds.KEEPER_TRIAL]:
+		return _health_denied("health: not in a running fight. Finish or leave the fight first.", t)
+	var percent := int(action.get("percent", 0))
+	if percent < 1 or percent > 100:
+		return _health_denied(HEALTH_USAGE, t)
+	var sanctum: Dictionary = flow_ctx.save_data.get("sanctum", {})
+	var roster: Array = sanctum.get("roster", [])
+	var ids: Array = []
+	if bool(action.get("party", false)):
+		ids = sanctum.get("active_party_ids", [])
+		if ids.is_empty():
+			return _health_denied("health: the active party is empty", t)
+	else:
+		var found := _match_echo(roster, str(action.get("echo", "")))
+		if found.has("error"):
+			return _health_denied(str(found["error"]).replace("bond:", "health:"), t)
+		ids = [found["id"]]
+	for id: Variant in ids:
+		var echo := SanctumService.find_roster_echo(flow_ctx.save_data, str(id))
+		if not echo.is_empty():
+			HealthService.debug_set_share(flow_ctx.save_data, echo, percent)
+	logger.info(t, "debug.health.set", "Dev health set", { "percent": percent, "ids": ids, "message": _health_lines(ids) })
+	var snap: Dictionary = flow_ctx.last_snapshot
+	match str(snap.get("type", "")):
+		FlowStateIds.SANCTUM:
+			snap = SanctumSnapshotBuilderScript.build(flow_ctx, t)
+		FlowStateIds.ECHO_PARTY:
+			snap = FlowEchoPartyStateScript.build_snapshot(flow_ctx, t)
+		FlowStateIds.STAGE_MAP:
+			snap = FlowStageMapState.build_snapshot(flow_ctx, t)
+		FlowStateIds.STAGE_EXPLORE:
+			snap = StageExploreSnapshotBuilderScript.build(flow_ctx, t)
+	return FlowActionOutcome.snapshot_outcome(snap).with_save_reason("debug.health.set")
+
+
+## debug.health.show — the active party: health, max, personal line and Out. Read-only.
+func handle_health_show(t: int) -> FlowActionOutcome:
+	var ids: Array = (flow_ctx.save_data.get("sanctum", {}) as Dictionary).get("active_party_ids", [])
+	logger.info(t, "debug.health.show", "Dev health list", {
+		"message": _health_lines(ids) if not ids.is_empty() else "health: the active party is empty" })
+	return FlowActionOutcome.handled_outcome()
+
+
+func _health_lines(ids: Array) -> String:
+	var cfg := ConfigService.get_balance_data(config_service)
+	var stage: Dictionary = RealmService.selected_stage(flow_ctx) if str(flow_ctx.stage_id) != "" else {}
+	var out: Array = StageBondInterruptScript.out_in_stage(flow_ctx.save_data, stage)
+	var lines: PackedStringArray = []
+	for id: Variant in ids:
+		var echo := SanctumService.find_roster_echo(flow_ctx.save_data, str(id))
+		lines.append("%s  health %d of %d, stops below %d%%%s" % [str(echo.get("name", "?")), HealthService.current_of(echo),
+			HealthService.max_of(echo), BondService.health_line(echo, cfg), ", Out" if out.has(str(id)) else ""])
+	return "\n".join(lines)
+
+
+func _health_denied(message: String, t: int) -> FlowActionOutcome:
+	logger.info(t, "debug.health.denied", "Health command denied", { "message": message })
+	return FlowActionOutcome.handled_outcome()
 
 
 ## debug.bond.set — { a, b, value } or { party: true, value }. `a` and `b` are an Echo id or a name part;

@@ -48,6 +48,9 @@ static func register(runner: CoreTestRunner) -> void:
 		"the_fight_flags_low_health_on_both_sides",
 		"the_result_card_shows_the_health_she_keeps",
 		"the_rite_screen_and_the_party_rows_get_health",
+		"debug_health_sets_a_share_within_limits",
+		"debug_health_is_refused_in_a_fight",
+		"debug_health_lowered_on_a_path_is_a_new_loss",
 	]:
 		runner.register_test("health/" + name, Callable(HealthTests, "_t_" + name))
 
@@ -772,6 +775,51 @@ static func _t_the_rite_screen_and_the_party_rows_get_health() -> Dictionary:
 	_eq(errs, "the row", [row.get("id"), row.get("hp"), row.get("max_hp"), row.get("health_low"), row.get("out_reason")],
 		[str(echo["id"]), MAX_HP / 10, MAX_HP, true, "fell"])
 	_eq(errs, "the motion numbers", data.get("health_presentation", {}).get("heal_rise_seconds"), 0.8)
+	return _result(errs)
+
+
+# ---- The debug command `health` ----
+
+static func _t_debug_health_sets_a_share_within_limits() -> Dictionary:
+	var errs: Array = []
+	var rt := _party_runtime()
+	rt.dispatch({ "type": "debug.health.set", "party": true, "percent": 40 })
+	_eq(errs, "party at 40", [HealthService.current_of(_party_echo(rt, 0)), HealthService.current_of(_party_echo(rt, 1))],
+		[roundi(HealthService.max_of(_party_echo(rt, 0)) * 0.4), roundi(HealthService.max_of(_party_echo(rt, 1)) * 0.4)])
+	rt.dispatch({ "type": "debug.health.set", "echo": str(_party_echo(rt, 0)["id"]), "percent": 1 })
+	_eq(errs, "one Echo, at least 1", HealthService.current_of(_party_echo(rt, 0)) >= 1, true)
+	var other := HealthService.current_of(_party_echo(rt, 1))
+	for bad: int in [0, 101, -5]:
+		rt.dispatch({ "type": "debug.health.set", "party": true, "percent": bad })
+	_eq(errs, "out of range writes nothing", HealthService.current_of(_party_echo(rt, 1)), other)
+	rt.dispatch({ "type": "debug.health.set", "party": true, "percent": 100 })
+	_eq(errs, "full again", HealthService.missing_of(_party_echo(rt, 0)) + HealthService.missing_of(_party_echo(rt, 1)), 0)
+	_eq(errs, "nobody fell", HealthService.is_fallen(_party_echo(rt, 0)), false)
+	return _result(errs)
+
+
+static func _t_debug_health_is_refused_in_a_fight() -> Dictionary:
+	var errs: Array = []
+	var rt := _party_runtime()
+	rt.flow_ctx.last_snapshot = { "type": FlowStateIds.ENCOUNTER, "data": {} }
+	rt.dispatch({ "type": "debug.health.set", "party": true, "percent": 10 })
+	_eq(errs, "unchanged", HealthService.missing_of(_party_echo(rt, 0)), 0)
+	return _result(errs)
+
+
+static func _t_debug_health_lowered_on_a_path_is_a_new_loss() -> Dictionary:
+	var errs: Array = []
+	var rt := _party_runtime()
+	var save: Dictionary = rt.flow_ctx.save_data
+	var echo := _party_echo(rt, 0)
+	var max_hp := HealthService.max_of(echo)
+	HealthService.lose(echo, max_hp / 2)
+	HealthService.depart(save, "path", _cfg(), 0)
+	_eq(errs, "no loss at the start", HealthService.path_losses(save), {})
+	rt.dispatch({ "type": "debug.health.set", "echo": str(echo["id"]), "percent": 10 })
+	echo = _party_echo(rt, 0)
+	_eq(errs, "the points taken away", int(HealthService.path_losses(save).get(str(echo["id"]), 0)),
+		(max_hp - max_hp / 2) - roundi(max_hp * 0.1))
 	return _result(errs)
 
 

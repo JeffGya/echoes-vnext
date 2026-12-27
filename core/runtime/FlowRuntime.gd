@@ -660,6 +660,12 @@ func dispatch(action: Dictionary) -> Dictionary:
 			"debug.bond.set":
 				_apply_action_outcome(_debug_controller().handle_bond_set(action, t), t)
 
+			"debug.health.set":
+				_apply_action_outcome(_debug_controller().handle_health_set(action, t), t)
+
+			"debug.health.show":
+				_apply_action_outcome(_debug_controller().handle_health_show(t), t)
+
 			"debug.bond.list":
 				_apply_action_outcome(_debug_controller().handle_bond_list(t), t)
 
