@@ -41,6 +41,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("out_card_ui/an_empty_health_bar_draws_no_fill", Callable(EchoOutCardUITests, "_t_empty_fill"))
 	runner.register_test("out_card_ui/a_hit_that_crosses_the_low_line_shows_no_mark_until_the_fill_arrives", Callable(EchoOutCardUITests, "_t_no_mark_flash"))
 	runner.register_test("out_card_ui/a_redrawn_sanctum_row_goes_on_with_the_recovery", Callable(EchoOutCardUITests, "_t_recovery_redraw"))
+	runner.register_test("out_card_ui/a_redrawn_screen_before_a_path_keeps_enter_in_place", Callable(EchoOutCardUITests, "_t_enter_in_place"))
+	runner.register_test("out_card_ui/a_party_list_row_keeps_the_name_beside_calling_undecided", Callable(EchoOutCardUITests, "_t_row_name"))
 	runner.register_test("out_card_ui/a_long_party_list_name_always_ends_in_dots", Callable(EchoOutCardUITests, "_t_name_dots"))
 
 
@@ -633,6 +635,58 @@ static func _t_recovery_redraw() -> Dictionary:
 	StopMarkMotion.reduced = was
 	return { "ok": before > 10.0 and before < 100.0 and absf(after - before) < 0.5,
 		"error": "the fill was at %f, the redrawn row starts at %f" % [before, after] }
+
+
+## The same screen drawn three times. No deferred call runs between a draw and the check, as in the frame that lays out.
+static func _t_enter_in_place() -> Dictionary:
+	var errs: Array = []
+	for size: Vector2 in [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]:
+		for count: int in [1, 5]:
+			var m := StageStopUITests._mount(load("res://ui/screens/venture/StageMapScreen.tscn"), Vector2i(size))
+			var screen := m[1] as Control
+			screen.call("set_layout", { "profile": "standard", "logical_size": size, "safe_insets": Vector4.ZERO })
+			var rows: Array = []
+			for name: String in ["Kwabena Okofor", "Adwoa Mensah", "Yaa Asantewaa", "Kofi Boateng", "Ama Serwaa"].slice(0, count):
+				rows.append({ "name": name, "health_low": true })
+			var snap := { "type": "flow.stage_map", "data": { "stages": [], "party_preview": rows },
+				"actions": { "cta.enter_stage": { "type": "stage.enter", "label": "Enter next stage" } } }
+			var enter := screen.find_child("EnterButton", true, false) as Control
+			var first := Rect2()
+			for draw in 3:
+				screen.call("set_snapshot", snap)
+				StageStopUITests._settle_layout(screen)
+				var at := enter.get_global_rect()
+				if draw == 0:
+					first = at
+				if not Rect2(Vector2.ZERO, size).encloses(at) or not at.is_equal_approx(first):
+					errs.append("%s, %d low, draw %d: Enter %s, first %s" % [size, count, draw + 1, at, first])
+			m[0].free()
+	return { "ok": errs.is_empty(), "error": "; ".join(errs.slice(0, 4)) }
+
+
+## "Calling Undecided", a long name and the party star: the row fits the list, and the name keeps 8 characters.
+static func _t_row_name() -> Dictionary:
+	var errs: Array = []
+	for size: Vector2 in [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]:
+		var m := StageStopUITests._mount(load("res://ui/screens/sanctum/EchoPartyScreen.tscn"), Vector2i(size))
+		var screen := m[1] as Control
+		screen.call("set_layout", { "profile": "standard", "logical_size": size, "safe_insets": Vector4.ZERO })
+		screen.call("set_snapshot", { "type": "flow.echo_party", "data": { "echoes": [{ "id": "e1", "name": "Kwabena Okofor",
+			"standing": 3, "step": 1, "calling_eligible": true, "in_party": true, "max_hp": 120, "hp": 90 }] }, "actions": {} })
+		StageStopUITests._settle_layout(screen)
+		if screen.has_method("_fit_echo_rows"):
+			screen.call("_fit_echo_rows")
+		StageStopUITests._settle_layout(screen)
+		var list := screen.find_child("EchoListScroll", true, false) as Control
+		var rows := screen.find_child("EchoRows", true, false)
+		var row := rows.get_child(rows.get_child_count() - 1) as Control
+		var name_lbl := row.find_child("NameLabel", true, false) as Label
+		var font := name_lbl.get_theme_font("font")
+		var needed := font.get_string_size("Kwabena …", HORIZONTAL_ALIGNMENT_LEFT, -1, name_lbl.get_theme_font_size("font_size")).x
+		if name_lbl.size.x < needed or (size.x >= 1280.0 and row.get_combined_minimum_size().x > list.size.x):
+			errs.append("%s: name %.0f of %.0f, row %.0f, list %.0f" % [size, name_lbl.size.x, needed, row.get_combined_minimum_size().x, list.size.x])
+		m[0].free()
+	return { "ok": errs.is_empty(), "error": "; ".join(errs) }
 
 
 static func _t_name_dots() -> Dictionary:

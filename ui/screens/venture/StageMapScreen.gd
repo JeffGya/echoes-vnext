@@ -51,12 +51,13 @@ const _WARNING_GAP := 12
 var _back_action: Dictionary = {}
 var _enter_action: Dictionary = {}
 var _layout: Dictionary = {}
+var _low_line := ""
 
 
 func _ready() -> void:
 	_back_button.pressed.connect(_on_back_pressed)
 	_enter_button.pressed.connect(_on_enter_pressed)
-	resized.connect(func() -> void: _fit_low_warning.call_deferred())
+	resized.connect(_fit_low_warning)
 	_stage_scroll.gui_input.connect(_on_stage_scroll_gui_input)
 
 func set_snapshot(snap: Dictionary) -> void:
@@ -118,8 +119,6 @@ func _render(data: Dictionary, actions: Dictionary) -> void:
 		_back_button.visible = false
 		_back_action = {}
 
-	_show_low_warning(data.get("party_preview", []))
-
 	# cta.enter_stage
 	var enter_action: Variant = actions.get("cta.enter_stage", {})
 	if enter_action is Dictionary and not enter_action.is_empty():
@@ -129,6 +128,9 @@ func _render(data: Dictionary, actions: Dictionary) -> void:
 	else:
 		_enter_button.disabled = true
 		_enter_action = {}
+
+	# After the Enter button has its text: the line gets the room that is left beside it.
+	_show_low_warning(data.get("party_preview", []))
 
 	# V2-WEAVE-001: Recovery Cord — per-stage quality track
 	var recovery_segments_v: Variant = data.get("recovery_segments", [])
@@ -232,11 +234,13 @@ func _show_low_warning(preview: Variant) -> void:
 			names.append(str((row as Dictionary).get("name", "")))
 	var appears := not names.is_empty() and not _low_warning.visible
 	_low_warning.visible = not names.is_empty()
-	_low_warning_label.text = low_line(names)
+	_low_line = low_line(names)
 	var size_v: Variant = _layout.get("logical_size", Vector2(1280, 720))
-	_low_warning_label.add_theme_font_size_override("font_size",
-		int(ShareSize.px({}, "health_low_warning", (size_v as Vector2).y, 0.0222, 14.0, 19.0)))
-	_fit_low_warning.call_deferred()
+	var font_px := int(ShareSize.px({}, "health_low_warning", (size_v as Vector2).y, 0.0222, 14.0, 19.0))
+	if not _low_warning_label.has_theme_font_size_override("font_size") \
+			or _low_warning_label.get_theme_font_size("font_size") != font_px:
+		_low_warning_label.add_theme_font_size_override("font_size", font_px)
+	_fit_low_warning()
 	if appears and not StopMarkMotion.reduced and is_inside_tree():
 		_low_warning.modulate.a = 0.0
 		create_tween().tween_property(_low_warning, "modulate:a", 1.0, HealthBar.seconds("low_fade_seconds", 0.2))
@@ -252,10 +256,27 @@ func _fit_low_warning() -> void:
 	var room := size.x - safe.get_theme_constant("margin_left") - safe.get_theme_constant("margin_right") \
 		- _enter_button.get_combined_minimum_size().x - _WARNING_GAP \
 		- mark.custom_minimum_size.x - _low_warning.get_theme_constant("separation")
+	# The line is broken here and the label never wraps by itself: a wrapping label has no width until the layout ran,
+	# asks for one row per letter, and the bottom row keeps that height (Enter leaves the screen).
 	var font := _low_warning_label.get_theme_font("font")
-	var text_w := ceilf(font.get_string_size(_low_warning_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-		_low_warning_label.get_theme_font_size("font_size")).x) + 2.0
-	_low_warning_label.custom_minimum_size.x = maxf(0.0, minf(text_w, room))
+	var font_size := _low_warning_label.get_theme_font_size("font_size")
+	var text := _low_line if size.x <= 0.0 else wrap_to(_low_line, room, font, font_size)
+	if _low_warning_label.text != text:
+		_low_warning_label.text = text
+
+
+static func wrap_to(line: String, room: float, font: Font, font_size: int) -> String:
+	var rows: PackedStringArray = []
+	var row := ""
+	for word: String in line.split(" ", false):
+		var longer := word if row.is_empty() else row + " " + word
+		if not row.is_empty() and font.get_string_size(longer, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 2.0 > room:
+			rows.append(row)
+			row = word
+		else:
+			row = longer
+	rows.append(row)
+	return "\n".join(rows)
 
 
 ## "Efua is low on Health.", "Efua and Kofi are low on Health.", "Efua, Kofi and Yaw are low on Health."
