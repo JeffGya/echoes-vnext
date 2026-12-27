@@ -845,7 +845,10 @@ static func _t_short_names() -> Dictionary:
 					return StageStopUITests._fail(m, tag + "the bar keeps its height: %s '%s' / '%s'" % [str(_vp(bar).size.y), cause, shown])
 				if size.y >= 700.0:
 					var all_named := ["Adutwumwaa", "Ewurabena", "Emmanuel"].all(func(n: String) -> bool: return shown.contains(n))
-					if shown.contains("…") or cause.contains("…") or not all_named or block > 76.5:
+					# A reason on two lines leaves one line for the partners, so very long names become a count (V2-PROG-017 D-34).
+					var wrapped: bool = (bar.get_node("%CauseLabel") as Label).text.contains("\n")
+					var counted: bool = wrapped and str(shown).contains("3")
+					if shown.contains("…") or cause.contains("…") or not (all_named or counted) or block > 76.5:
 						return StageStopUITests._fail(m, tag + "every partner named in a block of %s: '%s' / '%s'" % [str(block), cause, shown])
 				m[0].free()
 	return { "ok": true }
