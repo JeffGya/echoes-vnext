@@ -4403,9 +4403,9 @@
 				"jitter_angle_degrees": 10.0
 			},
 			"combat_damage_number": {
-				"_comment": "V2-PROG-017 D-38. The red loss number and recoil of a hit token in a fight. Read by AppRoot; no snapshot carries it. Px values are for token radius 20 at board zoom 1; size floor and cap are screen px. Seconds count from contact.",
-				"font_floor_px": 14.0,
-				"font_cap_px": 32.0,
+				"_comment": "V2-PROG-017 D-38. The red loss number and recoil of a hit token in a fight. Read by AppRoot; no snapshot carries it. The look and size are the card number's (data.stages.presentation damage_number_*, D-39). Px values are distances for token radius 20 at board zoom 1; they scale with the zoom between motion_scale_floor and motion_scale_cap. Seconds count from contact.",
+				"motion_scale_floor": 0.7778,
+				"motion_scale_cap": 1.7778,
 				"start_y_px": -4.0,
 				"travel_x_px": 40.0,
 				"travel_y_px": 25.0,

@@ -123,6 +123,7 @@ func _ready():
 	runtime = FlowRuntime.new(logger, config_service, runtime_save_path)
 	var snap := runtime.boot()
 	FloatingNumber.token_pres = config_service.get_balance().get("data", {}).get("ui", {}).get("combat_damage_number", {})
+	FloatingNumber.card_pres = ConfigService.get_stage_presentation_cfg(config_service)
 	econ_bank_timer.wait_time = float(_get_sanctum_bank_interval_seconds())
 	econ_bank_timer.timeout.connect(_on_econ_bank_timer_timeout)
 	save_recovery_timer.timeout.connect(_hide_save_recovery_notice)

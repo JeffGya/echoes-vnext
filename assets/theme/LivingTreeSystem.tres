@@ -3086,11 +3086,6 @@ PickupControlButton/styles/hover_pressed = SubResource("StyleBoxEmpty_sanctum_ba
 PickupControlButton/styles/disabled = SubResource("StyleBoxEmpty_sanctum_back")
 PickupControlButton/styles/focus = SubResource("StyleBoxFlat_item_tile_selected_dark")
 
-CombatDamageNumber/base_type = &"HealthBarValue"
-CombatDamageNumber/colors/font_color = Color(0.9372549, 0.34117648, 0.3019608, 1)
-CombatDamageNumber/colors/font_outline_color = Color(0.16470589, 0.16470589, 0.22745098, 1)
-CombatDamageNumber/constants/outline_size = 3
-CombatDamageNumber/font_sizes/font_size = 18
 StageDamageNumber/base_type = &"HealthBarValue"
 StageDamageNumber/colors/font_color = Color(1, 0.5529412, 0.4745098, 1)
 StageDamageNumber/colors/font_outline_color = Color(0.16862746, 0.12156863, 0.10980392, 1)

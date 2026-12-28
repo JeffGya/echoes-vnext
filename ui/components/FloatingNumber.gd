@@ -1,16 +1,18 @@
 # res://ui/components/FloatingNumber.gd
-# A short loss number with two motions. `play`: it pops out of a path card top in a ballistic arc (D-114, D-117), theme
-# StageDamageNumber, tunables from the snapshot; reduced motion is the caller's job. `play_token_hit`: it leaves a fight
-# token along the hit (D-38), theme CombatDamageNumber, tunables from `token_pres`; it handles reduced motion itself.
+# A short loss number with one look (theme StageDamageNumber, `font_px`, `outline_px`: the card's, D-39) and two motions.
+# `play`: it pops out of a path card top in a ballistic arc (D-114, D-117), tunables from the snapshot; reduced motion is
+# the caller's job. `play_token_hit`: it leaves a fight token along the hit (D-38), motion tunables from `token_pres`;
+# it handles reduced motion itself.
 
 class_name FloatingNumber
 extends Label
 
 const MINUS := "\u2212"
-const _THEME: Theme = preload("res://assets/theme/LivingTreeSystem.tres")
 
 ## balance.json data.ui.combat_damage_number, set by AppRoot. Not in any snapshot, so no recorded hash holds it.
 static var token_pres: Dictionary = {}
+## data.stages.presentation, set by AppRoot: the card's size values. A fight snapshot does not carry that block.
+static var card_pres: Dictionary = {}
 
 var _place: Callable
 var _dir := Vector2.UP
@@ -73,9 +75,7 @@ func play(amount: int, origin: Vector2, delay: float, p: Dictionary, logical_hei
 	stop()
 	_p = p
 	_side = side
-	var font := font_px(p, logical_height)
-	add_theme_font_size_override("font_size", int(font))
-	add_theme_constant_override("outline_size", int(outline_px(p, font)))
+	var font := _apply_size(p, logical_height)
 	text = loss_text(amount)
 	reset_size()
 	pivot_offset = size * 0.5
@@ -101,23 +101,25 @@ static func token_value(key: String, fallback: float) -> float:
 	return StopMarkMotion.pres(token_pres, key, fallback)
 
 
-## Font side in px at a board zoom: the theme size (made for zoom 1) times the zoom, with a floor and a cap.
-static func token_font_px(base: float, zoom: float) -> float:
-	var low := token_value("font_floor_px", 14.0)
-	return clampf(roundf(base * zoom), low, maxf(low, token_value("font_cap_px", 32.0)))
+func _apply_size(p: Dictionary, logical_height: float) -> float:
+	var font := font_px(p, logical_height)
+	add_theme_font_size_override("font_size", int(font))
+	add_theme_constant_override("outline_size", int(outline_px(p, font)))
+	return font
 
 
 ## `dir` points from the attacker to the hit token, or straight up. `place` gives the token's screen transform now
 ## (origin = token centre, scale = board zoom), so the number stays on the board when the camera moves.
-func play_token_hit(amount: int, dir: Vector2, place: Callable) -> void:
+func play_token_hit(amount: int, dir: Vector2, place: Callable, logical_height: float) -> void:
 	stop()
-	theme_type_variation = &"CombatDamageNumber"
+	_apply_size(card_pres, logical_height)
 	_dir = dir
 	_place = place
 	_still = StopMarkMotion.reduced
 	text = loss_text(amount)
 	rotation = 0.0
 	scale = Vector2.ONE
+	reset_size()
 	visible = true
 	_token_step(0.0)
 	var gone := token_value("gone_seconds", 1.5)
@@ -129,13 +131,9 @@ func play_token_hit(amount: int, dir: Vector2, place: Callable) -> void:
 ## `a` is the seconds since contact (mockup combat-shared-actions, healthFeedback).
 func _token_step(a: float) -> void:
 	var xf: Transform2D = _place.call()
-	# Read the theme itself: get_theme_*() on this node returns the override set below.
-	var base := float(_THEME.get_font_size(&"font_size", &"CombatDamageNumber"))
-	var font := token_font_px(base, xf.get_scale().x)
-	var k := font / base
-	add_theme_font_size_override("font_size", int(font))
-	add_theme_constant_override("outline_size", int(roundf(_THEME.get_constant(&"outline_size", &"CombatDamageNumber") * k)))
-	reset_size()
+	# The distances follow the board zoom like the token; the size of the number does not.
+	var low := token_value("motion_scale_floor", 0.7778)
+	var k := clampf(xf.get_scale().x, low, maxf(low, token_value("motion_scale_cap", 1.7778)))
 	var offset := Vector2(0.0, token_value("start_y_px", -4.0))
 	var fade_start := token_value("fade_out_start_seconds", 1.1)
 	modulate.a = 1.0
@@ -146,7 +144,7 @@ func _token_step(a: float) -> void:
 		offset.y -= token_value("rise_px", 10.0) * m
 		modulate.a = clampf(a / maxf(0.001, token_value("fade_in_seconds", 0.08)), 0.0, 1.0) \
 			* (1.0 - clampf((a - fade_start) / maxf(0.001, token_value("gone_seconds", 1.5) - fade_start), 0.0, 1.0))
-	var at := xf.origin + offset * k - Vector2(size.x * 0.5, get_theme_font("font").get_ascent(int(font)))
+	var at := xf.origin + offset * k - Vector2(size.x * 0.5, get_theme_font("font").get_ascent(get_theme_font_size("font_size")))
 	# A token on screen never loses its number over the top edge.
 	position = Vector2(at.x, maxf(at.y, 0.0) if xf.origin.y >= 0.0 else at.y)
 

@@ -25,6 +25,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("combat_ui/hit_number_leaves_the_token_away_from_the_attacker", Callable(CombatTokenPresentationTests, "_t_hit_number_leaves_the_token_away_from_the_attacker"))
 	runner.register_test("combat_ui/hit_waits_for_a_walking_attacker", Callable(CombatTokenPresentationTests, "_t_hit_waits_for_a_walking_attacker"))
 	runner.register_test("combat_ui/fight_card_waits_and_shows_no_number", Callable(CombatTokenPresentationTests, "_t_fight_card_waits_and_shows_no_number"))
+	runner.register_test("combat_ui/hit_number_looks_like_the_card_number", Callable(CombatTokenPresentationTests, "_t_hit_number_looks_like_the_card_number"))
 	runner.register_test("combat_ui/hit_in_reduced_motion_is_still", Callable(CombatTokenPresentationTests, "_t_hit_in_reduced_motion_is_still"))
 	for name in ["settle_clock_fires_once_after_walk", "settle_skips_unperformed_and_fast_is_instant", "settle_jumps_on_new_snapshot_without_event", "settle_does_not_rearm_on_repeat_snapshot", "selection_gate_and_hop_lift", "badge_only_for_decisive_source", "reason_and_row_text_come_from_bank", "nearest_enemy_angle_and_full_ring_fallback", "settle_diamond_gate_and_switch", "stance_arc_flag_gated_and_cleared", "ordinary_guard_clears_stop_flag", "row_text_fallback_unchanged", "motion_times_and_lift", "hop_curve_shape", "after_landing_windows", "guard_arc_is_continuous", "marker_shapes_and_scale", "pose_rises_holds_and_returns", "pose_fast_snaps_and_angle_freezes"]:
 		runner.register_test("combat_ui/stop_short_" + name, Callable(CombatTokenPresentationTests, "_t_" + name))
@@ -584,6 +585,38 @@ static func _t_fight_card_waits_and_shows_no_number() -> Dictionary:
 	return { "ok": ok, "error": "card health %.1f at %.2f s and %.1f later, want 20 then less, and no card number" % [early, move + 0.2, late] }
 
 
+static func _look(n: Label) -> Array:
+	return [n.get_theme_color("font_color"), n.get_theme_color("font_outline_color"), n.get_theme_font("font"),
+		n.get_theme_font_size("font_size"), n.get_theme_constant("outline_size")]
+
+
+## D-39: the token number and the path card number, each through its own real path.
+static func _t_hit_number_looks_like_the_card_number() -> Dictionary:
+	var cs := ConfigService.new()
+	if not cs.load_balance() or not FloatingNumber.card_pres.has("damage_number_font_share"):
+		return { "ok": false, "error": "the fight number must have the card's size values from balance.json" }
+	var errs: Array = []
+	for size: Vector2 in [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]:
+		var path := StageHazardFeelTests._hshell(1, [StageHazardFeelTests._row("e0", 10, 7)], int(size.y),
+			ConfigService.get_stage_presentation_cfg(cs))
+		StageHazardFeelTests._plan_and_fire(path)
+		var card_numbers := StageHazardFeelTests._visible_numbers(path)
+		var m := PaceUITests._mount(PaceUITests.CombatScene)
+		var screen: Node = m[1]
+		screen.set_layout({ "profile": &"standard", "logical_size": size, "safe_insets": Vector4.ZERO })
+		screen.set_snapshot(_hit_snap([_unit("ama", "echo", 0, 20), _unit("foe", "enemy", 1, 20)]))
+		screen.set_snapshot(_hit_snap([_unit("ama", "echo", 0, 20), _unit("foe", "enemy", 1, 15)], "ama", "foe"))
+		(screen.get_node("%TokenLayer") as CombatTokenLayer)._process(0.15)
+		var token := _number(screen, FloatingNumber.loss_text(5))
+		if token == null or card_numbers.is_empty():
+			errs.append("%s: a number is missing" % size)
+		elif _look(token) != _look(card_numbers[0]):
+			errs.append("%s: token %s, card %s" % [size, _look(token), _look(card_numbers[0])])
+		m[0].free()
+		path[0].free()
+	return { "ok": errs.is_empty(), "error": "; ".join(errs) }
+
+
 static func _t_hit_in_reduced_motion_is_still() -> Dictionary:
 	var was := StopMarkMotion.reduced
 	StopMarkMotion.reduced = true
@@ -606,7 +639,7 @@ static func _t_hit_in_reduced_motion_is_still() -> Dictionary:
 			layer._process(0.1)
 			if number.position != from or layer.recoil_offset("foe") != Vector2.ZERO:
 				errs.append("reduced motion: a still number and no recoil")
-	for key in ["font_floor_px", "font_cap_px", "travel_x_px", "travel_y_px", "rise_px", "gone_seconds", "recoil_px"]:
+	for key in ["motion_scale_floor", "motion_scale_cap", "travel_x_px", "travel_y_px", "rise_px", "gone_seconds", "recoil_px"]:
 		if not FloatingNumber.token_pres.has(key):
 			errs.append("balance.json lacks " + key)
 	StopMarkMotion.reduced = was

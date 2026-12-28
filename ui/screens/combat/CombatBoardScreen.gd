@@ -1593,7 +1593,7 @@ func _on_health_lost(_actor_id: String, amount: int, at: Vector2, dir: Vector2) 
 			break
 	_damage_numbers.move_child(number, -1)
 	number.play_token_hit(amount, dir, func() -> Transform2D:
-		return _token_layer.get_global_transform_with_canvas() * Transform2D(0.0, at))
+		return _token_layer.get_global_transform_with_canvas() * Transform2D(0.0, at), _logical_height())
 
 
 func _clear_damage_numbers() -> void:
