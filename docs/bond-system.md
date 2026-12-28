@@ -351,7 +351,7 @@ bond level word. The row and its effect line stay.
 
 | Story | What exists today |
 |---|---|
-| V2-PROG-017 (persistent health) | The `health_delta` outcome slot exists, and no code reads or sets it. Distress reads `explore_map.stage_damage` and `stats.max_hp`. |
+| V2-PROG-017 (lasting health) | Built. Low health on the path is one cause of distress, with a personal line per Echo (`BondService.health_line`). Distress reads the stored health and `HealthService.path_losses`. The `health_delta` outcome slot still exists, and no code reads or sets it. |
 | V2-BOND-003 (mediation, rupture, repair) | `bond.rupture` is in `exempt_events`, and no code sends it. `marks_remove` is unused, and no function removes a mark. `left_behind` and `break_away` marks are saved. No code makes an Echo leave the party for a bond. |
 | V2-INFRA-005 (death) | No function removes or retires an Echo from `sanctum.bonds`. A row whose partner is not on the roster reads "Unknown Echo". No situation handles a death. |
 | V2-SANCTUM-005 (incidents, meeting outside a party) | `rival_incidents` is written. No code acts on it. The writer reads it to prevent duplicates. No rival pair is removed from it. `record_met` accepts any source. `party_met` builds pairs from any id list. Ask queries accept any id set. |
