@@ -46,8 +46,7 @@
 #   READS   flow_ctx.encounter_ctx.actors (positions, purify-shrine search, relationships),
 #           flow_ctx.encounter_ctx.resolution_mode, flow_ctx.encounter_ctx.purifier_id,
 #           flow_ctx.save_data["stage_context"]["encounter_approach"]["known_hazards"]
-#           (read-only; the authored fixture set from MovementHazardFixtures wins on a
-#           position+type identity collision), plus the ectx / combat_state / bdata passed in.
+#           (read-only), plus the ectx / combat_state / bdata passed in.
 #   WRITES  ONLY through apply_live_activation and apply_live_purify_shrine, and only to actor
 #           dicts: the mover's grid_pos (GridService.assign_grid_pos), the mover's
 #           action_type / target_id / movement_result on the intent dict, hp/KO/death via
@@ -86,7 +85,6 @@ const MovementIntentScript             := preload("res://core/movement/contracts
 const MovementActionPlanScript         := preload("res://core/movement/contracts/MovementActionPlan.gd")
 const LeadershipEmotionServiceScript   := preload("res://core/combat/LeadershipEmotionService.gd")
 const CombatActivationServiceScript    := preload("res://core/movement/CombatActivationService.gd")
-const MovementHazardFixturesScript     := preload("res://core/movement/MovementHazardFixtures.gd")
 const StagePartyMovementAdapterScript  := preload("res://core/movement/StagePartyMovementAdapter.gd")
 
 var flow_ctx: FlowContext
@@ -746,9 +744,10 @@ func prepare_guide_spirit_activation_context(
 	}
 
 
-## The approach stores only information the party learned before engagement. The
-## fixed combat-board field is separately authored; its cell/type fact replaces an
-## approach fact at the same identity so physical board truth has precedence.
+## The approach stores only information the party learned before engagement. It is
+## the only hazard source in a live fight. The fixed board set in MovementHazardFixtures
+## stays off until V2-COMBAT-004 can draw hazards. A source that COMBAT-004 adds with a
+## higher priority replaces an approach fact at the same identity.
 func _live_combat_known_hazards() -> Array:
 	var stage_context: Dictionary = flow_ctx.save_data.get("stage_context", {}) as Dictionary
 	var approach: Dictionary = stage_context.get("encounter_approach", {}) as Dictionary
@@ -756,8 +755,6 @@ func _live_combat_known_hazards() -> Array:
 	var winners_by_identity: Dictionary = {}
 	for hazard_value: Variant in approach_hazards:
 		_merge_live_combat_hazard(winners_by_identity, hazard_value, 0)
-	for hazard_value: Variant in MovementHazardFixturesScript.authored_set():
-		_merge_live_combat_hazard(winners_by_identity, hazard_value, 1)
 
 	var identities: Array = winners_by_identity.keys()
 	identities.sort()
