@@ -270,7 +270,9 @@ func _update_echo_bar(snap: Dictionary) -> void:
 		card.presentation = pres
 		card.opens_details = _bar_is_stage
 		if was_hp >= 0 and card.health() >= 0 and card.health() != was_hp:
-			_move_card_health(card, was_hp, was_out, snap_type)
+			var board := _active_overlay as CombatBoardScreen
+			var walk := board.walk_seconds(data.get("last_actor_action", {}), card.actor_id()) if board != null else 0.0
+			_move_card_health(card, was_hp, was_out, snap_type, walk)
 		_party_rows[str(entry["key"])] = entry["actor"]
 	for gone in existing.values():
 		_echo_bar.remove_child(gone)
@@ -279,16 +281,16 @@ func _update_echo_bar(snap: Dictionary) -> void:
 	_refresh_popover()
 
 
-## A fight hit drops the bar a little after the blow on the board, shows the loss and, at 0, turns the card into "Fell".
+## A fight hit drops the bar a little after contact on the board and, at 0, turns the card into "Fell". The number is the token's (D-38).
 ## A heal rises. Hazard burns on the path have their own beat (_on_hazard_effect_fired).
-func _move_card_health(card: EchoCardItem, was_hp: int, was_out: bool, snap_type: String) -> void:
+func _move_card_health(card: EchoCardItem, was_hp: int, was_out: bool, snap_type: String, walk: float) -> void:
 	var now := card.health()
 	if now > was_hp:
 		card.hp_bar.play_rise(was_hp, now, int(card.hp_bar.max_value), 0.0, HealthBar.seconds("heal_rise_seconds", 0.8), false)
 		return
 	if _bar_is_stage or snap_type == "flow.pickup":
 		return
-	var delay := HealthBar.seconds("fight_contact_seconds", 0.14) + HealthBar.seconds("fight_card_delay_seconds", 0.12)
+	var delay := walk + HealthBar.seconds("fight_contact_seconds", 0.14) + HealthBar.seconds("fight_card_delay_seconds", 0.12)
 	var pres := card.presentation.duplicate()
 	pres["hazard_token_hitstop_seconds"] = delay
 	card.presentation = pres
@@ -297,18 +299,6 @@ func _move_card_health(card: EchoCardItem, was_hp: int, was_out: bool, snap_type
 		card.play_fall(delay + StopMarkMotion.pres(pres, "hp_drop_seconds", 0.35))
 	else:
 		card.play_hit()
-	if not StopMarkMotion.reduced:
-		_show_loss.call_deferred(card, was_hp - now, delay, pres)
-
-
-func _show_loss(card: EchoCardItem, amount: int, delay: float, pres: Dictionary) -> void:
-	for number: FloatingNumber in _feedback_layer.get_children():
-		if number.visible:
-			continue
-		var top := card.get_global_rect()
-		number.play(amount, Vector2(top.position.x + top.size.x * 0.5, top.position.y) - _feedback_layer.get_global_rect().position,
-			delay, pres, _logical_height(), EchoCardItem.side_for(card.get_index()), "", top.size.x)
-		return
 
 
 ## The fight bar draws a benched Echo as the Out card in her own seat (D-54). `benched` rows come in seat order and are not

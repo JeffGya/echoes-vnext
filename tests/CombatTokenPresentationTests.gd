@@ -22,6 +22,10 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("combat_ui/stop_short_screen_unselected_holds_then_shows", Callable(CombatTokenPresentationTests, "_t_screen_unselected"))
 	runner.register_test("combat_ui/stop_short_screen_selected_gets_bubble_no_hop", Callable(CombatTokenPresentationTests, "_t_screen_selected"))
 	runner.register_test("combat_ui/turn_order_no_panel_outlined_text_vignette_by_share", Callable(CombatTokenPresentationTests, "_t_turn_order_bare"))
+	runner.register_test("combat_ui/hit_number_leaves_the_token_away_from_the_attacker", Callable(CombatTokenPresentationTests, "_t_hit_number_leaves_the_token_away_from_the_attacker"))
+	runner.register_test("combat_ui/hit_waits_for_a_walking_attacker", Callable(CombatTokenPresentationTests, "_t_hit_waits_for_a_walking_attacker"))
+	runner.register_test("combat_ui/fight_card_waits_and_shows_no_number", Callable(CombatTokenPresentationTests, "_t_fight_card_waits_and_shows_no_number"))
+	runner.register_test("combat_ui/hit_in_reduced_motion_is_still", Callable(CombatTokenPresentationTests, "_t_hit_in_reduced_motion_is_still"))
 	for name in ["settle_clock_fires_once_after_walk", "settle_skips_unperformed_and_fast_is_instant", "settle_jumps_on_new_snapshot_without_event", "settle_does_not_rearm_on_repeat_snapshot", "selection_gate_and_hop_lift", "badge_only_for_decisive_source", "reason_and_row_text_come_from_bank", "nearest_enemy_angle_and_full_ring_fallback", "settle_diamond_gate_and_switch", "stance_arc_flag_gated_and_cleared", "ordinary_guard_clears_stop_flag", "row_text_fallback_unchanged", "motion_times_and_lift", "hop_curve_shape", "after_landing_windows", "guard_arc_is_continuous", "marker_shapes_and_scale", "pose_rises_holds_and_returns", "pose_fast_snaps_and_angle_freezes"]:
 		runner.register_test("combat_ui/stop_short_" + name, Callable(CombatTokenPresentationTests, "_t_" + name))
 
@@ -445,6 +449,169 @@ static func _stop_snap(col: int, with_step: bool) -> Dictionary:
 		},
 		"actions": {},
 	}
+
+
+# --- V2-PROG-017 D-38: the loss number comes from the hit token ---
+
+static func _unit(id: String, faction: String, col: int, hp: int, structure := false) -> Dictionary:
+	return { "id": id, "name": id, "faction": faction, "grid_pos": { "col": col, "row": 0 }, "hp": hp, "max_hp": 20,
+		"status": "dead" if hp <= 0 else "alive", "is_structure": structure, "emotional_status": "grounded" }
+
+
+static func _hit_snap(actors: Array, source: String = "", target: String = "", path: Array = []) -> Dictionary:
+	var step := {}
+	if not source.is_empty():
+		step = { "action_type": "melee_attack", "source_id": source, "target_id": target, "path": path }
+	return { "type": "flow.encounter", "meta": { "t": 1 }, "data": { "encounter_id": "hit_ui", "board_cols": 4,
+		"board_rows": 4, "round": 1, "round_phase": "actor_turn", "combat_over": false, "actors": actors,
+		"objective_state": {}, "last_actor_action": step, "action_results": [] }, "actions": {} }
+
+
+static func _numbers(screen: Node) -> Array:
+	return screen.get_node("%DamageNumbers").get_children().filter(func(n: Node) -> bool: return (n as Control).visible)
+
+
+static func _number(screen: Node, text: String) -> FloatingNumber:
+	for n: FloatingNumber in _numbers(screen):
+		if n.text == text:
+			return n
+	return null
+
+
+static func _t_hit_number_leaves_the_token_away_from_the_attacker() -> Dictionary:
+	var m := PaceUITests._mount(PaceUITests.CombatScene)
+	var screen: Node = m[1]
+	if screen.get_node_or_null("%DamageNumbers") == null:
+		return StageStopUITests._fail(m, "the fight board has no number layer")
+	var layer: CombatTokenLayer = screen.get_node("%TokenLayer")
+	screen.set_snapshot(_hit_snap([_unit("ama", "echo", 0, 20), _unit("foe", "enemy", 1, 20)]))
+	var after := [_unit("ama", "echo", 0, 20), _unit("foe", "enemy", 1, 15)]
+	screen.set_snapshot(_hit_snap(after, "ama", "foe"))
+	var errs: Array = []
+	layer._process(0.1)
+	if not _numbers(screen).is_empty() or layer.shown_hp_ratio("foe", 0.75) != 1.0:
+		errs.append("before contact: no number, and the token bar keeps the old health")
+	layer._process(0.05)
+	var enemy := _number(screen, FloatingNumber.loss_text(5))
+	if enemy == null or layer.shown_hp_ratio("foe", 0.75) != 0.75:
+		return StageStopUITests._fail(m, "at contact: one number for the enemy and the new bar")
+	var from := enemy.position
+	enemy._tween.custom_step(1.0)
+	if enemy.position.x <= from.x:
+		errs.append("the enemy number must go away from the attacker (right)")
+	layer._process(0.1)
+	if layer.recoil_offset("foe").x <= 0.0:
+		errs.append("the hit token must recoil away from the attacker")
+	# The answer: the Echo is hit from the right while the first number still shows.
+	var back := [_unit("ama", "echo", 0, 16), _unit("foe", "enemy", 1, 15)]
+	screen.set_snapshot(_hit_snap(back, "foe", "ama"))
+	layer._process(0.15)
+	var echo := _number(screen, FloatingNumber.loss_text(4))
+	if echo == null or _numbers(screen).size() != 2:
+		return StageStopUITests._fail(m, "the Echo hit must add its own number beside the first")
+	from = echo.position
+	echo._tween.custom_step(1.0)
+	if echo.position.x >= from.x:
+		errs.append("the Echo number must go away from the attacker (left)")
+	screen.set_snapshot(_hit_snap(back, "foe", "ama"))
+	layer._process(1.0)
+	if _numbers(screen).size() != 2:
+		errs.append("a redraw and a hit of 0 add no number")
+	# No attacker: straight up.
+	screen.set_snapshot(_hit_snap([_unit("ama", "echo", 0, 13), _unit("foe", "enemy", 1, 15)]))
+	layer._process(0.15)
+	var burn := _number(screen, FloatingNumber.loss_text(3))
+	from = burn.position if burn != null else Vector2.ZERO
+	if burn != null:
+		burn._tween.custom_step(1.0)
+	if burn == null or not is_equal_approx(burn.position.x, from.x) or burn.position.y >= from.y:
+		errs.append("a loss with no attacker goes straight up")
+	# A structure shows its number and does not move.
+	var rock := [_unit("ama", "echo", 0, 13), _unit("foe", "enemy", 1, 15), _unit("rock", "structure", 2, 20, true)]
+	screen.set_snapshot(_hit_snap(rock))
+	rock[2] = _unit("rock", "structure", 2, 18, true)
+	screen.set_snapshot(_hit_snap(rock, "ama", "rock"))
+	layer._process(0.15)
+	layer._process(0.1)
+	if _number(screen, FloatingNumber.loss_text(2)) == null or layer.recoil_offset("rock") != Vector2.ZERO:
+		errs.append("a structure gets a number and no recoil")
+	layer.reset_presentation()
+	if not _numbers(screen).is_empty():
+		errs.append("reset_presentation must drop all numbers")
+	m[0].free()
+	return { "ok": errs.is_empty(), "error": "; ".join(errs) }
+
+
+static func _t_hit_waits_for_a_walking_attacker() -> Dictionary:
+	var m := PaceUITests._mount(PaceUITests.CombatScene)
+	var screen: Node = m[1]
+	if screen.get_node_or_null("%DamageNumbers") == null:
+		return StageStopUITests._fail(m, "the fight board has no number layer")
+	var layer: CombatTokenLayer = screen.get_node("%TokenLayer")
+	screen.set_snapshot(_hit_snap([_unit("ama", "echo", 0, 20), _unit("foe", "enemy", 3, 5)]))
+	screen.set_snapshot(_hit_snap([_unit("ama", "echo", 2, 20), _unit("foe", "enemy", 3, 0)], "ama", "foe",
+		[{ "col": 1, "row": 0 }, { "col": 2, "row": 0 }]))
+	var walk: float = layer.visual_config.move_duration
+	var errs: Array = []
+	layer._process(walk + 0.1)
+	if not _numbers(screen).is_empty() or layer.shown_hp_ratio("foe", 0.0) != 0.25:
+		errs.append("nothing shows before the attacker arrives and strikes")
+	if layer.fall_hold_left() < walk:
+		errs.append("the fall hold must include the walk")
+	layer._process(0.05)
+	if _numbers(screen).size() != 1 or layer.shown_hp_ratio("foe", 0.0) != 0.0:
+		errs.append("the number and the bar show after arrival")
+	m[0].free()
+	return { "ok": errs.is_empty(), "error": "; ".join(errs) }
+
+
+static func _t_fight_card_waits_and_shows_no_number() -> Dictionary:
+	var m := StageStopUITests._mount(load("res://ui/shells/RealmShell.tscn"), Vector2i(1280, 720))
+	var shell := m[1] as RealmShell
+	shell.set_snapshot(_hit_snap([_unit("ama", "echo", 0, 20), _unit("foe", "enemy", 3, 20)]))
+	shell.set_snapshot(_hit_snap([_unit("ama", "echo", 0, 15), _unit("foe", "enemy", 1, 20)], "foe", "ama",
+		[{ "col": 2, "row": 0 }, { "col": 1, "row": 0 }]))
+	var card := shell.call("_card_for_id", "ama") as EchoCardItem
+	var board := shell._active_overlay as CombatBoardScreen
+	var move: float = (board.get_node("%TokenLayer") as CombatTokenLayer).visual_config.move_duration
+	# The card's own drop tween is the proof: the stop mark later resets card.presentation.
+	card._hp_tween.custom_step(move + 0.2)
+	var early := card.hp_bar.value
+	card._hp_tween.custom_step(0.2)
+	var late := card.hp_bar.value
+	var ok: bool = early == 20.0 and late < 20.0 and not shell.has_method("_show_loss")
+	m[0].free()
+	return { "ok": ok, "error": "card health %.1f at %.2f s and %.1f later, want 20 then less, and no card number" % [early, move + 0.2, late] }
+
+
+static func _t_hit_in_reduced_motion_is_still() -> Dictionary:
+	var was := StopMarkMotion.reduced
+	StopMarkMotion.reduced = true
+	var m := PaceUITests._mount(PaceUITests.CombatScene)
+	var screen: Node = m[1]
+	var errs: Array = []
+	if screen.get_node_or_null("%DamageNumbers") == null:
+		errs.append("the fight board has no number layer")
+	else:
+		var layer: CombatTokenLayer = screen.get_node("%TokenLayer")
+		screen.set_snapshot(_hit_snap([_unit("ama", "echo", 0, 20), _unit("foe", "enemy", 1, 20)]))
+		screen.set_snapshot(_hit_snap([_unit("ama", "echo", 0, 20), _unit("foe", "enemy", 1, 15)], "ama", "foe"))
+		layer._process(0.01)
+		var number := _number(screen, FloatingNumber.loss_text(5))
+		if number == null:
+			errs.append("reduced motion shows the number at once")
+		else:
+			var from := number.position
+			number._tween.custom_step(1.0)
+			layer._process(0.1)
+			if number.position != from or layer.recoil_offset("foe") != Vector2.ZERO:
+				errs.append("reduced motion: a still number and no recoil")
+	for key in ["font_floor_px", "font_cap_px", "travel_x_px", "travel_y_px", "rise_px", "gone_seconds", "recoil_px"]:
+		if not FloatingNumber.token_pres.has(key):
+			errs.append("balance.json lacks " + key)
+	StopMarkMotion.reduced = was
+	m[0].free()
+	return { "ok": errs.is_empty(), "error": "; ".join(errs) }
 
 
 static func _first_row(screen: Node) -> Node:
