@@ -162,7 +162,8 @@ func choices() -> TwoChoiceButtons:
 static func reason_line(cause: String, object_word: String, possessive_word: String) -> String:
 	if not (cause in ["damage", "fear", "both"]):
 		return ""
-	var text := StageWhyText.text("ui", "bond_cause_" + cause).replace("{object}", object_word).replace("{possessive}", possessive_word)
+	var text := StageWhyText.text("ui", "bond_cause_" + cause).replace("{object}", object_word).replace("{possessive}", possessive_word) \
+		.replace("{subject}", "he's" if possessive_word == "his" else "she's")
 	return text.left(1).to_upper() + text.substr(1)
 
 

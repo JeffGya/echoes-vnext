@@ -27,9 +27,9 @@ const ANSWER_LINES: Dictionary = {
 	# Go back with no Echo who helped. APPROVED (Jeff 2026-12-23, D-176).
 	"rescued_alone": "I need to rest.",
 	# By the stop record's cause; "damage" is low health. APPROVED (Jeff 2026-12-23, D-175; health lines V2-PROG-017 D-28).
-	"left_behind_fear": "My nerves are shot. Go on without me.",
+	"left_behind_fear": "I'm scared. Go on without me.",
 	"left_behind_damage": "I'm worn down. Go on without me.",
-	"left_behind_both": "I'm worn down and my nerves are shot. Go on without me.",
+	"left_behind_both": "I'm worn down and scared. Go on without me.",
 	"friend_abandon": "I hate leaving {them} here.",
 	"turn_back": "No. We don't go without {them}.",
 }
