@@ -254,6 +254,7 @@ func _rebuild_echo_list() -> void:
 		# The selection tint stays off the bar: its colour says how hurt the Echo is.
 		var tint := Color(1.0, 0.9, 0.65) if echo_id == _selected_echo_id else Color(1, 1, 1)
 		(_row_node(row, "MetaRow") as Control).modulate = tint
+		companion_tag.modulate = tint
 		select_btn.modulate = tint
 		echo_rows.add_child(row)
 		_fill_health(_row_node(row, "RowHealthBar") as HealthBar, e)

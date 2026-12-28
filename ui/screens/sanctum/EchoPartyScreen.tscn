@@ -583,13 +583,6 @@ text = "Echo Name"
 clip_text = true
 text_overrun_behavior = 5
 
-[node name="CompanionTag" type="Label" parent="RootVBox/Templates/EchoRowTemplate/RowColumn/MetaRow" unique_id=1236477901]
-visible = false
-layout_mode = 2
-theme_override_colors/font_color = Color(0.47843137, 0.70980392, 0.78431373, 1)
-theme_override_font_sizes/font_size = 11
-text = "⊕ Companion"
-
 [node name="CallingLabel" type="Label" parent="RootVBox/Templates/EchoRowTemplate/RowColumn/MetaRow" unique_id=1073789561]
 layout_mode = 2
 text = "Calling"
@@ -607,6 +600,13 @@ text = "R1"
 [node name="PartyBadge" type="Label" parent="RootVBox/Templates/EchoRowTemplate/RowColumn/MetaRow" unique_id=1321207795]
 layout_mode = 2
 text = "★"
+
+[node name="CompanionTag" type="Label" parent="RootVBox/Templates/EchoRowTemplate/RowColumn" unique_id=1236477901]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.47843137, 0.70980392, 0.78431373, 1)
+theme_override_font_sizes/font_size = 11
+text = "⊕ Companion"
 
 [node name="RowHealthBar" parent="RootVBox/Templates/EchoRowTemplate/RowColumn" instance=ExtResource("9_healthbar")]
 layout_mode = 2

@@ -43,6 +43,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("out_card_ui/a_redrawn_sanctum_row_goes_on_with_the_recovery", Callable(EchoOutCardUITests, "_t_recovery_redraw"))
 	runner.register_test("out_card_ui/a_redrawn_screen_before_a_path_keeps_enter_in_place", Callable(EchoOutCardUITests, "_t_enter_in_place"))
 	runner.register_test("out_card_ui/a_party_list_row_keeps_the_name_beside_calling_undecided", Callable(EchoOutCardUITests, "_t_row_name"))
+	runner.register_test("out_card_ui/a_companion_row_is_no_wider_than_the_party_list", Callable(EchoOutCardUITests, "_t_companion_row"))
+	runner.register_test("out_card_ui/the_first_layout_sizes_the_low_line_before_a_path", Callable(EchoOutCardUITests, "_t_first_line_size"))
 	runner.register_test("out_card_ui/a_long_party_list_name_always_ends_in_dots", Callable(EchoOutCardUITests, "_t_name_dots"))
 
 
@@ -685,6 +687,50 @@ static func _t_row_name() -> Dictionary:
 		var needed := font.get_string_size("Kwabena …", HORIZONTAL_ALIGNMENT_LEFT, -1, name_lbl.get_theme_font_size("font_size")).x
 		if name_lbl.size.x < needed or (size.x >= 1280.0 and row.get_combined_minimum_size().x > list.size.x):
 			errs.append("%s: name %.0f of %.0f, row %.0f, list %.0f" % [size, name_lbl.size.x, needed, row.get_combined_minimum_size().x, list.size.x])
+		m[0].free()
+	return { "ok": errs.is_empty(), "error": "; ".join(errs) }
+
+
+## The same Echo with and without the Companion tag: the tag takes no width from the row and no room from the calling word.
+static func _t_companion_row() -> Dictionary:
+	var m := StageStopUITests._mount(load("res://ui/screens/sanctum/EchoPartyScreen.tscn"), Vector2i(1280, 720))
+	var screen := m[1] as Control
+	screen.call("set_layout", { "profile": "standard", "logical_size": Vector2(1280, 720), "safe_insets": Vector4.ZERO })
+	var echo := { "id": "e1", "name": "Kwabena Okofor", "standing": 3, "step": 1, "calling_eligible": true,
+		"in_party": true, "max_hp": 120, "hp": 90 }
+	var ally := echo.merged({ "id": "a1", "origin": "recruited_ally" }, true)
+	screen.call("set_snapshot", { "type": "flow.echo_party", "data": { "echoes": [echo, ally] }, "actions": {} })
+	StageStopUITests._settle_layout(screen)
+	screen.call("_fit_echo_rows")
+	StageStopUITests._settle_layout(screen)
+	var rows := screen.find_child("EchoRows", true, false)
+	var plain := rows.get_child(rows.get_child_count() - 2) as Control
+	var row := rows.get_child(rows.get_child_count() - 1) as Control
+	var list := screen.find_child("EchoListScroll", true, false) as ScrollContainer
+	var tag := row.find_child("CompanionTag", true, false) as Label
+	var calling := func(r: Node) -> float: return (r.find_child("CallingLabel", true, false) as Control).custom_minimum_size.x
+	var got := [row.get_combined_minimum_size().x, plain.get_combined_minimum_size().x, list.size.x,
+		calling.call(row), calling.call(plain)]
+	var ok: bool = tag.is_visible_in_tree() and got[0] <= got[1] and got[0] <= got[2] and is_equal_approx(got[3], got[4]) \
+			and not list.get_h_scroll_bar().visible
+	m[0].free()
+	return { "ok": ok, "error": "Companion row %.0f, Echo row %.0f, list %.0f, calling %.0f and %.0f" % got }
+
+
+## The shell sends the first snapshot before the first layout.
+static func _t_first_line_size() -> Dictionary:
+	var errs: Array = []
+	for size: Vector2 in SIZES:
+		var m := StageStopUITests._mount(load("res://ui/screens/venture/StageMapScreen.tscn"), Vector2i(size))
+		var screen := m[1] as Control
+		screen.call("set_snapshot", { "type": "flow.stage_map",
+			"data": { "stages": [], "party_preview": [{ "name": "Kwabena Okofor", "health_low": true }] }, "actions": {} })
+		screen.call("set_layout", { "profile": "standard", "logical_size": size, "safe_insets": Vector4.ZERO })
+		var label := screen.find_child("LowWarningLabel", true, false) as Label
+		var want := int(ShareSize.px({}, "health_low_warning", size.y, 0.0222, 14.0, 19.0))
+		var got := label.get_theme_font_size("font_size")
+		if got != want:
+			errs.append("%s: size %d, want %d" % [size, got, want])
 		m[0].free()
 	return { "ok": errs.is_empty(), "error": "; ".join(errs) }
 

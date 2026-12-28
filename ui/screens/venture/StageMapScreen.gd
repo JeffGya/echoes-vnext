@@ -70,6 +70,9 @@ func set_snapshot(snap: Dictionary) -> void:
 func set_layout(layout: Dictionary) -> void:
 	_layout = layout.duplicate(true)
 	_apply_layout()
+	# The shell sends the first layout after the first snapshot: size the low-Health line again.
+	if is_node_ready():
+		_fit_low_warning()
 
 func _clear() -> void:
 	for child in _stage_list.get_children():
@@ -235,11 +238,6 @@ func _show_low_warning(preview: Variant) -> void:
 	var appears := not names.is_empty() and not _low_warning.visible
 	_low_warning.visible = not names.is_empty()
 	_low_line = low_line(names)
-	var size_v: Variant = _layout.get("logical_size", Vector2(1280, 720))
-	var font_px := int(ShareSize.px({}, "health_low_warning", (size_v as Vector2).y, 0.0222, 14.0, 19.0))
-	if not _low_warning_label.has_theme_font_size_override("font_size") \
-			or _low_warning_label.get_theme_font_size("font_size") != font_px:
-		_low_warning_label.add_theme_font_size_override("font_size", font_px)
 	_fit_low_warning()
 	if appears and not StopMarkMotion.reduced and is_inside_tree():
 		_low_warning.modulate.a = 0.0
@@ -256,6 +254,11 @@ func _fit_low_warning() -> void:
 	var room := size.x - safe.get_theme_constant("margin_left") - safe.get_theme_constant("margin_right") \
 		- _enter_button.get_combined_minimum_size().x - _WARNING_GAP \
 		- mark.custom_minimum_size.x - _low_warning.get_theme_constant("separation")
+	var size_v: Variant = _layout.get("logical_size", Vector2(1280, 720))
+	var font_px := int(ShareSize.px({}, "health_low_warning", (size_v as Vector2).y, 0.0222, 14.0, 19.0))
+	if not _low_warning_label.has_theme_font_size_override("font_size") \
+			or _low_warning_label.get_theme_font_size("font_size") != font_px:
+		_low_warning_label.add_theme_font_size_override("font_size", font_px)
 	# The line is broken here and the label never wraps by itself: a wrapping label has no width until the layout ran,
 	# asks for one row per letter, and the bottom row keeps that height (Enter leaves the screen).
 	var font := _low_warning_label.get_theme_font("font")
