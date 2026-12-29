@@ -831,6 +831,7 @@
 			"fear_active_dampen": 0.55,
 			"_comment_afraid_curve_exponent": "PROPOSED DEFAULT. The action layer and style read afraid = afraid(lean)^exponent, then composure softens it once. 1.0 is linear. Allowed 1.0 to 4.0.",
 			"afraid_curve_exponent": 2.5,
+			"walk_before_stand": true,
 			"fear_passive_actions": [
 				"actor.idle",
 				"actor.guard"

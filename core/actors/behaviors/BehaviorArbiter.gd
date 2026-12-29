@@ -151,6 +151,7 @@ const _DEFAULTS := {
 	"fear_active_dampen":    0.55,
 	"afraid_curve_exponent": 1.0,  # 1.0 = linear; the real value lives in data.actor
 	"fear_passive_actions":  ["actor.idle", "actor.guard"],
+	"walk_before_stand":     false,
 	"threat_threshold":      0.50,  # 0.50 = ally must be below 50% HP to qualify as threatened
 	"guard_range":           1,     # enemy must be adjacent for guard to be a candidate (melee-only MVP)
 	# V2-PROG-006: expression-band-based scoring defaults
@@ -579,6 +580,41 @@ func select_intent(context: Dictionary) -> Dictionary:
 	return winner
 
 
+## True when `actor` must not choose to stand (data.actor.walk_before_stand): a real Echo, not
+## low on health, not on the afraid side of its status, with a walk to an enemy. Standing stays
+## when it has a purpose: a goal keeps the Echo where it is (hold an object, the shrine or the
+## relic, protect, block), or the Keeper asks for that.
+func _walks_before_standing(
+	actor: Dictionary,
+	context: Dictionary,
+	board_summary: Dictionary,
+	goals: Array,
+	candidates: Array,
+	origin: Dictionary
+) -> bool:
+	if not bool(_cfg_get("walk_before_stand")) or not EmotionStatusLean.is_echo(actor):
+		return false
+	var low_row: Dictionary = (_cfg_get("situational_muls") as Dictionary).get("own_hp_low", {}) as Dictionary
+	if float(board_summary.get("hp_ratio", 1.0)) < float(low_row.get("threshold", 0.35)):
+		return false
+	if EmotionStatusLean.lean(EmotionStatusLean.status_of(actor), EmotionStatusLean.table_of(_movement_cfg)) < 0.0:
+		return false
+	if bool(context.get("anchor_attacks", false)):
+		return false
+	var request: Dictionary = context.get("guidance", {}) as Dictionary
+	if str(request.get("action_type", "")) == "actor.idle" or str(request.get("purpose", "")) == "hold":
+		return false
+	for goal_value: Variant in goals:
+		var goal: Dictionary = goal_value as Dictionary
+		if str(goal["purpose"]) in ["hold", "protect", "intercept", "cut_off"] \
+				and (goal["destination_region"] as Array).has(origin):
+			return false
+	return candidates.any(func(candidate: Dictionary) -> bool:
+		return bool(candidate.get("_movement_route", false)) \
+			and str((candidate["_movement_goal"] as Dictionary)["purpose"]) == "engage" \
+			and not (candidate["_movement_path"] as Array).is_empty())
+
+
 ## The Keeper's suggestion, and this Echo's answer to it (V2-COMBAT-003).
 ##
 ## GuidanceContribution owns every decision here; this function only normalizes the two
@@ -797,6 +833,11 @@ func select_movement_intent(
 		candidates, actor, all_actors, context, movement_context, options,
 		int(profile["capacity"]), Callable(self, "_route_style_of"),
 		StopShortContextService.with_judgment_scale(_cfg.get("stop_short", {}) as Dictionary, _movement_cfg))
+	# A healthy, unafraid Echo with a walk to an enemy does not choose to stand.
+	if _walks_before_standing(actor, context, board_summary, goals, candidates, movement_context["origin"] as Dictionary):
+		candidates.assign(candidates.filter(func(candidate: Dictionary) -> bool:
+			return str((candidate["_movement_plan"] as Dictionary)["type"]) != "actor.idle" \
+				or not (candidate["_movement_path"] as Array).is_empty()))
 	var spatial_cfg: Dictionary = _movement_cfg["spatial_utility"] as Dictionary
 	var pull: Array = [1.0, 1.0]
 	var lean_cfg: Dictionary = _felt_section("lean") if EmotionStatusLean.is_echo(actor) else {}

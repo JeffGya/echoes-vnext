@@ -34,6 +34,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("movement_arbiter/purifier_authority", _t_purifier_authority)
 	runner.register_test("movement_arbiter/unmatched_payload_policy", _t_unmatched_payload_policy)
 	runner.register_test("movement_arbiter/mirrored_intent", _t_mirrored_intent)
+	runner.register_test("movement_arbiter/healthy_echo_walks_before_standing", _t_healthy_echo_walks_before_standing)
 	runner.register_test("movement_arbiter/truncated_option_keeps_planned_primary", _t_truncated_option_keeps_planned_primary)
 	runner.register_test("movement_arbiter/commitment_tracks_distance_and_capacity", _t_commitment_tracks_distance_and_capacity)
 	runner.register_test("movement_arbiter/capacity_meaningful_at_range", _t_capacity_meaningful_at_range)
@@ -684,6 +685,39 @@ static func _t_mirrored_intent() -> Dictionary:
 	var right_path: Array = (right_result["intent"] as Dictionary)["path"]
 	if right_path != _mirror_path(left_path, 5):
 		return _fail("Selected intent did not mirror covariantly: %s / %s" % [left_path, right_path])
+	return _pass()
+
+
+static func _t_healthy_echo_walks_before_standing() -> Dictionary:
+	# [name, actor changes, switch, holds its cell, expected planned action]
+	var cases: Array = [
+		["healthy", {}, true, false, "melee_attack"],
+		["low on health", {"current_hp": 20}, true, false, "actor.idle"],
+		["afraid", {"fear": 90, "morale": 10}, true, false, "actor.idle"],
+		["holds its cell", {}, true, true, "actor.idle"],
+		["enemy", {"faction": "enemy", "actor_type": "enemy"}, true, false, "actor.idle"],
+		["switch off", {}, false, false, "actor.idle"],
+	]
+	var config := ConfigService.new()
+	config.load_balance()
+	var movement_cfg: Dictionary = (config._balance["data"]["combat"]["movement"] as Dictionary)
+	for case_value: Variant in cases:
+		var fixture: Dictionary = _fixture("engage", "baseline", "enemy.a", "melee_attack")
+		var actor: Dictionary = (fixture["context"] as Dictionary)["actor"] as Dictionary
+		actor.merge(case_value[1] as Dictionary, true)
+		fixture["movement_context"] = _movement_context(actor, (fixture["context"] as Dictionary)["all_actors"] as Array)
+		fixture["actor_cfg"] = {"walk_before_stand": case_value[2], "intent_weights_by_calling_origin": {"uncalled": {"melee_attack": 0.0, "actor.idle": 500.0}}}
+		fixture["movement_cfg"] = movement_cfg.duplicate(true)
+		if bool(case_value[3]):
+			var hold: Dictionary = _goal("hold", "holder", {"col": 0, "row": 0}, "", "actor.guard")
+			(fixture["goals"] as Array).append(hold)
+			(fixture["options"] as Array).append(_option(hold, "direct", {"col": 0, "row": 0}, [], 0, 1.0))
+		var result: Dictionary = _select(fixture)
+		if not bool(result["valid"]):
+			return _fail("%s: %s" % [case_value[0], str(result)])
+		var got: String = str(((result["intent"] as Dictionary)["planned_action"] as Dictionary)["type"])
+		if got != str(case_value[4]):
+			return _fail("%s: expected %s, got %s" % [case_value[0], case_value[4], got])
 	return _pass()
 
 

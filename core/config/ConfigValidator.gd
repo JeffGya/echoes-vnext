@@ -266,6 +266,15 @@ static func validate_melee_damage(block: Variant, logger: StructuredLogger = nul
 	return out
 
 
+# data.actor.walk_before_stand (BehaviorArbiter). Optional: absent = off.
+static func validate_walk_before_stand(value: Variant, logger: StructuredLogger = null, t: int = -1) -> Array:
+	var out: Array = [] if value is bool else ["actor.walk_before_stand is not true or false"]
+	if logger != null:
+		for problem: Variant in out:
+			logger.info(t, "config.actor.invalid", str(problem), {})
+	return out
+
+
 # data.combat.realm_growth (RealmGrowthRules). Returns one problem per broken rule; [] = valid.
 # ConfigService.load_balance refuses a balance file whose block is present and invalid.
 const GROWTH_POSITIONS := 10
