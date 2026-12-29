@@ -204,6 +204,24 @@ static func validate_board(block: Variant, logger: StructuredLogger = null, t: i
 		_fail(logger, t, "balance.combat.board", p)
 	return out
 
+# data.combat.melee_damage (CombatService). Returns one problem per broken rule; [] = valid.
+static func validate_melee_damage(block: Variant, logger: StructuredLogger = null, t: int = -1) -> Array:
+	var out: Array = []
+	if not block is Dictionary:
+		out.append("combat.melee_damage is not a Dictionary")
+	else:
+		var cfg: Dictionary = block
+		if not _is_finite_num(cfg.get("defence_k", null)) or float(cfg["defence_k"]) <= 0.0:
+			out.append("melee_damage.defence_k is missing or not a number above 0")
+		for key: String in ["guard_echo_base_share", "guard_echo_share_per_standing", "guard_echo_share_max", "guard_enemy_share"]:
+			if not _is_finite_num(cfg.get(key, null)) or float(cfg[key]) < 0.0 or float(cfg[key]) >= 1.0:
+				out.append("melee_damage.%s is missing or not from 0 to below 1" % key)
+	for problem in out:
+		if logger != null:
+			logger.info(t, "config.combat.invalid", str(problem), {})
+	return out
+
+
 # data.combat.realm_growth (RealmGrowthRules). Returns one problem per broken rule; [] = valid.
 # ConfigService.load_balance refuses a balance file whose block is present and invalid.
 const GROWTH_POSITIONS := 10

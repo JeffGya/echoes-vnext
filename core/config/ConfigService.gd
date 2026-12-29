@@ -52,6 +52,9 @@ func load_balance(logger: StructuredLogger= null, t: int = -1, path: String = PA
 	var growth_v: Variant = (combat_v as Dictionary).get("realm_growth", null) if combat_v is Dictionary else null
 	if growth_v != null and not ConfigValidator.validate_realm_growth(growth_v, logger, t).is_empty():
 		return false
+	var melee_v: Variant = (combat_v as Dictionary).get("melee_damage", null) if combat_v is Dictionary else null
+	if melee_v != null and not ConfigValidator.validate_melee_damage(melee_v, logger, t).is_empty():
+		return false
 	var board_v: Variant = (combat_v as Dictionary).get("board", null) if combat_v is Dictionary else null
 	if board_v is Dictionary and (board_v as Dictionary).has("side_by_position") \
 			and not ConfigValidator.validate_board(board_v, logger, t).is_empty():

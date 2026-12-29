@@ -1489,10 +1489,7 @@ func _handle_combat_confirm_round(t: int) -> void:
 	var prev_round: int = int(combat_state.get("round_counter", 0))
 	logger.info(t, "combat.round_start", "Round starting", { "round": prev_round + 1 })
 
-	# 2. Clear round-scoped state on all actors (guard_state is runtime-only — not persisted).
-	for actor_v in ectx.actors:
-		if actor_v is Dictionary:
-			actor_v["guard_state"] = false
+	# 2. Clear round-scoped state. Guard is not round-scoped: it ends at the guard's own next turn.
 	ectx.last_round_results = []
 	ectx.last_actor_action  = {}
 	ectx.round_bark_events  = []  # V2-VOICE-001: reset reactive bark queue each round
@@ -1572,6 +1569,7 @@ func _resolve_next_actor(t: int) -> void:
 	var order: Array = combat_state.get("initiative_order", [])
 	var actor_id: String = str(order[next_idx].get("id", ""))
 	var actor: Dictionary = EncounterContext.find_actor_by_id(ectx.actors, actor_id)
+	actor["guard_state"] = false
 
 	# Read config blocks.
 	var balance: Dictionary = config_service.get_balance()

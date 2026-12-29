@@ -657,6 +657,7 @@
 **Open, must settle before K is tuned:** `docs/calling-visual-equipment-bible.md` §4.4 gives conduit weapons (bell/gong, talking-drum, thread-bead, story spindle) a separate "story damage" channel (sound, Thread tension, emotion) distinct from physical melee damage — whether the armor curve mitigates story damage too, or story damage needs its own path, is undecided and blocks conduit/skill combat resolution. Separately, §4.7 Calling weapon-family bias (Preferred/Disliked) is explicitly non-numeric today; if skills/blasts/sound-based combat later attaches real modifiers to that bias, it becomes a second multiplier stacking against armor mitigation, and that should be a deliberate call, not a side effect of landing the curve. Recorded on the V2-ITEM-003 Notion story (2026-09-22) so scope isn't lost before implementation.
 **Source:** Jeff, design discussion, 2026-09-22
 **Date:** 2026-09-22
+**Changed 2026-12-28 (Jeff, balance core points 2 and 3):** the curve stays, with K = 25 (`data.combat.melee_damage.defence_k`). The guard answer is replaced: guard no longer doubles `def`. It stops 40% of a blow at Standing 1 and 2.5 points more per Standing, up to 60% at Standing 9. Enemies stop 40%. A guard holds until the guard's own next turn.
 
 ---
 

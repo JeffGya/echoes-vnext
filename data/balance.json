@@ -1980,7 +1980,12 @@
 				"morale_drain_per_wave": 5.0
 			},
 			"melee_damage": {
-				"_comment": "Damage = base x (1 + morale_damage_share x morale lean - fear_damage_share x fear/100). min_damage applies after all multipliers.",
+				"_comment": "base = atk x defence_k / (defence_k + def). Damage = base x (1 + morale_damage_share x morale lean - fear_damage_share x fear/100) x (1 - guard share). min_damage applies after all multipliers. Guard share: guard_enemy_share for an enemy; else guard_echo_base_share + guard_echo_share_per_standing x (Standing - 1), at most guard_echo_share_max. A guard holds until the actor's own next turn.",
+				"defence_k": 25.0,
+				"guard_echo_base_share": 0.40,
+				"guard_echo_share_per_standing": 0.025,
+				"guard_echo_share_max": 0.60,
+				"guard_enemy_share": 0.40,
 				"morale_damage_share": 0.15,
 				"fear_damage_share": 0.15,
 				"min_damage": 1

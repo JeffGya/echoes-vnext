@@ -839,6 +839,8 @@ Guard consequence types:
 - **Guard** — `actor.guard` intent → `guard_state = true` on the acting Echo (self)
 - **Interpose** — `actor.interpose` intent → `guard_state = true` on the protected ally
 
+A guard stops a share of a melee blow (`CombatService.guard_share`, values in `data.combat.melee_damage`) and holds until the guard's own next turn. Damage is `atk x defence_k / (defence_k + def)`, then the morale, fear and other multipliers.
+
 **V2-INFRA-005 dependency:** Must ship before any permadeath story. Owns `fear_base` permanent raise, grief consequences, and the emotional safety net after Echo death. Do not ship permadeath without it.
 
 **V2-COMBAT-002 dependency:** Required for tonal realm differentiation. V2-COMBAT-001 scales enemy count only — type variety (making realms feel distinct in pressure and tone) belongs to V2-COMBAT-002.

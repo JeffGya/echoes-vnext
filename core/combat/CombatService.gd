@@ -21,13 +21,15 @@
 #
 # Melee damage formula — stats + emotions only.
 # Calling / trait / vector modifiers apply to equipment/weapon compatibility — not base melee.
-#   effective_def = defender["def"] * 2  if guard_state  else defender["def"]
-#   base          = max(0, attacker["atk"] - effective_def)
+#   base          = attacker["atk"] * defence_k / (defence_k + defender["def"])
 #   morale_lean   = clamp((attacker["morale"] - 50) / 50, -1, 1)
 #   fear_share    = clamp(attacker["fear"] / 100, 0, 1)
-#   damage        = round(base * (1 + morale_damage_share * morale_lean - fear_damage_share * fear_share))
+#   damage        = round(base * (1 + morale_damage_share * morale_lean - fear_damage_share * fear_share)
+#                         * (1 - guard share))
+#   guard share   = 0 without guard_state. Echo side: guard_echo_base_share + guard_echo_share_per_standing
+#                   * (Standing - 1), at most guard_echo_share_max. Enemy: guard_enemy_share.
 #   final         = max(min_damage, damage after carrier / spirit / ally multipliers)
-#   glancing      = base == 0 (armour stops everything)
+#   glancing      = base == 0 (the attacker has no attack)
 #
 # ActionResultSnapshot shapes:
 #   melee_attack: { action_type, attacker_id, target_id, damage, glancing, defender_hp_before, defender_hp_after, is_kill }
@@ -39,7 +41,9 @@ class_name CombatService
 extends RefCounted
 
 # Used only for keys that melee_cfg does not carry. Same values as data.combat.melee_damage.
-const DEFAULT_MELEE_CFG := { "morale_damage_share": 0.15, "fear_damage_share": 0.15, "min_damage": 1 }
+const DEFAULT_MELEE_CFG := { "morale_damage_share": 0.15, "fear_damage_share": 0.15, "min_damage": 1,
+	"defence_k": 25.0, "guard_echo_base_share": 0.40, "guard_echo_share_per_standing": 0.025,
+	"guard_echo_share_max": 0.60, "guard_enemy_share": 0.40 }
 
 
 ## Full action resolver — dispatches on action_type and applies the result.
@@ -75,8 +79,8 @@ static func resolve_action(action_type: String, attacker: Dictionary,
 static func _resolve_melee(attacker: Dictionary, defender: Dictionary,
 		round: int, melee_cfg: Dictionary) -> Dictionary:
 	var hp_before: int      = int(defender.get("current_hp", 0))
-	var base: int           = _melee_base(attacker, defender)
-	var damage: int         = _melee_damage(attacker, base, melee_cfg)
+	var base: float         = _melee_base(attacker, defender, melee_cfg)
+	var damage: int         = _melee_damage(attacker, base * (1.0 - guard_share(defender, melee_cfg)), melee_cfg)
 	# §4-H: carrier double-damage (PROTECT totem carrier deals double melee damage).
 	if bool(attacker.get("_carrier_double_damage", false)):
 		var _dd_mult: float = float(attacker.get("_double_damage_mult", 2.0))
@@ -99,7 +103,7 @@ static func _resolve_melee(attacker: Dictionary, defender: Dictionary,
 		"attacker_id":        str(attacker.get("id", "")),
 		"target_id":          str(defender.get("id", "")),
 		"damage":             damage,
-		"glancing":           base == 0,
+		"glancing":           base <= 0.0,
 		"defender_hp_before": hp_before,
 		"defender_hp_after":  hp_after,
 		# Single source of truth for the kill signal — same condition that set is_dead above.
@@ -108,9 +112,9 @@ static func _resolve_melee(attacker: Dictionary, defender: Dictionary,
 	}
 
 
-## Guard: actor commits to a defensive stance this round.
-## Sets guard_state = true — doubles effective_def for any melee attack received this round.
-## guard_state is cleared by FlowRuntime at the start of each new round.
+## Guard: actor commits to a defensive stance.
+## Sets guard_state = true — cuts the damage of a melee attack by guard_share().
+## guard_state is cleared by FlowRuntime at the start of the actor's own next turn.
 static func _resolve_guard(actor: Dictionary) -> Dictionary:
 	actor["guard_state"] = true
 	return {
@@ -120,22 +124,37 @@ static func _resolve_guard(actor: Dictionary) -> Dictionary:
 	}
 
 
-## Attack left after armour. Guard doubles effective_def.
+## The share of a blow that the guard of `defender` stops; 0.0 when it does not guard.
+static func guard_share(defender: Dictionary, melee_cfg: Dictionary) -> float:
+	if not defender.get("guard_state", false):
+		return 0.0
+	if str(defender.get("faction", "")) == "enemy":
+		return _num(melee_cfg, "guard_enemy_share")
+	var standing: int = maxi(1, int(defender.get("rank", 1)))
+	return minf(_num(melee_cfg, "guard_echo_share_max"),
+		_num(melee_cfg, "guard_echo_base_share") + _num(melee_cfg, "guard_echo_share_per_standing") * float(standing - 1))
+
+
+static func _num(melee_cfg: Dictionary, key: String) -> float:
+	return float(melee_cfg.get(key, DEFAULT_MELEE_CFG[key]))
+
+
+## Attack left after armour: atk * K / (K + def).
 ## atk/def are nested under actor["stats"].
-static func _melee_base(attacker: Dictionary, defender: Dictionary) -> int:
+static func _melee_base(attacker: Dictionary, defender: Dictionary, melee_cfg: Dictionary) -> float:
 	var a_stats: Dictionary = attacker.get("stats", {})
 	var d_stats: Dictionary = defender.get("stats", {})
-	var raw_def: int = int(d_stats.get("def", 0))
-	var eff_def: int = raw_def * 2 if defender.get("guard_state", false) else raw_def
-	return maxi(0, int(a_stats.get("atk", 0)) - eff_def)
+	var k: float = _num(melee_cfg, "defence_k")
+	var def_v: float = maxf(0.0, float(d_stats.get("def", 0)))
+	return maxf(0.0, float(a_stats.get("atk", 0))) * k / (k + def_v)
 
 
 ## Melee damage: stats + emotions only. morale/fear are flat top-level emotion fields.
 ## Calling / trait / vector modifiers are for equipment/weapon compatibility — not here.
-static func _melee_damage(attacker: Dictionary, base: int, melee_cfg: Dictionary) -> int:
+static func _melee_damage(attacker: Dictionary, base: float, melee_cfg: Dictionary) -> int:
 	var morale_lean: float = clampf((float(attacker.get("morale", 50)) - 50.0) / 50.0, -1.0, 1.0)
 	var fear_share: float = clampf(float(attacker.get("fear", 0)) / 100.0, 0.0, 1.0)
 	var mul: float = 1.0 \
 		+ float(melee_cfg.get("morale_damage_share", DEFAULT_MELEE_CFG["morale_damage_share"])) * morale_lean \
 		- float(melee_cfg.get("fear_damage_share", DEFAULT_MELEE_CFG["fear_damage_share"])) * fear_share
-	return maxi(0, int(round(float(base) * mul)))
+	return maxi(0, int(round(base * mul)))
