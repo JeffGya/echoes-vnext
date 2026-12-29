@@ -581,7 +581,7 @@ func select_intent(context: Dictionary) -> Dictionary:
 
 
 ## True when `actor` must not choose to stand (data.actor.walk_before_stand): a real Echo, not
-## low on health, not on the afraid side of its status, with a walk to an enemy. Standing stays
+## low on health, with fear below the first fear step (morale does not count), with a walk to an enemy. Standing stays
 ## when it has a purpose: a goal keeps the Echo where it is (hold an object, the shrine or the
 ## relic, protect, block), or the Keeper asks for that.
 func _walks_before_standing(
@@ -597,7 +597,7 @@ func _walks_before_standing(
 	var low_row: Dictionary = (_cfg_get("situational_muls") as Dictionary).get("own_hp_low", {}) as Dictionary
 	if float(board_summary.get("hp_ratio", 1.0)) < float(low_row.get("threshold", 0.35)):
 		return false
-	if EmotionStatusLean.lean(EmotionStatusLean.status_of(actor), EmotionStatusLean.table_of(_movement_cfg)) < 0.0:
+	if maxi(int(actor.get("fear", 0)), int(actor.get("fear_base", 0))) >= EmotionService.FIRST_FEAR_STEP:
 		return false
 	if bool(context.get("anchor_attacks", false)):
 		return false

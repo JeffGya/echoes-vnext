@@ -694,6 +694,8 @@ static func _t_healthy_echo_walks_before_standing() -> Dictionary:
 		["healthy", {}, true, false, "melee_attack"],
 		["low on health", {"current_hp": 20}, true, false, "actor.idle"],
 		["afraid", {"fear": 90, "morale": 10}, true, false, "actor.idle"],
+		["low morale, no fear", {"fear": 1, "morale": 10}, true, false, "melee_attack"],
+		["fear at the first step", {"fear": 45}, true, false, "actor.idle"],
 		["holds its cell", {}, true, true, "actor.idle"],
 		["enemy", {"faction": "enemy", "actor_type": "enemy"}, true, false, "actor.idle"],
 		["switch off", {}, false, false, "actor.idle"],
