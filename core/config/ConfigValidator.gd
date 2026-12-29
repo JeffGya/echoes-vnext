@@ -204,6 +204,50 @@ static func validate_board(block: Variant, logger: StructuredLogger = null, t: i
 		_fail(logger, t, "balance.combat.board", p)
 	return out
 
+# data.summoning.birth_stats: growth keys and calling_growth (DerivedStatService, CallingGrowthRules).
+static func validate_birth_stats(block: Variant, logger: StructuredLogger = null, t: int = -1) -> Array:
+	var out: Array = []
+	if not block is Dictionary:
+		out.append("summoning.birth_stats is not a Dictionary")
+	else:
+		var cfg: Dictionary = block
+		for key: String in ["growth_step_rate", "growth_standing_rate"]:
+			if not _is_finite_num(cfg.get(key, null)) or float(cfg[key]) < 0.0:
+				out.append("birth_stats.%s is missing or not a number of 0 or more" % key)
+		if not _is_whole(cfg.get("growth_steps_per_standing", null)) or float(cfg["growth_steps_per_standing"]) < 0.0:
+			out.append("birth_stats.growth_steps_per_standing is missing or not a whole number of 0 or more")
+		var growth: Variant = cfg.get("calling_growth", null)
+		if growth != null:
+			out.append_array(_calling_growth_problems(growth))
+	for problem in out:
+		if logger != null:
+			logger.info(t, "config.combat.invalid", str(problem), {})
+	return out
+
+
+static func _calling_growth_problems(block: Variant) -> Array:
+	if not block is Dictionary:
+		return ["birth_stats.calling_growth is not a Dictionary"]
+	var cfg: Dictionary = block
+	var out: Array = []
+	if str(cfg.get("points_from", "")) not in [CallingGrowthRules.FROM_STANDING, CallingGrowthRules.FROM_CHOICE]:
+		out.append("calling_growth.points_from is not \"standing\" or \"choice\"")
+	for key: String in ["points_from_standing", "steps_per_standing", "points_per_step", "recovery_per_step"]:
+		if not _is_finite_num(cfg.get(key, null)) or float(cfg[key]) < 0.0:
+			out.append("calling_growth.%s is missing or not a number of 0 or more" % key)
+	var starts: Variant = cfg.get("start_points", null)
+	for tier: String in ["preferred", "compatible", "ambivalent", "incompatible"]:
+		if not starts is Dictionary or not _is_finite_num((starts as Dictionary).get(tier, null)):
+			out.append("calling_growth.start_points.%s is missing or not a number" % tier)
+	var rates: Variant = cfg.get("rates", null)
+	for calling: String in ["okofor", "onyamesu", "aduro", "sum_okwanfo", "okomfo", "kra_soro"]:
+		var row: Variant = (rates as Dictionary).get(calling, null) if rates is Dictionary else null
+		for stat: String in ["max_hp", "atk", "def", "agi", "int", "cha", "speed"]:
+			if not row is Dictionary or not _is_finite_num((row as Dictionary).get(stat, null)):
+				out.append("calling_growth.rates.%s.%s is missing or not a number" % [calling, stat])
+	return out
+
+
 # data.combat.melee_damage (CombatService). Returns one problem per broken rule; [] = valid.
 static func validate_melee_damage(block: Variant, logger: StructuredLogger = null, t: int = -1) -> Array:
 	var out: Array = []

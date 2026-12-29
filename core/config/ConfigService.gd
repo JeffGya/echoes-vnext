@@ -48,6 +48,10 @@ func load_balance(logger: StructuredLogger= null, t: int = -1, path: String = PA
 	var purify_v: Variant = get_objective_modes_cfg_from_balance(root).get("purify_shrine", null)
 	if purify_v != null and not ConfigValidator.validate_purify_shrine(purify_v, logger, t).is_empty():
 		return false
+	var summoning_v: Variant = bal_data.get("summoning", {})
+	var birth_v: Variant = (summoning_v as Dictionary).get("birth_stats", null) if summoning_v is Dictionary else null
+	if birth_v != null and not ConfigValidator.validate_birth_stats(birth_v, logger, t).is_empty():
+		return false
 	var combat_v: Variant = bal_data.get("combat", {})
 	var growth_v: Variant = (combat_v as Dictionary).get("realm_growth", null) if combat_v is Dictionary else null
 	if growth_v != null and not ConfigValidator.validate_realm_growth(growth_v, logger, t).is_empty():

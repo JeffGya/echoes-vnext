@@ -167,13 +167,10 @@
 				"speed_base": 2.0,
 				"speed_courage_mul": 0.06,
 				"speed_wisdom_mul": 0.04,
-				"_comment_growth": "rank/level bonuses use (rank-1) and (level-1) offsets — 0 at birth, preserving save compat",
-				"hp_per_rank": 10.0,
-				"hp_per_level": 5.0,
-				"atk_per_rank": 2.0,
-				"atk_per_level": 1.0,
-				"def_per_rank": 1.0,
-				"def_per_level": 0.0,
+				"_comment_growth": "max_hp, atk, def = value from the birth traits x ((1 + growth_step_rate)^growth_steps_per_standing x (1 + growth_standing_rate))^(Standing - 1) x (1 + growth_step_rate)^(Step - 1). agi, int, cha, speed add per_rank x (Standing - 1) and per_level x (Step - 1); int counts every Step of every Standing. At birth every growth term is neutral.",
+				"growth_step_rate": 0.03,
+				"growth_standing_rate": 0.07,
+				"growth_steps_per_standing": 4,
 				"agi_per_rank": 1.0,
 				"agi_per_level": 0.0,
 				"int_per_rank": 1.0,
@@ -181,7 +178,24 @@
 				"cha_per_rank": 1.0,
 				"cha_per_level": 0.0,
 				"speed_per_rank": 1.0,
-				"speed_per_level": 0.0
+				"speed_per_level": 0.0,
+				"calling_growth": {
+					"_comment": "Direction of a confirmed Calling. Start points by compatibility tier (preferred = Strong Pull, compatible = Near Fit, ambivalent = Distant, incompatible = Resisted). points_per_step for each Step or new Standing, counted from points_from_standing (points_from \"standing\") or from the choice (\"choice\"). Missing start points return at recovery_per_step, only after the choice. max_hp, atk, def: x (1 + rate)^points. agi, int, cha, speed: + rate x points.",
+					"points_from": "standing",
+					"points_from_standing": 3,
+					"steps_per_standing": 5,
+					"points_per_step": 0.6666666666666666,
+					"recovery_per_step": 2,
+					"start_points": { "preferred": 20, "compatible": 14, "ambivalent": 8, "incompatible": 0 },
+					"rates": {
+						"okofor": { "max_hp": 0, "atk": -0.006, "def": 0.009, "agi": 0.1, "int": 0, "cha": 0.2, "speed": 0 },
+						"aduro": { "max_hp": -0.006, "atk": 0.0105, "def": -0.0105, "agi": 0.1, "int": 0, "cha": 0, "speed": 0.2 },
+						"sum_okwanfo": { "max_hp": -0.0015, "atk": 0.0045, "def": -0.0075, "agi": 0.3, "int": 0, "cha": 0, "speed": 0 },
+						"kra_soro": { "max_hp": -0.0045, "atk": 0.006, "def": -0.003, "agi": 0.2, "int": 0.1, "cha": 0, "speed": 0 },
+						"okomfo": { "max_hp": 0.003, "atk": -0.006, "def": 0.00675, "agi": 0, "int": 0.1, "cha": 0.2, "speed": 0 },
+						"onyamesu": { "max_hp": 0.009, "atk": -0.009, "def": 0.0015, "agi": 0, "int": 0, "cha": 0.3, "speed": 0 }
+					}
+				}
 			}
 		},
 		"sanctum": {

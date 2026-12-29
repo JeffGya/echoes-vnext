@@ -76,6 +76,16 @@ static func restore_full(echo: Dictionary) -> int:
 	return _set_current(echo, max_of(echo))
 
 
+## After a change of max health: the Echo keeps the share old_current / old_max, rounded half up.
+## Full stays full, a hurt Echo stays hurt, and nobody drops to 0.
+static func keep_share(echo: Dictionary, old_current: int, old_max: int) -> void:
+	var max_hp := max_of(echo)
+	if old_current >= old_max:
+		restore_full(echo)
+		return
+	echo[LOST_KEY] = max_hp - clampi((2 * old_current * max_hp + old_max) / (2 * old_max), mini(1, max_hp), maxi(1, max_hp - 1))
+
+
 static func _set_current(echo: Dictionary, value: int) -> int:
 	var before := current_of(echo)
 	var max_hp := max_of(echo)

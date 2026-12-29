@@ -7,26 +7,14 @@
 # - Called by progression handlers (PROG-003+) on level-up and rank-up.
 # - EchoActor.from_echo() does NOT call this — it reads echo.stats as saved.
 #
-# Rank / Level offset design:
-#   Growth terms use (rank - 1) and (level - 1) so that at birth (rank=1, level=1)
-#   both offsets are 0. This means existing saved stats are already consistent with
-#   the new formula — no migration or repair needed for existing echoes.
-#
-# Formula (multi-trait — same trait inputs as previous EchoFactory formula):
-#   max_hp = round(hp_base + courage*hp_courage_mul + faith*hp_faith_mul
-#                  + (rank-1)*hp_per_rank + (level-1)*hp_per_level),  min hp_min
-#   atk    = round(atk_base + courage*atk_courage_mul + faith*atk_faith_mul
-#                  + (rank-1)*atk_per_rank + (level-1)*atk_per_level),  min 1
-#   def    = round(def_base + wisdom*def_wisdom_mul + faith*def_faith_mul
-#                  + (rank-1)*def_per_rank + (level-1)*def_per_level),  min 0
-#   agi    = round(agi_base + wisdom*agi_wisdom_mul + courage*agi_courage_mul
-#                  + (rank-1)*agi_per_rank + (level-1)*agi_per_level),  min 0
-#   int    = round(int_base + wisdom*int_wisdom_mul + courage*int_courage_mul
-#                  + (rank-1)*int_per_rank + (level-1)*int_per_level),  min 0
-#   cha    = round(cha_base + faith*cha_faith_mul + wisdom*cha_wisdom_mul
-#                  + (rank-1)*cha_per_rank + (level-1)*cha_per_level),  min 0
-#   speed  = round(speed_base + courage*speed_courage_mul + wisdom*speed_wisdom_mul
-#                  + (rank-1)*speed_per_rank + (level-1)*speed_per_level),  min 1
+# Growth (balance core point 4). birth = the value from the traits alone.
+#   max_hp, atk, def = birth x (step^growth_steps_per_standing x standing)^(rank-1) x step^(level-1)
+#       with step = 1 + growth_step_rate, standing = 1 + growth_standing_rate. Rounded once, at the end.
+#   int = birth + (rank-1)*int_per_rank + (all Steps)*int_per_level
+#   agi, cha, speed = birth + (rank-1)*per_rank + (level-1)*per_level
+# A Calling direction (CallingGrowthRules) then multiplies max_hp, atk and def by (1 + rate)^points
+# and adds rate x points to agi, int, cha and speed (point 5).
+# At birth (rank=1, level=1) every growth term is neutral.
 #
 # stat_cfg keys live under data.summoning.birth_stats in balance.json.
 # All keys fall back to safe defaults — {} never crashes.
@@ -40,13 +28,16 @@ extends RefCounted
 ## rank     — int (1–10); must be >= 1
 ## level    — int (>= 1)
 ## stat_cfg — birth_stats config dict from balance.json (data.summoning.birth_stats)
+## direction — CallingGrowthRules.direction_of(), {} = none
+## traits are the birth traits: growth never follows a later trait change.
 ##
 ## Returns: { "max_hp": int, "atk": int, "def": int, "agi": int, "int": int, "cha": int, "speed": int }
 static func compute_stats(
 	traits:   Dictionary,
 	rank:     int,
 	level:    int,
-	stat_cfg: Dictionary
+	stat_cfg: Dictionary,
+	direction: Dictionary = {}
 ) -> Dictionary:
 	var courage: int = int(traits.get("courage", 0))
 	var wisdom:  int = int(traits.get("wisdom",  0))
@@ -56,57 +47,37 @@ static func compute_stats(
 	var rank_bonus:  int = max(0, rank  - 1)
 	var level_bonus: int = max(0, level - 1)
 
-	# ---- max_hp ----
-	var hp_base:        float = float(stat_cfg.get("hp_base",        100))
-	var hp_courage_mul: float = float(stat_cfg.get("hp_courage_mul", 0.25))
-	var hp_faith_mul:   float = float(stat_cfg.get("hp_faith_mul",   0.15))
-	var hp_per_rank:    float = float(stat_cfg.get("hp_per_rank",    10))
-	var hp_per_level:   float = float(stat_cfg.get("hp_per_level",   5))
-	var hp_min:         int   = int(stat_cfg.get("hp_min",           15))
+	var step: float = 1.0 + float(stat_cfg.get("growth_step_rate", 0.03))
+	var per_standing: int = int(stat_cfg.get("growth_steps_per_standing", 4))
+	var growth: float = pow(pow(step, per_standing) * (1.0 + float(stat_cfg.get("growth_standing_rate", 0.07))),
+		float(rank_bonus)) * pow(step, float(level_bonus))
+	var rates: Dictionary = direction.get("rates", {})
+	var points: float = float(direction.get("points", 0.0))
 
+	# ---- max_hp ----
 	var max_hp: int = int(round(
-		hp_base
-		+ hp_courage_mul * float(courage)
-		+ hp_faith_mul   * float(faith)
-		+ hp_per_rank    * float(rank_bonus)
-		+ hp_per_level   * float(level_bonus)
+		(float(stat_cfg.get("hp_base", 100))
+		+ float(stat_cfg.get("hp_courage_mul", 0.25)) * float(courage)
+		+ float(stat_cfg.get("hp_faith_mul", 0.15)) * float(faith))
+		* growth * pow(1.0 + float(rates.get("max_hp", 0.0)), points)
 	))
-	if max_hp < hp_min:
-		max_hp = hp_min
+	max_hp = maxi(max_hp, int(stat_cfg.get("hp_min", 15)))
 
 	# ---- atk ----
-	var atk_base:        float = float(stat_cfg.get("atk_base",        4))
-	var atk_courage_mul: float = float(stat_cfg.get("atk_courage_mul", 0.12))
-	var atk_faith_mul:   float = float(stat_cfg.get("atk_faith_mul",   0.05))
-	var atk_per_rank:    float = float(stat_cfg.get("atk_per_rank",    2))
-	var atk_per_level:   float = float(stat_cfg.get("atk_per_level",   1))
-
-	var atk: int = int(round(
-		atk_base
-		+ atk_courage_mul * float(courage)
-		+ atk_faith_mul   * float(faith)
-		+ atk_per_rank    * float(rank_bonus)
-		+ atk_per_level   * float(level_bonus)
-	))
-	if atk < 1:
-		atk = 1
+	var atk: int = maxi(1, int(round(
+		(float(stat_cfg.get("atk_base", 4))
+		+ float(stat_cfg.get("atk_courage_mul", 0.12)) * float(courage)
+		+ float(stat_cfg.get("atk_faith_mul", 0.05)) * float(faith))
+		* growth * pow(1.0 + float(rates.get("atk", 0.0)), points)
+	)))
 
 	# ---- def ----
-	var def_base:       float = float(stat_cfg.get("def_base",        2))
-	var def_wisdom_mul: float = float(stat_cfg.get("def_wisdom_mul",  0.12))
-	var def_faith_mul:  float = float(stat_cfg.get("def_faith_mul",   0.08))
-	var def_per_rank:   float = float(stat_cfg.get("def_per_rank",    1))
-	var def_per_level:  float = float(stat_cfg.get("def_per_level",   0))
-
-	var def_v: int = int(round(
-		def_base
-		+ def_wisdom_mul * float(wisdom)
-		+ def_faith_mul  * float(faith)
-		+ def_per_rank   * float(rank_bonus)
-		+ def_per_level  * float(level_bonus)
-	))
-	if def_v < 0:
-		def_v = 0
+	var def_v: int = maxi(0, int(round(
+		(float(stat_cfg.get("def_base", 2))
+		+ float(stat_cfg.get("def_wisdom_mul", 0.12)) * float(wisdom)
+		+ float(stat_cfg.get("def_faith_mul", 0.08)) * float(faith))
+		* growth * pow(1.0 + float(rates.get("def", 0.0)), points)
+	)))
 
 	# ---- agi ----
 	var agi_base:        float = float(stat_cfg.get("agi_base",        2))
@@ -121,6 +92,7 @@ static func compute_stats(
 		+ agi_courage_mul * float(courage)
 		+ agi_per_rank    * float(rank_bonus)
 		+ agi_per_level   * float(level_bonus)
+		+ float(rates.get("agi", 0.0)) * points
 	))
 	if agi < 0:
 		agi = 0
@@ -137,7 +109,8 @@ static func compute_stats(
 		+ int_wisdom_mul  * float(wisdom)
 		+ int_courage_mul * float(courage)
 		+ int_per_rank    * float(rank_bonus)
-		+ int_per_level   * float(level_bonus)
+		+ int_per_level   * float(rank_bonus * per_standing + level_bonus)
+		+ float(rates.get("int", 0.0)) * points
 	))
 	if intel < 0:
 		intel = 0
@@ -155,6 +128,7 @@ static func compute_stats(
 		+ cha_wisdom_mul * float(wisdom)
 		+ cha_per_rank   * float(rank_bonus)
 		+ cha_per_level  * float(level_bonus)
+		+ float(rates.get("cha", 0.0)) * points
 	))
 	if cha < 0:
 		cha = 0
@@ -172,6 +146,7 @@ static func compute_stats(
 		+ speed_wisdom_mul  * float(wisdom)
 		+ speed_per_rank    * float(rank_bonus)
 		+ speed_per_level   * float(level_bonus)
+		+ float(rates.get("speed", 0.0)) * points
 	))
 	if speed < 1:
 		speed = 1

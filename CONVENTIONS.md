@@ -928,6 +928,8 @@ Transactional persistence uses `slot_01.json`, alternating verified `.pending_a`
 | `sanctum` | `threads` | Dict | {} | V2-WEAVE-001+: Thread reserve stub |
 | `stage_context` | `intel` | Dict | {} | V2-INTEL-001+: stage-intel persistence stub |
 | per echo | `storyweight` | int | mirrors `xp_total` | V2 bridge field (V2-PROG-001 uses for display) |
+| per echo | `birth_traits` | dict | copy of `traits`, written before the first trait change | Balance core: growth reads these, never the later traits |
+| per echo | `calling_fit`, `calling_step` | string, int | absent | Balance core: written at the Calling choice (`ProgressionService.apply_calling_choice`); without them the Calling gives no direction |
 | per echo | `standing` | int | mirrors `rank` | V2 bridge field (V2-PROG-001 uses for display) |
 | per echo | `step` | int | mirrors `level` | V2 bridge field (V2-PROG-001 uses for display) |
 | per echo | `woven_threads` | Array | `[]` | V2-WEAVE-002: accepted Threads integrated into Echo identity |

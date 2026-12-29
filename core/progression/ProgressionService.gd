@@ -143,7 +143,7 @@ static func award_post_combat_xp(
 
 		# Recompute derived stats on level-up.
 		if new_level > old_level:
-			var new_stats: Dictionary = DerivedStatService.compute_stats(traits, echo_rank, new_level, birth_stats_cfg)
+			var new_stats: Dictionary = stats_of(echo, echo_rank, new_level, birth_stats_cfg)
 			roster[i]["stats"] = new_stats
 			if logger != null:
 				logger.info(t, "progression.level_up",
@@ -359,7 +359,9 @@ static func execute_rank_up(
 	var dominant: String = str(echo.get("dominant_vector", ""))
 	var drift: Dictionary = _compute_drift(dominant, new_rank, echo_id, campaign_seed, prog_cfg)
 
-	# 5. Apply trait drift.
+	# 5. Apply trait drift. The stats keep the birth traits: before the first drift, traits are them.
+	if not echo.has("birth_traits") and echo.get("traits", {}) is Dictionary:
+		echo["birth_traits"] = (echo.get("traits", {}) as Dictionary).duplicate()
 	var trait_key: String = str(drift.get("trait_key", ""))
 	var direction: int    = int(drift.get("direction", 1))
 	var magnitude: int    = int(prog_cfg.get("rank_up_trait_drift_magnitude", 1))
@@ -381,7 +383,7 @@ static func execute_rank_up(
 	# 7. Recompute derived stats with new rank.
 	# A rise in Standing gives full health (V2-PROG-017 D-11).
 	var was_hurt := HealthService.missing_of(echo) > 0
-	var new_stats: Dictionary = DerivedStatService.compute_stats(traits, new_rank, 1, birth_stats_cfg)
+	var new_stats: Dictionary = stats_of(echo, new_rank, 1, birth_stats_cfg)
 	echo["stats"] = new_stats
 	HealthService.restore_full(echo)
 
@@ -408,6 +410,28 @@ static func execute_rank_up(
 			event)
 
 	return event
+
+
+## The stats of a roster Echo at `rank` and `level`: birth traits, growth and the Calling direction.
+static func stats_of(echo: Dictionary, rank: int, level: int, birth_stats_cfg: Dictionary) -> Dictionary:
+	var traits_v: Variant = echo.get("birth_traits", echo.get("traits", {}))
+	var growth_cfg: Dictionary = birth_stats_cfg.get("calling_growth", {})
+	return DerivedStatService.compute_stats(traits_v if traits_v is Dictionary else {}, rank, level, birth_stats_cfg,
+		CallingGrowthRules.direction_of(echo, rank, level, growth_cfg) if not growth_cfg.is_empty() else {})
+
+
+## Writes what a fresh Calling choice needs for the direction and recomputes the stats. The Echo
+## keeps the same share of health (Jeff 2026-12-29).
+static func apply_calling_choice(echo: Dictionary, fit: String, birth_stats_cfg: Dictionary) -> void:
+	var rank: int = int(echo.get("rank", 1))
+	var level: int = int(echo.get("level", 1))
+	var growth_cfg: Dictionary = birth_stats_cfg.get("calling_growth", {})
+	echo["calling_fit"] = fit
+	echo["calling_step"] = CallingGrowthRules.step_index(rank, level, int(growth_cfg.get("steps_per_standing", 5)))
+	var old_max: int = HealthService.max_of(echo)
+	var old_current: int = HealthService.current_of(echo)
+	echo["stats"] = stats_of(echo, rank, level, birth_stats_cfg)
+	HealthService.keep_share(echo, old_current, old_max)
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -473,7 +497,7 @@ static func apply_mid_combat_kill_xp(
 	echo["level"] = new_level
 	var traits_v: Variant      = echo.get("traits", {})
 	var traits: Dictionary     = traits_v if traits_v is Dictionary else {}
-	var new_stats: Dictionary  = DerivedStatService.compute_stats(traits, echo_rank, new_level, birth_stats_cfg)
+	var new_stats: Dictionary  = stats_of(echo, echo_rank, new_level, birth_stats_cfg)
 	echo["stats"] = new_stats
 
 	# Sync live actor. Combat reads atk/def/agi/int/cha/max_hp from actor["stats"]
