@@ -46,19 +46,30 @@ const INTERCEPT_LANE_RADIUS := 3
 ## so the lane starts at 2. Named here because Slice 6 seams it; it was previously
 ## an unnamed literal at the `_lane_or_authored` call site.
 const INTERCEPT_LANE_INNER_BAND := 2
+## RECOVER, PROTECT, GUIDE_SPIRIT: a hostile within this Chebyshev distance of the relic,
+## object or spirit is the party's CRITICAL engage target.
+const OBJECTIVE_ENGAGE_RADIUS := 2
 
 ## Key names under `data.combat.movement.pressure`.
 const CFG_COLLAPSE_HEALTH := "collapse_health"
 const CFG_FALLBACK_RADIUS := "fallback_radius"
 const CFG_INTERCEPT_LANE_INNER_BAND := "intercept_lane_inner_band"
 const CFG_INTERCEPT_LANE_RADIUS := "intercept_lane_radius"
+const CFG_OBJECTIVE_ENGAGE_RADIUS := "objective_engage_radius"
+## Not `pressure` keys: LiveMovementContextService copies them from the objective_params of PROTECT and of a shrine rite.
+const CFG_HOLD_LINE := "hold_line"
+const CFG_CHASE_CARRIER := "chase_carrier"
+const CFG_ENEMY_STRIKES_OBJECT := "enemy_strikes_object"
+## Not a balance key: LiveMovementContextService sets it from combat_state["last_stand"].
+const CFG_LAST_STAND := "last_stand"
 
 
 ## `pressure_cfg` is the OPTIONAL `data.combat.movement.pressure` block. Omitting
 ## it (or passing `{}`) selects the frozen constants above, so every existing
 ## caller is unaffected.
 static func build_goals(
-	context: Dictionary, pressure_cfg: Dictionary = {}, extraction_cells: Variant = null
+	context: Dictionary, pressure_cfg: Dictionary = {}, extraction_cells: Variant = null,
+	escort_radius: int = -1
 ) -> Dictionary:
 	var context_result: Dictionary = ContextContract.validate(context)
 	if not bool(context_result["valid"]):
@@ -80,25 +91,35 @@ static func build_goals(
 	if not bool(role_result["valid"]):
 		return role_result
 	if str(pressure["mover_alignment"]) == "objective" and not _is_authored_objective_mover(pressure):
-		return {"valid": true, "goals": [], "reason": "", "field": ""}
+		return {"valid": true, "goals": [], "bound_goal_ids": [], "may_wait": false, "reason": "", "field": ""}
 
 	var candidates: Array = []
 	var mode: String = str(pressure["mode"])
+	# Filled by the first _open_cells call, so one goal build walks the board at most once.
+	var open_cache: Dictionary = {}
+	var leash: Dictionary = _leash(context, pressure, escort_radius, open_cache, pressure_cfg)
 	match mode:
 		"combat", "endure":
 			_add_ordinary_combat(candidates, context, pressure, "baseline")
 		"purify_shrine":
-			_add_purify(candidates, context, pressure)
+			_add_purify(candidates, context, pressure, pressure_cfg, leash, open_cache)
 		"recover":
-			_add_recover(candidates, context, pressure)
+			_add_recover(candidates, context, pressure, pressure_cfg, leash, open_cache)
 		"protect":
-			_add_protect(candidates, context, pressure, pressure_cfg)
+			_add_protect(candidates, context, pressure, pressure_cfg, leash, open_cache)
 		"pursue":
 			_add_pursue(candidates, context, pressure, extraction_cells)
 		"guide_spirit":
-			_add_guide(candidates, context, pressure, pressure_cfg)
+			_add_guide(candidates, context, pressure, pressure_cfg, leash, open_cache)
 
-	_add_board_fallback(candidates, context, pressure, pressure_cfg)
+	# The anchor of PROTECT or of a shrine rite (their only leashed mover) and an enemy that strikes the
+	# object do not fall back.
+	if not mode in ["protect", "purify_shrine"] or (leash.is_empty() and not _strikes_object(context, pressure, pressure_cfg)):
+		_add_board_fallback(candidates, context, pressure, pressure_cfg)
+
+	var may_wait: bool = leash.is_empty() and str(pressure["factual_role"]) != "spirit"
+	if may_wait:
+		_give_way(candidates, context, pressure)
 
 	var validation_result: Dictionary = _validate_candidates(candidates, context["origin"] as Dictionary)
 	if not bool(validation_result["valid"]):
@@ -136,13 +157,289 @@ static func build_goals(
 			shortlisted.append(candidate_goal)
 			break
 	shortlisted.sort_custom(Callable(CombatPressureService, "_final_goal_before"))
-	return {"valid": true, "goals": shortlisted.duplicate(true), "reason": "", "field": ""}
+	# A leashed mover must end each of these moves inside the goal region: no other route shape.
+	var bound_goal_ids: Array = []
+	if not leash.is_empty():
+		for goal_value: Variant in shortlisted:
+			if str((goal_value as Dictionary)["purpose"]) in ["engage", "intercept"]:
+				bound_goal_ids.append(str((goal_value as Dictionary)["goal_id"]))
+	return {"valid": true, "goals": shortlisted.duplicate(true), "bound_goal_ids": bound_goal_ids,
+		"may_wait": may_wait,
+		"reason": "", "field": ""}
+
+
+## For a mover whose own goals give no way forward: the goals to try, in this order, until one gives
+## an option. First an engage toward each other hostile with an open way, nearest by walking distance,
+## tie by id. Last the move up behind the front fighter. `tried` = the goals of build_goals.
+## Only for a mover with `may_wait`: a leashed mover keeps its duty cell, a spirit its own way.
+## `within` >= 0: only the hostiles that the mover can stand next to in that many steps, and no move up.
+static func build_waiting_goals(context: Dictionary, tried: Array, within: int = -1) -> Array:
+	var pressure: Dictionary = context["objective_pressure"] as Dictionary
+	var tried_ids: Array = []
+	for goal: Variant in tried:
+		if str((goal as Dictionary)["purpose"]) == "engage":
+			tried_ids.append_array((goal as Dictionary)["relevant_actors"] as Array)
+	var open: Dictionary = _open_cells(context, {})
+	var ranked: Array = []
+	for hostile_value: Variant in _hostiles(context):
+		var hostile: Dictionary = hostile_value as Dictionary
+		var region: Array = _adjacent_region(context, hostile["position"] as Dictionary, true)
+		var steps: Array = region.map(func(cell: Variant) -> int:
+			return int(open.get(V.canonical_cell_key(cell as Dictionary), -1))).filter(func(n: int) -> bool: return n >= 0)
+		if not steps.is_empty() and not tried_ids.has(str(hostile["id"])) and (within < 0 or int(steps.min()) <= within):
+			ranked.append([steps.min(), str(hostile["id"]), region])
+	ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or a[0] == b[0] and a[1] < b[1])
+	var candidates: Array = []
+	for entry: Array in ranked:
+		_add_goal(candidates, BUCKET_TACTICAL, context, pressure, "engage", "baseline", entry[2], HIGH, [entry[1]])
+	var queue: Array = _queue_region(context) if within < 0 else []
+	if not queue.is_empty():
+		var nearest: Array = _hostiles(context).map(func(hostile: Variant) -> Array:
+			return [_chebyshev(queue[0], (hostile as Dictionary)["position"] as Dictionary), str((hostile as Dictionary)["id"])])
+		_add_goal(candidates, BUCKET_TACTICAL, context, pressure, "engage", "baseline", queue, HIGH, [nearest.min()[1]])
+	if not bool(_validate_candidates(candidates, context["origin"] as Dictionary)["valid"]):
+		return []
+	return candidates.map(func(candidate: Dictionary) -> Dictionary: return candidate["goal"])
+
+
+## A mover that can attack and closes the only way of a friend behind it: its engage region becomes the
+## cells one step away from which it can attack the same hostile, so the friend can take its cell. The next
+## round the friend has a way, so the mover has no reason to go back.
+static func _give_way(candidates: Array, context: Dictionary, pressure: Dictionary) -> void:
+	var origin: Dictionary = context["origin"] as Dictionary
+	var here: Array = candidates.filter(func(candidate: Dictionary) -> bool:
+		return str(candidate["goal"]["purpose"]) == "engage" and (candidate["goal"]["destination_region"] as Array).has(origin))
+	if here.is_empty():
+		return
+	var ground: Dictionary = (context["authoritative_walkable"] as Dictionary).duplicate()
+	for key: Variant in context["occupancy"] as Dictionary:
+		ground.erase(key)
+	var bounds: Dictionary = context["bounds"] as Dictionary
+	var hostiles: Array = _hostiles(context)
+	var closed_in: bool = (context["perceived_actors"] as Array).any(func(friend: Variant) -> bool:
+		var cell: Dictionary = (friend as Dictionary)["position"] as Dictionary
+		if str((context["relationships"] as Dictionary).get(str((friend as Dictionary)["id"]), "")) != "friendly" \
+				or not _is_living_actor(friend as Dictionary) or bool((friend as Dictionary)["is_structure"]) \
+				or bool((friend as Dictionary)["is_spirit"]) or not _is_adjacent(cell, origin) \
+				or _threat_distance(cell, hostiles) <= 1:
+			return false
+		var free: Dictionary = ground.duplicate()
+		free[V.canonical_cell_key(cell)] = true
+		var reach: Dictionary = {}
+		_flood([cell], free, bounds, reach)
+		if reach.keys().any(func(key: String) -> bool:
+				return _threat_distance(V.parse_canonical_cell_key(key), hostiles) <= 1):
+			return false
+		free[V.canonical_cell_key(origin)] = true
+		return StageTerrain.is_legal_edge(cell, origin, free, bounds))
+	if not closed_in:
+		return
+	ground[V.canonical_cell_key(origin)] = true
+	var steps: Array = StageTerrain.legal_neighbors(origin, ground, bounds)
+	for candidate: Dictionary in here:
+		var goal: Dictionary = candidate["goal"] as Dictionary
+		var region: Array = (goal["destination_region"] as Array).filter(func(cell: Variant) -> bool: return steps.has(cell))
+		if not region.is_empty():
+			goal["destination_region"] = region
+			goal["goal_id"] = _goal_id(pressure, "engage", str(goal["goal_id"]).get_slice(".", 3), region)
+
+
+## True when an option of one of these goals ends where the mover can attack the target of the goal.
+static func attacks_now(goals: Array, options: Array) -> bool:
+	return goals.any(func(goal: Dictionary) -> bool:
+		return str(goal["planned_primary"]["type"]) == "melee_attack" and options.any(func(option: Dictionary) -> bool:
+			return str(option["goal_id"]) == str(goal["goal_id"]) \
+				and (goal["destination_region"] as Array).has(option["destination"])))
+
+
+## Ids of the engage and pursue goals to drop: the mover can attack a hostile in this activation, and
+## these lead to a hostile that it cannot attack yet. A goal of duty stays: the objective itself, and a
+## hostile next to the objective while no hostile that the mover can attack is next to it.
+static func far_engage_goal_ids(context: Dictionary, goals: Array, options: Array) -> Array:
+	var pressure: Dictionary = context["objective_pressure"] as Dictionary
+	var anchor: Dictionary = _duty_anchor(context, pressure)
+	var at_anchor := func(goal: Dictionary) -> bool:
+		var target: Dictionary = _actor_by_id(context, str(goal["planned_primary"]["target_id"]))
+		return not anchor.is_empty() and _is_adjacent(target["position"] as Dictionary, anchor)
+	var near: Array = []
+	var far: Array = []
+	for goal: Dictionary in goals:
+		if str(goal["planned_primary"]["type"]) == "melee_attack":
+			(near if attacks_now([goal], options) else far).append(goal)
+	if near.is_empty():
+		return []
+	var on_duty: bool = near.any(at_anchor)
+	return far.filter(func(goal: Dictionary) -> bool:
+		return str(goal["purpose"]) == "engage" \
+			and str(goal["planned_primary"]["target_id"]) != str(pressure["objective_id"]) \
+			and str(goal["planned_primary"]["target_id"]) != str(pressure["spirit_id"]) \
+			and (on_duty or not at_anchor.call(goal))
+	).map(func(goal: Dictionary) -> String: return str(goal["goal_id"]))
+
+
+## The cell that a party mover defends, or {}: a stolen or destroyed objective is not defended.
+static func _duty_anchor(context: Dictionary, pressure: Dictionary) -> Dictionary:
+	if str(pressure["mover_alignment"]) != "party" or bool(pressure["totem_stolen"]):
+		return {}
+	var objective: Dictionary = _actor_by_id(context, str(
+		pressure["spirit_id"] if str(pressure["mode"]) == "guide_spirit" else pressure["objective_id"]))
+	if objective.is_empty():
+		return pressure["objective_position"] as Dictionary
+	return objective["position"] as Dictionary if _is_living_actor(objective) else {}
+
+
+## The nearest cells to the enemies that the mover can walk to with each step nearer. A living fighter
+## counts as ground for the distance, but not for the walk: the mover goes up to the fighter in its way and
+## never takes a detour. A detour step loses distance, and the next round takes it back.
+static func _queue_region(context: Dictionary) -> Array:
+	var ground: Dictionary = (context["authoritative_walkable"] as Dictionary).duplicate()
+	for actor: Variant in context["perceived_actors"] as Array:
+		if bool((actor as Dictionary)["is_structure"]):
+			ground.erase(V.canonical_cell_key((actor as Dictionary)["position"] as Dictionary))
+	var bounds: Dictionary = context["bounds"] as Dictionary
+	var fronts: Dictionary = {}
+	for hostile: Variant in _hostiles(context):
+		var center: Dictionary = (hostile as Dictionary)["position"] as Dictionary
+		for col: int in range(int(center["col"]) - 1, int(center["col"]) + 2):
+			for row: int in range(int(center["row"]) - 1, int(center["row"]) + 2):
+				var cell: Dictionary = {"col": col, "row": row}
+				if cell != center and ground.has(V.canonical_cell_key(cell)):
+					fronts[V.canonical_cell_key(cell)] = cell
+	var steps: Dictionary = {}
+	_flood(fronts.values(), ground, bounds, steps)
+	var origin: Dictionary = context["origin"] as Dictionary
+	for key: Variant in context["occupancy"] as Dictionary:
+		ground.erase(key)
+	ground[V.canonical_cell_key(origin)] = true
+	var best: Array = []
+	var layer: Dictionary = {V.canonical_cell_key(origin): origin}
+	while not layer.is_empty():
+		var nearer: Dictionary = {}
+		for key: String in layer:
+			for next: Variant in StageTerrain.legal_neighbors(layer[key] as Dictionary, ground, bounds):
+				var next_key: String = V.canonical_cell_key(next as Dictionary)
+				if steps.has(next_key) and steps.has(key) and int(steps[next_key]) < int(steps[key]):
+					nearer[next_key] = next
+		if not nearer.is_empty():
+			best = nearer.values()
+		layer = nearer
+	return _canonical_cells(best)
+
+
+## {"anchor", "radius"}: the cells a party mover must stay in to keep its duty, or {}.
+## RECOVER keeper (see _keeps_relic), PROTECT and shrine rite anchor (role "holder" while the line is held): the
+## cells next to the relic or object. GUIDE_SPIRIT escort, once started: the
+## escort_radius of the spirit, for the only living Echo (not the spirit) inside it.
+static func _leash(
+	context: Dictionary, pressure: Dictionary, escort_radius: int, open_cache: Dictionary,
+	pressure_cfg: Dictionary = {}
+) -> Dictionary:
+	if str(pressure["mover_alignment"]) != "party":
+		return {}
+	if str(pressure["mode"]) in ["recover", "protect", "purify_shrine"]:
+		var relic: Dictionary = pressure["objective_position"] as Dictionary
+		var keeps: bool = _keeps_relic(context, pressure) if str(pressure["mode"]) == "recover" \
+			else _holds_line(pressure, pressure_cfg) and str(pressure["factual_role"]) == "holder"
+		if relic.is_empty() or not keeps:
+			return {}
+		# No open way to the relic: the mover has no duty cell to keep, so it fights its way.
+		if not _is_adjacent(context["origin"] as Dictionary, relic) \
+				and not _reaches(pressure["destination_region"] as Array, _open_cells(context, open_cache)):
+			return {}
+		return {"anchor": relic, "radius": 1}
+	if str(pressure["mode"]) != "guide_spirit" or str(pressure["guide_mode"]) != "escort" \
+			or str(pressure["factual_role"]) == "spirit" or not bool(pressure["escort_started"]) \
+			or escort_radius < 0:
+		return {}
+	var spirit: Dictionary = _actor_by_id(context, str(pressure["spirit_id"]))
+	if not _is_living_actor(spirit):
+		return {}
+	var anchor: Dictionary = spirit["position"] as Dictionary
+	if _chebyshev(context["origin"] as Dictionary, anchor) > escort_radius:
+		return {}
+	var relationships: Dictionary = context["relationships"] as Dictionary
+	for actor_value: Variant in context["perceived_actors"] as Array:
+		var other: Dictionary = actor_value as Dictionary
+		if str(other["id"]) != str(context["mover_id"]) \
+				and str(relationships.get(str(other["id"]), "")) == "friendly" \
+				and _is_living_actor(other) and not bool(other["is_structure"]) \
+				and not bool(other["is_spirit"]) \
+				and _chebyshev(other["position"] as Dictionary, anchor) <= escort_radius:
+			return {}
+	return {"anchor": anchor, "radius": escort_radius}
+
+
+## The cells the mover can walk to now, each with its number of steps: an occupied cell is closed.
+## `cache` holds the result; it is never empty after a call, because the origin is always open.
+static func _open_cells(context: Dictionary, cache: Dictionary) -> Dictionary:
+	if not cache.is_empty():
+		return cache
+	var ground: Dictionary = (context["authoritative_walkable"] as Dictionary).duplicate()
+	for key: Variant in context["occupancy"] as Dictionary:
+		ground.erase(key)
+	var origin: Dictionary = context["origin"] as Dictionary
+	ground[V.canonical_cell_key(origin)] = true
+	_flood([origin], ground, context["bounds"] as Dictionary, cache)
+	return cache
+
+
+## Fills `steps` with the walking distance from the nearest cell of `sources` over `ground`.
+static func _flood(sources: Array, ground: Dictionary, bounds: Dictionary, steps: Dictionary) -> void:
+	for cell: Variant in sources:
+		steps[V.canonical_cell_key(cell as Dictionary)] = 0
+	var layer: Array = sources
+	var distance: int = 0
+	while not layer.is_empty():
+		distance += 1
+		var next_layer: Array = []
+		for cell: Variant in layer:
+			for next: Variant in StageTerrain.legal_neighbors(cell as Dictionary, ground, bounds):
+				var key: String = V.canonical_cell_key(next as Dictionary)
+				if not steps.has(key):
+					steps[key] = distance
+					next_layer.append(next)
+		layer = next_layer
+
+
+static func _reaches(region: Array, open: Dictionary) -> bool:
+	return region.any(func(cell: Variant) -> bool: return open.has(V.canonical_cell_key(cell as Dictionary)))
+
+
+## True for the holder, and for the only living Echo next to the relic: if it leaves, the count
+## goes back to 0.
+static func _keeps_relic(context: Dictionary, pressure: Dictionary) -> bool:
+	if str(pressure["factual_role"]) == "holder":
+		return true
+	var relic: Dictionary = pressure["objective_position"] as Dictionary
+	if relic.is_empty() or not _is_adjacent(context["origin"] as Dictionary, relic):
+		return false
+	return not (context["perceived_actors"] as Array).any(func(other: Variant) -> bool:
+		return str((other as Dictionary)["id"]) != str(context["mover_id"]) \
+			and str((context["relationships"] as Dictionary).get(str((other as Dictionary)["id"]), "")) == "friendly" \
+			and _is_living_actor(other as Dictionary) and not bool((other as Dictionary)["is_structure"]) \
+			and _is_adjacent((other as Dictionary)["position"] as Dictionary, relic))
+
+
+static func _leashed(region: Array, leash: Dictionary) -> Array:
+	if leash.is_empty():
+		return region
+	return region.filter(func(cell: Variant) -> bool:
+		return _chebyshev(cell as Dictionary, leash["anchor"] as Dictionary) <= int(leash["radius"]))
+
+
+## True when the mover can attack a hostile from its own cell. It then gets no engage toward a far
+## hostile: with both goals the better score can change each round, and the mover walks to and fro.
+static func _can_strike_now(context: Dictionary, hostiles: Array) -> bool:
+	return hostiles.any(func(hostile: Variant) -> bool: return ReachAuthority.in_reach(
+		context["origin"] as Dictionary, (hostile as Dictionary)["position"] as Dictionary, "melee_attack"))
 
 
 static func _add_ordinary_combat(
 	candidates: Array, context: Dictionary, pressure: Dictionary, goal_role: String
 ) -> void:
-	for hostile_value: Variant in _hostiles(context):
+	var hostiles: Array = _hostiles(context)
+	var strikes: bool = _can_strike_now(context, hostiles)
+	for hostile_value: Variant in hostiles:
 		var hostile: Dictionary = hostile_value as Dictionary
 		if ReachAuthority.in_reach(
 			context["origin"] as Dictionary, hostile["position"] as Dictionary, "melee_attack"
@@ -179,11 +476,27 @@ static func _add_ordinary_combat(
 		# RETURNS immediately. The `engage baseline` goals in the other objective modes
 		# come from _add_truthful_engage (BUCKET_SAFETY), not from here, so those modes
 		# are untouched.
+		if strikes:
+			continue
 		var region: Array = _adjacent_region(context, hostile["position"] as Dictionary, true)
 		_add_goal(candidates, BUCKET_TACTICAL, context, pressure, "engage", goal_role, region, HIGH, [str(hostile["id"])])
 
 
-static func _add_purify(candidates: Array, context: Dictionary, pressure: Dictionary) -> void:
+static func _add_purify(
+	candidates: Array, context: Dictionary, pressure: Dictionary, pressure_cfg: Dictionary = {},
+	leash: Dictionary = {}, open_cache: Dictionary = {}
+) -> void:
+	# Shrine rite: the anchor stays at the shrine, the other Echoes go to the enemies, the enemies go to
+	# the shrine at every level of its health.
+	if bool(pressure["objective_known"]) and _holds_line(pressure, pressure_cfg):
+		if not leash.is_empty():
+			_add_line_anchor(candidates, context, pressure, leash, open_cache)
+		elif str(pressure["mover_alignment"]) == "party":
+			_add_line_fighter(candidates, context, pressure, pressure_cfg, open_cache)
+		else:
+			_add_object_attacker(candidates, context, pressure, pressure_cfg, "breaker")
+			_add_truthful_engage(candidates, context, pressure)
+		return
 	if not bool(pressure["objective_known"]):
 		_add_goal(candidates, BUCKET_DIRECT, context, pressure, "read", "baseline", pressure["search_region"] as Array, LOW, [])
 		_add_truthful_engage(candidates, context, pressure)
@@ -242,10 +555,13 @@ static func _shrine_urgency(base: float, shrine_failing: bool) -> float:
 	return base if shrine_failing else maxf(LOW, base - LOW)
 
 
-static func _add_recover(candidates: Array, context: Dictionary, pressure: Dictionary) -> void:
+static func _add_recover(
+	candidates: Array, context: Dictionary, pressure: Dictionary, pressure_cfg: Dictionary = {},
+	leash: Dictionary = {}, open_cache: Dictionary = {}
+) -> void:
 	var alignment: String = str(pressure["mover_alignment"])
 	var role: String = str(pressure["factual_role"])
-	if alignment == "party" and role == "holder":
+	if alignment == "party" and _keeps_relic(context, pressure):
 		if _is_adjacent(context["origin"] as Dictionary, pressure["objective_position"] as Dictionary):
 			_add_goal(candidates, BUCKET_DIRECT, context, pressure, "hold", "holder", [context["origin"]], CRITICAL, [str(pressure["objective_id"])])
 		else:
@@ -259,22 +575,31 @@ static func _add_recover(candidates: Array, context: Dictionary, pressure: Dicti
 			var holder_region: Array = _adjacent_region(context, holder["position"] as Dictionary, false)
 			_add_goal(candidates, BUCKET_DIRECT, context, pressure, "advance", "breaker", holder_region, CRITICAL, [str(holder["id"])])
 		_add_goal(candidates, BUCKET_TACTICAL, context, pressure, "intercept", "blocker", pressure["approach_region"] as Array, HIGH, [str(pressure["objective_id"])])
-	_add_truthful_engage(candidates, context, pressure)
+	_add_defence_engage(candidates, context, pressure, pressure_cfg, leash, open_cache)
 
 
 static func _add_protect(
-	candidates: Array, context: Dictionary, pressure: Dictionary, pressure_cfg: Dictionary = {}
+	candidates: Array, context: Dictionary, pressure: Dictionary, pressure_cfg: Dictionary = {},
+	leash: Dictionary = {}, open_cache: Dictionary = {}
 ) -> void:
 	var alignment: String = str(pressure["mover_alignment"])
 	var role: String = str(pressure["factual_role"])
 	if alignment == "hostile" and role == "carrier" and bool(pressure["totem_stolen"]):
 		_add_ordinary_combat(candidates, context, pressure, "baseline")
 		return
-	if alignment == "party" and role == "holder":
+	if not leash.is_empty():
+		_add_line_anchor(candidates, context, pressure, leash, open_cache)
+		return
+	if alignment == "party" and _holds_line(pressure, pressure_cfg) \
+			and _hostile_near_objective(context, pressure, pressure_cfg):
+		_add_line_fighter(candidates, context, pressure, pressure_cfg, open_cache)
+		return
+	if alignment == "party" and role == "holder" and not _holds_line(pressure, pressure_cfg):
 		_add_goal(candidates, BUCKET_DIRECT, context, pressure, "hold", "holder", [context["origin"]], CRITICAL, [str(pressure["objective_id"])])
 	elif alignment == "party" and bool(pressure["totem_stolen"]):
 		var carrier: Dictionary = _actor_by_id(context, str(pressure["carrier_id"]))
 		var carrier_cutoff: Array = pressure["approach_region"] as Array
+		var chase: bool = bool(pressure_cfg.get(CFG_CHASE_CARRIER, false)) and _is_living_actor(carrier)
 		if _is_living_actor(carrier):
 			var carrier_region: Array = _adjacent_region(context, carrier["position"] as Dictionary, true)
 			_add_goal(candidates, BUCKET_DIRECT, context, pressure, "pursue", "hunter", carrier_region, CRITICAL, [str(carrier["id"])])
@@ -286,14 +611,71 @@ static func _add_protect(
 				_cutoff_region(context, carrier["position"] as Dictionary),
 				pressure["approach_region"] as Array
 			)
-		_add_goal(candidates, BUCKET_TACTICAL, context, pressure, "cut_off", "blocker", carrier_cutoff, HIGH, [str(pressure["carrier_id"])])
+		if not chase:  # the planned action of a cut-off is a guard, never an attack
+			_add_goal(candidates, BUCKET_TACTICAL, context, pressure, "cut_off", "blocker", carrier_cutoff, HIGH, [str(pressure["carrier_id"])])
 	elif alignment == "party":
 		_add_goal(candidates, BUCKET_DIRECT, context, pressure, "protect", "protector", _screen_or_authored(context, pressure, pressure["objective_position"] as Dictionary), HIGH, [str(pressure["objective_id"])])
 		_add_goal(candidates, BUCKET_TACTICAL, context, pressure, "intercept", "blocker", _lane_or_authored(context, pressure, pressure["objective_position"] as Dictionary, pressure_cfg), HIGH, [str(pressure["objective_id"])])
 	elif alignment == "hostile":
-		_add_goal(candidates, BUCKET_DIRECT, context, pressure, "advance", "custody_threat", pressure["destination_region"] as Array, CRITICAL, [str(pressure["objective_id"])])
-		_add_objective_engage(candidates, BUCKET_TACTICAL, context, pressure, "breaker", NORMAL)
-	_add_truthful_engage(candidates, context, pressure)
+		_add_object_attacker(candidates, context, pressure, pressure_cfg, "custody_threat")
+	_add_defence_engage(candidates, context, pressure, pressure_cfg, {}, open_cache)
+
+
+## An Echo of the line that is not the anchor: engage goals only, no protect or intercept.
+static func _add_line_fighter(
+	candidates: Array, context: Dictionary, pressure: Dictionary, pressure_cfg: Dictionary, open_cache: Dictionary
+) -> void:
+	_add_defence_engage(candidates, context, pressure, pressure_cfg, {}, open_cache)
+	if candidates.is_empty():
+		_add_goal(candidates, BUCKET_DIRECT, context, pressure, "hold", "baseline", [context["origin"]], HIGH, [str(pressure["objective_id"])])
+
+
+## An enemy that goes to the object of PROTECT or of a shrine rite and attacks it.
+static func _add_object_attacker(
+	candidates: Array, context: Dictionary, pressure: Dictionary, pressure_cfg: Dictionary, advance_role: String
+) -> void:
+	if _strikes_object(context, pressure, pressure_cfg):
+		# It is there: "advance" would only walk it round the object. The attack takes its urgency.
+		_add_objective_engage(candidates, BUCKET_DIRECT, context, pressure, "breaker", CRITICAL, true)
+		return
+	_add_goal(candidates, BUCKET_DIRECT, context, pressure, "advance", advance_role, pressure["destination_region"] as Array, CRITICAL, [str(pressure["objective_id"])])
+	_add_objective_engage(candidates, BUCKET_TACTICAL, context, pressure, "breaker", NORMAL)
+
+
+## With enemy_strikes_object: an enemy next to the object, but not the carrier.
+static func _strikes_object(context: Dictionary, pressure: Dictionary, pressure_cfg: Dictionary) -> bool:
+	var objective: Dictionary = pressure["objective_position"] as Dictionary
+	return bool(pressure_cfg.get(CFG_ENEMY_STRIKES_OBJECT, false)) \
+		and str(pressure["mover_alignment"]) == "hostile" and str(pressure["factual_role"]) != "carrier" \
+		and not objective.is_empty() and _is_adjacent(context["origin"] as Dictionary, objective)
+
+
+static func _holds_line(pressure: Dictionary, pressure_cfg: Dictionary) -> bool:
+	return bool(pressure_cfg.get(CFG_HOLD_LINE, false)) and not bool(pressure["totem_stolen"])
+
+
+static func _hostile_near_objective(context: Dictionary, pressure: Dictionary, pressure_cfg: Dictionary) -> bool:
+	var objective: Dictionary = pressure["objective_position"] as Dictionary
+	return not objective.is_empty() and _hostiles(context).any(func(hostile: Variant) -> bool:
+		return _chebyshev((hostile as Dictionary)["position"] as Dictionary, objective) \
+			<= _objective_engage_radius(pressure_cfg))
+
+
+## The anchor uses only the cells next to the object: it attacks from one, else it holds or
+## returns. An enemy that it cannot reach from such a cell gets no goal.
+static func _add_line_anchor(
+	candidates: Array, context: Dictionary, pressure: Dictionary, leash: Dictionary, open_cache: Dictionary
+) -> void:
+	var open: Dictionary = _open_cells(context, open_cache)
+	for hostile_value: Variant in _hostiles(context):
+		var hostile: Dictionary = hostile_value as Dictionary
+		var region: Array = _leashed(_adjacent_region(context, hostile["position"] as Dictionary, true), leash)
+		if _reaches(region, open):
+			_add_goal(candidates, BUCKET_DIRECT, context, pressure, "engage", "holder", region, CRITICAL, [str(hostile["id"])])
+	if _is_adjacent(context["origin"] as Dictionary, leash["anchor"] as Dictionary):
+		_add_goal(candidates, BUCKET_TACTICAL, context, pressure, "hold", "holder", [context["origin"]], HIGH, [str(pressure["objective_id"])])
+	else:
+		_add_goal(candidates, BUCKET_TACTICAL, context, pressure, "advance", "holder", pressure["destination_region"] as Array, HIGH, [str(pressure["objective_id"])])
 
 
 static func _add_pursue(
@@ -336,7 +718,8 @@ static func _add_pursue(
 
 
 static func _add_guide(
-	candidates: Array, context: Dictionary, pressure: Dictionary, pressure_cfg: Dictionary = {}
+	candidates: Array, context: Dictionary, pressure: Dictionary, pressure_cfg: Dictionary = {},
+	leash: Dictionary = {}, open_cache: Dictionary = {}
 ) -> void:
 	var alignment: String = str(pressure["mover_alignment"])
 	var role: String = str(pressure["factual_role"])
@@ -351,6 +734,10 @@ static func _add_guide(
 		return
 	if role == "spirit" and bool(pressure["spirit_joins_battle"]):
 		if spirit_is_active:
+			# The region is the escort destination while the escort gate is open, else [] and
+			# no goal is added (LiveMovementContextService._joined_escort_region).
+			if str(pressure["guide_mode"]) == "escort" and alignment == "party":
+				_add_goal(candidates, BUCKET_DIRECT, context, pressure, "advance", "spirit", pressure["destination_region"] as Array, CRITICAL, [str(pressure["objective_id"])])
 			_add_ordinary_combat(candidates, context, pressure, "spirit")
 		return
 	if alignment == "party":
@@ -360,8 +747,8 @@ static func _add_guide(
 			# taken around the spirit's live position when no authored region exists.
 			var spirit_position: Dictionary = spirit["position"] as Dictionary
 			_add_goal(candidates, BUCKET_DIRECT, context, pressure, purpose, "protector", _screen_or_authored(context, pressure, spirit_position), HIGH, [str(pressure["spirit_id"])])
-			_add_goal(candidates, BUCKET_TACTICAL, context, pressure, "intercept", "rear_guard", _lane_or_authored(context, pressure, spirit_position, pressure_cfg), HIGH, [str(pressure["spirit_id"])])
-		_add_truthful_engage(candidates, context, pressure)
+			_add_goal(candidates, BUCKET_TACTICAL, context, pressure, "intercept", "rear_guard", _leashed(_lane_or_authored(context, pressure, spirit_position, pressure_cfg), leash), HIGH, [str(pressure["spirit_id"])])
+		_add_defence_engage(candidates, context, pressure, pressure_cfg, leash, open_cache)
 	elif alignment == "hostile":
 		if spirit_is_active:
 			_add_goal(candidates, BUCKET_DIRECT, context, pressure, "advance", "escort_threat", pressure["destination_region"] as Array, CRITICAL, [str(pressure["spirit_id"])])
@@ -405,7 +792,7 @@ static func _add_guide(
 static func _add_board_fallback(
 	candidates: Array, context: Dictionary, pressure: Dictionary, pressure_cfg: Dictionary = {}
 ) -> void:
-	if str(pressure["mover_alignment"]) == "objective":
+	if str(pressure["mover_alignment"]) == "objective" or bool(pressure_cfg.get(CFG_LAST_STAND, false)):
 		return
 	var mover: Dictionary = _actor_by_id(context, str(context["mover_id"]))
 	if not _is_living_actor(mover):
@@ -620,6 +1007,10 @@ static func _intercept_lane_radius(cfg: Dictionary) -> int:
 	return maxi(1, int(_cfg_number(cfg, CFG_INTERCEPT_LANE_RADIUS, float(INTERCEPT_LANE_RADIUS))))
 
 
+static func _objective_engage_radius(cfg: Dictionary) -> int:
+	return maxi(0, int(_cfg_number(cfg, CFG_OBJECTIVE_ENGAGE_RADIUS, float(OBJECTIVE_ENGAGE_RADIUS))))
+
+
 ## Inner lane band, clamped to [1, outer]. Band 0 would admit the protected
 ## actor's own cell into its own defensive lane; an inner band above the outer
 ## band would make every membership test fail and empty the region.
@@ -691,14 +1082,72 @@ static func _region_or(preferred: Array, alternative: Array) -> Array:
 
 
 static func _add_truthful_engage(
-	candidates: Array, context: Dictionary, pressure: Dictionary, excluded_actor_ids: Array = []
+	candidates: Array, context: Dictionary, pressure: Dictionary, excluded_actor_ids: Array = [],
+	leash: Dictionary = {}, open: Variant = null
 ) -> void:
-	for hostile_value: Variant in _hostiles(context):
+	var hostiles: Array = _hostiles(context)
+	var strikes: bool = _can_strike_now(context, hostiles)
+	for hostile_value: Variant in hostiles:
 		var hostile: Dictionary = hostile_value as Dictionary
-		if excluded_actor_ids.has(str(hostile["id"])):
+		if excluded_actor_ids.has(str(hostile["id"])) or strikes and not _can_strike_now(context, [hostile]):
 			continue
-		var region: Array = _adjacent_region(context, hostile["position"] as Dictionary, true)
+		var region: Array = _leashed(_adjacent_region(context, hostile["position"] as Dictionary, true), leash)
+		if open is Dictionary and not _reaches(region, open as Dictionary):
+			continue
 		_add_goal(candidates, BUCKET_SAFETY, context, pressure, "engage", "baseline", region, NORMAL, [str(hostile["id"])])
+
+
+## The engage goals of a mover in a defence mode. A party mover also gets one DIRECT,
+## CRITICAL engage against a hostile near the objective. That hostile gets no baseline engage:
+## two goals with the same mechanics make `_validate_candidates` reject the whole board.
+## A bucket keeps one goal, so only the first near candidate in bucket order is emitted.
+## A party mover gets no engage toward a hostile with no open way to it: that goal gives no option,
+## but it would take the one place in its bucket. When NO hostile has an open way, all the engage
+## goals stay, because MovementOptionService can still walk the mover closer.
+## A mover that can attack now leaves for one hostile only: one next to the objective, while no
+## hostile that it can attack is next to the objective (see _can_strike_now).
+## A leashed mover (see _leash) keeps its own duty goal in DIRECT: its near engage goes to
+## TACTICAL, and it attacks only from a cell inside the leash.
+static func _add_defence_engage(
+	candidates: Array, context: Dictionary, pressure: Dictionary, pressure_cfg: Dictionary,
+	leash: Dictionary = {}, open_cache: Dictionary = {}
+) -> void:
+	var near_bucket: String = BUCKET_DIRECT if leash.is_empty() else BUCKET_TACTICAL
+	var near: Array = []
+	var open: Variant = null
+	if str(pressure["mover_alignment"]) == "party":
+		var cells: Dictionary = _open_cells(context, open_cache)
+		if _hostiles(context).any(func(hostile: Variant) -> bool:
+			return _reaches(_adjacent_region(context, (hostile as Dictionary)["position"] as Dictionary, true), cells)):
+			open = cells
+	if str(pressure["mover_alignment"]) == "party":
+		var anchor: Dictionary = _duty_anchor(context, pressure)
+		if not anchor.is_empty():
+			var radius: int = _objective_engage_radius(pressure_cfg)
+			var hostiles: Array = _hostiles(context)
+			var strikes: bool = _can_strike_now(context, hostiles)
+			var at_anchor: Array = hostiles.filter(func(hostile: Variant) -> bool:
+				return _is_adjacent((hostile as Dictionary)["position"] as Dictionary, anchor))
+			var on_duty: bool = _can_strike_now(context, at_anchor)
+			for hostile_value: Variant in hostiles:
+				var hostile: Dictionary = hostile_value as Dictionary
+				if _chebyshev(hostile["position"] as Dictionary, anchor) > radius:
+					continue
+				if strikes and not _can_strike_now(context, [hostile]) and (on_duty or not at_anchor.has(hostile)):
+					continue
+				var region: Array = _leashed(
+					_adjacent_region(context, hostile["position"] as Dictionary, true), leash)
+				if open is Dictionary and not _reaches(region, open as Dictionary):
+					continue
+				_add_goal(near, near_bucket, context, pressure, "engage", "breaker", region, CRITICAL, [str(hostile["id"])])
+	var taken: Array = []
+	if not near.is_empty():
+		near.sort_custom(Callable(CombatPressureService, "_candidate_before"))
+		var chosen: Dictionary = near[0] as Dictionary
+		chosen["near_objective"] = true
+		candidates.append(chosen)
+		taken = (chosen["goal"] as Dictionary)["relevant_actors"] as Array
+	_add_truthful_engage(candidates, context, pressure, taken, leash, open)
 
 
 static func _add_objective_engage(
@@ -707,7 +1156,8 @@ static func _add_objective_engage(
 	context: Dictionary,
 	pressure: Dictionary,
 	goal_role: String,
-	urgency: float
+	urgency: float,
+	from_origin: bool = false
 ) -> void:
 	var objective: Dictionary = _actor_by_id(context, str(pressure["objective_id"]))
 	if objective.is_empty():
@@ -715,7 +1165,8 @@ static func _add_objective_engage(
 	var relationship: String = str((context["relationships"] as Dictionary).get(str(objective["id"]), ""))
 	if relationship != "hostile" or bool(objective["is_dead"]) or bool(objective["is_ko"]):
 		return
-	var region: Array = _adjacent_region(context, objective["position"] as Dictionary, true)
+	var region: Array = [context["origin"]] if from_origin \
+		else _adjacent_region(context, objective["position"] as Dictionary, true)
 	_add_goal(candidates, bucket, context, pressure, "engage", goal_role, region, urgency, [str(objective["id"])])
 
 
@@ -756,8 +1207,7 @@ static func _add_goal(
 	if region.is_empty():
 		return
 	var fallback: Dictionary = {} if str(primary["type"]) == "actor.idle" else ActionPlan.build("actor.idle")
-	var anchor: Dictionary = region[0] as Dictionary
-	var goal_id := "goal.%s.%s.%s.c%dr%d" % [str(pressure["mode"]), purpose, goal_role, int(anchor["col"]), int(anchor["row"])]
+	var goal_id: String = _goal_id(pressure, purpose, goal_role, region)
 	var sources: Array = _goal_sources(pressure, goal_role, relevant, purpose)
 	var goal: Dictionary = GoalContract.build(
 		goal_id,
@@ -771,6 +1221,11 @@ static func _add_goal(
 		fallback
 	)
 	candidates.append({"bucket": bucket, "goal": goal})
+
+
+static func _goal_id(pressure: Dictionary, purpose: String, goal_role: String, region: Array) -> String:
+	var first: Dictionary = region[0] as Dictionary
+	return "goal.%s.%s.%s.c%dr%d" % [str(pressure["mode"]), purpose, goal_role, int(first["col"]), int(first["row"])]
 
 
 static func _primary_plan(
@@ -1031,6 +1486,10 @@ static func _candidate_before(a: Variant, b: Variant) -> bool:
 	var gb: Dictionary = (b as Dictionary)["goal"] as Dictionary
 	if float(ga["urgency"]) != float(gb["urgency"]):
 		return float(ga["urgency"]) > float(gb["urgency"])
+	# At equal urgency the near-objective engage wins, so a CRITICAL advance cannot hide it.
+	var near_a: bool = bool((a as Dictionary).get("near_objective", false))
+	if near_a != bool((b as Dictionary).get("near_objective", false)):
+		return near_a
 	if float(ga["objective_progress"]) != float(gb["objective_progress"]):
 		return float(ga["objective_progress"]) > float(gb["objective_progress"])
 	var purpose_a: int = GoalContract.PURPOSES.find(str(ga["purpose"]))

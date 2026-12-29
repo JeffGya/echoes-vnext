@@ -323,6 +323,10 @@ func select_intent(context: Dictionary) -> Dictionary:
 	var actor: Dictionary     = context.get("actor", {})
 	var all_actors: Array     = context.get("all_actors", [])
 	var directive: Dictionary = context.get("directive", {})
+	# See the held enemy in select_movement_intent(). This path runs when there is no movement goal.
+	var held_by: String = str(context.get("held_by_echo_id", ""))
+	if not held_by.is_empty():
+		return { "action_type": "melee_attack", "target_id": held_by, "priority": 1.0 }
 
 	# V2-PROG-006: read expression band + calling behavior injected by ActorStateMachine
 	var expression_band: String      = str(context.get("expression_band", "nascent"))
@@ -347,7 +351,7 @@ func select_intent(context: Dictionary) -> Dictionary:
 	var interpretation_width: float = clampf(judgment, 0.0, 1.0)
 
 	# Build board summary once — passed to _score() for every candidate to avoid re-computation.
-	var board_summary: Dictionary = BoardAssessmentServiceScript.build_board_summary(actor, all_actors, context.get("board_cfg", {}), expression_band, context.get("resolution_mode", ""), context.get("objective_modes_cfg", {}), _cfg_get("situational_muls"))
+	var board_summary: Dictionary = BoardAssessmentServiceScript.build_board_summary(actor, all_actors, context.get("board_cfg", {}), expression_band, context.get("resolution_mode", ""), context.get("objective_modes_cfg", {}), _cfg_get("situational_muls"), bool(context.get("last_stand", false)))
 
 	# V2-INFRA-003 pass 8: Whole-band leadership score effects from nearby leaders.
 	# Computed once per turn, before candidate generation — threat_read moves the
@@ -404,9 +408,7 @@ func select_intent(context: Dictionary) -> Dictionary:
 	# encounters end near round 5 — so purify never fired at all. `purify_cooldown` is the
 	# throttle that stops the purifier spending every turn here; shrine health scales the
 	# pressure layer's urgency instead (CombatPressureService._shrine_urgency).
-	if context.get("is_purifier", false) \
-			and context.get("shrine_alive", false) \
-			and int(actor.get("purify_cooldown", 0)) == 0:
+	if ShrineService.purify_ready(context, actor):
 		var my_pos_pu: Dictionary = actor.get("grid_pos", {})
 		for a_v in all_actors:
 			if a_v is Dictionary and a_v.get("is_structure", false) and not a_v.get("is_dead", false):
@@ -697,7 +699,8 @@ func select_movement_intent(
 		expression_band,
 		context.get("resolution_mode", ""),
 		context.get("objective_modes_cfg", {}),
-		_cfg_get("situational_muls")
+		_cfg_get("situational_muls"),
+		bool(context.get("last_stand", false))
 	)
 
 	# V2-INFRA-003 pass 8: see select_intent()'s equivalent block.
@@ -749,6 +752,19 @@ func select_movement_intent(
 					movement_context,
 					profile
 				))
+
+	# PROTECT line (ProtectLineRules.turn_facts): a held enemy attacks its Echo from its own cell. An
+	# anchor that must attack takes the best attack, if it has one.
+	var held_by: String = str(context.get("held_by_echo_id", ""))
+	if not held_by.is_empty():
+		var melee: Dictionary = { "action_type": "melee_attack", "target_id": held_by, "distance": 1, "priority": 1.0 }
+		ActionCandidateGeneratorScript.add_perceived_target_health(melee, movement_context)
+		candidates.assign([ActionCandidateGeneratorScript.stationary_candidate(melee, movement_context, profile)])
+	elif bool(context.get("anchor_attacks", false)):
+		var attacks: Array = candidates.filter(func(candidate: Dictionary) -> bool:
+			return str((candidate["_movement_plan"] as Dictionary)["type"]) in ["melee_attack", "actor.press"])
+		if not attacks.is_empty():
+			candidates.assign(attacks)
 
 	var active_vow: Dictionary = context.get("active_vow", {}) as Dictionary
 	var bonds_ctx: Array = context.get("bonds", []) as Array
@@ -870,10 +886,7 @@ func select_movement_intent(
 		candidates, context, actor, true, int(profile["capacity"]))
 
 	# Hard purifier authority remains last and exact after vow/bond adjustments.
-	var purifier_ready: bool = bool(context.get("is_purifier", false)) \
-		and bool(context.get("shrine_alive", false)) \
-		and int(actor.get("purify_cooldown", 0)) == 0
-	if purifier_ready:
+	if ShrineService.purify_ready(context, actor):
 		for candidate: Dictionary in candidates:
 			var plan: Dictionary = candidate["_movement_plan"] as Dictionary
 			if str(plan["type"]) == "actor.purify_shrine":

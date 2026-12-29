@@ -50,6 +50,7 @@
 #                                               every other actor's leadership_traits, grid_pos
 #                                               and _morale_forecast_until_round
 #     ectx.purifier_id                          guards the cooldown decrement
+#     ectx.combat_state["objective_params"]     the rite keys; {} without the rite
 #     ConfigService.get_shrine_cfg()            data.combat.shrine, for the whole shrine cfg
 #                                               dict handed to ShrineService.apply_drain plus
 #                                               morale_drain_per_wave. NOTE this is this
@@ -75,7 +76,9 @@
 #     shrine actor["death_round"]               set to `round` at the same moment
 #     purifier actor["purify_cooldown"]         maxi(0, n - 1)
 #     every living echo actor["morale"]         maxi(0, morale - applied_drain)
-#     two logger lines                          combat.shrine_drain info,
+#     ectx.combat_state["hold_counter"] / ["hold_contest_rounds"] / ["hold_contested"]
+#                                               the rite only, via CombatRoundSpawnService.add_hold_round
+#     logger lines                              combat.shrine.rite debug, combat.shrine_drain info,
 #                                               combat.shrine.morale_drain info
 #
 #   RETURNS — the one value crossing the boundary
@@ -91,9 +94,9 @@
 #
 #   NOT TOUCHED, checked rather than assumed: save data (never read, never written),
 #   ectx.round_bark_events (the coupling slice 6A hit — this phase fires no bark and constructs
-#   no NarrativeVoiceService), ectx.combat_state in its entirety (round_counter is NOT read and
-#   NOT incremented here; neither are hold_counter, protect_counter, contain_counter or
-#   combat_over), ectx.last_round_results, ectx.last_round_snapshot, ectx.final_snapshot,
+#   no NarrativeVoiceService), ectx.combat_state without the rite (round_counter is NOT read and
+#   NOT incremented here; neither are protect_counter, contain_counter or combat_over),
+#   ectx.last_round_results, ectx.last_round_snapshot, ectx.final_snapshot,
 #   ectx.combat_result (written by _end_round from the returned int, not here),
 #   flow_ctx.save_data, flow_ctx.last_snapshot and flow_ctx.flow_machine. flow_ctx is stored for
 #   constructor symmetry with the four siblings and is not read by this file at all.
@@ -113,7 +116,7 @@
 # ORDERING IS LOAD-BEARING and unchanged. The drain is the FIRST phase in _end_round, running
 # immediately after the combat.round_end log and BEFORE the emotion tick — because the drain can
 # kill the shrine and the end-condition check must see that. Full order, unchanged: round_end log
-# -> SHRINE DRAIN -> emotion tick -> RECOVER -> ENDURE -> GUIDE_SPIRIT -> PROTECT theft ->
+# -> SHRINE DRAIN -> emotion tick -> RECOVER -> reinforcement -> ENDURE -> GUIDE_SPIRIT -> PROTECT theft ->
 # PROTECT guard -> PURSUE contain -> check_end_condition. The morale drain inside this phase must
 # also keep running BEFORE the emotion tick, since that tick reads and further adjusts the same
 # morale field.
@@ -164,6 +167,15 @@ func apply_shrine_drain_round(
 		return shrine_hp_val
 
 	var shrine_cfg_drain: Dictionary = ConfigService.get_shrine_cfg(config_service)
+	var params: Dictionary = ectx.combat_state.get("objective_params", {})
+	var morale_drain_wave: int = int(shrine_cfg_drain.get("morale_drain_per_wave", 5))
+	if ShrineService.rite_enabled(ectx.resolution_mode, params):
+		morale_drain_wave = int(params["morale_loss_per_round"])
+		if _advance_rite(ectx, params, shrine_cfg_drain, round, t):
+			morale_drain_wave += int(params["contested_morale_loss"])
+		shrine_cfg_drain = shrine_cfg_drain.duplicate()
+		shrine_cfg_drain["base_drain_per_round"] = int(params["drain_per_round"])
+		shrine_cfg_drain["purify_expiry_penalty"] = 0
 	var shrine_drained: bool = false
 	for a_v in ectx.actors:
 		if a_v is Dictionary and a_v.get("is_structure", false) and not a_v.get("is_dead", false):
@@ -192,11 +204,10 @@ func apply_shrine_drain_round(
 				break
 
 	# Shrine morale drain: each wave grinds down the party's will (runtime dict only).
-	var morale_drain_wave: int = int(shrine_cfg_drain.get("morale_drain_per_wave", 5))
 	var shrine_morale_affected: int = 0
 	var shrine_morale_total: int = 0
 	for em_a in ectx.actors:
-		if em_a is Dictionary and not em_a.get("is_dead", false) \
+		if morale_drain_wave > 0 and em_a is Dictionary and not em_a.get("is_dead", false) \
 				and em_a.get("faction", "") == "echo":
 			var applied_drain := LeadershipEmotionServiceScript.apply_morale_loss(
 				em_a, morale_drain_wave, ectx.actors, leadership_expr_cfg, round)
@@ -224,3 +235,32 @@ func apply_shrine_drain_round(
 				break
 
 	return shrine_hp_val
+
+
+## The rite count of one round, the count of RECOVER without its reset: a round with a living party Echo
+## next to the living shrine adds 1, a contested one is slow. With purify_clears_contest a purify action
+## of this round makes it a free round. Returns true when the round stays contested.
+func _advance_rite(ectx: EncounterContext, params: Dictionary, shrine_cfg: Dictionary, round: int, t: int) -> bool:
+	var shrine: Dictionary = {}
+	for actor in ectx.actors:
+		if bool(actor.get("is_structure", false)) and not bool(actor.get("is_dead", false)):
+			shrine = actor
+			break
+	if shrine.is_empty():
+		return false
+	var contact: Dictionary = CombatRoundSpawnService.objective_contact(ectx.actors, shrine["grid_pos"], true)
+	var purified: bool = ShrineService.purified_this_round(shrine, shrine_cfg)
+	var contested: bool = CombatRoundSpawnService.is_contested(contact) \
+		and not (purified and bool(params["purify_clears_contest"]))
+	if int(contact["echoes"]) > 0:
+		CombatRoundSpawnService.add_hold_round(ectx.combat_state, contested, int(params["contest_rounds_per_point"]))
+	ectx.combat_state["hold_contested"] = contested
+	logger.debug(t, "combat.shrine.rite", "Shrine rite count updated", {
+		"round":        round,
+		"hold_counter": int(ectx.combat_state.get("hold_counter", 0)),
+		"echoes":       int(contact["echoes"]),
+		"enemies":      int(contact["enemies"]),
+		"contested":    contested,
+		"purified":     purified,
+	})
+	return contested

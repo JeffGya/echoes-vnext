@@ -481,8 +481,8 @@ static func _t_edge_tiles() -> Dictionary:
 	return { "ok": errors.is_empty(), "error": "; ".join(errors) }
 
 
-## Seed 0 gives a row-axis line (falls to the right on screen), seed 1 a col-axis line (rises to the right). Fixtures pickup_idle_axis_a and _b.
-const _AXIS_SEEDS := { 0: "row", 1: "col" }
+## Seed 2 gives a row-axis line (falls to the right on screen), seed 1 a col-axis line (rises to the right). Fixtures pickup_idle_axis_a and _b.
+const _AXIS_SEEDS := { 2: "row", 1: "col" }
 
 
 ## Step between the first two row tiles: (1, 0) is the col axis, (0, 1) is the row axis.

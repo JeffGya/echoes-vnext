@@ -111,10 +111,14 @@ func build_turn_context(
 	var grid_cfg: Dictionary = bdata.get("grid", {})
 	# COMBAT-006: find shrine and compute context fields for purify_shrine objective.
 	var shrine_alive: bool    = false
+	var purify_open: bool     = true
 	if ectx.resolution_mode == EncounterResolutionModes.PURIFY_SHRINE:
 		for a_v in ectx.actors:
 			if a_v is Dictionary and a_v.get("is_structure", false) and not a_v.get("is_dead", false):
 				shrine_alive = true
+				if ShrineService.rite_enabled(ectx.resolution_mode, ectx.combat_state.get("objective_params", {})):
+					purify_open = CombatRoundSpawnService.is_contested(
+						CombatRoundSpawnService.objective_contact(ectx.actors, a_v["grid_pos"], true))
 				break
 
 	# VOW-001: pass active vow into per-turn context so BehaviorArbiter can apply vow bias.
@@ -161,6 +165,7 @@ func build_turn_context(
 		"purifier_id":             ectx.purifier_id,
 		"is_purifier":             str(actor.get("id", "")) == ectx.purifier_id,
 		"shrine_alive":            shrine_alive,
+		"purify_open":             purify_open,
 		"prefer_objective_target": actor.get("faction", "") == "enemy" \
 			and (ectx.resolution_mode == EncounterResolutionModes.PURIFY_SHRINE \
 				or ectx.resolution_mode == EncounterResolutionModes.PROTECT \
@@ -195,12 +200,15 @@ func build_turn_context(
 		"resolution_mode":         str(ectx.resolution_mode),
 		"totem_stolen":            bool(ectx.combat_state.get("totem_stolen", false)),
 		"totem_carrier_id":        str(ectx.combat_state.get("totem_carrier_id", "")),
+		"last_stand":              bool(ectx.combat_state.get("last_stand", false)),
 		# data.combat.objective_modes for BoardAssessmentService.build_board_summary.
 		"objective_modes_cfg":     objective_modes_cfg,
 		# V2-COMBAT-003: the active Keeper suggestion, {} when none. Headless for this
 		# story — see FlowContext.dev_guidance.
 		"guidance":                flow_ctx.dev_guidance,
 	}
+
+	ctx.merge(ProtectLineRules.turn_facts(actor, ectx))
 
 	# V2-STAGE-004 Distinctiveness §4-C: mode directive injection.
 	# Merge mode-specific directive_intent_weights into a COPY of the player directive —
@@ -235,8 +243,8 @@ func build_turn_context(
 						and not bool(actor.get("is_dead", false))
 				EncounterResolutionModes.GUIDE_SPIRIT:
 					# All living echoes receive the guide directive (escort/protect bias).
-					# The spirit itself never receives directive weights (movement is
-					# fully owned by the _end_round escort/skittish step).
+					# The spirit itself never receives directive weights. A joined spirit moves
+					# on its own turn; only a spirit that did not join is moved at the round end.
 					_di_apply = str(actor.get("faction", "")) == "echo" \
 						and not bool(actor.get("is_dead", false)) \
 						and not bool(actor.get("is_spirit", false))

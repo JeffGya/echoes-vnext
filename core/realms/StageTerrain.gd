@@ -82,6 +82,14 @@ extends RefCounted
 #                                       # probability again for each EXTRA side on an island
 #                                       # of >= 20 cells. 0.0 = every island stays scenery.
 #     "connect_min_region_cells": int,  # >= 2; default 6 (V2-COMBAT-003 terrain commit 2)
+#     # Small fight boards only (CombatBoardRules sets these four). Absent or 0 = off, and the
+#     # map is the same as without them:
+#     "island_strip":         int,      # rows or columns that the main land leaves free on one side
+#                                       # of the board, on a map that asks for an island
+#     "small_island_max":     int,      # one more cap on the cells of an island. It wins over
+#                                       # island_size_min
+#     "min_land_cells":       int,      # add pieces until the pieces cover this many cells ...
+#     "min_land_extra_pieces": int,     # ... but at most this many
 #   }
 #
 # CONNECTIVITY RULE (V2-COMBAT-003 terrain commit 2 — read before changing either half):
@@ -152,6 +160,8 @@ extends RefCounted
 #                                        a higher K. Board geometry moved once, on purpose.
 #   "{prefix}.island.count"            — island count draw (V2-COMBAT-003 commit 3;
 #                                        RENAMED from "{prefix}.straggler.count")
+#   "{prefix}.island.reserve"          — side of the island strip: axis (used on a square map only),
+#                                        then the end. Drawn only when island_strip applies.
 #   "{prefix}.island.{k}"              — island k: its size draw, its seed-cell draw and
 #                                        every growth draw, all on ITS OWN stream, so one
 #                                        island's draws can never shift another's.
@@ -328,15 +338,37 @@ static func generate(
 	var count_rng := CampaignSeed.get_rng_from(realm_seed, prefix + ".bounds")
 	var plateau_count: int = count_rng.randi_range(count_min, count_max)
 
+	# ---- Island count and strip ----
+	# The count has its own stream, so reading it before the plateaus moves no other draw.
+	var isl_count_min: int = max(int(sig.get("island_count_min", 1)), 0)
+	var isl_count_max: int = max(int(sig.get("island_count_max", 2)), isl_count_min)
+	var isl_count_rng := CampaignSeed.get_rng_from(realm_seed, prefix + ".island.count")
+	var island_count: int = isl_count_rng.randi_range(isl_count_min, isl_count_max)
+	# The part of the map that plateaus, their bridges and the objective site may use.
+	var land_area := Rect2i(0, 0, w, h)
+	var strip: int = int(sig.get("island_strip", 0))
+	if strip > 0 and island_count > 0:
+		land_area = _land_area_beside_strip(
+			w, h, strip, CampaignSeed.get_rng_from(realm_seed, prefix + ".island.reserve"))
+	# First and last cell for a plateau: outside the strip and off the map border.
+	var land_col_min: int = max(_BORDER_MARGIN, land_area.position.x)
+	var land_row_min: int = max(_BORDER_MARGIN, land_area.position.y)
+	var land_col_end: int = min(w - _BORDER_MARGIN, land_area.end.x)
+	var land_row_end: int = min(h - _BORDER_MARGIN, land_area.end.y)
+
 	# ---- Place plateaus ----
 	var plateaus: Array = []
+	var land_cells: Dictionary = {}
+	var min_land_cells: int = int(sig.get("min_land_cells", 0))
+	var piece_limit: int = plateau_count + int(sig.get("min_land_extra_pieces", 0))
 	var p_w_min: int = max(int(sig.get("plateau_w_min", 4)), 2)
 	var p_w_max: int = max(int(sig.get("plateau_w_max", 10)), p_w_min)
 	var p_h_min: int = max(int(sig.get("plateau_h_min", 4)), 2)
 	var p_h_max: int = max(int(sig.get("plateau_h_max", 10)), p_h_min)
 	var shape_bias: String = str(sig.get("plateau_shape_bias", "blocky"))
 
-	for k in range(plateau_count):
+	var k: int = 0
+	while k < plateau_count or (k < piece_limit and land_cells.size() < min_land_cells):
 		var p_rng := CampaignSeed.get_rng_from(realm_seed, prefix + ".plateau.%d" % k)
 
 		# Determine size from shape_bias
@@ -357,23 +389,23 @@ static func generate(
 				ph = p_rng.randi_range(p_h_min, p_h_max)
 
 		# Clamp to fit within bounds minus border margin
-		var max_col: int = w - _BORDER_MARGIN - pw
-		var max_row: int = h - _BORDER_MARGIN - ph
-		if max_col < _BORDER_MARGIN or max_row < _BORDER_MARGIN:
+		var max_col: int = land_col_end - pw
+		var max_row: int = land_row_end - ph
+		if max_col < land_col_min or max_row < land_row_min:
 			# Bounds too small — shrink plateau to fit
-			pw = max(1, w - 2 * _BORDER_MARGIN)
-			ph = max(1, h - 2 * _BORDER_MARGIN)
-			max_col = _BORDER_MARGIN
-			max_row = _BORDER_MARGIN
+			pw = max(1, land_col_end - land_col_min)
+			ph = max(1, land_row_end - land_row_min)
+			max_col = land_col_min
+			max_row = land_row_min
 
 		# Try up to _PLATEAU_PLACE_ATTEMPTS times to avoid exact duplicates.
 		# We do not enforce full non-overlap; slight overlaps merge into one component.
 		var placed := false
-		var pc: int = _BORDER_MARGIN
-		var pr: int = _BORDER_MARGIN
+		var pc: int = land_col_min
+		var pr: int = land_row_min
 		for _attempt in range(_PLATEAU_PLACE_ATTEMPTS):
-			var tc: int = p_rng.randi_range(_BORDER_MARGIN, max(_BORDER_MARGIN, max_col))
-			var tr: int = p_rng.randi_range(_BORDER_MARGIN, max(_BORDER_MARGIN, max_row))
+			var tc: int = p_rng.randi_range(land_col_min, max(land_col_min, max_col))
+			var tr: int = p_rng.randi_range(land_row_min, max(land_row_min, max_row))
 			# Accept if it does not perfectly duplicate an existing plateau position
 			var duplicate := false
 			for existing_v in plateaus:
@@ -388,13 +420,16 @@ static func generate(
 				break
 		if not placed:
 			# Consume remaining attempts so path stays consistent, then use last values
-			pc = p_rng.randi_range(_BORDER_MARGIN, max(_BORDER_MARGIN, max_col))
-			pr = p_rng.randi_range(_BORDER_MARGIN, max(_BORDER_MARGIN, max_row))
+			pc = p_rng.randi_range(land_col_min, max(land_col_min, max_col))
+			pr = p_rng.randi_range(land_row_min, max(land_row_min, max_row))
 
 		# ---- Generate irregular blob for this plateau ----
 		var shape_rng := CampaignSeed.get_rng_from(realm_seed, prefix + ".plateau.%d.shape" % k)
 		var blob_cells: Array = _erode_plateau_blob(pc, pr, pw, ph, shape_rng)
 		plateaus.append({ "col": pc, "row": pr, "w": pw, "h": ph, "cells": blob_cells })
+		for blob_cell: Array in blob_cells:
+			land_cells["%d,%d" % [blob_cell[0], blob_cell[1]]] = true
+		k += 1
 
 	# ---- Connectivity: merge components with mandatory bridges ----
 	# Build initial walkable set from plateaus only.
@@ -485,7 +520,8 @@ static func generate(
 		# Draw a real connecting path: 1 rect for a straight bridge, 2 rects forming an
 		# L for a diagonal one. A single straight leg would NOT connect diagonal
 		# components and would loop forever — both legs are required.
-		var bridge_rects := _make_bridge_rects(ac, ar, bc, br, bridge_width, w, h, bridge_rng)
+		var bridge_rects := _make_bridge_rects(ac, ar, bc, br, bridge_width, land_area.end.x, land_area.end.y, bridge_rng,
+			land_area.position)
 		for _brk in bridge_rects:
 			var br_rect: Dictionary = _brk if _brk is Dictionary else {}
 			# LOAD-BEARING: without this span the region on the far side is unreachable.
@@ -500,13 +536,13 @@ static func generate(
 	# ---- Optional extra bridges (bridge_density probability each) ----
 	# We skip extra bridges if plateau_count <= 1 (nothing useful to bridge).
 	if plateaus.size() >= 2:
-		for k in range(plateaus.size() - 1):
+		for pk in range(plateaus.size() - 1):
 			var extra_rng := CampaignSeed.get_rng_from(realm_seed, prefix + ".bridge.%d" % bridge_k)
 			bridge_k += 1
 			var roll: float = float(extra_rng.randi_range(0, 999)) / 1000.0
 			if roll < bridge_density:
-				var pa: Dictionary = plateaus[k] if plateaus[k] is Dictionary else {}
-				var pb: Dictionary = plateaus[k + 1] if plateaus[k + 1] is Dictionary else {}
+				var pa: Dictionary = plateaus[pk] if plateaus[pk] is Dictionary else {}
+				var pb: Dictionary = plateaus[pk + 1] if plateaus[pk + 1] is Dictionary else {}
 				# Nearest cells, not centres — a centre-to-centre span cuts a strip through
 				# both plateau interiors (see _nearest_cell_pair_between_plateaus).
 				var pair := _nearest_cell_pair_between_plateaus(pa, pb)
@@ -517,7 +553,8 @@ static func generate(
 				# are already one region, so there is nothing to bridge.
 				if ac == bc and ar == br:
 					continue
-				var bridge_rects := _make_bridge_rects(ac, ar, bc, br, bridge_width, w, h, extra_rng)
+				var bridge_rects := _make_bridge_rects(ac, ar, bc, br, bridge_width, land_area.end.x, land_area.end.y, extra_rng,
+					land_area.position)
 				for _brk in bridge_rects:
 					var br_rect: Dictionary = _brk if _brk is Dictionary else {}
 					# DECORATIVE: both plateaus are already connected. This span is extra ground.
@@ -551,7 +588,8 @@ static func generate(
 	var host_now: Dictionary = _host_cell_set(walkable_cells)
 	var objective_site_built: Dictionary = {}
 	if not _has_objective_site(host_now, walkable_cells):
-		var site: Dictionary = _find_objective_site(host_now, walkable_cells, w, h)
+		var site: Dictionary = _find_objective_site(
+			host_now, walkable_cells, land_area.end.x, land_area.end.y, land_area.position)
 		if not site.is_empty():
 			var site_col: int = int(site["col"])
 			var site_row: int = int(site["row"])
@@ -573,15 +611,14 @@ static func generate(
 	# Deliberate, moated, multi-cell scenery. Minted LAST, after the connectivity repair,
 	# so the repair's guarantee stays a statement about plateaus plus bridges. See the
 	# ISLANDS block in the file header for the three properties this pass guarantees.
-	var isl_count_min: int = max(int(sig.get("island_count_min", 1)), 0)
-	var isl_count_max: int = max(int(sig.get("island_count_max", 2)), isl_count_min)
-	var isl_count_rng := CampaignSeed.get_rng_from(realm_seed, prefix + ".island.count")
-	var island_count: int = isl_count_rng.randi_range(isl_count_min, isl_count_max)
 
 	# Size clamping. Authored size is a REQUEST; board area has the final say, so config
 	# can never produce a nonsense layout (wisdom's 8..50 on a 12x12 board).
 	var board_area: int = w * h
 	var per_island_cap: int = max(_ISLAND_MIN_CELLS, board_area / _ISLAND_MAX_AREA_DIVISOR)
+	var small_island_max: int = int(sig.get("small_island_max", 0))
+	if small_island_max > 0:
+		per_island_cap = clampi(small_island_max, _ISLAND_MIN_CELLS, per_island_cap)
 	var total_island_cap: int = max(_ISLAND_MIN_CELLS, board_area / _ISLAND_TOTAL_AREA_DIVISOR)
 	var isl_size_max: int = clampi(
 		max(int(sig.get("island_size_max", _ISLAND_MIN_CELLS)), _ISLAND_MIN_CELLS),
@@ -1404,7 +1441,7 @@ static func _has_objective_site(host: Dictionary, walkable_cells: Dictionary) ->
 ## would be worse than a measurable gap.
 ##
 ## A candidate centre must satisfy all three:
-##   * the whole 3x3 fits inside the bounds;
+##   * the whole 3x3 fits inside the area from `origin` to (w, h), end excluded;
 ##   * every one of the nine cells is either void or already in the host region — a cell of
 ##     another region would be absorbed, which is the connectivity repair's decision to make
 ##     and not this pass's;
@@ -1413,12 +1450,12 @@ static func _has_objective_site(host: Dictionary, walkable_cells: Dictionary) ->
 ##     among them puts all nine in the host region.
 ## Ranked by overlap with existing ground descending — the block that adds the fewest new
 ## cells wins — then by the numerically lowest centre. No RNG.
-static func _find_objective_site(host: Dictionary, walkable_cells: Dictionary, w: int, h: int) -> Dictionary:
+static func _find_objective_site(host: Dictionary, walkable_cells: Dictionary, w: int, h: int, origin := Vector2i.ZERO) -> Dictionary:
 	var best_col: int = -1
 	var best_row: int = -1
 	var best_overlap: int = -1
-	for cc in range(1, w - 1):
-		for rr in range(1, h - 1):
+	for cc in range(origin.x + 1, w - 1):
+		for rr in range(origin.y + 1, h - 1):
 			var overlap: int = 0
 			var legal: bool = true
 			for dc in range(-1, 2):
@@ -1445,7 +1482,7 @@ static func _find_objective_site(host: Dictionary, walkable_cells: Dictionary, w
 ## rect dicts:
 ##   - same col or same row -> 1 straight rect
 ##   - diagonal             -> 2 rects forming an L (one horizontal leg + one vertical leg)
-## Each rect has thickness `bridge_width` and is clamped to map bounds. For the L, the
+## Each rect has thickness `bridge_width` and is clamped to the area from `origin` to (map_w, map_h). For the L, the
 ## two legs overlap at the corner and each leg covers its endpoint cell, so the union is
 ## a single connected band that includes BOTH (ac,ar) and (bc,br). This guarantees the
 ## two components actually merge — a single leg would not, and the connectivity loop
@@ -1474,13 +1511,14 @@ static func _make_bridge_rects(
 	bc: int, br: int,
 	bridge_width: int,
 	map_w: int, map_h: int,
-	rng: RandomNumberGenerator
+	rng: RandomNumberGenerator,
+	origin := Vector2i.ZERO
 ) -> Array:
 	# Straight vertical
 	if ac == bc:
 		var min_r: int = min(ar, br)
 		var max_r: int = max(ar, br)
-		var col_start: int = clamp(ac - bridge_width / 2, 0, max(0, map_w - bridge_width))
+		var col_start: int = clamp(ac - bridge_width / 2, origin.x, max(origin.x, map_w - bridge_width))
 		return [{
 			"col": col_start, "row": min_r,
 			"w": bridge_width, "h": max_r - min_r + 1,
@@ -1489,7 +1527,7 @@ static func _make_bridge_rects(
 	if ar == br:
 		var min_c: int = min(ac, bc)
 		var max_c: int = max(ac, bc)
-		var row_start: int = clamp(ar - bridge_width / 2, 0, max(0, map_h - bridge_width))
+		var row_start: int = clamp(ar - bridge_width / 2, origin.y, max(origin.y, map_h - bridge_width))
 		return [{
 			"col": min_c, "row": row_start,
 			"w": max_c - min_c + 1, "h": bridge_width,
@@ -1505,29 +1543,40 @@ static func _make_bridge_rects(
 
 	if horiz_first:
 		# Horizontal leg along row ar (ac..bc), then vertical leg along col bc (ar..br).
-		var h_row_start: int = clamp(ar - bridge_width / 2, 0, max(0, map_h - bridge_width))
+		var h_row_start: int = clamp(ar - bridge_width / 2, origin.y, max(origin.y, map_h - bridge_width))
 		rects.append({
 			"col": hmin_c, "row": h_row_start,
 			"w": hmax_c - hmin_c + 1, "h": bridge_width,
 		})
-		var v_col_start: int = clamp(bc - bridge_width / 2, 0, max(0, map_w - bridge_width))
+		var v_col_start: int = clamp(bc - bridge_width / 2, origin.x, max(origin.x, map_w - bridge_width))
 		rects.append({
 			"col": v_col_start, "row": vmin_r,
 			"w": bridge_width, "h": vmax_r - vmin_r + 1,
 		})
 	else:
 		# Vertical leg along col ac (ar..br), then horizontal leg along row br (ac..bc).
-		var v_col_start2: int = clamp(ac - bridge_width / 2, 0, max(0, map_w - bridge_width))
+		var v_col_start2: int = clamp(ac - bridge_width / 2, origin.x, max(origin.x, map_w - bridge_width))
 		rects.append({
 			"col": v_col_start2, "row": vmin_r,
 			"w": bridge_width, "h": vmax_r - vmin_r + 1,
 		})
-		var h_row_start2: int = clamp(br - bridge_width / 2, 0, max(0, map_h - bridge_width))
+		var h_row_start2: int = clamp(br - bridge_width / 2, origin.y, max(origin.y, map_h - bridge_width))
 		rects.append({
 			"col": hmin_c, "row": h_row_start2,
 			"w": hmax_c - hmin_c + 1, "h": bridge_width,
 		})
 	return rects
+
+
+## The map without a strip of `strip` columns or rows, taken from the longer side at a random end.
+## A square map also draws which of the two it is.
+static func _land_area_beside_strip(w: int, h: int, strip: int, rng: RandomNumberGenerator) -> Rect2i:
+	var on_cols: bool = rng.randi_range(0, 1) == 0
+	if w != h:
+		on_cols = w > h
+	var at_start: bool = rng.randi_range(0, 1) == 0
+	var size := Vector2i(w - strip, h) if on_cols else Vector2i(w, h - strip)
+	return Rect2i(Vector2i(w, h) - size if at_start else Vector2i.ZERO, size)
 
 
 ## Nearest cell pair between two plateau blobs, by Chebyshev distance. Ties resolve to the

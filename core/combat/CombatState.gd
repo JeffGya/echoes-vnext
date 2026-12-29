@@ -53,6 +53,9 @@ static func create(actors: Array, objective: String,
 		# COMBAT-SEQ: sequential resolution fields — runtime only, not in REQUIRED_FIELDS.
 		"current_actor_index":     0,     # pointer into initiative_order for the current round
 		"round_phase":             "idle", # "idle" (between rounds) | "in_round" (round active)
+		# RECOVER and the shrine rite: contested rounds since the last slowed point, and whether the last round was contested.
+		"hold_contest_rounds": 0,
+		"hold_contested":      false,
 		# V2-STAGE-004 P3b: PURSUE — contain counter and escape flag.
 		# Safe defaults for all modes; only PURSUE logic writes to these.
 		"contain_counter":    0,
@@ -84,6 +87,8 @@ static func create(actors: Array, objective: String,
 		"no_progress_streak":       0,
 		"no_progress_round_limit":  int(stalemate_cfg.get("no_progress_round_limit", 0)),
 		"_no_progress_seen":        {},
+		# Last stand (COMBAT): true from a quiet run of last_stand_streak until damage occurs.
+		"last_stand":               false,
 		# Pace (docs/stories/pace-reward/design.md). par_rounds 0.0 = no-pace mode. Runtime only.
 		# reached_enemy_ids only grows: PaceService.record_reached_enemies() and record_kill()
 		# append, nothing removes. ally_killed_enemy_ids: enemies a Temporary Ally or joined
@@ -94,6 +99,16 @@ static func create(actors: Array, objective: String,
 		"reached_enemy_ids": [],
 		"ally_killed_enemy_ids": [],
 	}
+	# ENDURE: the attacks of the schedule; the round 0 arrival is already on the board.
+	var arrivals: Array = objective_params.get("arrivals", [])
+	if objective == EncounterResolutionModes.ENDURE and not arrivals.is_empty():
+		var at_start: int = 0
+		while at_start < arrivals.size() and int(arrivals[at_start]["round"]) <= 0:
+			at_start += 1
+		state["endure_next"] = at_start
+		state["total_waves"] = int(objective_params.get("attack_count", 0))
+		state["waves_spawned"] = mini(at_start, 1)
+		state["all_waves_spawned"] = false
 	# Seed with the START-of-combat state, so a round 1 in which literally nothing moved counts
 	# as the stall it is.
 	record_progress_watch(state, get_progress_watch(actors, objective, state))
@@ -209,13 +224,17 @@ static func _calc_initiative(actors: Array, seed: int, cfg: Dictionary) -> Array
 ##   0. PURSUE quarry_escaped → defeat  (immediate — takes priority over kill-win)
 ##   0b. GUIDE_SPIRIT spirit_killed → defeat  (immediate — takes priority over kill-win)
 ##       OR GUIDE_SPIRIT destination_reached → victory  (escort win, before kill-win)
+##   0c. PURIFY_SHRINE with the rite: shrine_destroyed → defeat  (before both wins)
 ##   1. all_enemies_defeated → victory  (runs first — echoes that kill the last enemy win
 ##      even if the shrine falls the same round)
 ##      EXCEPTION: ENDURE while not all_waves_spawned — lull between waves, fight continues.
+##      EXCEPTION: a shrine rite while not all_waves_spawned.
+##      EXCEPTION: objective_params.all_enemies_defeated_wins == false (RECOVER, PROTECT).
 ##   2. shrine_destroyed (purify_shrine objective only) → defeat
 ##   3. PROTECT entity lost → defeat  (structure actor dead)
 ##   4. all_echoes_dead → defeat
 ##   5. RECOVER secured → victory  (hold_counter >= hold_rounds)
+##   5b. Shrine rite complete → victory  (hold_counter >= hold_rounds)
 ##   6. PROTECT guarded → victory  (protect_counter >= duration_turns AND not totem_stolen)
 ##      OR PROTECT stolen-at-clockout → defeat (reason: "totem_taken")
 ##   7. ENDURE survived → victory   (round_counter >= duration_turns)
@@ -251,6 +270,11 @@ static func check_end_condition(actors: Array, objective: String,
 		if combat_state.get("destination_reached", false):
 			return { "over": true, "victory": true, "reason": "spirit_escorted" }
 
+	# 0c. Shrine rite: the fall of the shrine comes before both wins.
+	var rite: bool = ShrineService.rite_enabled(objective, obj_params)
+	if rite and bool(_find_shrine(actors).get("is_dead", false)):
+		return { "over": true, "victory": false, "reason": "shrine_destroyed" }
+
 	# 1. Victory: all enemies dead (universal).
 	# ENDURE exception: while waves are still scheduled (all_waves_spawned == false),
 	# clearing the field between waves must NOT end the fight — the next wave must spawn.
@@ -259,9 +283,9 @@ static func check_end_condition(actors: Array, objective: String,
 		return a.get("faction", "") == "enemy" and not a.get("is_dead", false))
 	if living_enemies.is_empty():
 		var skip_universal_win: bool = (
-			objective == EncounterResolutionModes.ENDURE
+			(objective == EncounterResolutionModes.ENDURE or rite)
 			and not combat_state.get("all_waves_spawned", false)
-		)
+		) or not bool(obj_params.get("all_enemies_defeated_wins", true))
 		if not skip_universal_win:
 			return { "over": true, "victory": true, "reason": "all_enemies_defeated" }
 
@@ -295,6 +319,10 @@ static func check_end_condition(actors: Array, objective: String,
 		var hold_rounds: int = int(obj_params.get("hold_rounds", 2))
 		if hold_counter >= hold_rounds:
 			return { "over": true, "victory": true, "reason": "relic_secured" }
+
+	# 5b. Shrine rite: complete → victory.
+	if rite and hold_counter >= int(obj_params["hold_rounds"]):
+		return { "over": true, "victory": true, "reason": "rite_complete" }
 
 	# 6. PROTECT: guarded for the required number of rounds.
 	# protect_counter only advances on rounds where an echo was within guard radius of the entity.
@@ -378,6 +406,7 @@ static func get_progress_watch(actors: Array, objective: String, combat_state: D
 		"guide_protect_counter": int(combat_state.get("guide_protect_counter", 0)),
 		"contain_counter":       int(combat_state.get("contain_counter", 0)),
 		"hold_counter":          int(combat_state.get("hold_counter", 0)),
+		"hold_contest_rounds":   int(combat_state.get("hold_contest_rounds", 0)),
 		"board":                 _board_fingerprint(actors),
 	}
 	# ENDURE and PURSUE both end on round_counter alone — branch 7 (endured) and branch 8
@@ -390,6 +419,10 @@ static func get_progress_watch(actors: Array, objective: String, combat_state: D
 		watch["objective_countdown"] = maxi(0, int(obj_params.get("duration_turns", 5)) - round_counter)
 	if objective == EncounterResolutionModes.PURSUE:
 		watch["objective_countdown"] = maxi(0, int(obj_params.get("window_turns", 8)) - round_counter)
+	# Shrine rite: the countdown to the last wave. Kills cannot end the fight before it.
+	if ShrineService.rite_enabled(objective, obj_params):
+		watch["objective_countdown"] = maxi(0,
+			int((obj_params.get("arrivals", []) as Array).back()["round"]) - round_counter)
 	if objective == EncounterResolutionModes.PURIFY_SHRINE:
 		var shrine: Dictionary = _find_shrine(actors)
 		if not shrine.is_empty():

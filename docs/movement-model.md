@@ -1636,6 +1636,13 @@ The implementation must explicitly distinguish:
 
 Combat search is a prerequisite perception/reveal system, not merely a destination flag.
 
+**The rite (from Realm position 1).** The shrine is known from round 1. The purifier starts next to it and is the
+anchor: it ends each move next to the shrine. If it dies or refuses, the nearest Echo takes the place and walks
+there. The other Echoes only engage enemies. An enemy goes to the shrine at every level of its health; next to it,
+the enemy stays on its cell, attacks it, and does not fall back. An enemy that an Echo holds (contact rule) attacks
+that Echo from its cell instead. The rules are shared with PROTECT
+(`ProtectLineRules`, `CombatPressureService._add_line_anchor`, `_add_line_fighter`, `_add_object_attacker`).
+
 ### 13.3 RECOVER
 
 The holder must be selected before the first relevant activation.

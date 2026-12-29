@@ -39,6 +39,26 @@ func load_balance(logger: StructuredLogger= null, t: int = -1, path: String = PA
 	var shake_v: Variant = (ui_cfg_v as Dictionary).get("camera_shake", null) if ui_cfg_v is Dictionary else null
 	if shake_v != null and not ConfigValidator.validate_camera_shake(shake_v, logger, t).is_empty():
 		return false
+	var endure_v: Variant = get_objective_modes_cfg_from_balance(root).get("endure", null)
+	if endure_v != null and not ConfigValidator.validate_endure(endure_v, logger, t).is_empty():
+		return false
+	var protect_v: Variant = get_objective_modes_cfg_from_balance(root).get("protect", null)
+	if protect_v != null and not ConfigValidator.validate_protect(protect_v, logger, t).is_empty():
+		return false
+	var purify_v: Variant = get_objective_modes_cfg_from_balance(root).get("purify_shrine", null)
+	if purify_v != null and not ConfigValidator.validate_purify_shrine(purify_v, logger, t).is_empty():
+		return false
+	var combat_v: Variant = bal_data.get("combat", {})
+	var growth_v: Variant = (combat_v as Dictionary).get("realm_growth", null) if combat_v is Dictionary else null
+	if growth_v != null and not ConfigValidator.validate_realm_growth(growth_v, logger, t).is_empty():
+		return false
+	var board_v: Variant = (combat_v as Dictionary).get("board", null) if combat_v is Dictionary else null
+	if board_v is Dictionary and (board_v as Dictionary).has("side_by_position") \
+			and not ConfigValidator.validate_board(board_v, logger, t).is_empty():
+		return false
+	var stalemate_v: Variant = (combat_v as Dictionary).get("stalemate", null) if combat_v is Dictionary else null
+	if stalemate_v != null and not ConfigValidator.validate_stalemate(stalemate_v, logger, t).is_empty():
+		return false
 	_balance = root
 	return true
 
@@ -546,6 +566,11 @@ static func get_objective_modes_cfg_from_balance(balance: Dictionary) -> Diction
 	var combat: Dictionary = combat_v if combat_v is Dictionary else {}
 	var modes_v: Variant = combat.get("objective_modes", {})
 	return modes_v if modes_v is Dictionary else {}
+
+
+## data.combat.realm_growth — Realm growth tuning (RealmGrowthRules, EnemyForceService). {} when absent: growth is off.
+static func get_realm_growth_cfg(config_service: ConfigService) -> Dictionary:
+	return _data_subtree(config_service, ["combat", "realm_growth"])
 
 
 ## data.combat.objective_placement — depth-scale tuning for objective spawn placement

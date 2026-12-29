@@ -44,6 +44,19 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("movement_option/live_options_logs_perception_narrowing", Callable(MovementOptionTests, "_t_live_options_logs_perception_narrowing"))
 	runner.register_test("movement_option/live_options_silent_when_perceived_matches_walkable", Callable(MovementOptionTests, "_t_live_options_silent_when_perceived_matches_walkable"))
 
+	runner.register_test("movement_option/detour_round_water_starts", Callable(MovementOptionTests, "_t_detour_round_water_starts"))
+	runner.register_test("movement_option/cul_de_sac_is_left", Callable(MovementOptionTests, "_t_cul_de_sac_is_left"))
+	runner.register_test("movement_option/detour_walk_never_returns", Callable(MovementOptionTests, "_t_detour_walk_never_returns"))
+	runner.register_test("movement_option/open_ground_unchanged", Callable(MovementOptionTests, "_t_open_ground_unchanged"))
+	runner.register_test("movement_option/structure_closes_the_short_lane", Callable(MovementOptionTests, "_t_structure_closes_the_short_lane"))
+	runner.register_test("movement_option/structure_seals_the_region", Callable(MovementOptionTests, "_t_structure_seals_the_region"))
+	runner.register_test("movement_option/living_blocker_keeps_the_detour_option", Callable(MovementOptionTests, "_t_living_blocker_keeps_the_detour_option"))
+	runner.register_test("movement_option/living_blocker_in_long_corridor", Callable(MovementOptionTests, "_t_living_blocker_in_long_corridor"))
+	runner.register_test("movement_option/unreachable_region_gives_no_option", Callable(MovementOptionTests, "_t_unreachable_region_gives_no_option"))
+	runner.register_test("movement_option/withdraw_round_water", Callable(MovementOptionTests, "_t_withdraw_round_water"))
+	runner.register_test("movement_option/route_field_stays_private", Callable(MovementOptionTests, "_t_route_field_stays_private"))
+	runner.register_test("movement_option/route_field_ignores_dictionary_order", Callable(MovementOptionTests, "_t_route_field_ignores_dictionary_order"))
+	runner.register_test("movement_option/two_movers_reach_each_other", Callable(MovementOptionTests, "_t_two_movers_reach_each_other"))
 
 static func _t_edge_costs_all_public_apis() -> Dictionary:
 	var origin: Dictionary = _cell(0, 0)
@@ -1244,6 +1257,174 @@ static func _t_forceful_overcommitted_low_exposure_reachable_end_to_end() -> Dic
 			or float(low_exposure["exposure"]) >= float(safe["exposure"]):
 		return _fail("Safe and low_exposure must genuinely diverge: %s" % str(exposure_result))
 	return _pass()
+
+
+const WATER_BOARD: Array = ["...........", ".~~~~~~~~~.", "..........."]
+const CUL_DE_SAC: Array = ["..........", ".~~~~~~~..", ".......~..", ".~~~~~~~..", ".........."]
+const SHORT_LANE: Array = ["......", "~.~~.~", "~....~"]
+const LONG_CORRIDOR: Array = ["..........", ".~~~~~~~~.", ".........."]
+
+
+## `rows`: `.` is ground, `~` is water. `others` are actor facts beside the mover.
+static func _board(rows: Array, origin: Dictionary, others: Array = [], relationships: Dictionary = {}) -> Dictionary:
+	var cells: Array = []
+	for row in range(rows.size()):
+		for col in range(str(rows[row]).length()):
+			if str(rows[row])[col] == ".":
+				cells.append(_cell(col, row))
+	return _context(cells, others, relationships, {}, [], origin)
+
+
+static func _structure(position: Dictionary) -> Dictionary:
+	return _actor("structure.a", position, "structure", false, false, true)
+
+
+static func _options(context: Dictionary, capacity: int, region: Array, purpose: String = "advance") -> Array:
+	var result: Dictionary = OptionService.generate_options(context, _profile(capacity), _goal(purpose, region))
+	return result["options"] as Array if bool(result["valid"]) else [{"option_id": "invalid", "result": result}]
+
+
+static func _expect(option: Dictionary, destination: Dictionary, progress: float, distance: int = -1) -> Dictionary:
+	if option.is_empty() or option.get("destination", {}) != destination \
+			or not is_equal_approx(float(option["objective_progress"]), progress) \
+			or (distance >= 0 and int(option["progress_origin_distance"]) != distance):
+		return _fail("Expected %s progress %f distance %d: %s" % [destination, progress, distance, option])
+	return _pass()
+
+
+static func _t_detour_round_water_starts() -> Dictionary:
+	var options: Array = _options(_board(WATER_BOARD, _cell(5, 2)), 3, [_cell(5, 0)])
+	var direct: Dictionary = _expect(_find_style(options, "direct"), _cell(2, 2), 0.3, 10)
+	if not bool(direct["ok"]):
+		return direct
+	return _expect(_find_style(options, "conservative"), _cell(4, 2), 0.1)
+
+
+static func _t_cul_de_sac_is_left() -> Dictionary:
+	var options: Array = _options(_board(CUL_DE_SAC, _cell(6, 2)), 2, [_cell(8, 2)])
+	return _expect(_find_style(options, "direct"), _cell(4, 2), 2.0 / 15.0, 15)
+
+
+static func _t_detour_walk_never_returns() -> Dictionary:
+	var goal_cell: Dictionary = _cell(8, 2)
+	var walk: Array = [_cell(6, 2)]
+	var distance: int = 2147483647
+	while walk.back() != goal_cell and walk.size() < 20:
+		var primary: Dictionary = _find_style(_options(_board(CUL_DE_SAC, walk.back()), 2, [goal_cell]), "direct")
+		if primary.is_empty() or walk.has(primary["destination"]) \
+				or int(primary["progress_origin_distance"]) >= distance:
+			return _fail("Walk stalled or returned after %s: %s" % [walk, primary])
+		distance = int(primary["progress_origin_distance"])
+		walk.append(primary["destination"])
+	var expected: Array = [
+		_cell(6, 2), _cell(4, 2), _cell(2, 2), _cell(0, 1), _cell(2, 0), _cell(4, 0), _cell(6, 0), _cell(8, 1), goal_cell,
+	]
+	return _pass() if walk == expected else _fail("Unexpected walk: %s" % str(walk))
+
+
+static func _t_open_ground_unchanged() -> Dictionary:
+	var rows: Array = [".......", ".......", "......."]
+	var options: Array = _options(_board(rows, _cell(0, 1)), 2, [_cell(5, 1)])
+	var direct: Dictionary = _expect(_find_style(options, "direct"), _cell(2, 1), 0.4, 5)
+	if not bool(direct["ok"]):
+		return direct
+	return _expect(_find_style(options, "conservative"), _cell(1, 1), 0.2)
+
+
+static func _t_structure_closes_the_short_lane() -> Dictionary:
+	var context: Dictionary = _board(SHORT_LANE, _cell(1, 0), [_structure(_cell(3, 0))])
+	return _expect(_find_style(_options(context, 2, [_cell(4, 0)]), "direct"), _cell(2, 2), 0.4, 5)
+
+
+static func _t_structure_seals_the_region() -> Dictionary:
+	var context: Dictionary = _board(["......"], _cell(0, 0), [_structure(_cell(2, 0))])
+	var options: Array = _options(context, 2, [_cell(4, 0)])
+	return _pass() if options.is_empty() else _fail("Sealed region must give no option: %s" % str(options))
+
+
+static func _t_living_blocker_keeps_the_detour_option() -> Dictionary:
+	var context: Dictionary = _board(SHORT_LANE, _cell(1, 0), [_actor("ally.b", _cell(3, 0))], {"ally.b": "friendly"})
+	var options: Array = _options(context, 2, [_cell(4, 0)])
+	for option_value: Variant in options:
+		if (option_value as Dictionary).get("destination", {}) == _cell(2, 2):
+			return _pass()
+	return _fail("Expected an option that ends at (2,2): %s" % str(options))
+
+
+static func _t_living_blocker_in_long_corridor() -> Dictionary:
+	var region: Array = [_cell(8, 2)]
+	var walled: Dictionary = _board(LONG_CORRIDOR, _cell(1, 2), [_structure(_cell(4, 2))])
+	var around: Dictionary = _expect(_find_style(_options(walled, 2, region), "direct"), _cell(1, 0), 2.0 / 11.0)
+	if not bool(around["ok"]):
+		return around
+	var blocked: Dictionary = _board(LONG_CORRIDOR, _cell(1, 2), [_actor("ally.b", _cell(4, 2))], {"ally.b": "friendly"})
+	# KNOWN DEFECT: this detour gains no straight distance either, so no option exists.
+	var options: Array = _options(blocked, 2, region)
+	return _pass() if options.is_empty() else _fail("Expected no option: %s" % str(options))
+
+
+static func _t_unreachable_region_gives_no_option() -> Dictionary:
+	var options: Array = _options(_board(["..~~.."], _cell(0, 0)), 2, [_cell(5, 0)])
+	return _pass() if options.is_empty() else _fail("Unreachable region must give no option: %s" % str(options))
+
+
+static func _t_withdraw_round_water() -> Dictionary:
+	var options: Array = _options(_board(WATER_BOARD, _cell(5, 2)), 3, [_cell(5, 0), _cell(6, 0)], "withdraw")
+	return _expect(_find_style(options, "retreating"), _cell(8, 2), 1.0 / 3.0, 9)
+
+
+static func _t_route_field_stays_private() -> Dictionary:
+	var goal: Dictionary = _goal("advance", [_cell(5, 0)])
+	var before: Dictionary = goal.duplicate(true)
+	var result: Dictionary = OptionService.generate_options(_board(WATER_BOARD, _cell(5, 2)), _profile(3), goal)
+	if goal != before or str(result).contains("_route_field"):
+		return _fail("Route field leaked: %s / %s" % [goal, result])
+	return _pass()
+
+
+static func _t_route_field_ignores_dictionary_order() -> Dictionary:
+	var cases: Array = [
+		[_board(WATER_BOARD, _cell(5, 2)), 3, [_cell(5, 0)]],
+		[_board(SHORT_LANE, _cell(1, 0), [_structure(_cell(3, 0))]), 2, [_cell(4, 0)]],
+	]
+	for case_value: Variant in cases:
+		var case: Array = case_value as Array
+		var reversed: Dictionary = (case[0] as Dictionary).duplicate(true)
+		for field: String in ["authoritative_walkable", "perceived_planning_cells", "occupancy"]:
+			var source: Dictionary = reversed[field] as Dictionary
+			var keys: Array = source.keys()
+			keys.reverse()
+			var target: Dictionary = {}
+			for key: Variant in keys:
+				target[key] = source[key]
+			reversed[field] = target
+		if _options(case[0], case[1], case[2]) != _options(reversed, case[1], case[2]):
+			return _fail("Dictionary order changed options")
+	return _pass()
+
+
+## Two hostile movers take turns; each moves its primary towards a cell beside the other.
+static func _t_two_movers_reach_each_other() -> Dictionary:
+	var ground: Dictionary = _board(CUL_DE_SAC, _cell(0, 0))["authoritative_walkable"]
+	var positions: Array = [_cell(6, 2), _cell(8, 2)]
+	var seen: Dictionary = {}
+	for turn in range(80):
+		var mover: int = turn % 2
+		var state: String = "%d %s" % [mover, positions]
+		if seen.has(state):
+			return _fail("Repeated state at turn %d: %s" % [turn, state])
+		seen[state] = true
+		var other: Dictionary = positions[1 - mover]
+		var context: Dictionary = _board(
+			CUL_DE_SAC, positions[mover], [_actor("enemy.a", other, "enemy")], {"enemy.a": "hostile"})
+		var region: Array = StageTerrain.legal_neighbors(other, ground, context["bounds"])
+		var primary: Dictionary = _find_style(_options(context, 2, region), "direct")
+		if primary.is_empty():
+			return _fail("No primary at turn %d: %s" % [turn, state])
+		positions[mover] = primary["destination"]
+		if region.has(positions[mover]):
+			return _pass()
+	return _fail("Movers never met: %s" % str(positions))
 
 
 static func _pass() -> Dictionary:

@@ -466,6 +466,9 @@ static func _fight_enemies(ambush: bool) -> int:
 	var spawn: Dictionary = rt.config_service._balance["data"]["combat"]["enemy_spawn_config"]
 	spawn["base_count_by_completion_index"] = {"0": 3, "1": 3, "2": 3}
 	spawn["group_by_completion_index"] = {"0": "group.vale_patrol_md", "1": "group.vale_patrol_md", "2": "group.vale_patrol_md"}
+	# The enemy count follows the party (realm_growth.party_enemy_ratio). 150 % of the 2 Echoes = 3 enemies at every stage and
+	# Realm, so the test measures the ambush share and not the growth numbers.
+	rt.config_service._balance["data"]["combat"]["realm_growth"]["party_enemy_ratio"] = {"base_pct": 150, "stage_pct": 0, "position_pct": 0, "max": 7}
 	var ctx: FlowContext = rt.flow_ctx
 	ctx.save_data["sanctum"] = StageHazardEffectsTests._roster(0, 70)
 	ctx.realm_id = "realm.01"

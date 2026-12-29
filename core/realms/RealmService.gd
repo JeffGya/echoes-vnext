@@ -119,6 +119,8 @@ static func get_or_create(realm_id: String, ctx: FlowContext, t: int, cfg_overri
 		run_index,
 		run_count
 	)
+	# Before the model is stored, and never again: the position of a Realm in progress must not move.
+	model["difficulty_position"] = compute_position(save_realms, realm_id)
 
 	# Generate deterministic stages and wire them into the model
 	# V2-STAGE-001/002: pass explore_cfg + stages_cfg for map and objective pool config
@@ -416,6 +418,38 @@ static func _count_completed_realms(save_realms: Dictionary, exclude_id: String 
 		if str(rid) != exclude_id and is_realm_run(rm) and not is_prologue_run(str(rid)) and bool(rm.get("is_completed", false)):
 			count += 1
 	return count
+
+
+const MAX_DIFFICULTY_POSITION := 10
+
+
+## The difficulty position of a Realm: 1 to 10 = "your nth Realm", 0 = the opening Realm. It counts the OTHER
+## Realms that were finished at least once, so the order of the Realms has no effect. A Realm in replay
+## (run_count > 0, not completed) still counts as finished.
+static func compute_position(save_realms: Dictionary, realm_id: String) -> int:
+	if is_prologue_run(realm_id):
+		return 0
+	return mini(MAX_DIFFICULTY_POSITION, 1 + other_finished_realm_ids(save_realms, realm_id).size())
+
+
+## The player's Realms other than realm_id that were finished at least once, sorted by id.
+static func other_finished_realm_ids(save_realms: Dictionary, realm_id: String) -> Array:
+	var out: Array = []
+	for rid in save_realms:
+		var rm_v: Variant = save_realms[rid]
+		var rm: Dictionary = rm_v if rm_v is Dictionary else {}
+		if str(rid) == realm_id or not is_realm_run(rm) or is_prologue_run(str(rid)):
+			continue
+		if bool(rm.get("is_completed", false)) or int(rm.get("run_count", 0)) > 0:
+			out.append(str(rid))
+	out.sort()
+	return out
+
+
+## The stored position, or the computed one for a model from an older save. Writes nothing.
+static func difficulty_position(model: Dictionary, save_realms: Dictionary) -> int:
+	var stored := int(model.get("difficulty_position", -1))
+	return stored if stored >= 0 else compute_position(save_realms, str(model.get("id", "")))
 
 
 # Count realms that have ever been started (status != "not_started").

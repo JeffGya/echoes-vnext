@@ -123,7 +123,8 @@ static func _setup_encounter(
 	guide_mode: String = "",
 	guide_joins: String = "",
 	rank_overrides: Dictionary = {},
-	directive_id: String = ""
+	directive_id: String = "",
+	without_growth: bool = false
 ) -> Dictionary:
 	# Shared harness: clears the primary save AND SaveService's backup chain beside it.
 	# Primary-only deletion let boot() recover a previous run's campaign. See
@@ -135,6 +136,9 @@ static func _setup_encounter(
 	var config := ConfigService.new()
 	var runtime := FlowRuntime.new(logger, config, save_path)
 	runtime.boot()
+	if without_growth:
+		config._balance["data"]["combat"].erase("realm_growth")
+		config._balance["data"]["combat"]["board"].erase("side_by_position")
 	var flow_ctx: FlowContext = runtime.flow_ctx
 	var t: int = 0
 
@@ -432,9 +436,10 @@ static func _run_mode_fingerprint(
 	guide_mode: String = "",
 	guide_joins: String = "",
 	max_rounds: int = 30,
-	directive_id: String = ""
+	directive_id: String = "",
+	without_growth: bool = false
 ) -> Dictionary:
-	var env: Dictionary = _setup_encounter(mode, seed_tag, guide_mode, guide_joins, {}, directive_id)
+	var env: Dictionary = _setup_encounter(mode, seed_tag, guide_mode, guide_joins, {}, directive_id, without_growth)
 	if env.is_empty():
 		return { "ok": false, "error": "setup failed for mode %s (realm/encounter_ctx not created)" % mode }
 	var runtime: FlowRuntime = env["runtime"]

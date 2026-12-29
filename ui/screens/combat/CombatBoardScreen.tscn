@@ -372,6 +372,13 @@ theme_override_font_sizes/font_size = 15
 text = "Objective"
 vertical_alignment = 1
 
+[node name="WarningLabel" type="Label" parent="ObjectiveBanner/BannerContent" unique_id=400000016]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9607843, 0.94509804, 0.90588236, 1)
+theme_override_font_sizes/font_size = 12
+
 [node name="ProgressLabel" type="Label" parent="ObjectiveBanner/BannerContent" unique_id=400000006]
 unique_name_in_owner = true
 layout_mode = 2

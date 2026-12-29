@@ -705,6 +705,9 @@ func _run_tests(parts: Array) -> void:
 	CombatTerrainTests.register(runner)      # V2-STAGE-004-P3a: combat-terrain placement + movement
 	# V2-STAGE-004 Phase 3 — per-mode win/lose (RECOVER / PROTECT / ENDURE)
 	ObjectiveCombatTests.register(runner)    # V2-STAGE-004-P3: objective win/lose conditions
+	RealmGrowthTests.register(runner)
+	ShrineRiteTests.register(runner)
+	CombatBoardSizeTests.register(runner)    # suite combat_terrain
 	CombatRoundtripIntegrationTests.register(runner)  # V2-STAGE-004-P3: real combat round loop on irregular terrain (id-keyed wiring)
 	# V2-STAGE-004 Phase 5
 	StageExploreP5Tests.register(runner)     # V2-STAGE-004-P5: directive composite, party_preview emotional_status, situation_pending.choices, travel-beat

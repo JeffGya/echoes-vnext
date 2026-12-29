@@ -61,7 +61,10 @@
 #   READS  (save data)
 #     sanctum.active_party_ids, sanctum.roster (id, emotion.morale_current, and every field
 #         EchoActor.from_echo consumes)
-#     realms.<id>.is_completed                    -> completion_index
+#     realms.<id>.is_completed                    -> completion_index (position 0 only)
+#     the active realm model: difficulty_position, stage_count, run_count, virtue  -> growth
+#     realms.<other id>.virtue of the finished Realms                      -> guest types
+#     sanctum.roster rank of the active party                              -> growth
 #     stage_context.encounter_approach.situation_was_revealed
 #     the active realm model, via RealmService.get_active(flow_ctx): seed, virtue, stages[]
 #         (index, objectives[].type, objectives[].params)
@@ -76,8 +79,11 @@
 #     data.grid                                   board dims + placement_modifiers
 #     data.combat.initiative_modifiers + band_lean -> ectx.initiative_cfg
 #     data.combat.enemy_spawn_config              counts, thresholds, group selection
-#     data.combat.board                           base/max cols+rows, growth, pursue_override,
-#                                                 guide_spirit_override
+#     data.combat.realm_growth                    enemy level, count shares, strength budget,
+#                                                 objective growth
+#     data.combat.board                           side_by_position and piece rules (CombatBoardRules),
+#                                                 pursue_override, guide_spirit_override;
+#                                                 base/max cols+rows without side_by_position
 #     data.combat.charge_pressure                 protect_duration_bonus, endure_wave_bonus
 #     data.combat.objective_modes.<mode>          scaled objective params (see D30)
 #     data.combat.encounter_approach.surprise_fear
@@ -153,6 +159,7 @@ const LeadershipEmotionService = preload("res://core/combat/LeadershipEmotionSer
 const PursueExtractionSetup = preload("res://core/movement/PursueExtractionSetup.gd")
 const StageHazardServiceScript = preload("res://core/realms/StageHazardService.gd")
 const StageBondInterruptScript = preload("res://core/realms/StageBondInterrupt.gd")
+const RealmGrowthRulesScript = preload("res://core/combat/RealmGrowthRules.gd")
 
 var flow_ctx: FlowContext
 var config_service
@@ -260,7 +267,22 @@ func setup(t: int) -> void:
 			var rm: Dictionary = realms_data[realm_id_key] if realms_data[realm_id_key] is Dictionary else {}
 			if rm.get("is_completed", false):
 				completion_index += 1
-		var idx_key: String = str(mini(completion_index, 2))
+
+		# Position 1 to 10 switches the Realm growth on and replaces completion_index for every table
+		# and scale below. Position 0 (opening Realm, keeper intro, no Realm, no config) keeps it.
+		var growth_cfg: Dictionary = ConfigService.get_realm_growth_cfg(flow_ctx.config_service)
+		var growth_model: Dictionary = RealmService.get_active(flow_ctx)
+		var position: int = 0
+		if not growth_cfg.is_empty() and not growth_model.is_empty() \
+				and flow_ctx.encounter_ctx.encounter_id != "keeper_intro.first_trial":
+			position = RealmService.difficulty_position(growth_model, realms_data)
+		var finished_realms: int = completion_index
+		if position >= 1:
+			completion_index = position
+		# guide_spirit_growth false: a GUIDE_SPIRIT fight keeps its spawn group, its count and level 1.
+		var force_grows: bool = position >= 1 and (bool(growth_cfg.get("guide_spirit_growth", true))
+			or flow_ctx.encounter_ctx.resolution_mode != EncounterResolutionModes.GUIDE_SPIRIT)
+		var idx_key: String = str(mini(completion_index if force_grows else finished_realms, 2))
 
 		# Derive stage index from stage_id ("stage.N" format).
 		var stage_index: int = 0
@@ -280,6 +302,20 @@ func setup(t: int) -> void:
 		if stage_index >= late_thresh:
 			base_count += int(spawn_cfg.get("late_count_bonus", 1))
 		var enemy_count: int = mini(base_count, max_count)
+
+		var growth: Dictionary = {}
+		var enemy_level: int = 1
+		if force_grows:
+			var share: float = RealmGrowthRulesScript.stage_share(stage_index, int(growth_model.get("stage_count", 1)))
+			growth = { "position": position, "t": share, "cfg": growth_cfg, "stage_index": stage_index }
+			enemy_count = RealmGrowthRulesScript.enemy_count(growth_cfg, spawn_cfg, position, share,
+				echo_actors.size())
+			var strength: Dictionary = RealmGrowthRulesScript.enemy_level(growth_cfg, position, share,
+				int(growth_model.get("run_count", 0)), RealmGrowthRulesScript.average_standing(flow_ctx.save_data))
+			enemy_level = int(strength["level"])
+			if logger != null:
+				strength.merge({ "position": position, "t": share })
+				logger.info(t, "encounter.strength", "Enemy level set", strength)
 		if is_ambush_fight(flow_ctx):
 			var amb_cfg: Dictionary = ConfigService.get_stage_hazards_cfg(flow_ctx.config_service) if flow_ctx.config_service != null else {}
 			var amb_count: int = ambush_enemy_count(enemy_count, amb_cfg)
@@ -287,7 +323,13 @@ func setup(t: int) -> void:
 				logger.info(t, "encounter.ambush_size", "Ambush enemy count applied" if amb_count != enemy_count or (amb_cfg.get("trap", {}) as Dictionary).has("ambush_size_share") else "Ambush fight without ambush_size_share", {"before": enemy_count, "after": amb_count})
 			enemy_count = amb_count
 
-		# Select spawn group and build enemy actors.
+		# Shrine rite: from position 1, with rite_enabled.
+		var rite_cfg: Dictionary = ConfigService.get_objective_modes_cfg(flow_ctx.config_service).get("purify_shrine", {})
+		var shrine_rite: bool = position >= 1 \
+			and flow_ctx.encounter_ctx.resolution_mode == EncounterResolutionModes.PURIFY_SHRINE \
+			and bool(rite_cfg.get("rite_enabled", false))
+
+		# Select the enemies and build their actors: the strength budget if the force grows, else a spawn group.
 		var actors_data: Dictionary = actors_json.get("data", {})
 		var enemies_dict: Dictionary = actors_data.get("enemies", {})
 		var groups_dict: Dictionary  = actors_data.get("groups", {})
@@ -295,7 +337,22 @@ func setup(t: int) -> void:
 			spawn_cfg.get("default_group", "group.vale_patrol_sm")))
 		var group_def: Dictionary = groups_dict.get(group_id, {})
 		var enemy_actors: Array = []
-		if not group_def.is_empty():
+		if force_grows:
+			# The placement below sees the same actor count as with a spawn group, so no draw moves.
+			if not [EncounterResolutionModes.PURSUE, EncounterResolutionModes.ENDURE].has(
+					flow_ctx.encounter_ctx.resolution_mode):
+				# Shrine rite with start_keeps_strong_units false: plain start enemies.
+				var start_units: Array = \
+					EnemyForceService.plain_units(growth_cfg, enemy_count, enemy_level) \
+					if shrine_rite and not bool(rite_cfg["start_keeps_strong_units"]) \
+					else _compose_force(growth, enemy_count, enemy_level, t)
+				for unit: Dictionary in start_units:
+					var strong_actor: Dictionary = EnemyForceService.build_actor(unit,
+						"%s_%d" % [unit["template_id"], enemy_actors.size() + 1], enemies_dict,
+						str(growth_cfg["base_template"]), t, actor_cfg)
+					if not strong_actor.is_empty():
+						enemy_actors.append(strong_actor)
+		elif not group_def.is_empty():
 			var spawns: Array = group_def.get("spawns", [])
 			var built: int = 0
 			for spawn_v in spawns:
@@ -316,6 +373,7 @@ func setup(t: int) -> void:
 						"id":      template_id + "_" + str(built + 1),
 						"name":    str(tmpl.get("name", template_id)),
 						"type":    type_key,
+						"level":   enemy_level,
 						"faction": "enemy",
 					}
 					enemy_actors.append(EnemyActor.from_definition(defn, t, actor_cfg))
@@ -323,10 +381,13 @@ func setup(t: int) -> void:
 		if enemy_actors.is_empty():
 			# Fallback: use hardcoded stub if spawn groups not yet populated.
 			enemy_actors.append(EnemyActor.from_definition(
-				{ "id": "enemy_guardian_01", "name": "Guardian", "type": "guardian", "faction": "enemy" }, t, actor_cfg))
+				{ "id": "enemy_guardian_01", "name": "Guardian", "type": "guardian", "level": enemy_level, "faction": "enemy" }, t, actor_cfg))
 		enemy_actors.sort_custom(func(a, b): return a["id"] < b["id"])
 		# V2-STAGE-004 P3b: PURSUE spawns quarry only — no regular enemy group.
 		if flow_ctx.encounter_ctx.resolution_mode == EncounterResolutionModes.PURSUE:
+			enemy_actors = []
+		# ENDURE: the first half of attack 1 replaces the start group (arrival placement, below).
+		if flow_ctx.encounter_ctx.resolution_mode == EncounterResolutionModes.ENDURE:
 			enemy_actors = []
 
 		# V2-STAGE-004 P3a: Generate irregular combat-board terrain.
@@ -362,11 +423,25 @@ func setup(t: int) -> void:
 			var cb_cols: int = mini(cb_base_cols + completion_index * cb_growth, cb_max_cols)
 			var cb_rows: int = mini(cb_base_rows + completion_index * cb_growth, cb_max_rows)
 			var cb_stretch_mul: float = 1.0
+			# `side_by_position` replaces the sizing above. `cb_side` 0 = the older sizing.
+			var cb_side: int = 0
+			if cb_board_cfg_block.has("side_by_position"):
+				cb_side = CombatBoardRules.side_at(cb_board_cfg_block, position)
+				cb_signature = CombatBoardRules.signature_for(
+					cb_board_cfg_block, cb_realm_virtue, cb_side, cb_signature)
+				var cb_size := Vector2i(cb_side, cb_side)
+				if flow_ctx.encounter_ctx.resolution_mode != EncounterResolutionModes.PURSUE \
+						and flow_ctx.encounter_ctx.resolution_mode != EncounterResolutionModes.GUIDE_SPIRIT:
+					cb_size = CombatBoardRules.size_for(cb_board_cfg_block, cb_realm_virtue, cb_side)
+				cb_cols = cb_size.x
+				cb_rows = cb_size.y
 			# V2-STAGE-004 P3b: PURSUE board stretches one dimension by
 			# pursue_override.long_multiplier, randomised per encounter seed.
 			if flow_ctx.encounter_ctx.resolution_mode == EncounterResolutionModes.PURSUE:
 				var _pur_override: Dictionary = cb_board_cfg_block.get("pursue_override", {})
 				var _pur_mul: float = float(_pur_override.get("long_multiplier", 4.0))
+				if cb_side > 0:
+					_pur_mul = float(CombatBoardRules.long_side(_pur_override, _pur_mul, cb_side)) / float(cb_side)
 				cb_stretch_mul = _pur_mul
 				var _pur_rng := RandomNumberGenerator.new()
 				if flow_ctx.campaign_seed != null:
@@ -375,15 +450,17 @@ func setup(t: int) -> void:
 				else:
 					_pur_rng.seed = hash("pursue_board_" + flow_ctx.encounter_ctx.encounter_id)
 				if _pur_rng.randi() % 2 == 0:
-					cb_cols = int(float(cb_cols) * _pur_mul)
+					cb_cols = roundi(float(cb_cols) * _pur_mul)
 				else:
-					cb_rows = int(float(cb_rows) * _pur_mul)
+					cb_rows = roundi(float(cb_rows) * _pur_mul)
 			# V2-STAGE-004 P3c: GUIDE_SPIRIT board stretches one dimension by
 			# guide_spirit_override.long_multiplier, randomised per encounter seed.
 			# Same mechanism as the PURSUE override above — both "long board" objectives.
 			if flow_ctx.encounter_ctx.resolution_mode == EncounterResolutionModes.GUIDE_SPIRIT:
 				var _gsb_override: Dictionary = cb_board_cfg_block.get("guide_spirit_override", {})
 				var _gsb_mul: float = float(_gsb_override.get("long_multiplier", 5.0))
+				if cb_side > 0:
+					_gsb_mul = float(CombatBoardRules.long_side(_gsb_override, _gsb_mul, cb_side)) / float(cb_side)
 				cb_stretch_mul = _gsb_mul
 				var _gsb_rng := RandomNumberGenerator.new()
 				if flow_ctx.campaign_seed != null:
@@ -392,9 +469,9 @@ func setup(t: int) -> void:
 				else:
 					_gsb_rng.seed = hash("guide_spirit_board_" + flow_ctx.encounter_ctx.encounter_id)
 				if _gsb_rng.randi() % 2 == 0:
-					cb_cols = int(float(cb_cols) * _gsb_mul)
+					cb_cols = roundi(float(cb_cols) * _gsb_mul)
 				else:
-					cb_rows = int(float(cb_rows) * _gsb_mul)
+					cb_rows = roundi(float(cb_rows) * _gsb_mul)
 			var cb_bounds: Dictionary = { "w": cb_cols, "h": cb_rows }
 
 			# Generate terrain on a separate append-only RNG namespace.
@@ -483,7 +560,7 @@ func setup(t: int) -> void:
 		var shrine_cfg: Dictionary   = _shrine_result["shrine_cfg"]
 
 		# V2-STAGE-004 P3: Compute scaled objective_params for RECOVER/PROTECT/ENDURE modes.
-		# For COMBAT/PURIFY_SHRINE/others: objective_params stays {}.
+		# A PURIFY_SHRINE fight has them only with the rite. For COMBAT/others: objective_params stays {}.
 		# Uses resolve_objective_params() pure static helper (float growth + roundi to avoid int(0.5)==0 truncation).
 		var _obj_mode_key: String = ""
 		match flow_ctx.encounter_ctx.resolution_mode:
@@ -492,6 +569,9 @@ func setup(t: int) -> void:
 			EncounterResolutionModes.ENDURE:   _obj_mode_key = "endure"
 			EncounterResolutionModes.PURSUE:   _obj_mode_key = "pursue"
 			EncounterResolutionModes.GUIDE_SPIRIT: _obj_mode_key = "guide_spirit"
+			EncounterResolutionModes.PURIFY_SHRINE:
+				if shrine_rite:
+					_obj_mode_key = "purify_shrine"
 		if not _obj_mode_key.is_empty():
 			var _om_data: Dictionary = {}
 			if flow_ctx.config_service != null:
@@ -522,7 +602,14 @@ func setup(t: int) -> void:
 								_om_stage_params = _om_op_v as Dictionary
 						break
 			flow_ctx.encounter_ctx.objective_params = \
-				EncounterSetupService.resolve_objective_params(_obj_mode_key, _om_cfg, completion_index, _om_stage_params)
+				EncounterSetupService.resolve_objective_params(_obj_mode_key, _om_cfg, completion_index, _om_stage_params, growth)
+			# Later arrivals (CombatRoundSpawnService) take the level of the fight start.
+			if force_grows:
+				flow_ctx.encounter_ctx.objective_params["enemy_level"] = enemy_level
+			if shrine_rite:
+				var shrine_max_hp: int = int(flow_ctx.encounter_ctx.objective_params["shrine_max_hp"])
+				shrine_actor["stats"]["max_hp"] = shrine_max_hp
+				shrine_actor["current_hp"] = shrine_max_hp
 
 			# V2-STAGE-004 Phase 4 (S13): Charge pressure — a failed non-objective Charge sets
 			# explore_map.hostile_charge_sit_id (FlowRuntime._apply_contact_outcome charge branch).
@@ -544,11 +631,9 @@ func setup(t: int) -> void:
 									int(flow_ctx.encounter_ctx.objective_params.get("duration_turns", 0)) + _cp_bonus,
 									0, _cp_max)
 							"endure":
-								var _cp_bonus2: int = int(_om_data.get("combat", {}).get("charge_pressure", {}).get("endure_wave_bonus", 0))
-								var _cp_max2: int = int(_om_cfg.get("wave_size_max", flow_ctx.encounter_ctx.objective_params.get("wave_size", 0)))
-								flow_ctx.encounter_ctx.objective_params["wave_size"] = clampi(
-									int(flow_ctx.encounter_ctx.objective_params.get("wave_size", 0)) + _cp_bonus2,
-									0, _cp_max2)
+								# +1 enemy in each attack; added to attack_size below.
+								flow_ctx.encounter_ctx.objective_params["attack_size_bonus"] = \
+									int(_om_data.get("combat", {}).get("charge_pressure", {}).get("endure_wave_bonus", 0))
 						# V2-STAGE-004 S15 prep: durable per-encounter flag so the objective_state
 						# projection can surface "charge_pressure_applied" for THIS encounter only.
 						flow_ctx.encounter_ctx.charge_pressure_applied = true
@@ -715,9 +800,16 @@ func setup(t: int) -> void:
 			encounter.pursue_exit = placement.get("exit", {})
 			encounter.terrain = placement.get("terrain", encounter.terrain)
 
-		# Pace par. Computed here, not straight after place_actors(), because the RECOVER relic
-		# and the PURSUE quarry spawn after placement. Reads positions only; draws no RNG.
-		_setup_pace(t)
+		if _obj_mode_key == EncounterResolutionModes.ENDURE:
+			_setup_endure(echo_actors.size(), t, growth)
+
+		var _start_distance: int = int(flow_ctx.encounter_ctx.objective_params.get("start_distance", 0))
+		# _obj_mode_key is empty in a shrine fight without the rite.
+		if ProtectLineRules.is_line_mode(_obj_mode_key) and _start_distance > 0:
+			CombatRoundSpawnService.new(flow_ctx, config_service, flow_ctx.logger) \
+				.place_start_enemies(flow_ctx.encounter_ctx, _start_distance)
+		if _obj_mode_key == EncounterResolutionModes.PROTECT:
+			ProtectLineRules.place_line(flow_ctx.encounter_ctx)
 
 		# COMBAT-006: select purifier and initialise cooldown field on the actor.
 		if not shrine_actor.is_empty() and not shrine_cfg.is_empty():
@@ -730,10 +822,16 @@ func setup(t: int) -> void:
 					if a.get("id", "") == purifier_id:
 						flow_ctx.encounter_ctx.actors[i]["purify_cooldown"] = 0
 						break
+		if shrine_rite:
+			_setup_shrine_rite(echo_actors.size(), t, growth, spawn_cfg)
+
+		# Pace par. Computed here, not straight after place_actors(), because the RECOVER relic
+		# and the PURSUE quarry spawn after placement. Reads positions only; draws no RNG.
+		_setup_pace(t)
 
 		# GRID-003: log combat.actor.spawned — includes placement_seed for determinism audit.
 		if flow_ctx.logger != null:
-			for actor in all_actors:
+			for actor in flow_ctx.encounter_ctx.actors:
 				flow_ctx.logger.info(t, "combat.actor.spawned",
 					"Actor spawned at (%d,%d)" % [actor["grid_pos"]["col"], actor["grid_pos"]["row"]],
 					{ "actor_id": actor["id"], "name": actor["name"],
@@ -746,6 +844,76 @@ func setup(t: int) -> void:
 					{ "purifier_id": flow_ctx.encounter_ctx.purifier_id,
 					  "shrine_id":   shrine_actor.get("id", "") })
 
+
+
+## Writes the ENDURE attack size and schedule to objective_params, once, and puts the round 0
+## arrival on the board before pace par and initiative read the actors.
+func _setup_endure(party: int, t: int, growth: Dictionary = {}) -> void:
+	var ectx: EncounterContext = flow_ctx.encounter_ctx
+	var params: Dictionary = ectx.objective_params
+	var size: int = CombatRoundSpawnService.endure_attack_size(params, party) \
+		+ int(params.get("attack_size_bonus", 0))
+	params["attack_size"] = size
+	if not growth.is_empty() and size > 0:
+		params["strong_units"] = _compose_force(growth, size, int(params["enemy_level"]), t)
+		params["strong_base_template"] = str(growth["cfg"]["base_template"])
+	params.merge(CombatRoundSpawnService.endure_schedule(params, size), true)
+	CombatRoundSpawnService.new(flow_ctx, config_service, logger) \
+		.spawn_endure_arrival(ectx, params, 0, int(params["arrivals"][0]["count"]), t,
+			CombatRoundSpawnService.endure_units(params, params["arrivals"][0]))
+
+
+## Writes the wave schedule of a shrine rite to objective_params, once, and puts the purifier next to the
+## shrine. `party` = the player's own Echoes. The last wave is larger than a normal one and is composed as
+## a force of its own. The last_stage unit comes once in a Realm: if the start group has it, the last wave
+## of that fight is plain.
+func _setup_shrine_rite(party: int, t: int, growth: Dictionary, spawn_cfg: Dictionary) -> void:
+	var params: Dictionary = flow_ctx.encounter_ctx.objective_params
+	var normal: int = clampi((party * int(params["wave_pct"]) + 50) / 100, 1, int(params["wave_max"]))
+	var last: int = maxi(normal + int(params["last_wave_extra_min"]),
+		RealmGrowthRulesScript.enemy_count(growth["cfg"], spawn_cfg, int(growth["position"]), 1.0, party))
+	params["arrivals"] = CombatRoundSpawnService.shrine_schedule(params, normal, last)
+	var start_has_boss_unit: bool = bool(params["start_keeps_strong_units"]) \
+		and bool(_force_stage(growth).get("is_boss_fight", false))
+	params["strong_units"] = \
+		EnemyForceService.plain_units(growth["cfg"], last, int(params["enemy_level"])) if start_has_boss_unit \
+		else _compose_force(growth, last, int(params["enemy_level"]), t)
+	params["strong_base_template"] = str(growth["cfg"]["base_template"])
+	ProtectLineRules.place_line(flow_ctx.encounter_ctx)
+
+
+## The `stage` argument of EnemyForceService for this fight. has_boss and is_boss_fight only in a Realm with
+## a last_stage unit.
+func _force_stage(growth: Dictionary) -> Dictionary:
+	var model: Dictionary = RealmService.get_active(flow_ctx)
+	var stage_count: int = int(model.get("stage_count", 1))
+	var stage: Dictionary = { "index": int(growth["stage_index"]), "count": stage_count }
+	if EnemyForceService.has_last_stage_unit(growth["cfg"], str(model.get("virtue", ""))):
+		var boss: int = EnemyForceService.boss_objective_index(model.get("stages", []), stage_count)
+		stage["has_boss"] = boss >= 0
+		stage["is_boss_fight"] = boss >= 0 and int(growth["stage_index"]) == stage_count - 1 \
+			and flow_ctx.active_encounter_objective_index == boss and not is_ambush_fight(flow_ctx)
+	return stage
+
+
+## The EnemyForceService units of this fight, for a Realm at position 1 or later. Logs the account.
+func _compose_force(growth: Dictionary, count: int, level: int, t: int) -> Array:
+	var cfg: Dictionary = growth["cfg"]
+	var model: Dictionary = RealmService.get_active(flow_ctx)
+	var realms: Dictionary = flow_ctx.save_data.get("realms", {})
+	var virtue: String = str(model.get("virtue", ""))
+	var stage: Dictionary = _force_stage(growth)
+	if not bool(stage.get("has_boss", true)):
+		if int(stage["index"]) == int(stage["count"]) - 1 and logger != null:
+			logger.warn(t, "encounter.force.no_boss_objective",
+				"The last stage has no objective that can carry the Realm's strong enemy", { "virtue": virtue })
+	var virtues: Array = RealmService.other_finished_realm_ids(realms, str(model.get("id", ""))).map(
+		func(id: String) -> String: return str(realms[id].get("virtue", "")))
+	var plan: Dictionary = EnemyForceService.plan(cfg, int(growth["position"]), virtue, stage, count, level,
+		EnemyForceService.guest_types(cfg, virtues))
+	if logger != null:
+		logger.info(t, "encounter.force", "Enemy force composed", plan.duplicate(true))
+	return plan["units"]
 
 
 ## Writes ectx.pace_cfg for a pace mode (PaceService.compute_par); leaves it {} otherwise.
@@ -937,13 +1105,15 @@ static func _resolve_mode_from_stage(flow_ctx: FlowContext) -> String:
 #   scaled := clampi(base + roundi(growth * float(completion_index)), base, maxv)
 #
 # stage_params (non-empty) are merged on top as overrides — caller passes {} when none.
-# Returns {} for any mode_key outside {"recover","protect","endure"}.
+# growth = { position, t, cfg } lays the RealmGrowthRules values over the formulas above; {} = formulas only.
+# Returns {} for an unknown mode_key. The caller asks for "purify_shrine" only with the rite, so only with growth.
 # ────────────────────────────────────────────────────────────────────────────
 static func resolve_objective_params(
 	mode_key: String,
 	mode_cfg: Dictionary,
 	completion_index: int,
-	stage_params: Dictionary
+	stage_params: Dictionary,
+	growth: Dictionary = {}
 ) -> Dictionary:
 	var params: Dictionary = {}
 	match mode_key:
@@ -959,6 +1129,9 @@ static func resolve_objective_params(
 			params["reinforce_size"]      = int(mode_cfg.get("reinforce_size",      1))
 			params["reinforce_group"]     = str(mode_cfg.get("reinforce_group",     "group.vale_patrol_sm"))
 			params["reinforce_max_total"] = int(mode_cfg.get("reinforce_max_total", 4))
+			params["contest_pauses_hold"] = bool(mode_cfg.get("contest_pauses_hold", false))
+			params["contest_rounds_per_point"] = int(mode_cfg.get("contest_rounds_per_point", 0))
+			_put_fight_rules(params, mode_cfg)
 		"protect":
 			var _p_base:      int   = int(mode_cfg.get("duration_turns",                        4))
 			var _p_growth:    float = float(mode_cfg.get("duration_growth_per_completion",       0.0))
@@ -969,19 +1142,45 @@ static func resolve_objective_params(
 			params["entity_def_id"]  = str(mode_cfg.get("entity_def_id",  "protect_entity"))
 			params["entity_name"]    = str(mode_cfg.get("entity_name",    "Protected One"))
 			params["entity_max_hp"]  = _p_hp_base + roundi(_p_hp_growth * float(completion_index))
+			params["start_distance"]        = int(mode_cfg.get("start_distance",        0))
+			params["hold_line"]             = bool(mode_cfg.get("hold_line",            false))
+			params["enemies_held_per_echo"] = int(mode_cfg.get("enemies_held_per_echo", 0))
+			params["engage_radius"]         = int(mode_cfg.get("engage_radius",         0))
+			params["line_start_distance"]   = int(mode_cfg.get("line_start_distance",   0))
+			for key: String in ["anchor_starts_at_object", "anchor_guards_object", "chase_carrier", "enemy_strikes_object"]:
+				params[key] = bool(mode_cfg.get(key, false))
+			# Absent reinforce keys = no arrivals, also with the faster arrivals of the Realm growth.
+			params["reinforce_interval"]  = int(mode_cfg.get("reinforce_interval",  0))
+			params["reinforce_size"]      = int(mode_cfg.get("reinforce_size",      0))
+			params["reinforce_group"]     = str(mode_cfg.get("reinforce_group",     "group.vale_patrol_sm"))
+			params["reinforce_max_total"] = int(mode_cfg.get("reinforce_max_total", 0))
+			_put_fight_rules(params, mode_cfg)
 		"endure":
-			var _e_base:      int   = int(mode_cfg.get("duration_turns",                        5))
-			var _e_growth:    float = float(mode_cfg.get("duration_growth_per_completion",       0.0))
-			var _e_max:       int   = int(mode_cfg.get("duration_max",                           9))
-			var _e_ws_base:   int   = int(mode_cfg.get("wave_size",                              2))
-			var _e_ws_growth: float = float(mode_cfg.get("wave_size_growth_per_completion",      0.0))
-			var _e_ws_max:    int   = int(mode_cfg.get("wave_size_max",                          4))
-			params["duration_turns"]       = clampi(_e_base + roundi(_e_growth * float(completion_index)), _e_base, _e_max)
-			params["wave_interval"]        = int(mode_cfg.get("wave_interval", 2))
-			params["wave_size"]            = clampi(_e_ws_base + roundi(_e_ws_growth * float(completion_index)), _e_ws_base, _e_ws_max)
-			params["wave_group"]           = str(mode_cfg.get("wave_group", ""))
-			params["wave_size_max"]        = _e_ws_max
-			params["wave_size_rising_step"] = int(mode_cfg.get("wave_size_rising_step", 0))
+			params["attack_count"]      = int(mode_cfg.get("attack_count",      3))
+			params["attack_rounds"]     = int(mode_cfg.get("attack_rounds",     2))
+			params["survive_rounds"]    = int(mode_cfg.get("survive_rounds",    2))
+			params["enemies_per_echo"]  = float(mode_cfg.get("enemies_per_echo", 1.0))
+			params["enemies_base"]      = float(mode_cfg.get("enemies_base",     1.0))
+			params["phase_fear_relief"] = int(mode_cfg.get("phase_fear_relief", 15))
+			params["wave_group"]        = str(mode_cfg.get("wave_group", ""))
+			_put_fight_rules(params, mode_cfg)
+		"purify_shrine":
+			# The rite. hold_rounds, its length, and shrine_max_hp come from RealmGrowthRules below.
+			params["rite_enabled"] = true
+			for key: String in ["contest_rounds_per_point", "wave_interval", "wave_pct", "wave_max",
+					"last_wave_delay", "last_wave_extra_min", "contested_morale_loss",
+					"drain_per_round", "morale_loss_per_round",
+					"start_distance", "enemies_held_per_echo", "line_start_distance"]:
+				params[key] = int(mode_cfg[key])
+			params["wave_group"]              = str(mode_cfg["wave_group"])
+			params["start_keeps_strong_units"] = bool(mode_cfg["start_keeps_strong_units"])
+			params["purify_clears_contest"]   = bool(mode_cfg["purify_clears_contest"])
+			params["anchor_starts_at_object"] = bool(mode_cfg["anchor_starts_at_shrine"])
+			# Rules shared with PROTECT (ProtectLineRules, CombatPressureService).
+			params["hold_line"]            = true
+			params["enemy_strikes_object"] = true
+			params["anchor_guards_object"] = bool(mode_cfg["anchor_guards_object"])
+			_put_fight_rules(params, mode_cfg)
 		"pursue":
 			var _w_base:   int   = int(mode_cfg.get("window_turns",                           8))
 			var _w_growth: float = float(mode_cfg.get("window_turns_growth_per_completion",   0.0))
@@ -1012,7 +1211,22 @@ static func resolve_objective_params(
 			params["directive_intent_weights"]  = mode_cfg.get("directive_intent_weights", {})
 		_:
 			return {}
+	if not growth.is_empty():
+		params.merge(RealmGrowthRulesScript.objective_params(
+			growth["cfg"], mode_key, int(growth["position"]), float(growth["t"])), true)
 	# Stage-level overrides applied last (non-empty only).
 	if not stage_params.is_empty():
 		params.merge(stage_params, true)  # true = overwrite existing keys
+	# ENDURE length follows from the phase keys, after any stage override.
+	if mode_key == "endure":
+		params["duration_turns"] = CombatRoundSpawnService.endure_total_rounds(params)
 	return params
+
+
+## The kill-all win rule and the arrival placement of RECOVER, PROTECT and ENDURE.
+## arrival_distance 0 selects the board-edge placement.
+static func _put_fight_rules(params: Dictionary, mode_cfg: Dictionary) -> void:
+	params["all_enemies_defeated_wins"] = bool(mode_cfg.get("all_enemies_defeated_wins", true))
+	params["arrival_distance"]          = int(mode_cfg.get("arrival_distance",        0))
+	params["arrival_spread_distance"]   = int(mode_cfg.get("arrival_spread_distance", 0))
+	params["arrival_spread_penalty"]    = int(mode_cfg.get("arrival_spread_penalty",  0))

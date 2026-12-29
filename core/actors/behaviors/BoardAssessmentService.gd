@@ -15,6 +15,10 @@ class_name BoardAssessmentService
 const LeadershipEmotionServiceScript = preload("res://core/combat/LeadershipEmotionService.gd")
 
 
+## The caution conditions that give no score bonus during a last stand.
+const LAST_STAND_IGNORED: Array[String] = ["own_hp_low", "own_hp_critical", "outnumbered", "last_echo_standing"]
+
+
 ## Read-only per-turn snapshot: HP ratio, ally/enemy counts, nearest-enemy distance, and
 ## which `situational_muls_cfg` conditions are active for this actor right now.
 ## `last_echo_standing` requires `dead_allies > 0` so an all-enemy fixture never fires it.
@@ -23,7 +27,8 @@ const LeadershipEmotionServiceScript = preload("res://core/combat/LeadershipEmot
 static func build_board_summary(
 	actor: Dictionary, all_actors: Array, _board_cfg: Dictionary,
 	expression_band: String = "nascent", resolution_mode: String = "",
-	objective_modes_cfg: Dictionary = {}, situational_muls_cfg: Dictionary = {}
+	objective_modes_cfg: Dictionary = {}, situational_muls_cfg: Dictionary = {},
+	last_stand: bool = false
 ) -> Dictionary:
 	var my_id:      String = str(actor.get("id", ""))
 	var my_faction: String = str(actor.get("faction", ""))
@@ -209,7 +214,8 @@ static func build_board_summary(
 		"living_enemies":    living_enemies,
 		"dead_allies":       dead_allies,
 		"actor_type":        actor_type,
-		"active_conditions": active,
+		"active_conditions": active.filter(func(c: String) -> bool:
+			return not (last_stand and c in LAST_STAND_IGNORED)),
 	}
 
 

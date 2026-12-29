@@ -12,8 +12,8 @@ extends RefCounted
 
 # Tags pin the seeded party. The arbiter picks the skill on these fixtures (selected is
 # asserted, so a tuning change that moves the pick fails loudly and needs a re-pin).
-const _MARK_TAGS: Dictionary = { 2: "scan0_2_rangers_mark", 3: "scan6_3_rangers_mark" }
-const _REVEAL_TAG: String = "scan6_3_seers_reveal"
+const _MARK_TAGS: Dictionary = { 2: "board0_2_rangers_mark", 3: "scan6_3_rangers_mark" }
+const _REVEAL_TAG: String = "scan3_3_seers_reveal"
 
 
 static func register(runner: CoreTestRunner) -> void:

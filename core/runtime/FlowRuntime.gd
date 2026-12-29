@@ -1572,6 +1572,7 @@ func _resolve_next_actor(t: int) -> void:
 	# terrain board_cfg, mode directive injection) moved to CombatTurnContextService. It is a
 	# pure builder — it writes nothing — so this call is a straight substitution for the 124
 	# lines that were here.
+	ProtectLineRules.refresh_anchor(ectx)
 	var _turn_ctx_built: Dictionary = _combat_turn_context_service().build_turn_context(
 		actor, ectx, balance, bdata, round, t)
 	var ctx: Dictionary = _turn_ctx_built["ctx"]
@@ -1705,7 +1706,7 @@ func _end_round(t: int) -> void:
 	# for its full read/write set, its placement rationale, and its defect notes.
 	#
 	# THE ORDER IS LOAD-BEARING and must not change:
-	#   SHRINE drain -> emotion tick -> RECOVER -> ENDURE -> GUIDE_SPIRIT -> PROTECT theft ->
+	#   SHRINE drain and rite count -> emotion tick -> RECOVER -> reinforcement -> ENDURE -> SHRINE wave -> GUIDE_SPIRIT -> PROTECT theft ->
 	#   PROTECT guard -> PURSUE contain -> reached enemies -> check_end_condition.
 	# The drain runs first because it can kill the shrine, which the end check must see, and
 	# because the emotion tick re-adjusts the morale it writes. PROTECT guard must follow PROTECT
@@ -1720,11 +1721,13 @@ func _end_round(t: int) -> void:
 	# decay, outnumber relief, witness-refuse, overwhelmed, no-damage streak).
 	_combat_round_emotion_service().apply_round_emotion_tick(ectx, round, leadership_expr_cfg, t)
 
-	# RECOVER (hold counter, one-time holder designation, interval reinforcement spawn), then the
-	# ENDURE wave spawn.
+	# RECOVER (hold counter, one-time holder designation), the RECOVER/PROTECT interval
+	# reinforcement spawn, then the ENDURE wave spawn and the shrine rite wave spawn.
 	var _spawn_service := _combat_round_spawn_service()
 	_spawn_service.apply_recover_round(ectx, round, t)
+	_spawn_service.apply_reinforcement_round(ectx, t)
 	_spawn_service.apply_endure_wave_spawn(ectx, t)
+	_spawn_service.apply_shrine_wave_spawn(ectx, t)
 
 	# The GUIDE_SPIRIT escort/skittish phase (barks, escort-started and destination-reached
 	# latches, the skittish should-move decision, the protect-hold counter, and the two
@@ -1787,10 +1790,21 @@ func _end_round(t: int) -> void:
 		combat_state["no_progress_streak"] = int(combat_state.get("no_progress_streak", 0)) + 1
 	StandoffService.record_round(ectx, _np_damage_this_round or _np_novel)
 
+	# Last stand. It stays until damage: the first step to a new cell resets the streak. In ENDURE the
+	# countdown resets the streak each round, so it cannot start there: the fight ends by its own clock.
+	var _ls_streak: int = int(ectx.stalemate_cfg.get("last_stand_streak", 0))
+	if _np_damage_this_round:
+		combat_state["last_stand"] = false
+	elif _ls_streak > 0 and not bool(combat_state.get("last_stand", false)) \
+			and int(combat_state["no_progress_streak"]) >= _ls_streak \
+			and (ectx.resolution_mode == EncounterResolutionModes.COMBAT
+				or ectx.resolution_mode == EncounterResolutionModes.ENDURE):
+		combat_state["last_stand"] = true
+		logger.info(t, "combat.last_stand", "Both sides must go forward", {"round": round})
+
 	# Check end condition — pass combat_state so RECOVER/PROTECT/ENDURE checks read
 	# round_counter, hold_counter, and objective_params.
-	# COMBAT and PURIFY_SHRINE omit combat_state in the old call but the 3-arg form is
-	# byte-identical for those modes (new branches are gated on their objective strings).
+	# COMBAT, and PURIFY_SHRINE without the rite, read nothing from it but the no-progress streak.
 	var end_check: Dictionary = CombatState.check_end_condition(ectx.actors, ectx.resolution_mode, combat_state)
 	if str(end_check.get("reason", "")) == "no_progress_forced_retreat":
 		logger.info(t, "combat.no_progress_forced_retreat", "Neither side dealt damage — forced retreat", {

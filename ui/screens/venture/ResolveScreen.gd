@@ -1187,6 +1187,7 @@ func _format_reason(reason: String) -> String:
 		"all_enemies_defeated": return "All enemies defeated"
 		"all_echoes_dead":      return "All echoes fell"
 		"shrine_destroyed":     return "Shrine Destroyed"
+		"rite_complete":        return "They purified the shrine."  # APPROVED (Jeff 2026-12-27)
 		"totem_taken":          return "The totem was taken."
 	return reason
 

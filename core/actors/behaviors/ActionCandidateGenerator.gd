@@ -410,9 +410,7 @@ static func append_legacy_purifier_candidate(
 	movement_context: Dictionary,
 	profile: Dictionary
 ) -> void:
-	if not context.get("is_purifier", false) \
-			or not context.get("shrine_alive", false) \
-			or int(actor.get("purify_cooldown", 0)) != 0:
+	if not ShrineService.purify_ready(context, actor):
 		return
 	var my_pos: Dictionary = actor.get("grid_pos", {}) as Dictionary
 	for actor_value: Variant in all_actors:
