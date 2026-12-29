@@ -92,10 +92,12 @@ static func get_or_create(realm_id: String, ctx: FlowContext, t: int, cfg_overri
 
 	# Determine run_count (0 for new, old+1 for re-run)
 	var run_count := 0
+	var old_position := -1
 	if save_realms.has(realm_id):
 		var old_v: Variant = save_realms[realm_id]
 		var old: Dictionary = old_v if old_v is Dictionary else {}
 		run_count = int(old.get("run_count", 0)) + 1
+		old_position = int(old.get("difficulty_position", -1))
 
 	# Derive deterministic realm seed (unique per run_count)
 	var seed_path := seed_namespace + ".run." + str(run_count)
@@ -120,7 +122,8 @@ static func get_or_create(realm_id: String, ctx: FlowContext, t: int, cfg_overri
 		run_count
 	)
 	# Before the model is stored, and never again: the position of a Realm in progress must not move.
-	model["difficulty_position"] = compute_position(save_realms, realm_id)
+	# A replay keeps the position of the first entry.
+	model["difficulty_position"] = old_position if old_position >= 0 else compute_position(save_realms, realm_id)
 
 	# Generate deterministic stages and wire them into the model
 	# V2-STAGE-001/002: pass explore_cfg + stages_cfg for map and objective pool config

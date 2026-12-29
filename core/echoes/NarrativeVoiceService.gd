@@ -225,7 +225,7 @@ func _select_travel_bark(explore_map: Dictionary, t: int, logger_ref: Structured
 	if echo.is_empty():
 		return
 	var arch    := str(echo.get("archetype_birth", "loyal"))
-	var calling := str(echo.get("calling_origin", ""))
+	var calling := CallingService.effective_calling(echo)
 	var band    := MaturityExpressionService.get_expression_band_for_echo(echo, ConfigService.get_maturity_expression_band_by_standing(config_service))
 	var vk: int = posmod(t + str(echo.get("id", "")).hash(), 997)
 	var line := ShoutBank.get_expression_shout("journey.travel", arch, band, calling, vk)
@@ -418,7 +418,7 @@ func _voice_urgency_score(actor: Dictionary) -> int:
 ## roster: save-data Array (mutated in place).
 func select_sanctum_bark_for_actor_and_write(actor: Dictionary, context_key: String, t: int, roster: Array) -> void:
 	var arch    := str(actor.get("archetype_birth", "loyal"))
-	var calling := str(actor.get("calling_origin", ""))
+	var calling := CallingService.effective_calling(actor)
 	var band    := str(actor.get("expression_band", "nascent"))
 	var vk: int = (t + str(actor.get("id", "")).hash()) % 997
 	var line    := ShoutBank.get_expression_shout(context_key, arch, band, calling, vk)
@@ -438,7 +438,7 @@ func select_sanctum_bark_for_actor_and_write(actor: Dictionary, context_key: Str
 ## roster: save-data Array (mutated in place).
 func select_sanctum_bark_for_echo_data_and_write(echo_data: Dictionary, context_key: String, t: int, roster: Array) -> void:
 	var arch    := str(echo_data.get("archetype_birth", "loyal"))
-	var calling := str(echo_data.get("calling_origin", ""))
+	var calling := CallingService.effective_calling(echo_data)
 	var band    := MaturityExpressionService.get_expression_band_for_echo(echo_data, ConfigService.get_maturity_expression_band_by_standing(config_service))
 	var vk: int = (t + str(echo_data.get("id", "")).hash()) % 997
 	var line    := ShoutBank.get_expression_shout(context_key, arch, band, calling, vk)

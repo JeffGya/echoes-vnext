@@ -145,6 +145,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("expr/derive_expression_no_new_save_fields",             Callable(MaturityExpressionTests, "_t_derive_expression_no_new_save_fields"))
 	runner.register_test("expr/composure_separates_structural_and_situational_fear", Callable(MaturityExpressionTests, "_t_composure_separates_structural_and_situational_fear"))
 	runner.register_test("expr/judgment_rises_with_standing",                     Callable(MaturityExpressionTests, "_t_judgment_rises_with_standing"))
+	runner.register_test("expr/judgment_holds_at_new_standing",                    Callable(MaturityExpressionTests, "_t_judgment_holds_at_new_standing"))
 	# V2-PROG-012 Phase 1 review-fix — structural_dread must lower composure's CEILING
 	runner.register_test("expr/composure_ceiling_never_floors_at_high_fear_base",  Callable(MaturityExpressionTests, "_t_composure_ceiling_never_floors_at_high_fear_base"))
 	# V2-PROG-012 Phase 1 review-fix — trait_balance must read courage/wisdom/faith, not faith alone
@@ -1098,6 +1099,32 @@ static func _t_composure_separates_structural_and_situational_fear() -> Dictiona
 		return { "ok": false, "error": "Composure identical (%.4f) for fear_base=2 vs fear_base=20 at same fear_current=40" % composure_low }
 	if composure_low <= composure_high:
 		return { "ok": false, "error": "Expected lower fear_base (2) to yield HIGHER composure than higher fear_base (20); got low=%.4f high=%.4f" % [composure_low, composure_high] }
+	return { "ok": true }
+
+
+# Balance core: progress = (Standing - 1 + Steps done / 5) / 8, so Judgment and Legibility never
+# fall at a new Standing, where the experience total starts again.
+static func _t_judgment_holds_at_new_standing() -> Dictionary:
+	for row: Array in [[1, 1, 0.0], [3, 5, 0.35], [4, 1, 0.375], [9, 1, 1.0]]:
+		var got: float = MaturityExpressionService._progress({ "rank": row[0], "level": row[1] }, 5, 9)
+		if not is_equal_approx(got, row[2]):
+			return { "ok": false, "error": "progress %s gave %f" % [str(row), got] }
+	var bdata: Dictionary = (func() -> Dictionary:
+		var cs := ConfigService.new()
+		cs.load_balance()
+		return cs.get_balance().get("data", {})).call()
+	var ctx_inputs: Dictionary = { "level_thresholds": bdata["progression"]["level_thresholds"] }
+	var results: Array = []
+	for at: Array in [[3, 5, 1500], [4, 1, 0]]:
+		var echo := ActorTests._make_test_echo("echo_jh", "Judgment Hold")
+		echo["rank"] = at[0]
+		echo["level"] = at[1]
+		echo["xp_total"] = at[2]
+		results.append(MaturityExpressionService.derive_expression(EchoActor.from_echo(echo), ctx_inputs,
+			bdata["maturity_expression"]))
+	for key: String in ["judgment", "legibility"]:
+		if float(results[1][key]) < float(results[0][key]):
+			return { "ok": false, "error": "%s fell at a new Standing: %f to %f" % [key, results[0][key], results[1][key]] }
 	return { "ok": true }
 
 

@@ -118,7 +118,7 @@ static func build_board_summary(
 			if sa.get("is_dead", false): continue
 			if str(sa.get("id", "")) == my_id: continue
 			if str(sa.get("faction", "")) == my_faction \
-					and str(sa.get("calling_origin", "")) == "okomfo":
+					and CallingService.effective_calling(sa) == "okomfo":
 				var sa_pos: Dictionary = sa.get("grid_pos", {})
 				if not sa_pos.is_empty() and GridService.chebyshev_distance(my_pos, sa_pos) <= 3:
 					active.append("seer_directive_aura")

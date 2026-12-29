@@ -271,7 +271,7 @@ func advance_turn(context: Dictionary, logger: StructuredLogger, t: int) -> Dict
 		_bark_context = "combat_refuse"
 		_bark_tier = _expression_band
 		_bark_line = ShoutBank.get_expression_shout("combat_refuse", arch_r, _expression_band,
-			str(_actor.get("calling_origin", "")), vk_r)
+			CallingService.effective_calling(_actor), vk_r)
 		if _bark_line.is_empty():
 			_bark_line = ShoutBank.get_shout("combat_refuse", arch_r, ShoutBank.get_tier(
 				int(_actor.get("traits", {}).get("courage", 50)),
@@ -582,7 +582,7 @@ func advance_turn(context: Dictionary, logger: StructuredLogger, t: int) -> Dict
 		or bool((_actor.get("emotion", {}) as Dictionary).get("_resilience_fired", false))
 	var action_type: String = str(intent.get("action_type", ""))
 	var arch: String = str(_actor.get("archetype_birth", ""))
-	var calling: String = str(_actor.get("calling_origin", ""))
+	var calling: String = CallingService.effective_calling(_actor)
 	# V2-VOICE-001: deterministic variation key — no RNG, same inputs → same line
 	var variation_key: int = (t + str(_actor.get("id", "")).hash()) % 997
 	# V2-PROG-012 Phase 11 playtest fix: config-driven divergence bark cooldown
@@ -696,7 +696,7 @@ func _compute_identity_fear_spike(intent: Dictionary, rank_strength: float, expr
 	var spike_max: int            = int(recovery_cfg.get("active_spike_max", 12))
 
 	var action_type: String       = str(intent.get("action_type", ""))
-	var calling_origin: String    = str(_actor.get("calling_origin", "uncalled"))
+	var calling_origin: String    = CallingService.effective_calling(_actor)
 	var dominant_vector: String   = str(_actor.get("dominant_vector", ""))
 
 	# Calling alignment — base weight in intent_weights_by_calling_origin
@@ -940,7 +940,7 @@ func finalize_combat_bark(is_kill: bool, variation_key: int) -> void:
 	if _bark_context in _TIER1:
 		return
 	var arch: String = str(_actor.get("archetype_birth", ""))
-	var calling: String = str(_actor.get("calling_origin", ""))
+	var calling: String = CallingService.effective_calling(_actor)
 	_bark_context = "combat_ko"
 	_bark_tier    = _expression_band
 	var line := ShoutBank.get_expression_shout("combat_ko", arch, _expression_band, calling, variation_key)
@@ -1001,7 +1001,7 @@ func _check_reactive_bark(context: Dictionary, variation_key: int) -> void:
 			continue
 		# Qualifying event — fire rally_ally reaction
 		var arch: String    = str(_actor.get("archetype_birth", ""))
-		var calling: String = str(_actor.get("calling_origin", ""))
+		var calling: String = CallingService.effective_calling(_actor)
 		var line := ShoutBank.get_expression_shout("combat_rally_ally", arch, _expression_band, calling, variation_key)
 		if not line.is_empty() and line != ShoutBank._FALLBACK:
 			_bark_context     = "combat_rally_ally"
@@ -1163,7 +1163,7 @@ func _get_most_feared_ally(allies: Array) -> Dictionary:
 func _update_passive_state(intent: Dictionary, context: Dictionary, t: int,
 		actual_moved_override: Variant = null, logger: StructuredLogger = null) -> void:
 	var action: String         = str(intent.get("action_type", ""))
-	var calling_origin: String = str(_actor.get("calling_origin", ""))
+	var calling_origin: String = CallingService.effective_calling(_actor)
 	var moved: bool = bool(actual_moved_override) if actual_moved_override != null \
 		else (action == "actor.move" or action == "actor.withdraw")
 

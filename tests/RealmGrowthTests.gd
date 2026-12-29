@@ -12,7 +12,7 @@ const Rules = preload("res://core/combat/RealmGrowthRules.gd")
 static func register(runner: CoreTestRunner) -> void:
 	for name: String in [
 		"position_counts_finished_realms", "position_stored_at_creation", "position_survives_save",
-		"position_absent_is_computed_not_written", "enemy_level_table", "party_never_changes_enemies",
+		"position_absent_is_computed_not_written", "replay_keeps_position", "enemy_level_table", "party_never_changes_enemies",
 		"enemy_strength_table", "number_factor_table", "specials_are_paid_in_strength", "health_draw", "later_arrivals_have_start_level", "quarry_keeps_level",
 		"enemy_count_by_stage_share", "enemy_count_follows_party", "ally_is_not_counted",
 		"one_addition_at_two_enemies", "seven_enemies_have_start_cells", "objective_values", "objective_stage_override_wins",
@@ -160,6 +160,20 @@ static func _t_position_absent_is_computed_not_written() -> Dictionary:
 	_eq(errors, "old model", RealmService.difficulty_position(model, realms), 2)
 	_eq(errors, "save data", realms, before)
 	_eq(errors, "old model is valid", RealmModel.validate(model), true)
+	return _result(errors)
+
+
+static func _t_replay_keeps_position() -> Dictionary:
+	var errors: Array = []
+	var ctx := _ctx({})
+	var model := RealmService.get_or_create("realm.01", ctx, 1)
+	_eq(errors, "first entry", model.get("difficulty_position"), 1)
+	model["status"] = "completed"
+	model["is_completed"] = true
+	ctx.save_data["realms"]["realm.02"] = _run(true)
+	ctx.save_data["realms"]["realm.03"] = _run(true)
+	var replay := RealmService.get_or_create("realm.01", ctx, 2)
+	_eq(errors, "replay", [replay.get("run_count"), replay.get("difficulty_position")], [1, 1])
 	return _result(errors)
 
 

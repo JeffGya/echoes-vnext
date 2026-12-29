@@ -1887,7 +1887,7 @@ func _score(
 	var calling_mul: float = 1.0
 	if expression_band == "grounded" or expression_band == "whole":
 		var actor_type_str: String = str(actor.get("actor_type", "echo"))
-		var calling_str: String = str(actor.get("calling_origin", "uncalled"))
+		var calling_str: String = CallingService.effective_calling(actor)
 		if actor_type_str == "echo":
 			var press_threshold: float = float(_cfg_get("press_hp_threshold") if _cfg.has("press_hp_threshold") \
 				else 0.5)
