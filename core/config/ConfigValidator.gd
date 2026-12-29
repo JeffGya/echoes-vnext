@@ -275,22 +275,15 @@ static func validate_realm_growth(block: Variant, logger: StructuredLogger = nul
 		out.append("combat.realm_growth is not a Dictionary")
 	else:
 		var cfg: Dictionary = block
-		for key: String in ["level_step_tenths", "level_offset_tenths", "stage_level_gain", "replay_level_max"]:
+		for key: String in ["level_per_position", "level_bonus", "stage_level_gain"]:
+			if not _is_finite_num(cfg.get(key, null)) or float(cfg[key]) < 0.0:
+				out.append("realm_growth.%s is missing or not a number of 0 or more" % key)
+		for key: String in ["level_bonus_position", "replay_level_max"]:
 			if not _is_whole(cfg.get(key, null)) or float(cfg[key]) < 0.0:
 				out.append("realm_growth.%s is missing or not a whole number of 0 or more" % key)
-		for key: String in ["party_low_gap", "party_high_gap"]:
-			if not _is_finite_num(cfg.get(key, null)) or float(cfg[key]) <= 0.0:
-				out.append("realm_growth.%s is missing or not a number above 0" % key)
 		for key: String in ["count_mid_share", "count_late_share"]:
 			if not _is_finite_num(cfg.get(key, null)) or float(cfg[key]) < 0.0 or float(cfg[key]) > 1.0:
 				out.append("realm_growth.%s is missing or not a number from 0 to 1" % key)
-		# [key, lowest, highest]
-		for rule: Array in [["party_standing_norm", 1, 10], ["calling_offset_by_position", 0, 2]]:
-			var row_v: Variant = cfg.get(rule[0], null)
-			if not (row_v is Array) or (row_v as Array).size() != GROWTH_POSITIONS \
-					or not (row_v as Array).all(func(v: Variant) -> bool:
-						return _is_whole(v) and int(v) >= rule[1] and int(v) <= rule[2]):
-				out.append("realm_growth.%s is not %d whole numbers from %d to %d" % [rule[0], GROWTH_POSITIONS, rule[1], rule[2]])
 		# Optional: absent = true.
 		if not cfg.get("guide_spirit_growth", true) is bool:
 			out.append("realm_growth.guide_spirit_growth is not true or false")
@@ -305,6 +298,14 @@ static func validate_realm_growth(block: Variant, logger: StructuredLogger = nul
 					var value: Variant = (ratio_v as Dictionary).get(rule[0], null)
 					if not _is_whole(value) or int(value) < rule[1]:
 						out.append("realm_growth.party_enemy_ratio.%s is missing or not a whole number of %d or more" % rule)
+				var weights_v: Variant = (ratio_v as Dictionary).get("weights", null)
+				for key: String in ["normal", "last"]:
+					if not weights_v is Dictionary or not _is_finite_num(weights_v.get(key, null)) or float(weights_v[key]) <= 0.0:
+						out.append("realm_growth.party_enemy_ratio.weights.%s is missing or not a number above 0" % key)
+				for key: String in ["factor_min", "factor_max"]:
+					var factor: Variant = (ratio_v as Dictionary).get(key, null)
+					if not _is_finite_num(factor) or float(factor) <= 0.0:
+						out.append("realm_growth.party_enemy_ratio.%s is missing or not a number above 0" % key)
 		_check_enemy_force(cfg, out)
 		var objectives_v: Variant = cfg.get("objectives", null)
 		if not objectives_v is Dictionary:
@@ -375,6 +376,39 @@ static func _check_enemy_force(cfg: Dictionary, out: Array) -> void:
 				or not (forms_v as Array).all(func(row: Variant) -> bool:
 					return row is Array and not (row as Array).is_empty() and (row as Array).all(is_share)):
 			out.append("%s.forms is not %d lists of numbers from 0 to 1" % [name, GROWTH_POSITIONS])
+
+
+# data.combat.enemy_strength (EnemyStrengthRules). One problem string per broken rule; [] = valid.
+static func validate_enemy_strength(block: Variant, logger: StructuredLogger = null, t: int = -1) -> Array:
+	var out: Array = []
+	if not block is Dictionary:
+		out.append("combat.enemy_strength is missing or not a Dictionary")
+	else:
+		var cfg: Dictionary = block
+		for key: String in ["health", "attack", "attack_constant", "speed_base", "levels_per_standing", "levels_per_speed"]:
+			if not _is_finite_num(cfg.get(key, null)) or float(cfg[key]) <= 0.0:
+				out.append("enemy_strength.%s is missing or not a number above 0" % key)
+		for key: String in ["attack_slope", "defence", "defence_per_level", "health_spread"]:
+			if not _is_finite_num(cfg.get(key, null)) or float(cfg[key]) < 0.0:
+				out.append("enemy_strength.%s is missing or not a number of 0 or more" % key)
+		if _is_finite_num(cfg.get("health_spread", null)) and float(cfg["health_spread"]) >= 1.0:
+			out.append("enemy_strength.health_spread is not below 1")
+		var types_v: Variant = cfg.get("types", null)
+		if not types_v is Dictionary:
+			out.append("enemy_strength.types is missing or not a Dictionary")
+		else:
+			for name in types_v:
+				if not types_v[name] is Dictionary:
+					out.append("enemy_strength.types.%s is not a Dictionary" % str(name))
+					continue
+				for key in types_v[name]:
+					var value: Variant = types_v[name][key]
+					if not ["health_mul", "attack_mul", "defence_add", "speed_base"].has(key) \
+							or not _is_finite_num(value) or float(value) < 0.0:
+						out.append("enemy_strength.types.%s.%s is unknown or not a number of 0 or more" % [str(name), str(key)])
+	for p in out:
+		_fail(logger, t, "balance.combat.enemy_strength", p)
+	return out
 
 
 # data.inventory finds keys (FindsRules). Returns one problem string per broken rule; [] = valid.

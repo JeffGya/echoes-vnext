@@ -3,7 +3,7 @@
 ## for a Realm position (1 to 10, "your nth Realm") and the stage share t (0 = first stage, 1 = last).
 ## `cfg` is balance.json data.combat.realm_growth, checked by ConfigValidator.validate_realm_growth at load.
 ## The caller keeps position 0 (opening Realm, keeper intro, no Realm) and an absent block away from here.
-## No RNG, no config reads, no save reads except average_standing().
+## No RNG, no config reads, no save reads.
 
 class_name RealmGrowthRules
 extends RefCounted
@@ -15,49 +15,26 @@ static func stage_share(stage_index: int, stage_count: int) -> float:
 	return clampf(float(stage_index) / float(stage_count - 1), 0.0, 1.0)
 
 
-## Mean Standing (`rank`) of the active party, benched Echoes included. 0.0 = no such Echo.
-static func average_standing(save_data: Dictionary) -> float:
-	var sanctum: Dictionary = save_data.get("sanctum", {})
-	var party_ids: Array = sanctum.get("active_party_ids", [])
-	var total := 0
-	var count := 0
-	for echo in sanctum.get("roster", []):
-		if echo.get("id", "") in party_ids:
-			total += int(echo.get("rank", 1))
-			count += 1
-	return float(total) / float(count) if count > 0 else 0.0
-
-
-## The level of every enemy in the fight, with each term: { level, base, stage, replay, house, calling }.
-static func enemy_level(cfg: Dictionary, position: int, t: float, run_count: int, standing: float) -> Dictionary:
-	var i := position - 1
-	var base: int = 1 + (int(cfg["level_step_tenths"]) * i + int(cfg["level_offset_tenths"])) / 10
-	var stage := roundi(float(cfg["stage_level_gain"]) * t)
+## The level of every enemy in the fight, with each term: { level, base, stage, replay }. A broken
+## number; it follows the Realm only, never the party.
+static func enemy_level(cfg: Dictionary, position: int, t: float, run_count: int) -> Dictionary:
+	var base: float = 1.0 + float(cfg["level_per_position"]) * float(position - 1)
+	if position >= int(cfg["level_bonus_position"]):
+		base += float(cfg["level_bonus"])
+	var stage: float = float(cfg["stage_level_gain"]) * t
 	var replay := clampi(run_count, 0, int(cfg["replay_level_max"]))
-	var house := 0
-	var norm := float(value_at(cfg["party_standing_norm"], i))
-	if standing > 0.0:
-		if standing <= norm - float(cfg["party_low_gap"]):
-			house = -1
-		elif standing >= norm + float(cfg["party_high_gap"]):
-			house = 1
-	var calling := int(value_at(cfg["calling_offset_by_position"], i))
-	return {
-		"level": maxi(1, base + stage + replay + house + calling),
-		"base": base, "stage": stage, "replay": replay, "house": house, "calling": calling,
-	}
+	return { "level": base + stage + replay, "base": base, "stage": stage, "replay": replay }
 
 
 ## Enemies at the fight start, before the ambush share. `spawn_cfg` is data.combat.enemy_spawn_config.
 ## `party` = the player's own Echoes in the fight (no ally, spirit or structure). With
-## cfg.party_enemy_ratio the count follows it: party times a percentage, rounded half up, 1 to `max`.
-## Without that block the count comes from spawn_cfg and the mid and late stage bonus.
-static func enemy_count(cfg: Dictionary, spawn_cfg: Dictionary, position: int, t: float, party: int) -> int:
+## cfg.party_enemy_ratio the count follows it: party times a percentage times the weight of the fight,
+## rounded half up, 1 to `max`. Without that block the count comes from spawn_cfg and the mid and late
+## stage bonus.
+static func enemy_count(cfg: Dictionary, spawn_cfg: Dictionary, position: int, t: float, party: int,
+		weight: float = 1.0) -> int:
 	if cfg.has("party_enemy_ratio"):
-		var ratio: Dictionary = cfg["party_enemy_ratio"]
-		var pct: int = int(ratio["base_pct"]) + roundi(float(ratio["stage_pct"]) * t) \
-			+ int(ratio["position_pct"]) * (position - 1)
-		return clampi((party * pct + 50) / 100, 1, int(ratio["max"]))
+		return clampi(roundi(exact_count(cfg, position, t, party, weight)), 1, int(cfg["party_enemy_ratio"]["max"]))
 	var count := int(spawn_cfg.get("base_count_by_completion_index", {}).get(
 		str(mini(position, 2)), spawn_cfg.get("default_base_count", 1)))
 	if t >= float(cfg["count_mid_share"]):
@@ -65,6 +42,25 @@ static func enemy_count(cfg: Dictionary, spawn_cfg: Dictionary, position: int, t
 	if t >= float(cfg["count_late_share"]):
 		count += int(spawn_cfg.get("late_count_bonus", 1))
 	return mini(count, int(spawn_cfg.get("max_count", 4)))
+
+
+## The enemy count before rounding, at most `max`. Needs cfg.party_enemy_ratio.
+static func exact_count(cfg: Dictionary, position: int, t: float, party: int, weight: float) -> float:
+	var ratio: Dictionary = cfg["party_enemy_ratio"]
+	var pct: int = int(ratio["base_pct"]) + roundi(float(ratio["stage_pct"]) * t) \
+		+ int(ratio["position_pct"]) * (position - 1)
+	return minf(float(ratio["max"]), float(party * pct) * weight / 100.0)
+
+
+## Factor on health and attack of every enemy, so that the rounded count keeps the strength of the
+## exact one. 1.0 without cfg.party_enemy_ratio.
+static func number_factor(cfg: Dictionary, position: int, t: float, party: int, weight: float) -> float:
+	if not cfg.has("party_enemy_ratio"):
+		return 1.0
+	var ratio: Dictionary = cfg["party_enemy_ratio"]
+	var exact := exact_count(cfg, position, t, party, weight)
+	return clampf(exact / float(clampi(roundi(exact), 1, int(ratio["max"]))),
+		float(ratio["factor_min"]), float(ratio["factor_max"]))
 
 
 ## The objective_params that grow with the Realm, to lay over the objective_modes values.

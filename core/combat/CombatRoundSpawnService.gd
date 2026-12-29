@@ -245,7 +245,7 @@ func apply_reinforcement_round(ectx: EncounterContext, t: int) -> void:
 	if reinforcement_due(_rec_round, _rec_obj2, _rec_reinf_count):
 		# actor_cfg matching FlowEncounterState.enter() shape — now via the single owner,
 		# ConfigService.get_enemy_actor_cfg(). Same two keys; {} when config_service is null.
-		var _ri_actor_cfg: Dictionary = ConfigService.get_enemy_actor_cfg(flow_ctx.config_service)
+		var _ri_actor_cfg: Dictionary = _enemy_actor_cfg(ectx)
 		var _ri_actors_json: Dictionary = {}
 		if flow_ctx.config_service != null:
 			_ri_actors_json = flow_ctx.config_service.get_actors()
@@ -271,7 +271,9 @@ func apply_reinforcement_round(ectx: EncounterContext, t: int) -> void:
 				"id":      "recover_reinf_%d_%d" % [_rec_round, _ri_built],
 				"name":   str(_ri_tmpl.get("name", _ri_template_id)),
 				"type":   _ri_type_key,
-				"level":  int(_rec_obj2.get("enemy_level", 1)),
+				"level":  roundi(float(_rec_obj2.get("enemy_level", 1))),
+				"strength_level": float(_rec_obj2.get("enemy_level", 1)),
+				"by_strength": true,
 				"faction": "enemy",
 			}
 			_ri_new_actors.append(EnemyActor.from_definition(_ri_defn, t, _ri_actor_cfg))
@@ -390,7 +392,7 @@ static func shrine_schedule(params: Dictionary, normal: int, last: int) -> Array
 ## A non-empty units[n] (an EnemyForceService unit) replaces the group member n.
 func spawn_endure_arrival(ectx: EncounterContext, params: Dictionary, round_no: int,
 		count: int, t: int, units: Array = []) -> Array:
-	var actor_cfg: Dictionary = ConfigService.get_enemy_actor_cfg(flow_ctx.config_service)
+	var actor_cfg: Dictionary = _enemy_actor_cfg(ectx)
 	var actors_json: Dictionary = {}
 	if flow_ctx.config_service != null:
 		actors_json = flow_ctx.config_service.get_actors()
@@ -425,7 +427,9 @@ func spawn_endure_arrival(ectx: EncounterContext, params: Dictionary, round_no: 
 			"id":      id,
 			"name":    str(template.get("name", template_id)),
 			"type":    template_id.trim_prefix("enemy."),
-			"level":   int(params.get("enemy_level", 1)),
+			"level":   roundi(float(params.get("enemy_level", 1))),
+			"strength_level": float(params.get("enemy_level", 1)),
+			"by_strength": true,
 			"faction": "enemy",
 		}, t, actor_cfg))
 	var placed: Array = _place_enemy_spawns(ectx, new_actors)
@@ -433,9 +437,17 @@ func spawn_endure_arrival(ectx: EncounterContext, params: Dictionary, round_no: 
 	return placed
 
 
+## The enemy actor config with what the health draw of this fight needs.
+func _enemy_actor_cfg(ectx: EncounterContext) -> Dictionary:
+	var cfg: Dictionary = ConfigService.get_enemy_actor_cfg(flow_ctx.config_service)
+	cfg["campaign_seed"] = flow_ctx.campaign_seed
+	cfg["encounter_id"] = ectx.encounter_id
+	return cfg
+
+
 ## The composed units of one ENDURE arrival: `count` entries, {} = the plain group member.
 ## objective_params.strong_units holds the last attack only, strong units first, so they come in its
-## first half; the second half holds the plain enemies that pay or receive levels.
+## first half; the second half holds the plain enemies.
 static func endure_units(params: Dictionary, arrival: Dictionary) -> Array:
 	var count: int = int(arrival["count"])
 	var out: Array = []

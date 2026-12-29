@@ -306,12 +306,12 @@ static func _t_strong_units() -> Dictionary:
 		service.apply_shrine_wave_spawn(ectx, 0)
 		var normal: Array = ectx.actors.slice(before)
 		error += T._differs("normal wave", normal.map(func(a: Dictionary) -> Array: return [a["name"], a["level"]]),
-			range(3).map(func(_n: int) -> Array: return ["Dust Wanderer", int(params["enemy_level"])]))
+			range(3).map(func(_n: int) -> Array: return ["Dust Wanderer", roundi(params["enemy_level"])]))
 		ectx.combat_state["round_counter"] = int(params["arrivals"].back()["round"])
 		before = ectx.actors.size()
 		service.apply_shrine_wave_spawn(ectx, 0)
 		var last: Array = ectx.actors.slice(before)
-		error += T._differs("last wave levels", G._enemy_levels(last), params["strong_units"].map(func(u: Dictionary) -> int: return u["level"]))
+		error += T._differs("last wave levels", G._enemy_levels(last), params["strong_units"].map(func(u: Dictionary) -> int: return roundi(u["level"])))
 		if not last.any(func(a: Dictionary) -> bool: return a["name"] == "Vale Brute"):
 			error += "the last wave has no Brute, key %s. " % keeps
 	return T._verdict(error)

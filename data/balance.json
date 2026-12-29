@@ -477,6 +477,7 @@
 				"probe_stop_rate_ceiling": 0.25,
 				"probe_min_eligible_turns": 8
 			},
+			"non_enemy_level_bonus": { "_comment": "Per level above 1, for actors that are not enemies of a fight (ally, spirit, quarry).", "max_hp": 5, "atk": 1, "def": 0 },
 			"enemy_types": {
 				"_comment": "Per-type trait values — fed to DerivedStatService using the same birth_stats formula as echoes. Add new types here; no GDScript changes needed.",
 				"guardian": {
@@ -2269,21 +2270,36 @@
 				"protect_duration_bonus": 1,
 				"endure_wave_bonus": 1
 			},
+			"enemy_strength": {
+				"_comment": "Strength of every enemy of a fight (EnemyStrengthRules, balance core point 7). G = the Echo growth (summoning.birth_stats) at Standing 1 + (level - 1) / levels_per_standing. Health = health * G. Attack = attack * G * (attack_constant + attack_slope * G) / (attack_constant + attack_slope). Defence = defence + defence_per_level * (level - 1). Speed = speed_base + (level - 1) / levels_per_speed; agility does not grow. Each enemy has 1 - health_spread to 1 + health_spread of its health. types: a special enemy at full form, against a basic one; the other enemies of its group pay for it.",
+				"health": 76.0,
+				"attack": 12.0,
+				"attack_constant": 25.0,
+				"attack_slope": 8.5,
+				"defence": 5.0,
+				"defence_per_level": 0.2,
+				"speed_base": 6.0,
+				"levels_per_standing": 3.0,
+				"levels_per_speed": 3.0,
+				"health_spread": 0.08,
+				"types": {
+					"vale_brute": { "health_mul": 1.10, "attack_mul": 1.60, "defence_add": 1.0, "speed_base": 5.0 },
+					"hollow_golem": { "health_mul": 1.17, "attack_mul": 2.10, "defence_add": 3.0, "speed_base": 4.0 },
+					"ashen_wraith": { "speed_base": 8.0 }
+				}
+			},
 			"realm_growth": {
-				"_comment": "Growth by Realm position (1 to 10 = the player's nth Realm, in any order). Read by RealmGrowthRules and EnemyForceService. Remove the block to switch growth off. Levels: 1 + (level_step_tenths * (position - 1) + level_offset_tenths) / 10, plus stage_level_gain at the last stage, replay, party Standing and Calling terms. Strength budget of a fight in points (1 point = 1 level on 1 enemy): max(min_points, strong_share * enemies * full_type_points). A strong enemy costs form * price; form 0 = base_template, 1 = the full type. kind units = every fight, last_stage = one fight in the last stage, paid by the earlier stages. guest = later Realms may borrow the type. party_enemy_ratio: enemies = the player's Echoes in the fight * (base_pct + stage_pct * stage share + position_pct * (position - 1)) percent, rounded half up, 1 to max; without it the count comes from enemy_spawn_config with count_mid_share and count_late_share. Arrays have one entry per position.",
-				"level_step_tenths": 14,
-				"level_offset_tenths": 2,
-				"stage_level_gain": 2,
-				"replay_level_max": 2,
-				"party_standing_norm": [1, 1, 2, 2, 3, 3, 4, 4, 5, 6],
-				"party_low_gap": 1,
-				"party_high_gap": 2,
-				"calling_offset_by_position": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+				"_comment": "Growth by Realm position (1 to 10 = the player's nth Realm, in any order). Read by RealmGrowthRules and EnemyForceService. Remove the block to switch growth off. Levels (a broken number, 3 = one Standing): 1 + level_per_position * (position - 1), plus level_bonus from level_bonus_position on, plus stage_level_gain * stage share, plus replay. Enemies never follow the party. Budget of a fight, used only to choose the form of a guest: max(min_points, strong_share * enemies * full_type_points). A strong enemy costs form * price; form 0 = base_template, 1 = the full type. kind units = every fight, last_stage = one fight in the last stage, paid in the same fight (enemy_strength). guest = later Realms may borrow the type. party_enemy_ratio: enemies = the player's Echoes in the fight * (base_pct + stage_pct * stage share + position_pct * (position - 1)) percent * the weight of the fight, at most max, rounded half up, at least 1; health and attack of the start group are then multiplied by exact / rounded, factor_min to factor_max; without it the count comes from enemy_spawn_config with count_mid_share and count_late_share. Arrays have one entry per position.",
+				"level_per_position": 1.5,
+				"level_bonus": 0.5,
+				"level_bonus_position": 10,
+				"stage_level_gain": 1.5,
+				"replay_level_max": 0,
 				"count_mid_share": 0.5,
 				"count_late_share": 0.75,
 				"_guide_spirit_growth_comment": "false = a GUIDE_SPIRIT fight keeps the enemy_spawn_config count, its spawn group and level 1, until the new Escort rules are built. true or absent = it gets the growth level, count and force.",
 				"guide_spirit_growth": false,
-				"party_enemy_ratio": { "base_pct": 80, "stage_pct": 25, "position_pct": 3, "max": 7 },
+				"party_enemy_ratio": { "weights": { "light": 0.5, "normal": 0.75, "hard": 1.0, "last": 1.0 }, "factor_min": 0.75, "factor_max": 1.35, "base_pct": 80, "stage_pct": 25, "position_pct": 3, "max": 7 },
 				"strong_share": [0, 0.10, 0.10, 0.15, 0.25, 0.25, 0.30, 0.30, 0.35, 0.50],
 				"full_type_points": 8,
 				"min_points": 3,

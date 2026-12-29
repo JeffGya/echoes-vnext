@@ -12,13 +12,13 @@ const Rules = preload("res://core/combat/RealmGrowthRules.gd")
 static func register(runner: CoreTestRunner) -> void:
 	for name: String in [
 		"position_counts_finished_realms", "position_stored_at_creation", "position_survives_save",
-		"position_absent_is_computed_not_written", "enemy_level_table", "house_replay_and_calling_terms",
-		"standing_ignores_calling_and_step", "later_arrivals_have_start_level", "quarry_keeps_level",
+		"position_absent_is_computed_not_written", "enemy_level_table", "party_never_changes_enemies",
+		"enemy_strength_table", "number_factor_table", "specials_are_paid_in_strength", "health_draw", "later_arrivals_have_start_level", "quarry_keeps_level",
 		"enemy_count_by_stage_share", "enemy_count_follows_party", "ally_is_not_counted",
 		"one_addition_at_two_enemies", "seven_enemies_have_start_cells", "objective_values", "objective_stage_override_wins",
 		"neighbour_positions_differ", "setup_uses_position", "opening_realm_has_no_growth",
 		"form_blends_traits", "brute_budget_table", "strong_steps_differ_and_repeat", "guest_rule",
-		"one_golem_per_realm", "golem_is_paid_by_earlier_stages", "setup_replay_guest_debt_and_intro",
+		"one_golem_per_realm", "setup_replay_guest_and_intro",
 		"invalid_block_refused_and_ids_sorted", "endure_last_attack_carries_the_force",
 		"realm_order_is_equal", "config_validator", "block_absent_keeps_recorded_fight",
 		"guide_spirit_switch",
@@ -168,68 +168,137 @@ static func _t_position_absent_is_computed_not_written() -> Dictionary:
 static func _t_enemy_level_table() -> Dictionary:
 	var errors: Array = []
 	var cfg := _cfg()
-	var want: Array = [[1, 3], [2, 4], [4, 6], [5, 7], [6, 8], [8, 10], [9, 11], [11, 13], [12, 14], [13, 15]]
+	var want: Array = [[1.0, 2.5], [2.5, 4.0], [4.0, 5.5], [5.5, 7.0], [7.0, 8.5], [8.5, 10.0], [10.0, 11.5],
+		[11.5, 13.0], [13.0, 14.5], [15.0, 16.5]]
 	for p in range(1, 11):
-		var norm := float(cfg["party_standing_norm"][p - 1])
-		_eq(errors, "position %d" % p, [Rules.enemy_level(cfg, p, 0.0, 0, norm)["level"],
-			Rules.enemy_level(cfg, p, 1.0, 0, norm)["level"]], want[p - 1])
+		_eq(errors, "position %d" % p, [Rules.enemy_level(cfg, p, 0.0, 0)["level"],
+			Rules.enemy_level(cfg, p, 1.0, 0)["level"]], want[p - 1])
+	# A replay adds nothing until step B.
+	_eq(errors, "replay", Rules.enemy_level(cfg, 5, 0.0, 3)["level"], 7.0)
+	return _result(errors)
+
+static func _t_party_never_changes_enemies() -> Dictionary:
+	var errors: Array = []
+	var rows: Array = []
+	for standing: int in [1, 9]:
+		var env: Dictionary = FlowFingerprintTests._setup_encounter(EncounterResolutionModes.COMBAT, "growth_party")
+		var ctx: FlowContext = env["flow_ctx"]
+		for echo: Dictionary in ctx.save_data["sanctum"]["roster"]:
+			echo["rank"] = standing
+			echo["level"] = 5 if standing > 1 else 1
+			echo["stats"]["atk"] = 10 * standing
+		RealmService.get_active(ctx)["difficulty_position"] = 5
+		var ectx := _enter_realm(env, "realm.01", 0, 0, EncounterResolutionModes.COMBAT)
+		rows.append(ectx.actors.filter(func(a: Dictionary) -> bool: return a.get("faction", "") == "enemy").map(
+			func(a: Dictionary) -> Array: return [a["id"], a["level"], a["stats"]]))
+	_eq(errors, "strong party against weak party", rows[1], rows[0])
+	_eq(errors, "enemies present", rows[0].is_empty(), false)
+	return _result(errors)
+
+static func _strength_cfg() -> Dictionary:
+	return _config().get_balance()["data"]["combat"]["enemy_strength"]
+
+
+## The approved tables of balance core point 7: basic enemy, Brute (first stage) and Golem (last stage).
+## One difference: defence 6.5 rounds up to 7 here (the Golem at level 2.5); the design table shows 6.
+static func _t_enemy_strength_table() -> Dictionary:
+	var errors: Array = []
+	var birth: Dictionary = _config().get_balance()["data"]["summoning"]["birth_stats"]
+	# [type, level, form, health, attack, defence, speed]
+	for c: Array in [
+		["dust_wanderer", 1.0, 1.0, 76, 12, 5, 6], ["dust_wanderer", 2.5, 1.0, 83, 13, 5, 7],
+		["dust_wanderer", 15.0, 1.0, 181, 39, 8, 11], ["dust_wanderer", 16.5, 1.0, 199, 44, 8, 11],
+		["vale_brute", 1.0, 0.4, 79, 15, 5, 6], ["vale_brute", 7.0, 0.9, 120, 30, 7, 7],
+		["vale_brute", 15.0, 1.0, 199, 62, 9, 10], ["hollow_golem", 2.5, 0.4, 89, 19, 7, 6],
+		["hollow_golem", 8.5, 0.67, 135, 38, 9, 7], ["hollow_golem", 16.5, 1.0, 232, 93, 11, 9],
+	]:
+		var got: Dictionary = EnemyStrengthRules.stats(_strength_cfg(), birth, c[0], c[1], c[2])
+		_eq(errors, "%s level %.1f" % [c[0], c[1]], [got["max_hp"], got["atk"], got["def"], got["speed"]],
+			[c[3], c[4], c[5], c[6]])
 	return _result(errors)
 
 
-static func _t_house_replay_and_calling_terms() -> Dictionary:
+static func _t_number_factor_table() -> Dictionary:
 	var errors: Array = []
 	var cfg := _cfg()
-	for p in [3, 5, 10]:
-		var norm := float(cfg["party_standing_norm"][p - 1])
-		var got: Array = []
-		for standing: float in [norm - 1.0, norm - 0.75, norm, norm + 1.0, norm + 1.75, norm + 2.0, 0.0]:
-			got.append(Rules.enemy_level(cfg, p, 0.0, 0, standing)["house"])
-		_eq(errors, "house at position %d" % p, got, [-1, 0, 0, 0, 0, 1, 0])
-	var replay: Array = []
-	for runs in range(4):
-		replay.append(Rules.enemy_level(cfg, 1, 0.0, runs, 1.0)["level"])
-	_eq(errors, "replay", replay, [1, 2, 3, 3])
-	_eq(errors, "floor", Rules.enemy_level(cfg, 1, 0.0, 0, 0.5)["level"], 1)
-	cfg["calling_offset_by_position"][4] = 2
-	_eq(errors, "calling offset", Rules.enemy_level(cfg, 5, 0.0, 0, 3.0)["level"], 8)
+	var spawn: Dictionary = _config().get_balance()["data"]["combat"]["enemy_spawn_config"]
+	# [position, t, party, weight, count, factor]
+	for c: Array in [
+		[1, 0.0, 4, 0.75, 2, 1.2], [5, 0.0, 4, 0.75, 3, 0.92], [5, 0.0, 4, 1.0, 4, 0.92],
+		[1, 0.0, 1, 0.5, 1, 0.75], [10, 1.0, 9, 1.0, 7, 1.0], [1, 1.0, 2, 0.75, 2, 0.7875],
+	]:
+		_eq(errors, "%s count" % str(c), Rules.enemy_count(cfg, spawn, c[0], c[1], c[2], c[3]), c[4])
+		var factor: float = Rules.number_factor(cfg, c[0], c[1], c[2], c[3])
+		if not is_equal_approx(factor, c[5]):
+			errors.append("%s factor %f" % [str(c), factor])
 	return _result(errors)
 
 
-static func _t_standing_ignores_calling_and_step() -> Dictionary:
+static func _t_specials_are_paid_in_strength() -> Dictionary:
 	var errors: Array = []
-	var roster: Array = [{ "id": "a", "rank": 2 }, { "id": "b", "rank": 5 }, { "id": "c", "rank": 9 }]
-	var save := { "sanctum": { "roster": roster, "active_party_ids": ["a", "b"] } }
-	_eq(errors, "mean of the party", Rules.average_standing(save), 3.5)
-	roster[0].merge({ "calling_origin": "okofor", "level": 5, "stats": { "atk": 99 } })
-	_eq(errors, "with a Calling", Rules.average_standing(save), 3.5)
-	save["sanctum"]["active_party_ids"] = []
-	_eq(errors, "no party", Rules.average_standing(save), 0.0)
+	var w := "enemy.dust_wanderer"
+	var b := "enemy.vale_brute"
+	var g := "enemy.hollow_golem"
+	# [units as [template, form], expected scales]
+	for c: Array in [
+		[[[b, 1.0], [w, 1.0], [w, 1.0], [w, 1.0]], [1.0, 0.891, 0.891, 0.891]],
+		[[[g, 1.0], [w, 1.0]], [1.0, 0.433]],
+		[[[b, 1.0], [b, 1.0]], [0.754, 0.754]],
+		[[[g, 1.0]], [0.638]],
+		[[[w, 1.0], [w, 1.0]], [1.0, 1.0]],
+	]:
+		var units: Array = c[0].map(func(u: Array) -> Dictionary: return { "template_id": u[0], "form": u[1] })
+		EnemyStrengthRules.balance_group(_strength_cfg(), units)
+		_eq(errors, str(c[0]), units.map(func(u: Dictionary) -> float: return snappedf(u["scale"], 0.001)), c[1])
+		var total := 0.0
+		for unit: Dictionary in units:
+			total += EnemyStrengthRules.strength(_strength_cfg(), unit) * float(unit["scale"])
+		if not is_equal_approx(total, float(units.size())):
+			errors.append("%s total strength %f" % [str(c[0]), total])
 	return _result(errors)
 
+
+## Each enemy has its own health, fixed by the campaign, the fight and its id.
+static func _t_health_draw() -> Dictionary:
+	var errors: Array = []
+	var cfg := _strength_cfg()
+	var seed_42 := CampaignSeed.new(42)
+	var seen: Dictionary = {}
+	for n in range(40):
+		var mul := EnemyStrengthRules.health_mul(cfg, seed_42, "fight", "enemy_%d" % n)
+		if mul < 0.92 or mul > 1.08:
+			errors.append("draw %f outside the limits" % mul)
+		_eq(errors, "same input", EnemyStrengthRules.health_mul(cfg, seed_42, "fight", "enemy_%d" % n), mul)
+		seen[snappedf(mul, 0.001)] = true
+	_eq(errors, "draws differ", seen.size() > 20, true)
+	var env := _enter(EncounterResolutionModes.COMBAT, 10, 0, "draw")
+	var health: Array = (env["ectx"] as EncounterContext).actors.filter(
+		func(a: Dictionary) -> bool: return a.get("faction", "") == "enemy" and a["name"] == "Dust Wanderer").map(
+		func(a: Dictionary) -> int: return a["stats"]["max_hp"])
+	_eq(errors, "enemies of one fight differ", health.size() > 1 and health.min() < health.max(), true)
+	return _result(errors)
 
 static func _t_later_arrivals_have_start_level() -> Dictionary:
 	var errors: Array = []
-	# Position 5, first stage, party Standing 1 against norm 3: 6 - 1 = 5.
+	# Position 5, first stage: level 7.
 	var env := _enter(EncounterResolutionModes.RECOVER, 5, 0, "recover")
 	var ectx: EncounterContext = env["ectx"]
-	# 5 Echoes: 5 enemies. The Brute (0.9 * 8 = 7.2) is under the allowance (10): 2 Wanderers get 1 level.
 	var start := _enemy_levels(ectx.actors)
-	start.sort()
-	_eq(errors, "RECOVER start levels", start, [5, 5, 5, 6, 6])
+	_eq(errors, "RECOVER start levels", start, [7, 7, 7])
 	(env["runtime"] as FlowRuntime).dispatch({ "type": "combat.init" })
 	ectx.combat_state["round_counter"] = 2
 	var before := ectx.actors.size()
 	var service := CombatRoundSpawnService.new(env["flow_ctx"], env["runtime"].config_service, env["runtime"].logger)
 	service.apply_reinforcement_round(ectx, 0)
-	_eq(errors, "reinforcement", _enemy_levels(ectx.actors.slice(before)), [5])
+	_eq(errors, "reinforcement", _enemy_levels(ectx.actors.slice(before)), [7])
 
 	env = _enter(EncounterResolutionModes.ENDURE, 5, 0, "endure")
 	ectx = env["ectx"]
 	start = _enemy_levels(ectx.actors)
-	if start.is_empty() or start.any(func(l: int) -> bool: return l != 5):
+	if start.is_empty() or start.any(func(l: int) -> bool: return l != 7):
 		errors.append("ENDURE first half levels %s" % str(start))
 	service = CombatRoundSpawnService.new(env["flow_ctx"], env["runtime"].config_service, env["runtime"].logger)
-	_eq(errors, "ENDURE arrival", _enemy_levels(service.spawn_endure_arrival(ectx, ectx.objective_params, 1, 2, 0)), [5, 5])
+	_eq(errors, "ENDURE arrival", _enemy_levels(service.spawn_endure_arrival(ectx, ectx.objective_params, 1, 2, 0)), [7, 7])
 	return _result(errors)
 
 
@@ -282,7 +351,7 @@ static func _t_enemy_count_follows_party() -> Dictionary:
 	_eq(errors, "no party, cap", [Rules.enemy_count(cfg, spawn, 1, 0.0, 0),
 		Rules.enemy_count(cfg, spawn, 10, 1.0, 9)], [1, 7])
 	# The wiring: 2 and 5 Echoes in the same fight.
-	for c: Array in [[2, 2], [5, 5]]:
+	for c: Array in [[2, 1], [5, 3]]:
 		var env := _enter(EncounterResolutionModes.RECOVER, 5, 0, "party", {}, "", c[0])
 		_eq(errors, "setup with %d Echoes" % c[0], _enemy_levels((env["ectx"] as EncounterContext).actors).size(), c[1])
 	return _result(errors)
@@ -300,8 +369,8 @@ static func _t_ally_is_not_counted() -> Dictionary:
 	RealmService.write_stage_back(ctx, stage)
 	var ectx := _enter_realm(env, "realm.01", 0, 0, EncounterResolutionModes.COMBAT)
 	_eq(errors, "ally in the fight", ectx.actors.filter(func(a: Dictionary) -> bool: return a.get("is_ally", false)).size(), 1)
-	# 3 Echoes at position 5, first stage: 3. With the ally as a 4th it would be 4.
-	_eq(errors, "enemies", _enemy_levels(ectx.actors).size(), 3)
+	# 3 Echoes at position 5, first stage, weight 0.75: 2. With the ally as a 4th it would be 3.
+	_eq(errors, "enemies", _enemy_levels(ectx.actors).size(), 2)
 	return _result(errors)
 
 
@@ -310,7 +379,7 @@ static func _t_one_addition_at_two_enemies() -> Dictionary:
 	for p in range(7, 11):
 		var two := _force(p, "courage", {}, 2)
 		var brutes: Array = two["units"].filter(func(u: Dictionary) -> bool: return u["template_id"] == "enemy.vale_brute")
-		_eq(errors, "position %d, 2 enemies" % p, [brutes.size(), two["units"].size(), two["given"], two["unpaid"]], [1, 2, 0, 0])
+		_eq(errors, "position %d, 2 enemies" % p, [brutes.size(), two["units"].size()], [1, 2])
 		_eq(errors, "position %d, 3 enemies" % p, _force(p, "courage", {}, 3)["units"].filter(
 			func(u: Dictionary) -> bool: return u["template_id"] == "enemy.vale_brute").size(), 2)
 	return _result(errors)
@@ -328,11 +397,13 @@ static func _t_seven_enemies_have_start_cells() -> Dictionary:
 			ctx.save_data["realms"].erase(realm_id)
 			var model: Dictionary = RealmService.get_or_create(realm_id, ctx, 0)
 			var last := int(model["stage_count"]) - 1
+			# The last fight of the last stage has the full weight.
+			var boss := EnemyForceService.boss_objective_index(model["stages"], last + 1)
 			for c: Array in [[10, 7], [1, 5]]:
 				model["difficulty_position"] = c[0]
 				# PROTECT moves the start enemies after the seeded placement.
 				for mode: String in [EncounterResolutionModes.COMBAT, EncounterResolutionModes.PROTECT]:
-					var ectx := _enter_realm(env, realm_id, last, -1, mode)
+					var ectx := _enter_realm(env, realm_id, last, boss, mode)
 					var tag := "seed %d %s position %d %s" % [campaign_seed, realm_id, c[0], mode]
 					var walkable: Dictionary = StageTerrain.walkable_set(ectx.terrain)
 					var cells: Dictionary = {}
@@ -381,12 +452,12 @@ static func _t_neighbour_positions_differ() -> Dictionary:
 	for t: float in [0.0, 1.0]:
 		var last: Array = []
 		for p in range(1, 11):
-			var row: Array = [Rules.enemy_level(cfg, p, t, 0, float(cfg["party_standing_norm"][p - 1]))["level"]]
+			var row: Array = [Rules.enemy_level(cfg, p, t, 0)["level"]]
 			for mode: String in ["recover", "protect", "endure"]:
 				row.append(Rules.objective_params(cfg, mode, p, t))
 			if row == last:
 				errors.append("positions %d and %d are equal at t %.0f" % [p - 1, p, t])
-			if not last.is_empty() and int(row[0]) <= int(last[0]):
+			if not last.is_empty() and float(row[0]) <= float(last[0]):
 				errors.append("enemy level does not rise at position %d, t %.0f" % [p, t])
 			last = row
 	return _result(errors)
@@ -400,8 +471,8 @@ static func _t_setup_uses_position() -> Dictionary:
 	_eq(errors, "guard, health", [ectx.objective_params["duration_turns"], ectx.objective_params["entity_max_hp"]], [8, 148])
 	var last := int(RealmService.get_active(env["flow_ctx"])["stage_count"]) - 1
 	env = _enter(EncounterResolutionModes.PROTECT, 4, last, "protect_last")
-	# 5 + 2 for the last stage, party Standing 1 against norm 2: 6.
-	_eq(errors, "last stage level", (env["ectx"] as EncounterContext).objective_params["enemy_level"], 6)
+	# 5.5 at position 4, + 1.5 for the last stage.
+	_eq(errors, "last stage level", (env["ectx"] as EncounterContext).objective_params["enemy_level"], 7.0)
 	return _result(errors)
 
 
@@ -441,7 +512,7 @@ static func _strong_ids(actors: Array, template_id: String) -> Array:
 		return str(a.get("id", "")).begins_with(template_id)).map(func(a: Dictionary) -> String: return str(a["id"]))
 
 
-static func _force(position: int, virtue: String, stage: Dictionary, n: int, level: int = 9, met: Array = []) -> Dictionary:
+static func _force(position: int, virtue: String, stage: Dictionary, n: int, level: float = 9.0, met: Array = []) -> Dictionary:
 	return EnemyForceService.plan(_cfg(), position, virtue, stage, n, level, met)
 
 
@@ -480,36 +551,25 @@ static func _t_form_blends_traits() -> Dictionary:
 
 static func _t_brute_budget_table() -> Dictionary:
 	var errors: Array = []
-	# position -> for n = 1 to 4: [cost, levels owed, levels given]
+	# position -> for n = 1 to 4: cost
 	var want: Array = [
-		[[3.2, 0, 0], [3.2, 0, 0], [3.2, 0, 0], [3.2, 0, 0]],
-		[[4.0, 1, 0], [4.0, 1, 0], [4.0, 1, 0], [4.0, 1, 0]],
-		[[4.8, 2, 0], [4.8, 2, 0], [4.8, 2, 0], [4.8, 2, 0]],
-		[[6.0, 3, 0], [6.0, 3, 0], [6.0, 2, 0], [6.0, 1, 0]],
-		[[7.2, 4, 0], [7.2, 3, 0], [7.2, 1, 0], [7.2, 0, 0]],
-		[[8.0, 5, 0], [8.0, 4, 0], [8.0, 2, 0], [8.0, 0, 0]],
-		[[8.0, 5, 0], [8.0, 3, 0], [10.0, 3, 0], [10.0, 0, 0]],
-		[[8.0, 5, 0], [8.0, 3, 0], [12.0, 5, 0], [12.0, 2, 0]],
-		[[8.0, 5, 0], [8.0, 2, 0], [14.0, 6, 0], [14.0, 3, 0]],
-		[[8.0, 4, 0], [8.0, 0, 0], [16.0, 4, 0], [16.0, 0, 0]],
+		[3.2, 3.2, 3.2, 3.2],
+		[4.0, 4.0, 4.0, 4.0],
+		[4.8, 4.8, 4.8, 4.8],
+		[6.0, 6.0, 6.0, 6.0],
+		[7.2, 7.2, 7.2, 7.2],
+		[8.0, 8.0, 8.0, 8.0],
+		[8.0, 8.0, 10.0, 10.0],
+		[8.0, 8.0, 12.0, 12.0],
+		[8.0, 8.0, 14.0, 14.0],
+		[8.0, 8.0, 16.0, 16.0],
 	]
 	for p in range(1, 11):
 		for n in range(1, 5):
 			var plan := _force(p, "courage", { "index": 0, "count": 4 }, n)
 			var tag := "position %d n %d" % [p, n]
-			_eq(errors, tag, [snappedf(plan["cost"], 0.01), plan["taken"] + plan["unpaid"], plan["given"]], want[p - 1][n - 1])
-			var units: Array = plan["units"]
-			_eq(errors, tag + " count", units.size(), n)
-			var plain: Array = units.filter(func(u: Dictionary) -> bool: return u["template_id"] == "enemy.dust_wanderer")
-			_eq(errors, tag + " unpaid", plan["unpaid"], 0 if not plain.is_empty() else plan["taken"] + plan["unpaid"])
-			var total := 0
-			for unit: Dictionary in units:
-				total += int(unit["level"])
-			_eq(errors, tag + " levels", total, 9 * n - int(plan["taken"]) + int(plan["given"]))
-	# Last slot first, in a cycle, never below level 1.
-	_eq(errors, "who pays", _force(9, "courage", {}, 4)["units"].map(func(u: Dictionary) -> int: return u["level"]), [9, 9, 8, 7])
-	var poor := _force(9, "courage", {}, 4, 2)
-	_eq(errors, "floor", [poor["taken"], poor["unpaid"], poor["units"][3]["level"]], [2, 1, 1])
+			_eq(errors, tag, snappedf(plan["cost"], 0.01), want[p - 1][n - 1])
+			_eq(errors, tag + " count", plan["units"].size(), n)
 	return _result(errors)
 
 
@@ -537,12 +597,13 @@ static func _t_guest_rule() -> Dictionary:
 	# Position 2, last stage without the Golem: allowance 3.2 buys a Brute at 0.4.
 	var stage := { "index": 4, "count": 5, "has_boss": true, "is_boss_fight": false }
 	var plan := _force(2, "wisdom", stage, 4, 5, types)
-	_eq(errors, "guest", [plan["units"][0]["template_id"], snappedf(plan["units"][0]["form"], 0.01), plan["taken"], plan["given"]],
-		["enemy.vale_brute", 0.4, 0, 0])
-	# Without a guest the same points are levels, first slot first.
-	_eq(errors, "levels", _force(2, "wisdom", stage, 4, 5)["units"].map(func(u: Dictionary) -> int: return u["level"]), [6, 6, 6, 5])
-	# 3.2 - 5.26 / 2 = 0.57 is below form 0.25.
-	_eq(errors, "too small", _force(2, "wisdom", _boss_stage(0, 3), 4, 5, types)["units"][0]["template_id"], "enemy.dust_wanderer")
+	_eq(errors, "guest", [plan["units"][0]["template_id"], snappedf(plan["units"][0]["form"], 0.01)],
+		["enemy.vale_brute", 0.4])
+	# Points that buy less than guest_min_form bring no guest.
+	var high := _cfg()
+	high["guest_min_form"] = 0.5
+	_eq(errors, "too small", EnemyForceService.plan(high, 2, "wisdom", stage, 4, 5.0, types)["units"][0]["template_id"],
+		"enemy.dust_wanderer")
 	return _result(errors)
 
 
@@ -606,15 +667,11 @@ static func _t_one_golem_per_realm() -> Dictionary:
 	return _result(errors)
 
 
-static func _level_sum(ectx: EncounterContext) -> int:
-	return _enemy_levels(ectx.actors).reduce(func(a: int, b: int) -> int: return a + b, 0)
-
-
-static func _t_setup_replay_guest_debt_and_intro() -> Dictionary:
+static func _t_setup_replay_guest_and_intro() -> Dictionary:
 	var errors: Array = []
-	# Replay: position 5, first stage, 5 - 1 (party) as in the other tests, one more per finished run.
+	# Replay: position 5, first stage, the same level as the first run.
 	var replay := _enter(EncounterResolutionModes.RECOVER, 5, 0, "replay", { "run_count": 1 })
-	_eq(errors, "replay level", (replay["ectx"] as EncounterContext).objective_params["enemy_level"], 6)
+	_eq(errors, "replay level", (replay["ectx"] as EncounterContext).objective_params["enemy_level"], 7.0)
 	# Keeper intro: an active Realm, but no growth.
 	var intro := _enter(EncounterResolutionModes.COMBAT, 5, 2, "intro", {}, "keeper_intro.first_trial")
 	_eq(errors, "keeper intro", [(intro["ectx"] as EncounterContext).objective_params.has("enemy_level"),
@@ -627,16 +684,6 @@ static func _t_setup_replay_guest_debt_and_intro() -> Dictionary:
 	var last := int(model["stage_count"]) - 1
 	_eq(errors, "guest", _strong_ids(_enter_realm(env, "realm.02", last, -1,
 		EncounterResolutionModes.COMBAT).actors, "enemy.vale_brute").size(), 1)
-	# Debt: the first stage is weaker when the last stage can carry the Golem.
-	ctx.save_data["realms"]["realm.01"]["is_completed"] = false
-	model["difficulty_position"] = 5
-	var carried := _enter_realm(env, "realm.02", 0, -1, EncounterResolutionModes.COMBAT)
-	var paid := _level_sum(carried)
-	for objective: Dictionary in model["stages"][last]["objectives"]:
-		objective["type"] = ObjectiveModel.TYPE_PURSUE
-	var free := _level_sum(_enter_realm(env, "realm.02", 0, -1, EncounterResolutionModes.COMBAT))
-	if paid >= free:
-		errors.append("first stage pays no debt: level sum %d with a Golem, %d without" % [paid, free])
 	return _result(errors)
 
 
@@ -657,27 +704,6 @@ static func _t_invalid_block_refused_and_ids_sorted() -> Dictionary:
 	return _result(errors)
 
 
-static func _t_golem_is_paid_by_earlier_stages() -> Dictionary:
-	var errors: Array = []
-	var want: Array = [4.2, 5.3, 6.3, 6.0, 4.1, 5.1, 4.8, 6.1, 5.5, 2.0]
-	for p in range(1, 11):
-		var full := EnemyForceService.allowance(_cfg(), p, 4)
-		var boss := _force(p, "wisdom", _boss_stage(5, 6), 4)
-		if absf(float(boss["deferred"]) - want[p - 1]) > 0.0501:
-			errors.append("position %d: over %.3f, expected %.1f" % [p, boss["deferred"], want[p - 1]])
-		_eq(errors, "position %d levels" % p, [boss["taken"], boss["given"], boss["unpaid"]], [0, 0, 0])
-		var paid := 0.0
-		for stage in range(5):
-			paid += full - float(_force(p, "wisdom", _boss_stage(stage, 6), 4)["allowance"])
-		if not is_equal_approx(paid, boss["deferred"]):
-			errors.append("position %d: earlier stages pay %.3f of %.3f" % [p, paid, boss["deferred"]])
-	# No carrier in the last stage: nobody pays. One stage: the same fight pays (7.2 - 3 = 4 levels).
-	_eq(errors, "no Golem", _force(1, "wisdom", { "index": 0, "count": 6, "has_boss": false }, 4)["allowance"], 3.0)
-	var single := _force(1, "wisdom", _boss_stage(0, 1), 4)
-	_eq(errors, "one stage", [single["deferred"], single["taken"]], [0.0, 4])
-	return _result(errors)
-
-
 static func _t_endure_last_attack_carries_the_force() -> Dictionary:
 	var errors: Array = []
 	var env := _enter(EncounterResolutionModes.ENDURE, 7, 0, "endure_force")
@@ -695,7 +721,7 @@ static func _t_endure_last_attack_carries_the_force() -> Dictionary:
 		if int(arrival["attack"]) == 2:
 			levels.append_array(_enemy_levels(placed))
 	_eq(errors, "Brutes per half", brutes, [0, 0, 0, 0, 2, 0])
-	_eq(errors, "levels of the last attack", levels, units.map(func(u: Dictionary) -> int: return u["level"]))
+	_eq(errors, "levels of the last attack", levels, units.map(func(u: Dictionary) -> int: return roundi(u["level"])))
 	return _result(errors)
 
 
@@ -720,7 +746,6 @@ static func _t_realm_order_is_equal() -> Dictionary:
 					var size := CombatBoardRules.size_for(board, str(model["virtue"]), [13, 15][position - 1])
 					_eq(errors, "%s position %d board" % [realm_id, position], ectx.terrain["bounds"], { "w": size.x, "h": size.y })
 					var count := _enemy_levels(ectx.actors).size()
-					# count * enemy_level is the level total before the strength budget moves levels.
 					row.append([count, count * int(p["enemy_level"]), p["enemy_level"], p.get("hold_rounds"), p.get("duration_turns"),
 						p.get("entity_max_hp"), p.get("phase_fear_relief"), p.get("attack_size"),
 						EnemyForceService.allowance(_cfg(), position, count)])
@@ -739,10 +764,8 @@ static func _t_config_validator() -> Dictionary:
 	var block := _cfg()
 	_eq(errors, "shipped block", ConfigValidator.validate_realm_growth(block), [])
 	var broken := block.duplicate(true)
-	broken["party_standing_norm"].pop_back()
-	broken["calling_offset_by_position"][9] = 3
 	broken["count_mid_share"] = 1.5
-	broken.erase("level_step_tenths")
+	broken.erase("level_per_position")
 	broken["objectives"]["recover_hold_max"] = 7.5
 	broken["objectives"].erase("endure_ratio_step")
 	broken["strong_share"][0] = -0.1
@@ -752,9 +775,16 @@ static func _t_config_validator() -> Dictionary:
 	broken["additions_by_virtue"]["courage"].merge({ "price": 0, "kind": "x", "guest": 1 }, true)
 	broken["additions_by_virtue"]["wisdom"]["forms"][3] = []
 	broken["party_enemy_ratio"]["max"] = 0
-	_eq(errors, "problems in a broken block", ConfigValidator.validate_realm_growth(broken).size(), 15)
+	_eq(errors, "problems in a broken block", ConfigValidator.validate_realm_growth(broken).size(), 13)
 	_eq(errors, "guide_spirit_growth is not a bool", ConfigValidator.validate_realm_growth(block.merged({ "guide_spirit_growth": 0 }, true)).size(), 1)
 	_eq(errors, "not a Dictionary", ConfigValidator.validate_realm_growth([]).size(), 1)
+	var strength := _strength_cfg()
+	_eq(errors, "shipped strength", ConfigValidator.validate_enemy_strength(strength), [])
+	var bad := strength.duplicate(true)
+	bad["health"] = 0
+	bad["health_spread"] = 1.0
+	bad["types"]["vale_brute"]["attack_mul"] = "x"
+	_eq(errors, "broken strength", ConfigValidator.validate_enemy_strength(bad).size(), 3)
 	return _result(errors)
 
 

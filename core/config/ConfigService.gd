@@ -56,6 +56,9 @@ func load_balance(logger: StructuredLogger= null, t: int = -1, path: String = PA
 	var growth_v: Variant = (combat_v as Dictionary).get("realm_growth", null) if combat_v is Dictionary else null
 	if growth_v != null and not ConfigValidator.validate_realm_growth(growth_v, logger, t).is_empty():
 		return false
+	var strength_v: Variant = (combat_v as Dictionary).get("enemy_strength", null) if combat_v is Dictionary else null
+	if strength_v != null and not ConfigValidator.validate_enemy_strength(strength_v, logger, t).is_empty():
+		return false
 	var melee_v: Variant = (combat_v as Dictionary).get("melee_damage", null) if combat_v is Dictionary else null
 	if melee_v != null and not ConfigValidator.validate_melee_damage(melee_v, logger, t).is_empty():
 		return false
@@ -683,6 +686,8 @@ static func get_enemy_actor_cfg_from_balance(balance: Dictionary) -> Dictionary:
 	return {
 		"birth_stats": summoning.get("birth_stats", {}),
 		"enemy_types": actor.get("enemy_types", {}),
+		"level_bonus": actor.get("non_enemy_level_bonus", {}),
+		"strength": (data.get("combat", {}) as Dictionary).get("enemy_strength", {}),
 	}
 
 

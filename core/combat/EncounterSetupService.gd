@@ -246,7 +246,7 @@ func setup(t: int) -> void:
 			var bd: Dictionary   = bal.get("data", {})
 			# V2-INFRA-003 Phase 6 Slice 6B: the { birth_stats, enemy_types } assembly now has
 			# one owner (ConfigService.get_enemy_actor_cfg). Same dict, same keys as before.
-			actor_cfg = ConfigService.get_enemy_actor_cfg(flow_ctx.config_service)
+			actor_cfg = _enemy_actor_cfg()
 			spawn_cfg = bd.get("combat", {}).get("enemy_spawn_config", {})
 			actors_json = flow_ctx.config_service.get_actors()
 
@@ -294,15 +294,19 @@ func setup(t: int) -> void:
 		var enemy_count: int = mini(base_count, max_count)
 
 		var growth: Dictionary = {}
-		var enemy_level: int = 1
+		var enemy_level: float = 1.0
+		var count_factor: float = 1.0
 		if force_grows:
 			var share: float = RealmGrowthRulesScript.stage_share(stage_index, int(growth_model.get("stage_count", 1)))
 			growth = { "position": position, "t": share, "cfg": growth_cfg, "stage_index": stage_index }
+			var weight: float = _fight_weight(growth)
 			enemy_count = RealmGrowthRulesScript.enemy_count(growth_cfg, spawn_cfg, position, share,
-				echo_actors.size())
+				echo_actors.size(), weight)
+			count_factor = RealmGrowthRulesScript.number_factor(growth_cfg, position, share,
+				echo_actors.size(), weight)
 			var strength: Dictionary = RealmGrowthRulesScript.enemy_level(growth_cfg, position, share,
-				int(growth_model.get("run_count", 0)), RealmGrowthRulesScript.average_standing(flow_ctx.save_data))
-			enemy_level = int(strength["level"])
+				int(growth_model.get("run_count", 0)))
+			enemy_level = float(strength["level"])
 			if logger != null:
 				strength.merge({ "position": position, "t": share })
 				logger.info(t, "encounter.strength", "Enemy level set", strength)
@@ -337,6 +341,7 @@ func setup(t: int) -> void:
 					if shrine_rite and not bool(rite_cfg["start_keeps_strong_units"]) \
 					else _compose_force(growth, enemy_count, enemy_level, t)
 				for unit: Dictionary in start_units:
+					unit["scale"] = float(unit["scale"]) * count_factor
 					var strong_actor: Dictionary = EnemyForceService.build_actor(unit,
 						"%s_%d" % [unit["template_id"], enemy_actors.size() + 1], enemies_dict,
 						str(growth_cfg["base_template"]), t, actor_cfg)
@@ -363,7 +368,9 @@ func setup(t: int) -> void:
 						"id":      template_id + "_" + str(built + 1),
 						"name":    str(tmpl.get("name", template_id)),
 						"type":    type_key,
-						"level":   enemy_level,
+						"level":   roundi(enemy_level),
+						"strength_level": enemy_level,
+						"by_strength": true,
 						"faction": "enemy",
 					}
 					enemy_actors.append(EnemyActor.from_definition(defn, t, actor_cfg))
@@ -371,7 +378,8 @@ func setup(t: int) -> void:
 		if enemy_actors.is_empty():
 			# Fallback: use hardcoded stub if spawn groups not yet populated.
 			enemy_actors.append(EnemyActor.from_definition(
-				{ "id": "enemy_guardian_01", "name": "Guardian", "type": "guardian", "level": enemy_level, "faction": "enemy" }, t, actor_cfg))
+				{ "id": "enemy_guardian_01", "name": "Guardian", "type": "guardian", "level": roundi(enemy_level),
+					"strength_level": enemy_level, "by_strength": true, "faction": "enemy" }, t, actor_cfg))
 		enemy_actors.sort_custom(func(a, b): return a["id"] < b["id"])
 		# V2-STAGE-004 P3b: PURSUE spawns quarry only — no regular enemy group.
 		if flow_ctx.encounter_ctx.resolution_mode == EncounterResolutionModes.PURSUE:
@@ -845,7 +853,7 @@ func _setup_endure(party: int, t: int, growth: Dictionary = {}) -> void:
 		+ int(params.get("attack_size_bonus", 0))
 	params["attack_size"] = size
 	if not growth.is_empty() and size > 0:
-		params["strong_units"] = _compose_force(growth, size, int(params["enemy_level"]), t)
+		params["strong_units"] = _compose_force(growth, size, float(params["enemy_level"]), t)
 		params["strong_base_template"] = str(growth["cfg"]["base_template"])
 	params.merge(CombatRoundSpawnService.endure_schedule(params, size), true)
 	CombatRoundSpawnService.new(flow_ctx, config_service, logger) \
@@ -866,8 +874,8 @@ func _setup_shrine_rite(party: int, t: int, growth: Dictionary, spawn_cfg: Dicti
 	var start_has_boss_unit: bool = bool(params["start_keeps_strong_units"]) \
 		and bool(_force_stage(growth).get("is_boss_fight", false))
 	params["strong_units"] = \
-		EnemyForceService.plain_units(growth["cfg"], last, int(params["enemy_level"])) if start_has_boss_unit \
-		else _compose_force(growth, last, int(params["enemy_level"]), t)
+		EnemyForceService.plain_units(growth["cfg"], last, float(params["enemy_level"])) if start_has_boss_unit \
+		else _compose_force(growth, last, float(params["enemy_level"]), t)
 	params["strong_base_template"] = str(growth["cfg"]["base_template"])
 	ProtectLineRules.place_line(flow_ctx.encounter_ctx)
 
@@ -887,7 +895,7 @@ func _force_stage(growth: Dictionary) -> Dictionary:
 
 
 ## The EnemyForceService units of this fight, for a Realm at position 1 or later. Logs the account.
-func _compose_force(growth: Dictionary, count: int, level: int, t: int) -> Array:
+func _compose_force(growth: Dictionary, count: int, level: float, t: int) -> Array:
 	var cfg: Dictionary = growth["cfg"]
 	var model: Dictionary = RealmService.get_active(flow_ctx)
 	var realms: Dictionary = flow_ctx.save_data.get("realms", {})
@@ -903,7 +911,29 @@ func _compose_force(growth: Dictionary, count: int, level: int, t: int) -> Array
 		EnemyForceService.guest_types(cfg, virtues))
 	if logger != null:
 		logger.info(t, "encounter.force", "Enemy force composed", plan.duplicate(true))
+	EnemyStrengthRules.balance_group(ConfigService.get_enemy_actor_cfg(flow_ctx.config_service).get("strength", {}),
+		plan["units"])
 	return plan["units"]
+
+
+## The enemy actor config with what the health draw of this fight needs.
+func _enemy_actor_cfg() -> Dictionary:
+	var cfg: Dictionary = ConfigService.get_enemy_actor_cfg(flow_ctx.config_service)
+	cfg["campaign_seed"] = flow_ctx.campaign_seed
+	cfg["encounter_id"] = flow_ctx.encounter_ctx.encounter_id
+	return cfg
+
+
+## The weight of this fight in the number formula. Until step B gives each fight its own weight:
+## the last fight of the last stage is "last", every other one "normal".
+func _fight_weight(growth: Dictionary) -> float:
+	var weights: Dictionary = (growth["cfg"].get("party_enemy_ratio", {}) as Dictionary).get("weights", {})
+	var model: Dictionary = RealmService.get_active(flow_ctx)
+	var stage_count: int = int(model.get("stage_count", 1))
+	var boss: int = EnemyForceService.boss_objective_index(model.get("stages", []), stage_count)
+	var is_last: bool = boss >= 0 and int(growth["stage_index"]) == stage_count - 1 \
+		and flow_ctx.active_encounter_objective_index == boss and not is_ambush_fight(flow_ctx)
+	return float(weights.get("last" if is_last else "normal", 1.0))
 
 
 ## Writes ectx.pace_cfg for a pace mode (PaceService.compute_par); leaves it {} otherwise.

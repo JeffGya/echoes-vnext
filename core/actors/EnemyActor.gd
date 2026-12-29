@@ -16,6 +16,8 @@
 #   "name"    String  — display name
 #   "type"    String  — enemy type key matching data.actor.enemy_types in balance.json
 #   "level"   int     — defaults to 1
+#   "by_strength" bool — true for an enemy of a fight: health, attack, defence and speed come from
+#                        EnemyStrengthRules at "strength_level" (float), times "scale" on health and attack
 #   "faction" String  — optional; defaults to "enemy" if omitted (ACTOR-004)
 #   "form"    float   — optional, 0..1, default 1.0 = the type itself. Below 1.0 the traits move toward
 #   "form_base_type" String — the enemy_types key at form 0.0; "" or unknown = no blend
@@ -23,6 +25,9 @@
 # cfg keys (passed from FlowEncounterState):
 #   "birth_stats"  Dictionary  — from balance.json data.summoning.birth_stats
 #   "enemy_types"  Dictionary  — from balance.json data.actor.enemy_types
+#   "level_bonus"  Dictionary  — per level above 1, for actors that are not enemies of a fight
+#   "strength"     Dictionary  — from balance.json data.combat.enemy_strength
+#   "campaign_seed", "encounter_id" — for the health draw of an enemy of a fight
 
 class_name EnemyActor
 extends RefCounted
@@ -56,6 +61,18 @@ static func from_definition(defn: Dictionary, t: int, cfg: Dictionary = {}) -> D
 	# Compute stats via DerivedStatService — same pipeline as echoes.
 	var stat_cfg: Dictionary    = cfg.get("birth_stats", {})
 	var computed: Dictionary    = DerivedStatService.compute_stats(traits, 1, level, stat_cfg)
+	var strength_cfg: Dictionary = cfg.get("strength", {})
+	if bool(defn.get("by_strength", false)) and not strength_cfg.is_empty():
+		var health_mul: float = EnemyStrengthRules.health_mul(strength_cfg, cfg.get("campaign_seed"),
+			str(cfg.get("encounter_id", "")), str(defn.get("id", "")))
+		computed.merge(EnemyStrengthRules.stats(strength_cfg, stat_cfg, enemy_type,
+			float(defn.get("strength_level", level)), form, float(defn.get("scale", 1.0)), health_mul), true)
+	elif level > 1:
+		# Everything that is not an enemy of a fight (ally, spirit, quarry) keeps its older level rule.
+		var at_one: Dictionary = DerivedStatService.compute_stats(traits, 1, 1, stat_cfg)
+		var bonus: Dictionary = cfg.get("level_bonus", {})
+		for key: String in ["max_hp", "atk", "def"]:
+			computed[key] = int(at_one[key]) + int(bonus.get(key, 0)) * (level - 1)
 
 	var actor := {
 		"id":             defn.get("id",   "enemy_unknown"),
