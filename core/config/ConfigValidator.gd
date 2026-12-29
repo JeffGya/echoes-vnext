@@ -230,9 +230,9 @@ static func _calling_growth_problems(block: Variant) -> Array:
 		return ["birth_stats.calling_growth is not a Dictionary"]
 	var cfg: Dictionary = block
 	var out: Array = []
-	if str(cfg.get("points_from", "")) not in [CallingGrowthRules.FROM_STANDING, CallingGrowthRules.FROM_CHOICE]:
-		out.append("calling_growth.points_from is not \"standing\" or \"choice\"")
-	for key: String in ["points_from_standing", "steps_per_standing", "points_per_step", "recovery_per_step"]:
+	if str(cfg.get("assumed_fit", "")) not in ["preferred", "compatible", "ambivalent", "incompatible"]:
+		out.append("calling_growth.assumed_fit is not a compatibility tier")
+	for key: String in ["assumed_choice_standing", "steps_per_standing", "points_per_step", "recovery_per_step"]:
 		if not _is_finite_num(cfg.get(key, null)) or float(cfg[key]) < 0.0:
 			out.append("calling_growth.%s is missing or not a number of 0 or more" % key)
 	var starts: Variant = cfg.get("start_points", null)

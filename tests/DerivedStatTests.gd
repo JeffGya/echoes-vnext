@@ -20,6 +20,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("derived/calling_table",           Callable(DerivedStatTests, "_t_calling_table"))
 	runner.register_test("derived/int_counts_all_steps",    Callable(DerivedStatTests, "_t_int_counts_all_steps"))
 	runner.register_test("derived/direction_points",        Callable(DerivedStatTests, "_t_direction_points"))
+	runner.register_test("derived/unrecorded_choice",       Callable(DerivedStatTests, "_t_unrecorded_choice"))
 	runner.register_test("derived/choice_keeps_health_share", Callable(DerivedStatTests, "_t_choice_keeps_health_share"))
 
 
@@ -182,13 +183,25 @@ static func _t_direction_points() -> Dictionary:
 		["preferred", at3, 3, 1, 20.0], ["preferred", at3, 6, 1, 30.0], ["preferred", at3, 9, 1, 40.0],
 		["compatible", at3, 3, 1, 14.0], ["compatible", at3, 3, 4, 14.0 + 6.0 + 2.0],
 		["incompatible", at3, 6, 1, 20.0 + 10.0],
-		# A late choice: the Steps before it give points, but give no missing start points back.
-		["ambivalent", at3 + 3, 3, 4, 8.0 + 2.0],
+		# A late choice: only the Steps after it count.
+		["ambivalent", at3 + 3, 3, 4, 8.0], ["preferred", at3 + 10, 5, 1, 20.0],
+		["preferred", at3 + 10, 7, 1, 20.0 + 20.0 / 3.0],
 	]
 	for row in rows:
 		var got: float = CallingGrowthRules.points(cfg, row[0], row[1], row[2], row[3])
 		if not is_equal_approx(got, row[4]):
 			return { "ok": false, "error": "points: %s gave %f" % [str(row), got] }
+	return { "ok": true }
+
+
+# A Calling without a record of its choice counts as a Strong Pull chosen at Standing 3.
+static func _t_unrecorded_choice() -> Dictionary:
+	var cfg := _shipped_birth_stats()
+	var echo := _with_traits({ "calling": "okofor" })
+	var s := ProgressionService.stats_of(echo, 6, 1, cfg)
+	var got := [int(s["max_hp"]), int(s["atk"]), int(s["def"])]
+	if got != [253, 40, 28]:
+		return { "ok": false, "error": "unrecorded choice: expected [253, 40, 28], got %s" % str(got) }
 	return { "ok": true }
 
 
