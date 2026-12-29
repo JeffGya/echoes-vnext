@@ -1342,7 +1342,7 @@ The pre-run autonomy-readiness ladder and the in-combat ping-response vocabulary
 
 ### Health
 
-An Echo has one health value that persists across stage, combat and Sanctum. Damage lowers it. Healing is free. It happens in the Sanctum, over time, during active play and offline. Offline healing is slower than active healing. No healing happens inside a stage, except one-time events and single-use items. Institutions can speed healing or raise an Echo's maximum health. A hurt Echo can fight; the Keeper chooses. An Echo that remembers an enemy kind that nearly killed it can lose morale or gain fear.
+An Echo has one health value that persists across stage, combat and Sanctum. Damage lowers it. Healing is free. It happens in the Sanctum, over time, during active play and offline. Offline healing is slower than active healing. No healing happens inside a stage, except one-time events and single-use items. Institutions can speed healing or raise an Echo's maximum health. A hurt Echo can fight; the Keeper chooses. An Echo that remembers an enemy kind that nearly killed it can lose morale or gain fear. A fallen Echo keeps 10% of its health and is Out until the Sanctum. A fight in which every Echo has fallen is a loss.
 
 ### Hidden maturity-expression layer
 

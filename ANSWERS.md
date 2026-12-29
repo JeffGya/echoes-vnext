@@ -957,6 +957,7 @@
 **A:** The main chat runs every suite. A subagent never runs a suite, not even a short named one. A subagent builds the change and its tests, and reads code. It may not start Godot for tests. The main chat runs the suites, reads the raw output, and sends the result back if the agent needs it. This replaces the earlier "agents may run named suites under 2 minutes" practice. Jeff: "You should be running all suites. Agents are not allowed to run suites."
 **Source:** Jeff, 2026-12-21 (V2-BOND-004 D3c-1)
 **Date:** 2026-12-21
+**Changed by:** #98. The main chat no longer runs suites on the Mac. Agents still never run suites.
 
 ---
 
@@ -966,5 +967,23 @@
 **A:** No. One Realm is active at a time. While a Realm is active, every other Realm on Realm Select shows "Locked" and does not open, completed Realms included. When the active Realm is completed, the completed Realms open again for replay. The rule is in `RealmService.compute_runtime_locks`; the card and `flow.select_realm` both read it.
 **Source:** Jeff, 2026-12-25 (pull request 158; Working GDD "One Realm is active at a time")
 **Date:** 2026-12-25
+
+---
+
+## #97 — One lasting health value per Echo, and all Echoes fallen is a loss (2026-12-29)
+
+**Q:** How does Echo health work across fights, paths and the Sanctum?
+**A:** Each Echo has one health value. It lasts across fights and paths, and it heals over time in the Sanctum, with the game open or closed. Every health bar shows this real value. A fallen Echo keeps 10% health and is Out until the Sanctum. When every Echo in the fight has fallen at the end of a round, the fight is a loss, also when the goal was reached in that round.
+**Source:** Jeff, 2026-12 (V2-PROG-017 decisions.md D-01 to D-18, D-29)
+**Date:** 2026-12-29
+
+---
+
+## #98 — Test suites run in the cloud, never on Jeff's Mac (2026-12-29)
+
+**Q:** Where do the test suites run?
+**A:** In the cloud, on GitHub CI. Nobody starts a suite on Jeff's Mac: not the main chat, not an agent, not a short named suite. Threads may push their own work branches for cloud tests without a new yes. A push to `main`, a merge, a new pull request and a new recorded value still need Jeff's yes. The compile check, `--import` and playtest preparation stay local. Jeff: "Do not use my computer for suites anymore. Run suites in the cloud from now on."
+**Source:** Jeff, 2026-12-29 (V2-PROG-017)
+**Date:** 2026-12-29
 
 ---

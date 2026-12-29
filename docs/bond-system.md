@@ -214,14 +214,14 @@ The check runs once per Advance, after the walk. All conditions must hold.
 |---|---|
 | Flag | `enabled` is true |
 | Cooldown | no cooldown is active (`cooldown_advances`, 3 walking Advances) |
-| Distress | fear at the Echo's refusal level, or stage damage at `distress.hp_share_min` (0.25) of max health |
+| Distress | fear at the Echo's refusal level, or low health: the Echo lost health on this path and is at her personal line, or between it and 35% and her one seeded roll for this path says stop (`bond_interrupt.health`, V2-PROG-017 D-15) |
 | Party | two or more Echoes |
-| Friend | the Echo has a friend in the party, or it is the last Echo that is not Out |
+| Friend | for fear: the Echo has a friend in the party, or it is the last Echo that is not Out. Low health needs no friend; without one nobody helps and no Echo overrides Keep going (V2-PROG-017 D-18) |
 | Once | the Echo has not raised a stop since the last reset |
 
 A return home and a Sanctum entry reset the "once" guard and the override count.
-If several Echoes qualify, the larger damage share wins. Then fear wins over damage alone. Then the lower id wins.
-A rival alone does not start a stop. A benched friend still counts as a friend.
+If several Echoes qualify, the lowest health share wins. Then fear wins over low health alone. Then the lower id wins.
+A rival alone does not start a fear stop. A benched friend still counts as a friend.
 A popup from the same Advance waits and returns after the answer.
 
 ### 6.2 Answers
@@ -272,7 +272,7 @@ Each rival is therefore reluctant.
 
 ### 6.5 Left behind, tending and end
 
-- An Out Echo stays in the party data. It still takes burn damage and still counts for the party stance.
+- An Out Echo stays in the party data. It does not burn (V2-PROG-017 D-20). It still counts for the party stance.
 - A return home and a Sanctum entry end the Out state.
 - The `left_behind` mark stays after the path ends.
 - After a rescue, the next Advance takes no step ("tending"). It does not count in the cooldown.
@@ -351,7 +351,7 @@ bond level word. The row and its effect line stay.
 
 | Story | What exists today |
 |---|---|
-| V2-PROG-017 (persistent health) | The `health_delta` outcome slot exists, and no code reads or sets it. Distress reads `explore_map.stage_damage` and `stats.max_hp`. |
+| V2-PROG-017 (lasting health) | Built. Low health on the path is one cause of distress, with a personal line per Echo (`BondService.health_line`). Distress reads the stored health and `HealthService.path_losses`. The `health_delta` outcome slot still exists, and no code reads or sets it. |
 | V2-BOND-003 (mediation, rupture, repair) | `bond.rupture` is in `exempt_events`, and no code sends it. `marks_remove` is unused, and no function removes a mark. `left_behind` and `break_away` marks are saved. No code makes an Echo leave the party for a bond. |
 | V2-INFRA-005 (death) | No function removes or retires an Echo from `sanctum.bonds`. A row whose partner is not on the roster reads "Unknown Echo". No situation handles a death. |
 | V2-SANCTUM-005 (incidents, meeting outside a party) | `rival_incidents` is written. No code acts on it. The writer reads it to prevent duplicates. No rival pair is removed from it. `record_met` accepts any source. `party_met` builds pairs from any id list. Ask queries accept any id set. |

@@ -77,10 +77,10 @@ static func _derive_status(actor: Dictionary) -> String:
 ## S14a: contribution_ledger is optional (default null → no "contribution" key added, byte-
 ## identical to pre-S14a shape). Pass EncounterContext.echo_action_logs to project a per-actor
 ## "contribution": {damage_dealt, damage_taken, kills} sub-dict (zeros when the actor has no
-## ledger entry). Only build_final_snapshot() passes it — build_round_snapshot() stays untouched.
+## ledger entry). `health_low` exists only when true. Only build_final_snapshot() passes the ledger — build_round_snapshot() stays untouched.
 ## S14b (Tier 2): the same sub-dict also carries the support/offensive fields
 ## {guards_granted, morale_given, fear_relieved, support_actions, fear_inflicted}.
-static func _project_actor(actor: Dictionary, contribution_ledger: Variant = null) -> Dictionary:
+static func _project_actor(actor: Dictionary, contribution_ledger: Variant = null, health_cfg: Dictionary = {}) -> Dictionary:
 	var stats: Dictionary = actor.get("stats", {})
 	var max_hp: int = int(stats.get("max_hp", 1))
 	var actor_id: String = str(actor.get("id", ""))
@@ -126,6 +126,8 @@ static func _project_actor(actor: Dictionary, contribution_ledger: Variant = nul
 		"expression_band":   str(actor.get("_expression_band",   "")),
 		"presence_strength": float(actor.get("_presence_strength", 0.1)),
 	}
+	if HealthService.is_low(int(proj["hp"]), max_hp, health_cfg):
+		proj["health_low"] = true
 	# S14a: offensive contribution ledger, projected read-only for the resolve screen / S14 recruit formula.
 	if contribution_ledger is Dictionary:
 		var _ledger_entry_v: Variant = (contribution_ledger as Dictionary).get(actor_id, {})
@@ -421,10 +423,11 @@ static func build_round_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 	# (a projection that mutates the source it is projecting). The clear now happens in
 	# FlowRuntime.dispatch()'s closure, once, after the published snapshot is logged. Do NOT
 	# reintroduce a clear in this loop — see the comment on _project_actor() above for why.
+	var health_cfg := ConfigService.get_health_cfg(flow_ctx.config_service)
 	var projected_actors: Array = []
 	for a_v in raw_actors:
 		if a_v is Dictionary:
-			projected_actors.append(EncounterSnapshotBuilder._project_actor(a_v))
+			projected_actors.append(EncounterSnapshotBuilder._project_actor(a_v, null, health_cfg))
 	# The authored data.voice budget decides which barks reach the player. It runs on the
 	# projected rows, never on ectx.actors, so this builder stays pure.
 	NarrativeVoiceService.apply_round_bark_budget(
@@ -476,7 +479,8 @@ static func build_round_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 			}
 
 	var objective_state := _build_objective_state(ectx, combat_state)
-	var benched_cards: Array = StageBondInterruptScript.benched_cards(flow_ctx.save_data, RealmService.selected_stage(flow_ctx))
+	var benched_cards: Array = StageBondInterruptScript.benched_cards(flow_ctx.save_data, RealmService.selected_stage(flow_ctx),
+		health_cfg, ectx.actors if ectx != null else [])
 	if objective_state["type"] == EncounterResolutionModes.PURSUE:
 		var objective_params: Dictionary = ectx.objective_params if combat_state.is_empty() else combat_state.get("objective_params", {})
 		var completed_rounds: int = maxi(0, round - 1) if round_phase == "actor_turn" else round

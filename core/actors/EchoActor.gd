@@ -53,7 +53,7 @@ static func from_echo(echo: Dictionary) -> Dictionary:
 		"is_dead":        false,
 		"death_round":    0,
 		# ACTOR-002: runtime fields — not stored in save data; set fresh on each actor creation
-		"current_hp":     echo_stats.get("max_hp", 0),  # = max_hp at spawn; mutable in combat
+		"current_hp":     HealthService.current_of(echo),  # the health she carries (V2-PROG-017); mutable in combat
 		"speed":          echo_stats.get("speed", 5),  # formula-derived; fallback 5 for saves pre-BALANCE-001
 		"morale":         int(echo.get("emotion", {}).get("morale_current", 50)),  # EMOTION-001
 		"fear":           int(echo.get("emotion", {}).get("fear_current",   0)),  # EMOTION-001

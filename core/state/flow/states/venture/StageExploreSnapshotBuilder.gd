@@ -229,14 +229,14 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 	var roster_v: Variant = sanctum.get("roster", [])
 	var roster: Array = roster_v if roster_v is Array else []
 	var party_preview: Array = []
-	var pp_damage := _dict(explore_map.get("stage_damage", {}))
 	var party_max := ConfigService.get_party_max_size(flow_ctx.config_service)
 	var pp_bonds_v: Variant = sanctum.get("bonds", [])
 	var pp_bonds: Array = pp_bonds_v if pp_bonds_v is Array else []
 	var pp_bond_cfg: Dictionary = {}
 	if not pp_bonds.is_empty():
 		pp_bond_cfg = ConfigService.get_bond_cfg(flow_ctx.config_service)
-	var pp_benched: Array = StageBondInterruptScript.benched_ids(explore_map)
+	var pp_benched: Array = StageBondInterruptScript.out_ids(flow_ctx.save_data, explore_map)
+	var pp_health_cfg := ConfigService.get_health_cfg(flow_ctx.config_service)
 	for echo_id_v in active_ids:
 		if party_preview.size() >= party_max:
 			break
@@ -249,17 +249,17 @@ static func build(flow_ctx: FlowContext, t: int) -> Dictionary:
 				var pp_emo_v: Variant = echo.get("emotion", {})
 				var pp_emo: Dictionary = pp_emo_v if pp_emo_v is Dictionary else {}
 				var pp_emotional_status := EmotionStatusLean.status_of_emotion(pp_emo)
-				var pp_max_hp := int((EchoActor.from_echo(echo).get("stats", {}) as Dictionary).get("max_hp", 0))
 				party_preview.append({
-					"hp":               maxi(pp_max_hp - int(pp_damage.get(echo_id, 0)), mini(pp_max_hp, 1)),
-					"max_hp":           pp_max_hp,
 					"id":               echo_id,
 					"name":             str(echo.get("name", "")),
 					"rank":             int(echo.get("rank", 1)),
 					"calling_origin":   str(echo.get("calling_origin", "")),
 					"emotional_status": pp_emotional_status,
 				})
-				if pp_benched.has(echo_id):
+				var pp_out := pp_benched.has(echo_id)
+				(party_preview.back() as Dictionary).merge(
+					StageBondInterruptScript.out_view(echo, pp_health_cfg) if pp_out else HealthService.view(echo, pp_health_cfg))
+				if pp_out:
 					(party_preview.back() as Dictionary)["benched"] = true
 				if not pp_bonds.is_empty():
 					_add_bond_fields(party_preview.back(), pp_bonds, roster, pp_bond_cfg)

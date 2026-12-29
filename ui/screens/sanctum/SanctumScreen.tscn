@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" path="res://ui/components/thread/ThreadString.tscn" id="9_threadstring"]
 [ext_resource type="PackedScene" path="res://ui/components/LeftBehindLines.tscn" id="9_lblines"]
 [ext_resource type="PackedScene" path="res://ui/components/LeftBehindChip.tscn" id="10_lbchip"]
+[ext_resource type="PackedScene" path="res://ui/components/HealthBar.tscn" id="9_healthbar"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ase_tip"]
 content_margin_left = 6.0
@@ -363,38 +364,54 @@ layout_mode = 2
 size_flags_vertical = 2
 horizontal_scroll_mode = 0
 
-[node name="PartyList" type="VBoxContainer" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/LeftStack/PartyPanel/PartyMargin/PartyStack/PartyScroll" unique_id=426570922]
+[node name="PartyListMargin" type="MarginContainer" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/LeftStack/PartyPanel/PartyMargin/PartyStack/PartyScroll" unique_id=1017101]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 4
+theme_override_constants/margin_left = 0
+theme_override_constants/margin_top = 0
+theme_override_constants/margin_right = 0
+theme_override_constants/margin_bottom = 0
 
-[node name="PartyEntryTemplate" type="HBoxContainer" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/LeftStack/PartyPanel/PartyMargin/PartyStack/PartyScroll/PartyList" unique_id=1086378747]
+[node name="PartyList" type="VBoxContainer" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/LeftStack/PartyPanel/PartyMargin/PartyStack/PartyScroll/PartyListMargin" unique_id=426570922]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="PartyEntryTemplate" type="VBoxContainer" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/LeftStack/PartyPanel/PartyMargin/PartyStack/PartyScroll/PartyListMargin/PartyList" unique_id=1086378747]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="EntryTopRow" type="HBoxContainer" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/LeftStack/PartyPanel/PartyMargin/PartyStack/PartyScroll/PartyListMargin/PartyList/PartyEntryTemplate"]
+layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="EntryNameLabel" type="Label" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/LeftStack/PartyPanel/PartyMargin/PartyStack/PartyScroll/PartyList/PartyEntryTemplate" unique_id=1229598869]
+[node name="EntryNameLabel" type="Label" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/LeftStack/PartyPanel/PartyMargin/PartyStack/PartyScroll/PartyListMargin/PartyList/PartyEntryTemplate/EntryTopRow" unique_id=1229598869]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Echo"
 
-[node name="EntryMoodChip" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/LeftStack/PartyPanel/PartyMargin/PartyStack/PartyScroll/PartyList/PartyEntryTemplate" unique_id=128451656 instance=ExtResource("3_emotionchip")]
+[node name="EntryMoodChip" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/LeftStack/PartyPanel/PartyMargin/PartyStack/PartyScroll/PartyListMargin/PartyList/PartyEntryTemplate/EntryTopRow" unique_id=128451656 instance=ExtResource("3_emotionchip")]
 layout_mode = 2
 
-[node name="EntryStepLabel" type="Label" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/LeftStack/PartyPanel/PartyMargin/PartyStack/PartyScroll/PartyList/PartyEntryTemplate" unique_id=1173292374]
+[node name="EntryStepLabel" type="Label" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/LeftStack/PartyPanel/PartyMargin/PartyStack/PartyScroll/PartyListMargin/PartyList/PartyEntryTemplate/EntryTopRow" unique_id=1173292374]
 layout_mode = 2
 theme_type_variation = &"SanctumMuted"
 text = "Standing 1  Step 1"
 
-[node name="CompanionTag" type="Label" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/LeftStack/PartyPanel/PartyMargin/PartyStack/PartyScroll/PartyList/PartyEntryTemplate" unique_id=3010150102]
+[node name="CompanionTag" type="Label" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/LeftStack/PartyPanel/PartyMargin/PartyStack/PartyScroll/PartyListMargin/PartyList/PartyEntryTemplate/EntryTopRow" unique_id=3010150102]
 visible = false
 layout_mode = 2
 theme_override_colors/font_color = Color(0.47843137, 0.70980392, 0.78431373, 1)
 theme_override_font_sizes/font_size = 12
 text = "⊕ Companion"
+
+[node name="EntryHealthBar" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody/LeftStack/PartyPanel/PartyMargin/PartyStack/PartyScroll/PartyListMargin/PartyList/PartyEntryTemplate" instance=ExtResource("9_healthbar")]
+layout_mode = 2
 
 [node name="RightStack" type="VBoxContainer" parent="RootMargin/LayoutRoot/OverviewFlow/OverviewBody" unique_id=958951822]
 unique_name_in_owner = true

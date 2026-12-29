@@ -83,6 +83,7 @@ exhaust an agent's budget before it does any work. `~tok` below is the cost of o
 | `1453-1464` | 818 | &nbsp;&nbsp;&nbsp;&nbsp;Pickup event (V2-ITEM-001b) |
 | `1465-1480` | 1413 | &nbsp;&nbsp;&nbsp;&nbsp;Stage hazards (V2-STAGE-010) |
 | `1481-1566` | 2062 | &nbsp;&nbsp;&nbsp;&nbsp;Bond stop on the path (V2-BOND-004) |
+| `1569-1583` | 700 | &nbsp;&nbsp;Lasting Echo health (V2-PROG-017) |
 
 ## docs/Echoes vNext Working GDD.md  (42,174 tokens total)
 

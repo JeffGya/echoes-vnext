@@ -520,6 +520,16 @@ static func get_weaving_rite_cfg(config_service: ConfigService) -> Dictionary:
 	return rite
 
 
+## data.sanctum.health, with the closed-game curve of data.economy (one curve for Ase and health, V2-PROG-017 D-04).
+static func get_health_cfg(config_service: ConfigService) -> Dictionary:
+	var cfg: Dictionary = _data_subtree(config_service, ["sanctum", "health"]).duplicate()
+	var econ := get_economy_cfg(config_service)
+	for key: String in ["offline_start_factor", "offline_cap_seconds"]:
+		if econ.has(key):
+			cfg[key] = econ[key]
+	return cfg
+
+
 ## data.threads — the V2-WEAVE-001 Thread block (segment_quality_by_grade and the
 ## crystallization table). Two readers since V2-INFRA-003 D84: FlowRuntime._end_round()
 ## contributes the stage-clearing fight's segment, VentureController.handle_complete_stage()

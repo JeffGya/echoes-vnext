@@ -2,8 +2,8 @@
 # V2-COMBAT-002 Slice 3: deterministic authored-hazard fixture provider.
 #
 # Pure, all-static, no RNG. Stands in for COMBAT-004's future hazard generator so the
-# executor + tests have fixed hazard fact sets on a known board. Slice 6 uses
-# authored_set() as the approved combat-board hazard field. Facts conform to
+# executor + tests have fixed hazard fact sets on a known board. Live fights do not
+# use these sets: no screen draws them yet (V2-COMBAT-004). Facts conform to
 # MovementKnownHazardFact.build().
 
 class_name MovementHazardFixtures

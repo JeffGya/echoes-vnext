@@ -86,6 +86,7 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 	# Read only for a save with bonds: without them there are no rows, and a test double is no ConfigService.
 	var bond_cfg: Dictionary = ConfigService.get_bond_cfg(flow_ctx.config_service) if not bonds.is_empty() else {}
 
+	var health_cfg := ConfigService.get_health_cfg(flow_ctx.config_service)
 	var party_preview: Array = []
 	for echo_id in active_ids:
 		if party_preview.size() >= 5:
@@ -104,6 +105,7 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 				var bond_rows := BondService.shown_rows(str(echo_id), roster, bonds, bond_cfg)
 				if not bond_rows.is_empty():
 					preview_row["bonds"] = bond_rows
+				preview_row.merge(HealthService.view(echo, health_cfg))
 				party_preview.append(preview_row)
 				break
 

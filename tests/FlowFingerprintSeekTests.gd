@@ -73,8 +73,9 @@ static func test_recover() -> Dictionary:
 # Re-recorded: emotional-state pull and state steps in route scoring. PROTECT_ROUNDS_HASH moved; PROTECT_FINAL_HASH and PROTECT_SAVE_HASH held.
 # Re-recorded: a won fight pays 0 Ase (step 5.2, D-89). PROTECT_FINAL_HASH and PROTECT_SAVE_HASH moved.
 # Re-recorded: `thread_whole` added to the victory card (step 5.11, D-101). PROTECT_FINAL_HASH moved.
-const PROTECT_ROUNDS_HASH := "997a2b7f78ebc46c84255206ebcf296bae88879a7df4292e4e2127b093557b7a"
-const PROTECT_FINAL_HASH  := "0b8ab57340ccbb86c30e6c98d6fbefa4e78d01e23887fcb77ec5832e7d55731e"
+# Re-recorded: the three fixed hazard cells are off in live fights (until V2-COMBAT-004 draws hazards). PROTECT_ROUNDS_HASH, PROTECT_FINAL_HASH moved.
+const PROTECT_ROUNDS_HASH := "4d38c7a53f66169354e5b04ad885449d55252cda371c0adf089ec3943ff6c4d7"
+const PROTECT_FINAL_HASH  := "e8704594af3f625492733590022702aae73f10af469c3135b123fa597a4137b8"
 const PROTECT_SAVE_HASH   := "9fe055bb97376feb37db422eb595527dec0aa5e90751d08b509a440cc7456d51"
 
 static func test_protect() -> Dictionary:
@@ -89,7 +90,8 @@ static func test_protect() -> Dictionary:
 # Re-recorded: pace bonus removed from the fight pay (step 5.1). ENDURE_FINAL_HASH and ENDURE_SAVE_HASH moved.
 # Re-recorded: a won fight pays 0 Ase (step 5.2, D-89). ENDURE_FINAL_HASH and ENDURE_SAVE_HASH moved.
 # Re-recorded: `thread_whole` added to the victory card (step 5.11, D-101). ENDURE_FINAL_HASH moved.
-const ENDURE_ROUNDS_HASH := "171e3671cbca46f1ab41590724d24d5222008aa0ff96205a4e71a995b452afa0"
+# Re-recorded: the three fixed hazard cells are off in live fights (until V2-COMBAT-004 draws hazards). ENDURE_ROUNDS_HASH moved.
+const ENDURE_ROUNDS_HASH := "5a12248d54049d4a7daa6814f8fbef380b610d02a786c58a8ef99e083752e3d9"
 const ENDURE_FINAL_HASH  := "a0d7eaabed1e0f9c73bcd0765e557dd79d585ad3446f0517179a20431b2055f6"
 const ENDURE_SAVE_HASH   := "28bbceb1388c0580f17d9d9455d0487bb5e73ea17cb75ba87fe04112ac0ec219"
 
@@ -106,9 +108,10 @@ static func test_endure() -> Dictionary:
 # Re-recorded: `thread_whole` added to the victory card (step 5.11, D-101). PURSUE_FINAL_HASH moved.
 # A reachable extraction area changes the chase. The quarry dies in round 6,
 # one Echo holds it for a round, and echo_0002 earns the kill XP.
-const PURSUE_ROUNDS_HASH := "375da9acfd718b7b006bb6dacf342a7235eef224f1f7a8dc6e9d6fddcc10069e"
-const PURSUE_FINAL_HASH  := "572df4166dc5aa16f322c61aa2ceb662633e6b2ce9597e689de98ecfa4f9181f"
-const PURSUE_SAVE_HASH   := "93d003fa5ccdf5e33f87973206dff18f869124a9b71161c5b50a7a0a5841de6a"
+# Re-recorded: the three fixed hazard cells are off in live fights (until V2-COMBAT-004 draws hazards). PURSUE_ROUNDS_HASH, PURSUE_FINAL_HASH, PURSUE_SAVE_HASH moved.
+const PURSUE_ROUNDS_HASH := "aca1cf979c295bc7eb18e30b7495e7111f90489f56960428d9bd5c768f3f598f"
+const PURSUE_FINAL_HASH  := "00825a545aade534e350c704d8ab23272abbaedfef687ebe61dca65546764723"
+const PURSUE_SAVE_HASH   := "0a0072b7887cb8548be5ab709705febdc45ae6132597d50ab3b4d07caccf4221"
 
 static func test_pursue() -> Dictionary:
 	var r: Dictionary = FlowFingerprintTests._run_mode_fingerprint(

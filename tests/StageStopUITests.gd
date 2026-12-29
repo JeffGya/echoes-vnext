@@ -1743,7 +1743,7 @@ static func _t_worst_case_rows() -> Dictionary:
 		"hazard_note": "burned", "hazard_log": "missed_burning", "known_slowing": true }
 	var rows := _rows_of(why)
 	var want := ["They are leading the way.", "They keep moving forward.", "No hesitation. They go straight at it.", "The ground burns!",
-		"Nobody saw it in time. The ground burned them.", "Ama's nerves are on edge."]
+		"Nobody saw it in time. The ground burned them.", "Ama is scared."]
 	var r := _expect_rows(rows, want, "worst case")
 	if not r["ok"]:
 		return r

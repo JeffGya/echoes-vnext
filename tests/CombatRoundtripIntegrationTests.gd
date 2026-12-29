@@ -96,8 +96,8 @@ static func register(runner) -> void:
 	# kill morale/ripple block is echo-gated — an enemy kill must NOT boost the enemy or hand
 	# the surviving party morale/fear relief for losing a member.
 	runner.register_test("combat_roundtrip/enemy_kill_does_not_ripple_to_party", func(): return test_enemy_kill_does_not_ripple_to_party())
-	# Slice 6B live hazard regression: approach facts feed planning, combat-board
-	# facts override same-cell/type duplicates, and FlowRuntime owns mover death state.
+	# Slice 6B live hazard regression: approach facts feed planning; no hidden
+	# board set joins them (V2-COMBAT-004), and FlowRuntime owns mover death state.
 	runner.register_test("combat_roundtrip/live_hazard_union_and_mover_damage", func(): return test_live_hazard_union_and_mover_damage())
 	runner.register_test("combat_roundtrip/live_hazard_action_phase_order", func(): return test_live_hazard_action_phase_order())
 	runner.register_test("combat_roundtrip/live_truncated_engage_advances_before_melee", func(): return test_live_truncated_engage_advances_before_melee())
@@ -1223,8 +1223,12 @@ static func test_live_hazard_union_and_mover_damage() -> Dictionary:
 	var ids: Array = []
 	for hazard_value: Variant in hazards:
 		ids.append(str((hazard_value as Dictionary).get("id", "")))
-	if ids != ["approach.burning.a", "hazard.unstable.a", "hazard.binding.a", "hazard.burning.a"]:
-		return { "ok": false, "error": "live hazard union or board precedence drifted: %s" % str(ids) }
+	if ids != ["approach.burning.a", "approach.burning.shadow"]:
+		return { "ok": false, "error": "live hazards are not the approach facts only: %s" % str(ids) }
+	runtime.flow_ctx.save_data["stage_context"]["encounter_approach"] = {}
+	var unseen: Array = _lm(runtime)._live_combat_known_hazards()
+	if not unseen.is_empty():
+		return { "ok": false, "error": "a fight with no approach facts has hazards: %s" % str(unseen) }
 
 	var order_actor: Dictionary = (env["ectx"].actors[0] as Dictionary)
 	order_actor["current_hp"] = 10
@@ -3151,7 +3155,7 @@ static func test_guide_spirit_escort_destination_on_inset_terrain() -> Dictionar
 # escort proximity/start/greet loops in FlowRuntime._end_round previously matched on
 # faction=="echo" alone, so the spirit counted ITSELF (distance 0) as an escorting echo
 # and walked itself to the destination — reaching a spirit_escorted victory even after
-# every real echo was dead (destination_reached is evaluated before all_echoes_dead). The
+# every real echo was dead (destination_reached was evaluated before all_echoes_dead until V2-PROG-017 D-29). The
 # fix skips is_spirit actors in those loops. This test places the spirit ON its own
 # destination with all real echoes dead, drives a round, and asserts combat does NOT end
 # spirit_escorted — party-wipe defeat (all_echoes_dead) fires instead.
@@ -3233,9 +3237,8 @@ static func test_guide_spirit_joined_spirit_does_not_self_escort() -> Dictionary
 # The test above starts with escort_started false, so an escort_started guard alone
 # would satisfy it. This one starts with escort_started ALREADY true — a real escort
 # that began earlier in the fight — then wipes the party while the joined spirit stands
-# on the destination. destination_reached is evaluated before all_echoes_dead
-# (CombatState.gd), so an unguarded latch turns a party wipe into a spirit_escorted
-# victory. The living-echo-within-escort_radius guard is what stops it.
+# on the destination. An unguarded latch once turned a party wipe into a spirit_escorted
+# victory. The living-echo-within-escort_radius guard and the order in CombatState.gd stop it.
 # ---------------------------------------------------------------------------
 static func test_guide_spirit_party_wipe_scores_defeat_not_escort() -> Dictionary:
 	var env: Dictionary = _setup("guide_wipe_defeat", true)

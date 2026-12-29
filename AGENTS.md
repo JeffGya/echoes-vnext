@@ -38,7 +38,7 @@ The player runs a Sanctum, summons Echoes (returning fragments of stolen stories
 > slice, sharded or full suite run, and any command the tool would move to the background. The
 > subagent builds the probe or script, then ends its turn with a RUN REQUEST. The main conversation
 > runs it, checks the result, and sends the output back to the subagent or uses it to continue.
-> Short filtered runs (`tests <filter>`, the compile check, `--import`) stay with the subagent.
+> The compile check and `--import` stay with the subagent. Test suites run in the cloud only (`ANSWERS.md` #98).
 > A RUN REQUEST states: (1) the exact command, with the `timeout` and `alarm` to pass; (2) the
 > expected duration; (3) every file the run edits, and the step inside the script that restores it
 > (a `trap`); (4) how to verify the restore; (5) which output to read back.
@@ -111,7 +111,7 @@ venture_char voice vow weave
 ```
 Added since that capture: `board_camera.bounds board_camera.echo_detail board_camera.input
 board_camera.view board_camera.zoom board_camera.pointer board_pointer combat_camera stage_camera`,
-`directive_char`, `contact_cfg`, `stage_stop_ui`, `felt_state`, `fingerprint_seek`, `risk_probe` and `payout_ui`. V2-ITEM-001b added 13 suites (`pickup_ui` is the host of the UI steps): `pickup_char`, `finds_rules`, `directive_leave_flag`, `pickup_pick`, `pickup_rules`, `pickup_state`, `pickup_snapshot`, `pickup_actions`, `pickup_flow`, `pickup_debug`, `pickup_probe`, `pickup_unwired` and `pickup_ui`. V2-STAGE-010 added `hazard_char`, `hazard_place`, `hazard_geom`, `hazard_exposure`, `hazard_reveal`, `hazard_stop`, `hazard_effects`, `hazard_snap`, `hazard_combat`, `hazard_guard`, `hazard_tiles`, `hazard_ui`, `hazard_cue`, `hazard_feel`, `board_tileset` and `board_camera.shake`. V2-BOND-004 added `bond_char`, `bond_system`, `recovery_compose` and `stage_bond_interrupt`. The names below are the older list; this list can be stale: run the command above, or
+`directive_char`, `contact_cfg`, `stage_stop_ui`, `felt_state`, `fingerprint_seek`, `risk_probe` and `payout_ui`. V2-ITEM-001b added 13 suites (`pickup_ui` is the host of the UI steps): `pickup_char`, `finds_rules`, `directive_leave_flag`, `pickup_pick`, `pickup_rules`, `pickup_state`, `pickup_snapshot`, `pickup_actions`, `pickup_flow`, `pickup_debug`, `pickup_probe`, `pickup_unwired` and `pickup_ui`. V2-STAGE-010 added `hazard_char`, `hazard_place`, `hazard_geom`, `hazard_exposure`, `hazard_reveal`, `hazard_stop`, `hazard_effects`, `hazard_snap`, `hazard_combat`, `hazard_guard`, `hazard_tiles`, `hazard_ui`, `hazard_cue`, `hazard_feel`, `board_tileset` and `board_camera.shake`. V2-BOND-004 added `bond_char`, `bond_system`, `recovery_compose` and `stage_bond_interrupt`. V2-PROG-017 added `health`. The names below are the older list; this list can be stale: run the command above, or
 `scripts/check-shard-map.sh`, which compares the live list with the shard map.
 Names that look right and are WRONG: `guide_spirit` (it is under `movement`), `stage_explore`
 (it is `explore`), `stage_objective` (it is `objective`), `stage004` (it is `seam`),
@@ -198,9 +198,9 @@ the error. A listed test that passes prints `KNOWN_FAILURE_NOW_PASSES`: remove i
 one entry, `movement_arbiter/avoid_overcommit_stays_proportionate`. It fails on main in the cloud and in CI at
 least since 2026-09-28; its cause is not fixed. Add an entry only with a reason and an owner.
 
-**Who may run the FULL suite:** only the orchestrator and the QA/verification role. Every other
-agent runs the compile check plus a FILTERED run at most, and asks for a full run rather than
-starting one. A full run takes minutes and blocks the machine.
+**Nobody runs a suite on Jeff's Mac (Jeff, 2026-12-29, `ANSWERS.md` #98).** No full, sharded or filtered run, by any
+agent. Suites run in the cloud (see "CI" below). The compile check and `--import` stay local. Where this file tells
+you to run a suite, read it as: push the work branch and read the CI result. The run commands describe what CI does.
 
 ### Sharded full-suite runs (parallel, same restriction as the FULL suite)
 
@@ -284,21 +284,21 @@ entry has its own alarm in its third field: 4 times its estimated time, never be
 If any shard's log has no `Tests:` line, the script fails (exit 1) and does not treat it as a pass. This
 is the same trap as an unmatched filter, which runs nothing and exits 0.
 
-**Same restriction as the full suite: only the orchestrator and the QA/verification role may run it.** It
-starts several Godot processes that write to disk. Do not run it next to anything else that touches
-`/tmp/echoes-vnext-*`.
+**Same restriction as the full suite: it runs in the cloud only.** It starts several Godot processes that write to
+disk.
 
-**Always run the FULL suite before committing.** This codebase has cross-cutting guards — a
+**Never merge without a green FULL suite on CI.** This codebase has cross-cutting guards — a
 one-file change has broken tests in unrelated suites more than once (the dispatch-action count
-guard `flow_transaction/dispatch_action_count_is_99`, which counts the `match` labels in `FlowRuntime.dispatch` and went 83, 90, 92 in V2-ITEM-001b, then 94 and 95 in V2-WEAVE-003, then 96 and 98 in V2-BOND-004, then 99 with `debug.realm.select`, pull request 158; and a UI test that wired nodes from another screen). Filter while iterating; never ship on a
-filtered run alone. The sharded run is a full run: since 2026-10-18 it also judges `movement_fallback`
+guard `flow_transaction/dispatch_action_count_is_99`, which counts the `match` labels in `FlowRuntime.dispatch` and went 83, 90, 92 in V2-ITEM-001b, then 94 and 95 in V2-WEAVE-003, then 96 and 98 in V2-BOND-004, then 99 with `debug.realm.select`, pull request 158; and a UI test that wired nodes from another screen). Never ship on a
+hand-picked list of suites: on V2-PROG-017 it missed 5 failing tests that CI found. The sharded run is a full run: since 2026-10-18 it also judges `movement_fallback`
 on the ledgers of all shards (see above), with the same verdict as the serial run. Choose one full mode
 (sharded or serial) and run it once.
 
 ### CI (GitHub Actions, added 2026-10-18)
 
 `.github/workflows/tests.yml` runs the sharded suite (`scripts/run-tests-sharded.sh`) on every pull request,
-on one `ubuntu-latest` job (4 cores for a public repo).
+on one `ubuntu-latest` job (4 cores for a public repo). For a branch without a pull request:
+`gh workflow run tests.yml --ref <branch>`.
 - **Godot version.** The job reads it from `config/features` in `project.godot` (today `4.6`) and downloads
   `<version>-stable` from `godot-builds`, with a SHA-512 check. No version is written in the workflow.
 - **Caches.** The Godot binary is cached by version. The `.godot` import cache is cached by a hash of the asset

@@ -645,8 +645,8 @@ static func _t_hp_shown() -> Dictionary:
 	var m := _hshell(2, [])
 	for c in _cards(m):
 		var card := c as EchoCardItem
-		if not card.hp_bar.visible or card.hp_label.text != "HP 7/12" or card.hp_bar.value != 7.0:
-			return _fail(m, "a stage card must show its health, got '%s'" % card.hp_label.text)
+		if not card.hp_bar.visible or card.hp_bar.text() != "7/12" or card.hp_bar.value != 7.0:
+			return _fail(m, "a stage card must show its health, got '%s'" % card.hp_bar.text())
 	m[0].free()
 	return { "ok": true }
 
@@ -658,9 +658,9 @@ static func _t_hp_held() -> Dictionary:
 	var hurt := _cards(m)[0] as EchoCardItem
 	var spared := _cards(m)[1] as EchoCardItem
 	m[1].call("_on_hazard_effect_planned")
-	if hurt.hp_bar.value != 10.0 or hurt.hp_label.text != "HP 10/12":
-		return _fail(m, "the hurt card must hold the health from before, got %f '%s'" % [hurt.hp_bar.value, hurt.hp_label.text])
-	if spared.hp_bar.value != 7.0 or spared.hp_label.text != "HP 7/12":
+	if hurt.hp_bar.value != 10.0 or hurt.hp_bar.text() != "10/12":
+		return _fail(m, "the hurt card must hold the health from before, got %f '%s'" % [hurt.hp_bar.value, hurt.hp_bar.text()])
+	if spared.hp_bar.value != 7.0 or spared.hp_bar.text() != "7/12":
 		return _fail(m, "an Echo with no burn row keeps its real health")
 	m[1].call("_on_hazard_effect_fired")
 	var tw := _hp_tween(hurt)
@@ -668,9 +668,9 @@ static func _t_hp_held() -> Dictionary:
 		return _fail(m, "the impact must start the drop")
 	tw.custom_step(0.25)
 	var mid := hurt.hp_bar.value
-	# Test values: hit-stop 0.05 s, drop 0.4 s, ease power 2, recoil 0.05 of 12 = 0.6 past 7. Half way (0.2 s in) is 10 - 3.6 * 0.75 = 7.3.
-	if not _near(mid, 7.3, 0.02) or hurt.hp_label.text != "HP 7/12":
-		return _fail(m, "half way the bar is between and the label shows the new health, got %f '%s'" % [mid, hurt.hp_label.text])
+	# Test values: hit-stop 0.05 s, drop 0.4 s, ease power 2, no dip below 7 (V2-PROG-017). Half way (0.2 s in) is 10 - 3 * 0.75 = 7.75.
+	if not _near(mid, 7.75, 0.02) or hurt.hp_bar.text() != "7/12":
+		return _fail(m, "half way the bar is between and the label shows the new health, got %f '%s'" % [mid, hurt.hp_bar.text()])
 	tw.custom_step(0.6)
 	var ok: bool = hurt.hp_bar.value == 7.0 and _at_rest(hurt)
 	m[0].free()
@@ -744,8 +744,9 @@ static func _t_number_look() -> Dictionary:
 		return { "ok": false, "error": "fill %s stroke %s (wanted ff8d79 and 2b1f1c from the theme)" % [fill, stroke] }
 	if text != "\u22123" or text.unicode_at(0) != 0x2212:
 		return { "ok": false, "error": "the text must be a true minus and the amount, got '%s'" % text }
-	if font == null or not font.resource_path.ends_with("Spectral-Bold.ttf") or not font.has_char(0x2212):
-		return { "ok": false, "error": "the number must use Spectral Bold, which has the minus glyph" }
+	var bar_font := EmotionPresentation.LIVING_TREE_THEME.get_font(&"font", &"HealthBarValue")
+	if font == null or font != bar_font or not font.has_char(0x2212):
+		return { "ok": false, "error": "the number must use the health bar's font (D-35), which has the minus glyph" }
 	return { "ok": outline == 6, "error": "outline at 720 must be 6 with the test values, got %d" % outline }
 
 
@@ -783,7 +784,7 @@ static func _t_hp_settle() -> Dictionary:
 	var after := { "id": "e0", "name": "Echo 0", "emotional_status": "grounded", "hp": 7, "max_hp": 12 }
 	m[1].call("_on_hazard_effect_planned")
 	card.setup(after)
-	if card.hp_bar.value != 7.0 or card.hp_label.text != "HP 7/12":
+	if card.hp_bar.value != 7.0 or card.hp_bar.text() != "7/12":
 		return _fail(m, "a new snapshot must release the held health")
 	_plan_and_fire(m)
 	_hp_tween(card).custom_step(0.1)
@@ -803,7 +804,7 @@ static func _t_hp_reduced() -> Dictionary:
 	for c in _cards(m):
 		var card := c as EchoCardItem
 		var tw := _hp_tween(card)
-		ok = ok and card.hp_bar.value == 7.0 and card.hp_label.text == "HP 7/12" and _at_rest(card) \
+		ok = ok and card.hp_bar.value == 7.0 and card.hp_bar.text() == "7/12" and _at_rest(card) \
 			and (tw == null or not tw.is_valid())
 	StopMarkMotion.reduced = false
 	m[0].free()
@@ -1074,18 +1075,15 @@ static func _t_weight_sort_wins() -> Dictionary:
 	return { "ok": ok, "error": report }
 
 
-## The bar fill is white at 40 percent from the scene; a pulse only moves its alpha.
-static func _fill_color(card: EchoCardItem) -> Color:
-	return (card.hp_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color
-
-
+## A pulse only brightens the fill. At rest the fill has the colour of its health.
 static func _at_rest(card: EchoCardItem) -> bool:
-	return _fill_color(card) == Color(1, 1, 1, 0.4) and card.hp_bar.modulate == Color.WHITE and card.hp_label.modulate == Color.WHITE
+	return card.hp_bar.flash == 0.0 and card.hp_bar.fill.self_modulate.is_equal_approx(card.hp_bar.tint()) \
+		and card.hp_bar.modulate == Color.WHITE and card.hp_label.modulate == Color.WHITE
 
 
-# D-116: one pulse of the fill alpha, 0.4 up to the peak and back to the rest value; the hue stays white, the bar and the label
-# keep modulate white, an unhurt card keeps its own fill. Test values: peak 0.9, rest 0.5, 0.3 s long.
-# Mutations: alpha never rises; tint the hue; drop the rest restore in _settle_hp; brighten the bar (label follows); misspell the peak key.
+# D-116: one pulse brightens the fill by (peak - rest) and returns. An unhurt card does not change, and the bar and
+# the label keep modulate white. Test values: peak 0.9, rest 0.5, 0.3 s long.
+# Mutations: the flash never rises; drop the reset in _settle_hp; brighten the bar (label follows); misspell the peak key.
 static func _t_flash() -> Dictionary:
 	var m := _hshell(2, [_row("e0", 10, 7)])
 	_plan_and_fire(m)
@@ -1093,16 +1091,17 @@ static func _t_flash() -> Dictionary:
 	var other := _cards(m)[1] as EchoCardItem
 	var tw := _hp_tween(card)
 	tw.custom_step(0.05 + 0.15)
-	var c := _fill_color(card)
-	var ok: bool = _near(c.a, 0.9, 0.001) and c.r == 1.0 and c.g == 1.0 and c.b == 1.0
+	var peak := card.hp_bar.flash
+	var ok: bool = _near(peak, 0.4, 0.001) \
+		and card.hp_bar.fill.self_modulate.is_equal_approx(card.hp_bar.tint().lerp(Color.WHITE, peak))
 	ok = ok and card.hp_bar.modulate == Color.WHITE and card.hp_label.modulate == Color.WHITE and _at_rest(other)
 	tw.custom_step(0.1)
-	var falling := _fill_color(card)
-	ok = ok and _near(falling.a, 0.9 - 0.4 * (0.1 / 0.15), 0.01) and falling.r == 1.0 and falling.g == 1.0 and falling.b == 1.0
+	var falling := card.hp_bar.flash
+	ok = ok and _near(falling, 0.4 - 0.4 * (0.1 / 0.15), 0.01)
 	tw.custom_step(0.7)
 	ok = ok and _at_rest(card) and _at_rest(other)
 	m[0].free()
-	return { "ok": ok, "error": "the fill pulse must reach 0.9 (white), fall toward 0.5 and end at the authored 0.4; got peak %s, falling %s" % [str(c), str(falling)] }
+	return { "ok": ok, "error": "the fill must pulse bright and return to rest; got peak %s, falling %s" % [str(peak), str(falling)] }
 
 
 # Each number shows its own Echo's amount; an Echo hit twice shows the sum and its first before. Mutation: take row 0 for all.
@@ -1111,11 +1110,11 @@ static func _t_number_text() -> Dictionary:
 	var m := _hshell(3, rows)
 	m[1].call("_on_hazard_effect_planned")
 	var third := _cards(m)[2] as EchoCardItem
-	var held := third.hp_label.text
+	var held := third.hp_bar.text()
 	m[1].call("_on_hazard_effect_fired")
 	var texts: Array = _visible_numbers(m).map(func(n: Node) -> String: return (n as Label).text)
 	m[0].free()
-	return { "ok": texts == ["\u22123", "\u22125", "\u22126"] and held == "HP 9/12", "error": "texts %s, held '%s'" % [str(texts), held] }
+	return { "ok": texts == ["\u22123", "\u22125", "\u22126"] and held == "9/12", "error": "texts %s, held '%s'" % [str(texts), held] }
 
 
 # Mutation: build a number for every card: the unhurt Echo gets one.
@@ -1144,7 +1143,7 @@ static func _t_hp_press() -> Dictionary:
 	var ok: bool = _visible_numbers(m).is_empty()
 	for c in _cards(m):
 		var card := c as EchoCardItem
-		ok = ok and card.hp_bar.value == 7.0 and _at_rest(card) and card.hp_label.text == "HP 7/12"
+		ok = ok and card.hp_bar.value == 7.0 and _at_rest(card) and card.hp_bar.text() == "7/12"
 	m[0].free()
 	return { "ok": ok, "error": "a press must hide the numbers and show the real health" }
 
@@ -1161,12 +1160,13 @@ static func _t_hp_fallback() -> Dictionary:
 	if card.hp_bar.value != 10.0:
 		return _fail(m, "the hold must last until the fallback time")
 	tw.custom_step(0.02)
-	var ok: bool = card.hp_bar.value == 7.0 and card.hp_label.text == "HP 7/12"
+	var ok: bool = card.hp_bar.value == 7.0 and card.hp_bar.text() == "7/12"
 	m[0].free()
 	return { "ok": ok, "error": "the fallback must show the real health at 2.0 s" }
 
 
-# The production config carries all 16 health and number keys as numbers, and its rest alpha matches the scene fill. Mutation: rename a key in balance.json: this fails.
+# The production config carries all 16 health and number keys as numbers. The bar brightens by peak minus rest.
+# Mutation: rename a key in balance.json: this fails.
 static func _t_health_keys() -> Dictionary:
 	var cs := ConfigService.new()
 	if not cs.load_balance():
@@ -1180,11 +1180,8 @@ static func _t_health_keys() -> Dictionary:
 	for k in DEAD_KEYS:
 		if pres.has(k):
 			return { "ok": false, "error": "the dead key %s must be gone" % k }
-	var card := CardScene.instantiate() as Control
-	var authored := ((card.get_node("VBoxContainer/BodyMargin/BodyRow/InfoCol/HpBar") as ProgressBar).get_theme_stylebox("fill") as StyleBoxFlat).bg_color
-	card.free()
-	return { "ok": authored == Color(1, 1, 1, float(pres["hp_flash_alpha_rest"])),
-		"error": "hp_flash_alpha_rest must equal the scene fill alpha (white, %s)" % str(authored) }
+	return { "ok": float(pres["hp_flash_alpha_peak"]) > float(pres["hp_flash_alpha_rest"]),
+		"error": "the hit pulse must be brighter than rest" }
 
 
 # Mutation: cap the number loop at three (used < 3): the fourth and fifth Echo get none.
@@ -1262,8 +1259,8 @@ static func _t_weight_hitstop() -> Dictionary:
 	hit.custom_step(0.04)
 	_hp_tween(card).custom_step(0.04)
 	_ntween(n).custom_step(0.04)
-	if card.scale != Vector2.ONE or card.hp_bar.value != 10.0 or n.modulate.a != 0.0 or not _near(_fill_color(card).a, 0.4, 0.001):
-		return _fail(m, "inside the hit-stop the card must not move: scale %s bar %f number alpha %f fill %f" % [str(card.scale), card.hp_bar.value, n.modulate.a, _fill_color(card).a])
+	if card.scale != Vector2.ONE or card.hp_bar.value != 10.0 or n.modulate.a != 0.0 or card.hp_bar.flash != 0.0:
+		return _fail(m, "inside the hit-stop the card must not move: scale %s bar %f number alpha %f flash %f" % [str(card.scale), card.hp_bar.value, n.modulate.a, card.hp_bar.flash])
 	hit.custom_step(0.02)
 	_hp_tween(card).custom_step(0.02)
 	_ntween(n).custom_step(0.02)
@@ -1468,8 +1465,8 @@ static func _t_weight_pop() -> Dictionary:
 	return { "ok": ok, "error": "scale at 0.05 s %f (wanted %f), peak %f (wanted over 1.22), end %f, lean %f then %f" % [early, 0.5 + 0.7 * u, peak, at_end, lean_early, lean_late] }
 
 
-# The bar eases out (fast first), dips past the real health by 0.05 of the bar, then recoils. Test values: 10 to 7 of 12, drop 0.4 s,
-# power 2, low point 6.4, recoil 0.25 s. Mutations: linear again; no recoil; recoil share ignored; misspell the power key.
+# The bar eases out (fast first) and stops on the real health; it never passes it (V2-PROG-017). Test values: 10 to 7 of
+# 12, drop 0.4 s, power 2. Mutations: linear again; a dip below 7; misspell the power key.
 static func _t_weight_bar() -> Dictionary:
 	var m := _fired(1)
 	var card := _cards(m)[0] as EchoCardItem
@@ -1478,16 +1475,11 @@ static func _t_weight_bar() -> Dictionary:
 	var quarter := card.hp_bar.value
 	tw.custom_step(0.1)
 	var half := card.hp_bar.value
-	tw.custom_step(0.2)
-	var low := card.hp_bar.value
-	tw.custom_step(0.125)
-	var recoil_mid := card.hp_bar.value
 	tw.custom_step(0.5)
 	var end := card.hp_bar.value
 	m[0].free()
-	var ok: bool = _near(quarter, 10.0 - 3.6 * (1.0 - 0.5625), 0.02) and _near(half, 7.3, 0.02) and _near(low, 6.4, 0.02) \
-		and _near(recoil_mid, 6.4 + 0.6 * 0.75, 0.02) and end == 7.0
-	return { "ok": ok, "error": "bar values %f %f %f %f %f (wanted 8.375 7.3 6.4 6.85 7.0)" % [quarter, half, low, recoil_mid, end] }
+	var ok: bool = _near(quarter, 10.0 - 3.0 * (1.0 - 0.5625), 0.02) and _near(half, 7.75, 0.02) and end == 7.0
+	return { "ok": ok, "error": "bar values %f %f %f (wanted 8.6875 7.75 7.0)" % [quarter, half, end] }
 
 
 # The chip pops with a back-out from 1 to 1.08 over its fade-in (15 percent of 0.8 s). Test overshoot 3.0: at x = 0.5 the factor is 1.25.

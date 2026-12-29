@@ -203,7 +203,13 @@ func _update_echo_bar(snap: Dictionary) -> void:
 					# Mist Blue "⊕ ALLY" badge via setup_ally().
 					party.append(a)
 				elif str(a.get("faction", "")) == "echo":
-					party.append(a)
+					if str(a.get("status", "")) == "dead":
+						var fallen: Dictionary = a.duplicate()
+						fallen["benched"] = true
+						fallen["out_reason"] = "fell"
+						party.append(fallen)
+					else:
+						party.append(a)
 				elif bool(a.get("out", false)):
 					# A Resolve card's Out row (D-110) has no faction: the bar draws it as the Out card, after the fighters. The snapshot row stays as it is.
 					var out_card: Dictionary = a.duplicate()
@@ -250,6 +256,9 @@ func _update_echo_bar(snap: Dictionary) -> void:
 			card.slot_key = str(entry["key"])
 		else:
 			existing.erase(entry["key"])
+		# V2-PROG-017 D-27: the health this card showed, when it already showed the same Echo.
+		var was_hp := card.health() if card.actor_id() == str((entry["actor"] as Dictionary).get("id", "")) else -1
+		var was_out := card.pill_kind == "out"
 		match str(entry["kind"]):
 			"ally":
 				card.setup_ally(entry["actor"])
@@ -260,12 +269,36 @@ func _update_echo_bar(snap: Dictionary) -> void:
 		_echo_bar.move_child(card, i)
 		card.presentation = pres
 		card.opens_details = _bar_is_stage
+		if was_hp >= 0 and card.health() >= 0 and card.health() != was_hp:
+			var board := _active_overlay as CombatBoardScreen
+			var walk := board.walk_seconds(data.get("last_actor_action", {}), card.actor_id()) if board != null else 0.0
+			_move_card_health(card, was_hp, was_out, snap_type, walk)
 		_party_rows[str(entry["key"])] = entry["actor"]
 	for gone in existing.values():
 		_echo_bar.remove_child(gone)
 		(gone as Node).queue_free()
 	_place_echo_bar()
 	_refresh_popover()
+
+
+## A fight hit drops the bar a little after contact on the board and, at 0, turns the card into "Fell". The number is the token's (D-38).
+## A heal rises. Hazard burns on the path have their own beat (_on_hazard_effect_fired).
+func _move_card_health(card: EchoCardItem, was_hp: int, was_out: bool, snap_type: String, walk: float) -> void:
+	var now := card.health()
+	if now > was_hp:
+		card.hp_bar.play_rise(was_hp, now, int(card.hp_bar.max_value), 0.0, HealthBar.seconds("heal_rise_seconds", 0.8), false)
+		return
+	if _bar_is_stage or snap_type == "flow.pickup":
+		return
+	var delay := walk + HealthBar.seconds("fight_contact_seconds", 0.14) + HealthBar.seconds("fight_card_delay_seconds", 0.12)
+	var pres := card.presentation.duplicate()
+	pres["hazard_token_hitstop_seconds"] = delay
+	card.presentation = pres
+	card.play_hp_drop(was_hp)
+	if now <= 0 and not was_out:
+		card.play_fall(delay + StopMarkMotion.pres(pres, "hp_drop_seconds", 0.35))
+	else:
+		card.play_hit()
 
 
 ## The fight bar draws a benched Echo as the Out card in her own seat (D-54). `benched` rows come in seat order and are not
@@ -567,7 +600,8 @@ func _fill_popover() -> void:
 		var status_word := EmotionPresentation.display_name(EmotionPresentation.normalize(str(row.get("emotional_status", "")))) \
 			if not (bool(row.get("benched", false)) and str(row.get("emotional_status", "")).strip_edges().is_empty()) else ""
 		if _popover_card.pill_kind == "out":
-			status_word = StageWhyText.text("ui", "pill_out") if status_word.is_empty() else "%s, %s" % [status_word, StageWhyText.text("ui", "pill_out")]
+			var out_word := StageWhyText.text("ui", "pill_fell" if str(row.get("out_reason", "")) == "fell" else "pill_out")
+			status_word = out_word if status_word.is_empty() else "%s, %s" % [status_word, out_word]
 		header = { "name": str(row.get("name", "")), "status": status_word }
 		if row.has("hp") and row.has("max_hp"):
 			header["hp"] = row["hp"]
@@ -580,6 +614,11 @@ func _fill_popover() -> void:
 		why.set_glyph_px(_why_glyph_px)
 		why.set_wrap_width(_popover.content_width(width))
 		why.fill(_stop_why)
+	elif not is_party and _popover_card.pill_kind == "out":
+		# V2-PROG-017 T14: an Out card says why she does not walk or fight.
+		var out_why := WhySectionScene.instantiate() as WhySection
+		_popover.add_section(StageWhyText.text("ui", "popover_why_title"), out_why)
+		out_why.set_line(StageWhyText.text("ui", "health_fell_why" if str(row.get("out_reason", "")) == "fell" else "bond_cost_sits_out"), _popover.content_width(width))
 	if not is_party:
 		var bonds_v: Variant = row.get("bonds", [])
 		var section := BondsSectionScene.instantiate() as BondsSection

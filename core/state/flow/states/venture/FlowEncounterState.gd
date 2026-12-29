@@ -119,10 +119,11 @@ static func build_final_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 	var _s14a_contribution_ledger: Dictionary = ectx.echo_action_logs if ectx != null else {}
 	# V2-INFRA-003 Phase 3 Slice C: same rationale as build_round_snapshot() above — no clear in
 	# this loop. FlowRuntime.dispatch()'s closure clears _bark_line once, after publish.
+	var health_cfg := ConfigService.get_health_cfg(flow_ctx.config_service)
 	var projected_actors: Array = []
 	for a_v in raw_actors:
 		if a_v is Dictionary:
-			projected_actors.append(EncounterSnapshotBuilder._project_actor(a_v, _s14a_contribution_ledger))
+			projected_actors.append(EncounterSnapshotBuilder._project_actor(a_v, _s14a_contribution_ledger, health_cfg))
 	NarrativeVoiceService.apply_round_bark_budget(
 		projected_actors, ConfigService.get_voice_cfg(flow_ctx.config_service))
 
@@ -147,10 +148,11 @@ static func build_final_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 			total_echoes += 1
 			if status != "dead":
 				echoes_survived += 1
-	# A benched Echo counts as home for the rank and the fight pay (D-41): started and alive.
-	var _benched_n := StageBondInterruptScript.benched_in_party(flow_ctx.save_data, RealmService.selected_stage(flow_ctx)).size()
-	total_echoes += _benched_n
-	echoes_survived += _benched_n
+	# An Echo that is Out and had no seat counts as home for the rank and the fight pay (D-41): started and alive.
+	var _seated: Array = ectx.actors if ectx != null else []
+	var _out_n := StageBondInterruptScript.out_in_stage(flow_ctx.save_data, RealmService.selected_stage(flow_ctx), _seated).size()
+	total_echoes += _out_n
+	echoes_survived += _out_n
 
 	if encounter_id == "keeper_intro.first_trial":
 		return EncounterSnapshotBuilder._build_keeper_intro_final_snapshot(
@@ -417,7 +419,8 @@ static func build_final_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 	ResolveSnapshotBuilder.add_actors(_data, projected_actors)
 	# A benched Echo has no seat in the fight, so it is not in `projected_actors`: add its row, marked out (D-110).
 	ResolveSnapshotBuilder.add_out_marks(_data, StageBondInterruptScript.benched_out_rows(
-		flow_ctx.save_data, RealmService.selected_stage(flow_ctx)))
+		flow_ctx.save_data, RealmService.selected_stage(flow_ctx), health_cfg, _seated))
+	ResolveSnapshotBuilder.add_falls(_data, flow_ctx.save_data, health_cfg)
 	ResolveSnapshotBuilder.add_victory_flag(_data, victory)
 	ResolveSnapshotBuilder.add_ledger(_data, int(reward_result.get("ase_awarded", 0)), _breakdown)
 	ResolveSnapshotBuilder.add_ledger_seen(_data, SaveSchema.ledger_seen(flow_ctx.save_data))

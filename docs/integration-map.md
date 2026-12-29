@@ -112,6 +112,7 @@
 | **BOND-001** — Bond trigger | Foundation | Done | `BondService.gd` (it replaced `SocialGraphService`), bond scoring | Signed strength edges |
 | **BOND-002** — Bond incidents + rival | Foundation | Done | `rival_incidents` tracking, `grief`/`shared_survival` modifiers | Rival pairs seeded for V2-SANCTUM-005+ |
 | **V2-BOND-004** — One bond system + the bond stop on the path | Foundation | Done | `core/sanctum/BondService.gd` (Ask / Resolve / Apply), `BondConsequenceService.gd`, `BondCardChanges.gd`, `core/realms/StageBondInterrupt.gd`, `stage.bond_interrupt.resolve`, pair records in `sanctum.bonds`, `data.sanctum.bond_limits` / `bond_pull` / `bond_situations`, bond rows on the path, party screen, Resolve card and rite preview | `docs/bond-system.md`; contracts in `CONVENTIONS.md` "BondService" and "Bond stop on the path". Rupture and repair are V2-BOND-003. |
+| **V2-PROG-017** — Lasting Echo health | Foundation | Done | `core/sanctum/HealthService.gd`, `EchoActor.from_echo`, `CombatState.gd` (`all_echoes_dead` before every win), `StageHazardService.gd`, `BondService.health_line`, `ui/components/HealthBar.tscn`, `FloatingNumber.gd`, `CombatTokenLayer.gd`, `data.sanctum.health`, `data.stages.bond_interrupt.health` | Contract in `CONVENTIONS.md` "Lasting Echo health". Builds on V2-BOND-004 and V2-STAGE-010. Permadeath is V2-INFRA-005; walking away is V2-EMOTION-004. |
 
 ---
 

@@ -13,6 +13,7 @@
 [ext_resource type="Script" path="res://ui/screens/combat/PickupFindsLayer.gd" id="11_finds_layer"]
 [ext_resource type="PackedScene" path="res://ui/components/ItemTile.tscn" id="12_item_tile"]
 [ext_resource type="Script" path="res://ui/screens/combat/PickupPointerMote.gd" id="13_pointer_mote"]
+[ext_resource type="PackedScene" path="res://ui/components/FloatingNumber.tscn" id="15_damage_number"]
 
 [ext_resource type="Script" path="res://ui/screens/combat/CombatPursueExitCue.gd" id="14_pursue_exit"]
 
@@ -376,8 +377,7 @@ vertical_alignment = 1
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-theme_override_colors/font_color = Color(0.9607843, 0.94509804, 0.90588236, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"HealthWarning"
 
 [node name="ProgressLabel" type="Label" parent="ObjectiveBanner/BannerContent" unique_id=400000006]
 unique_name_in_owner = true
@@ -614,3 +614,43 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+
+[node name="DamageNumbers" type="Control" parent="TransientLayer/TransientRoot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="DamageNumber1" parent="TransientLayer/TransientRoot/DamageNumbers" instance=ExtResource("15_damage_number")]
+layout_mode = 0
+
+[node name="DamageNumber2" parent="TransientLayer/TransientRoot/DamageNumbers" instance=ExtResource("15_damage_number")]
+layout_mode = 0
+
+[node name="DamageNumber3" parent="TransientLayer/TransientRoot/DamageNumbers" instance=ExtResource("15_damage_number")]
+layout_mode = 0
+
+[node name="DamageNumber4" parent="TransientLayer/TransientRoot/DamageNumbers" instance=ExtResource("15_damage_number")]
+layout_mode = 0
+
+[node name="DamageNumber5" parent="TransientLayer/TransientRoot/DamageNumbers" instance=ExtResource("15_damage_number")]
+layout_mode = 0
+
+[node name="DamageNumber6" parent="TransientLayer/TransientRoot/DamageNumbers" instance=ExtResource("15_damage_number")]
+layout_mode = 0
+
+[node name="DamageNumber7" parent="TransientLayer/TransientRoot/DamageNumbers" instance=ExtResource("15_damage_number")]
+layout_mode = 0
+
+[node name="DamageNumber8" parent="TransientLayer/TransientRoot/DamageNumbers" instance=ExtResource("15_damage_number")]
+layout_mode = 0
+
+[node name="DamageNumber9" parent="TransientLayer/TransientRoot/DamageNumbers" instance=ExtResource("15_damage_number")]
+layout_mode = 0
+
+[node name="DamageNumber10" parent="TransientLayer/TransientRoot/DamageNumbers" instance=ExtResource("15_damage_number")]
+layout_mode = 0
