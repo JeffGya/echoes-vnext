@@ -75,10 +75,17 @@ are woken when they finish and can collect the results. **A subagent may never b
 parallelise; it dispatches in the foreground, sequentially. When work genuinely wants fan-out, run it
 from here rather than delegating the fan-out itself.
 
+### Test suites run in the cloud (Jeff, 2026-12-29)
+
+- Start no test suite on Jeff's Mac, not even a short named one. This holds for the main chat and for every agent.
+- Push the work branch. CI runs all suites on a pull request, or on a branch with `gh workflow run tests.yml --ref <branch>`.
+- A push of a work branch for a cloud test needs no new yes. A push to `main`, a merge, a new pull request and a new recorded value do.
+- Read the raw CI result before you report it. Details: `ANSWERS.md` #98.
+
 ### Long runs: you run them (Jeff, 2026-10-07)
 
 Any command that can run longer than 2 minutes, and any background run, is run by you. This covers
-measurement cells, probe slices, the sharded or full suite, and anything the tool would move to the
+measurement cells, probe slices, and anything the tool would move to the
 background. A subagent builds the probe or script, then ends its turn with a RUN REQUEST (the five
 items are in root `AGENTS.md`). The subagent `game-orchestrator` follows the same rule: it cannot
 run these either, so it hands you the request.

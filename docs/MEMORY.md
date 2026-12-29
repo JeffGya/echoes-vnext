@@ -480,7 +480,7 @@ PR #107 (branch `claude/v2-directive-002-phase-bc`) is merged (updated 2026-10-1
 - Rules for later stories: write bonds only through `BondService` Apply. Give each automatic change an `event_key` and share one `budget` for each dispatch (floor -60, cap 25). Add a new situation to `resolve`. Never save tier or type. Take bond level words from `BondService`; `ui/` types none. A pair meets on stage entry, not on a party toggle.
 - Not built: rupture and repair (V2-BOND-003). Nine `bond_triggers` keys have no reader.
 
-**Status 2026-12-29, V2-PROG-017 (lasting Echo health): built and playtested, in review.** Story record: `docs/stories/v2-prog-017/`. Contract: `CONVENTIONS.md`, section "Lasting Echo health".
+**Status 2026-12-29, V2-PROG-017 (lasting Echo health): merged (PR #160).** Story record: `docs/stories/v2-prog-017/`. Contract: `CONVENTIONS.md`, section "Lasting Echo health".
 - What exists: `core/sanctum/HealthService.gd` (one stored health per Echo; healing, falls, path losses, stop rolls), `ui/components/HealthBar.tscn` (the one shared bar), damage numbers on the fight tokens.
 - Not built here: permadeath (V2-INFRA-005, replaces `HealthService.apply_fall`), walking away (V2-EMOTION-004), healing items, effects of institutions and house conditions on healing and max health (they change `heal_elapsed` `rate_mul` and `max_of`).
 - Open for the balance work: healing of 2% per minute is a starting value (D-30), and enemy strength was not changed.
