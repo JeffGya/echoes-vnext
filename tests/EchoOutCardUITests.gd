@@ -45,6 +45,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("out_card_ui/a_party_list_row_keeps_the_name_beside_calling_undecided", Callable(EchoOutCardUITests, "_t_row_name"))
 	runner.register_test("out_card_ui/a_companion_row_is_no_wider_than_the_party_list", Callable(EchoOutCardUITests, "_t_companion_row"))
 	runner.register_test("out_card_ui/the_first_layout_sizes_the_low_line_before_a_path", Callable(EchoOutCardUITests, "_t_first_line_size"))
+	runner.register_test("out_card_ui/the_low_line_and_departure_list_sizes_come_from_balance", Callable(EchoOutCardUITests, "_t_sizes_from_balance"))
 	runner.register_test("out_card_ui/a_long_party_list_name_always_ends_in_dots", Callable(EchoOutCardUITests, "_t_name_dots"))
 
 
@@ -174,6 +175,10 @@ static func _t_popover() -> Dictionary:
 	out.card_pressed.emit("e1")
 	if not pop.is_open() or pop.header_name() != "Echo 1" or pop.section_titles() != ["Why", "Bonds"]:
 		return StageStopUITests._fail(m, "a tap on the Out card must open the popover with why it is Out and its bonds, got %s" % str(pop.section_titles()))
+	var why := pop.section_content(0) as WhySection
+	if why == null or (why.get_node("%TitleLabel") as Label).text != StageWhyText.text("ui", "bond_cost_sits_out") \
+			or (why.get_node("%HeaderGlyph") as Control).visible or (why.get_node("%Rows") as Control).visible:
+		return StageStopUITests._fail(m, "the Out line must be the authored Why section with its title only")
 	var word := StageWhyText.text("ui", "pill_out")
 	if not pop.get_node("%StatusLabel").text.contains(word):
 		return StageStopUITests._fail(m, "the popover header must say the pill word")
@@ -732,6 +737,38 @@ static func _t_first_line_size() -> Dictionary:
 		if got != want:
 			errs.append("%s: size %d, want %d" % [size, got, want])
 		m[0].free()
+	return { "ok": errs.is_empty(), "error": "; ".join(errs) }
+
+
+## The balance block holds the numbers the screens had, and both screens read it.
+static func _t_sizes_from_balance() -> Dictionary:
+	var errs: Array = []
+	var root: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/balance.json"))
+	var block: Dictionary = (root["data"]["ui"] as Dictionary).get("share_sizes", {})
+	for token: Array in [["health_low_warning", 0.0222, 14.0, 19.0], ["departure_party_list", 0.38, 150.0, 320.0]]:
+		var got := [block.get(token[0] + "_share"), block.get(token[0] + "_floor_px"), block.get(token[0] + "_cap_px")]
+		if got != [token[1], token[2], token[3]]:
+			errs.append("%s: %s" % [token[0], got])
+	var was := ShareSize.ui_pres
+	ShareSize.ui_pres = { "health_low_warning_floor_px": 30.0, "health_low_warning_cap_px": 30.0,
+		"departure_party_list_floor_px": 40.0, "departure_party_list_cap_px": 40.0 }
+	var m := StageStopUITests._mount(load("res://ui/screens/venture/StageMapScreen.tscn"), Vector2i(1280, 720))
+	var map := m[1] as Control
+	map.call("set_snapshot", { "type": "flow.stage_map",
+		"data": { "stages": [], "party_preview": [{ "name": "Efua", "health_low": true }] }, "actions": {} })
+	var font_px := (map.find_child("LowWarningLabel", true, false) as Label).get_theme_font_size("font_size")
+	m[0].free()
+	m = StageStopUITests._mount(load("res://ui/screens/sanctum/SanctumScreen.tscn"), Vector2i(1280, 720))
+	var sanctum := m[1] as SanctumScreen
+	var tall := Control.new()
+	tall.custom_minimum_size.y = 500.0
+	sanctum.party_list.add_child(tall)
+	sanctum._sync_party_scroll_height()
+	var list_h := sanctum.party_scroll.custom_minimum_size.y
+	m[0].free()
+	ShareSize.ui_pres = was
+	if font_px != 30 or not is_equal_approx(list_h, 40.0):
+		errs.append("override not read: font %d, list %.0f" % [font_px, list_h])
 	return { "ok": errs.is_empty(), "error": "; ".join(errs) }
 
 

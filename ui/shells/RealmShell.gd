@@ -616,12 +616,9 @@ func _fill_popover() -> void:
 		why.fill(_stop_why)
 	elif not is_party and _popover_card.pill_kind == "out":
 		# V2-PROG-017 T14: an Out card says why she does not walk or fight.
-		var line := Label.new()
-		line.theme_type_variation = &"RealmExploreHudPrimary"
-		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		line.custom_minimum_size.x = _popover.content_width(width)
-		line.text = StageWhyText.text("ui", "health_fell_why" if str(row.get("out_reason", "")) == "fell" else "bond_cost_sits_out")
-		_popover.add_section(StageWhyText.text("ui", "popover_why_title"), line)
+		var out_why := WhySectionScene.instantiate() as WhySection
+		_popover.add_section(StageWhyText.text("ui", "popover_why_title"), out_why)
+		out_why.set_line(StageWhyText.text("ui", "health_fell_why" if str(row.get("out_reason", "")) == "fell" else "bond_cost_sits_out"), _popover.content_width(width))
 	if not is_party:
 		var bonds_v: Variant = row.get("bonds", [])
 		var section := BondsSectionScene.instantiate() as BondsSection

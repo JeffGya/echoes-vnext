@@ -4402,6 +4402,15 @@
 				"jitter_amplitude_share": 0.1,
 				"jitter_angle_degrees": 10.0
 			},
+			"share_sizes": {
+				"_comment": "V2-PROG-017. Sizes as <token>_share of the logical screen height with <token>_floor_px and <token>_cap_px (ShareSize). Read by AppRoot; no snapshot carries it. The screens hold the same numbers as fallbacks.",
+				"health_low_warning_share": 0.0222,
+				"health_low_warning_floor_px": 14.0,
+				"health_low_warning_cap_px": 19.0,
+				"departure_party_list_share": 0.38,
+				"departure_party_list_floor_px": 150.0,
+				"departure_party_list_cap_px": 320.0
+			},
 			"combat_damage_number": {
 				"_comment": "V2-PROG-017 D-38. The red loss number and recoil of a hit token in a fight. Read by AppRoot; no snapshot carries it. The look and size are the card number's (data.stages.presentation damage_number_*, D-39). Px values are distances for token radius 20 at board zoom 1; they scale with the zoom between motion_scale_floor and motion_scale_cap. Seconds count from contact.",
 				"motion_scale_floor": 0.7778,

@@ -255,7 +255,7 @@ func _fit_low_warning() -> void:
 		- _enter_button.get_combined_minimum_size().x - _WARNING_GAP \
 		- mark.custom_minimum_size.x - _low_warning.get_theme_constant("separation")
 	var size_v: Variant = _layout.get("logical_size", Vector2(1280, 720))
-	var font_px := int(ShareSize.px({}, "health_low_warning", (size_v as Vector2).y, 0.0222, 14.0, 19.0))
+	var font_px := int(ShareSize.px(ShareSize.ui_pres, "health_low_warning", (size_v as Vector2).y, 0.0222, 14.0, 19.0))
 	if not _low_warning_label.has_theme_font_size_override("font_size") \
 			or _low_warning_label.get_theme_font_size("font_size") != font_px:
 		_low_warning_label.add_theme_font_size_override("font_size", font_px)

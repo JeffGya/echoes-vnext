@@ -600,7 +600,7 @@ func _sync_party_scroll_height() -> void:
 		return
 	var content_height := party_list.get_combined_minimum_size().y
 	# V2-PROG-017 (mockup v1): the list takes a share of the screen, so the taller rows do not hide the party.
-	var max_visible_height := ShareSize.px({}, "departure_party_list", get_viewport_rect().size.y, 0.38, 150.0, 320.0)
+	var max_visible_height := ShareSize.px(ShareSize.ui_pres, "departure_party_list", get_viewport_rect().size.y, 0.38, 150.0, 320.0)
 	# A short screen has less room than the share: the panel must not grow up over the header card.
 	var body := left_stack.get_parent() as Control
 	var room := body.size.y - (left_stack.get_combined_minimum_size().y - party_scroll.custom_minimum_size.y)
