@@ -52,14 +52,14 @@ Counts are rows in the sample. A pattern that rests on 3 pairs is marked thin.
 Patterns 13 to 18 come from V2-BOND-004 (Jeff, 2026-12-22 and 2026-12-23; `docs/stories/v2-bond-004/decisions.md` D-155, D-156, D-169, D-172, D-175, D-180). Each rests on 1 to 3 corrections.
 
 13. **Say a name one time in one view.** Use a pronoun after the name.
-    - The choice bar showed the name 3 times. "{name}'s nerves are on edge." became "Her nerves are shot."
+    - The choice bar showed the name 3 times. "{name} is scared." became "She's scared."
 14. **Pronouns follow the Echo's gender.** Never use a combined form ("him/her") on the screen.
 15. **Join equal facts in one sentence.** Do not write one statement for each Echo.
     - Two statements became "Friendly with Delali and Ebo. Rival of Kofi."
 16. **Name the real bond level.** Do not use a general or a judging word for a bond.
     - "bad bond" was rejected. "2 friends, 1 rival" became "2 Trusted, 1 Tense".
 17. **An Echo that leaves or refuses says why.** The line states the cause and then the wish.
-    - "Keep going. I will see you at the Sanctum." became "My nerves are shot. Go on without me."
+    - "Keep going. I will see you at the Sanctum." became "I'm scared. Go on without me."
 18. **A cost is a word that the player can act on.** An unclear label with an icon does not explain a cost.
     - "Thinner" became "Bonds weaken". A choice shows one line of costs in words: "6 Ase · 2 Ekwan · Rest".
 
@@ -214,7 +214,7 @@ Not found: no earlier tone document; no Jeff edit of an Anansi line before 2026-
 | "Is this one okay? I'll take this one." | "I choose this one. Let's take it." | 8 |
 | "The party lost, but the fight still earns a small part." | "This one was lost, but we still earn a small part." | 7 |
 | "Braces / Watches / Holds" (stop titles) | "Digs in / Looks first / Sticks close" | 9 |
-| "I am too afraid to go this far." | "My nerves are shot, I am not going closer." | 9 |
+| "I am too afraid to go this far." | "I'm scared, I am not going closer." | 9 |
 | "That is how I am." | "I was trained to wait for the right moment." | 10 |
 | "%s is gone." | "%s did not make it back." | 12 |
 

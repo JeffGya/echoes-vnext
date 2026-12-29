@@ -31,6 +31,9 @@ const _COMPACT_SCROLL_STEP := 64
 @onready var _prep_row: HBoxContainer       = %PrepRow
 @onready var _back_button: Button           = %BackButton
 @onready var _enter_button: Button          = %EnterButton
+const _WARNING_GAP := 12
+@onready var _low_warning: HBoxContainer     = %LowWarning
+@onready var _low_warning_label: Label       = %LowWarningLabel
 @onready var _detail_complete_label: Label  = %DetailCompleteLabel
 @onready var _detail_title_label: Label     = %DetailTitleLabel
 @onready var _detail_status_label: Label    = %DetailStatusLabel
@@ -48,11 +51,13 @@ const _COMPACT_SCROLL_STEP := 64
 var _back_action: Dictionary = {}
 var _enter_action: Dictionary = {}
 var _layout: Dictionary = {}
+var _low_line := ""
 
 
 func _ready() -> void:
 	_back_button.pressed.connect(_on_back_pressed)
 	_enter_button.pressed.connect(_on_enter_pressed)
+	resized.connect(_fit_low_warning)
 	_stage_scroll.gui_input.connect(_on_stage_scroll_gui_input)
 
 func set_snapshot(snap: Dictionary) -> void:
@@ -65,6 +70,9 @@ func set_snapshot(snap: Dictionary) -> void:
 func set_layout(layout: Dictionary) -> void:
 	_layout = layout.duplicate(true)
 	_apply_layout()
+	# The shell sends the first layout after the first snapshot: size the low-Health line again.
+	if is_node_ready():
+		_fit_low_warning()
 
 func _clear() -> void:
 	for child in _stage_list.get_children():
@@ -123,6 +131,9 @@ func _render(data: Dictionary, actions: Dictionary) -> void:
 	else:
 		_enter_button.disabled = true
 		_enter_action = {}
+
+	# After the Enter button has its text: the line gets the room that is left beside it.
+	_show_low_warning(data.get("party_preview", []))
 
 	# V2-WEAVE-001: Recovery Cord — per-stage quality track
 	var recovery_segments_v: Variant = data.get("recovery_segments", [])
@@ -216,6 +227,68 @@ func _reset_detail_panel() -> void:
 func _on_back_pressed() -> void:
 	if not _back_action.is_empty():
 		action_requested.emit(_back_action)
+
+
+## V2-PROG-017 D-08: one line beside Enter names every party Echo who is below the low line. It cannot be pressed.
+func _show_low_warning(preview: Variant) -> void:
+	var names: PackedStringArray = []
+	for row: Variant in (preview if preview is Array else []):
+		if row is Dictionary and bool((row as Dictionary).get("health_low", false)):
+			names.append(str((row as Dictionary).get("name", "")))
+	var appears := not names.is_empty() and not _low_warning.visible
+	_low_warning.visible = not names.is_empty()
+	_low_line = low_line(names)
+	_fit_low_warning()
+	if appears and not StopMarkMotion.reduced and is_inside_tree():
+		_low_warning.modulate.a = 0.0
+		create_tween().tween_property(_low_warning, "modulate:a", 1.0, HealthBar.seconds("low_fade_seconds", 0.2))
+
+
+## The text takes its own width up to what Enter leaves, then wraps (V2-PROG-017). Enter never moves or shrinks.
+func _fit_low_warning() -> void:
+	var bar := _low_warning.get_parent() as HBoxContainer
+	bar.add_theme_constant_override("separation", _WARNING_GAP)
+	var mark := _low_warning.get_child(0) as Control
+	# From the screen width: the bar itself grows with a text that does not wrap.
+	var safe := get_node("SafeFrame") as MarginContainer
+	var room := size.x - safe.get_theme_constant("margin_left") - safe.get_theme_constant("margin_right") \
+		- _enter_button.get_combined_minimum_size().x - _WARNING_GAP \
+		- mark.custom_minimum_size.x - _low_warning.get_theme_constant("separation")
+	var size_v: Variant = _layout.get("logical_size", Vector2(1280, 720))
+	var font_px := int(ShareSize.px(ShareSize.ui_pres, "health_low_warning", (size_v as Vector2).y, 0.0222, 14.0, 19.0))
+	if not _low_warning_label.has_theme_font_size_override("font_size") \
+			or _low_warning_label.get_theme_font_size("font_size") != font_px:
+		_low_warning_label.add_theme_font_size_override("font_size", font_px)
+	# The line is broken here and the label never wraps by itself: a wrapping label has no width until the layout ran,
+	# asks for one row per letter, and the bottom row keeps that height (Enter leaves the screen).
+	var font := _low_warning_label.get_theme_font("font")
+	var font_size := _low_warning_label.get_theme_font_size("font_size")
+	var text := _low_line if size.x <= 0.0 else wrap_to(_low_line, room, font, font_size)
+	if _low_warning_label.text != text:
+		_low_warning_label.text = text
+
+
+static func wrap_to(line: String, room: float, font: Font, font_size: int) -> String:
+	var rows: PackedStringArray = []
+	var row := ""
+	for word: String in line.split(" ", false):
+		var longer := word if row.is_empty() else row + " " + word
+		if not row.is_empty() and font.get_string_size(longer, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 2.0 > room:
+			rows.append(row)
+			row = word
+		else:
+			row = longer
+	rows.append(row)
+	return "\n".join(rows)
+
+
+## "Efua is low on Health.", "Efua and Kofi are low on Health.", "Efua, Kofi and Yaw are low on Health."
+static func low_line(names: PackedStringArray) -> String:
+	if names.is_empty():
+		return ""
+	if names.size() == 1:
+		return StageWhyText.text("ui", "health_low_one").replace("{a}", names[0])
+	return StageWhyText.text("ui", "health_low_more").replace("{a}", ", ".join(names.slice(0, -1))).replace("{b}", names[names.size() - 1])
 
 
 func _on_enter_pressed() -> void:

@@ -43,6 +43,7 @@ const PursueExitCue := preload("res://ui/screens/combat/CombatPursueExitCue.gd")
 @onready var _bridge_layer: TileMapLayer            = %BridgeLayer
 @onready var _move_telegraph_layer: Node2D          = %MoveTelegraphLayer
 @onready var _token_layer: CombatTokenLayer         = %TokenLayer
+@onready var _damage_numbers: Control               = %DamageNumbers
 @onready var _finds_layer: PickupFindsLayer         = %PickupFindsLayer
 @onready var _pickup_mote: PickupPointerMote        = %PickupPointerMote
 # V2-VOICE-001: bark popup layer — optional; null-checked before use.
@@ -235,6 +236,8 @@ var _pointer := BoardPointerTracker.new()
 func _ready() -> void:
 	_pointer.tap.connect(_on_pointer_tap)
 	_token_layer.actor_settled.connect(_on_actor_settled)
+	_token_layer.health_lost.connect(_on_health_lost)
+	_token_layer.health_cleared.connect(_clear_damage_numbers)
 	_pointer.drag_pan.connect(camera.drag_pan)
 	_back_button.visible = false
 	_back_button.pressed.connect(_on_back_pressed)
@@ -940,6 +943,7 @@ func _leave_pickup() -> void:
 func _sync_world_visibility() -> void:
 	var shown := is_visible_in_tree()
 	_world_layer.visible = shown
+	_damage_numbers.visible = shown
 	camera.enabled = shown
 	if not shown:
 		_pointer.reset()
@@ -1136,7 +1140,7 @@ func _render_objective_banner(obj_state: Dictionary, obj_type: String) -> void:
 		"purify_shrine":
 			glyph = "◆"
 			instruction = _objective_instruction_text(obj_type, obj_state)
-			progress = "Shrine HP %d" % int(obj_state.get("shrine_hp", 0))
+			progress = "Shrine Health %d" % int(obj_state.get("shrine_hp", 0))
 		"recover":
 			glyph = "◆"
 			instruction = _objective_instruction_text(obj_type, obj_state)
@@ -1151,7 +1155,7 @@ func _render_objective_banner(obj_state: Dictionary, obj_type: String) -> void:
 				urgent = true
 			else:
 				instruction = _objective_instruction_text(obj_type, obj_state)
-			progress = "Guard %d/%d · HP %d" % [
+			progress = "Guard %d/%d · Health %d" % [
 				int(obj_state.get("protect_progress", 0)),
 				int(obj_state.get("protect_required", 0)),
 				int(obj_state.get("objective_hp", 0)),
@@ -1437,7 +1441,8 @@ func _show_cta(label: String, act: Dictionary) -> void:
 func _schedule_auto_dispatch(act: Dictionary) -> void:
 	_step_timer.stop()
 	_pending_dispatch_action    = act
-	_step_timer.wait_time = _step_delay
+	# A fall holds the fight a moment, also at Fast (mockup v1). Input stays open.
+	_step_timer.wait_time = maxf(_step_delay, _token_layer.fall_hold_left())
 	_step_timer.start()
 
 
@@ -1517,16 +1522,7 @@ func _on_action(action: Dictionary) -> void:
 
 # Converts the actor list into token descriptors and passes them to CombatTokenLayer.
 # current_actor_id: id of the actor currently acting — gets a yellow ring.
-# COMBAT-003: reads action_results from data to build a damage lookup by target_id.
 func _draw_tokens(actors: Array, current_actor_id: String, data: Dictionary = {}) -> void:
-	var damage_by_id: Dictionary = {}
-	for result_v in data.get("action_results", []):
-		if result_v is Dictionary and result_v.get("action_type", "") == "melee_attack":
-			var tid: String = str(result_v.get("target_id", ""))
-			var dmg: int    = int(result_v.get("damage", 0))
-			if not tid.is_empty() and dmg > 0:
-				damage_by_id[tid] = "-%d" % dmg
-
 	var last_actor_action: Dictionary = data.get("last_actor_action", {})
 	_step_actor_id = str(last_actor_action.get("source_id", ""))
 	_step_stop_short = last_actor_action.get("stop_short", {}) as Dictionary
@@ -1562,7 +1558,7 @@ func _draw_tokens(actors: Array, current_actor_id: String, data: Dictionary = {}
 			"is_ally":            bool(actor.get("is_ally", false)),
 			"label":              str(actor.get("name", "??")).substr(0, 2).to_upper(),
 			"hp_ratio":           hp_ratio,
-			"damage_text":        damage_by_id.get(actor_id, ""),
+			"hp":                 int(cur_hp),
 			"emotional_status":   str(actor.get("emotional_status", "")),
 			"status":             str(actor.get("status", "")),
 			"mark_kind":          str(actor.get("mark_kind", "")),
@@ -1587,6 +1583,28 @@ func _draw_tokens(actors: Array, current_actor_id: String, data: Dictionary = {}
 		_move_telegraph_layer.clear_telegraph()
 	else:
 		_move_telegraph_layer.show_move_telegraph(telegraph_event)
+
+## D-38: the number of a hit, in screen space above the HUD. A full pool restarts the oldest one.
+func _on_health_lost(_actor_id: String, amount: int, at: Vector2, dir: Vector2) -> void:
+	var number: FloatingNumber = _damage_numbers.get_child(0)
+	for free_one: FloatingNumber in _damage_numbers.get_children():
+		if not free_one.visible:
+			number = free_one
+			break
+	_damage_numbers.move_child(number, -1)
+	number.play_token_hit(amount, dir, func() -> Transform2D:
+		return _token_layer.get_global_transform_with_canvas() * Transform2D(0.0, at), _logical_height())
+
+
+func _clear_damage_numbers() -> void:
+	for number: FloatingNumber in _damage_numbers.get_children():
+		number.stop()
+
+
+## The walk the party card waits for before it shows a hit.
+func walk_seconds(action: Dictionary, actor_id: String) -> float:
+	return _token_layer.walk_seconds(action, actor_id)
+
 
 ## V2-COMBAT-002 Slice 6D: converts `last_actor_action.path` (cells ENTERED, origin
 ## excluded, MAY be empty) into board-local cell centres through the very same

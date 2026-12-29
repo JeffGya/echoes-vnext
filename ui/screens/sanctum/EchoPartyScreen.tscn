@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" path="res://ui/components/BondsSection.tscn" id="3_bonds_section"]
 [ext_resource type="PackedScene" path="res://ui/components/PartyPackButton.tscn" id="4_pack_button"]
 [ext_resource type="PackedScene" path="res://ui/components/LeftBehindLines.tscn" id="9_lblines"]
+[ext_resource type="PackedScene" path="res://ui/components/HealthBar.tscn" id="9_healthbar"]
 
 [node name="EchoPartyScreen" type="Control" unique_id=521395711]
 layout_mode = 3
@@ -143,19 +144,10 @@ horizontal_alignment = 1
 [node name="HPRow" type="HBoxContainer" parent="RootVBox/ThreePanelRow/DetailContainer/DetailMargin/ScrollContainer/DetailPanel" unique_id=1571681302]
 layout_mode = 2
 
-[node name="DetailHPLabel" type="Label" parent="RootVBox/ThreePanelRow/DetailContainer/DetailMargin/ScrollContainer/DetailPanel/HPRow" unique_id=293555523]
+[node name="DetailHPBar" parent="RootVBox/ThreePanelRow/DetailContainer/DetailMargin/ScrollContainer/DetailPanel/HPRow" unique_id=2117606848 instance=ExtResource("9_healthbar")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(80, 0)
-layout_mode = 2
-text = "HP 0/0"
-
-[node name="DetailHPBar" type="ProgressBar" parent="RootVBox/ThreePanelRow/DetailContainer/DetailMargin/ScrollContainer/DetailPanel/HPRow" unique_id=2117606848]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 20)
 layout_mode = 2
 size_flags_horizontal = 3
-value = 100.0
-show_percentage = false
 
 [node name="CallingRankRow" type="HBoxContainer" parent="RootVBox/ThreePanelRow/DetailContainer/DetailMargin/ScrollContainer/DetailPanel" unique_id=1955954356]
 layout_mode = 2
@@ -573,33 +565,51 @@ layout_mode = 0
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
-[node name="NameLabel" type="Label" parent="RootVBox/Templates/EchoRowTemplate" unique_id=1236477830]
+[node name="RowColumn" type="VBoxContainer" parent="RootVBox/Templates/EchoRowTemplate"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Echo Name"
+size_flags_vertical = 4
+theme_override_constants/separation = 2
 
-[node name="CompanionTag" type="Label" parent="RootVBox/Templates/EchoRowTemplate" unique_id=1236477901]
+[node name="MetaRow" type="HBoxContainer" parent="RootVBox/Templates/EchoRowTemplate/RowColumn"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="NameLabel" type="Label" parent="RootVBox/Templates/EchoRowTemplate/RowColumn/MetaRow" unique_id=1236477830]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 1
+text = "Echo Name"
+clip_text = true
+text_overrun_behavior = 5
+
+[node name="CallingLabel" type="Label" parent="RootVBox/Templates/EchoRowTemplate/RowColumn/MetaRow" unique_id=1073789561]
+layout_mode = 2
+text = "Calling"
+clip_text = true
+text_overrun_behavior = 5
+
+[node name="LevelLabel" type="Label" parent="RootVBox/Templates/EchoRowTemplate/RowColumn/MetaRow" unique_id=1891575605]
+layout_mode = 2
+text = "Lv 1"
+
+[node name="RankLabel" type="Label" parent="RootVBox/Templates/EchoRowTemplate/RowColumn/MetaRow" unique_id=1825308552]
+layout_mode = 2
+text = "R1"
+
+[node name="PartyBadge" type="Label" parent="RootVBox/Templates/EchoRowTemplate/RowColumn/MetaRow" unique_id=1321207795]
+layout_mode = 2
+text = "★"
+
+[node name="CompanionTag" type="Label" parent="RootVBox/Templates/EchoRowTemplate/RowColumn" unique_id=1236477901]
 visible = false
 layout_mode = 2
 theme_override_colors/font_color = Color(0.47843137, 0.70980392, 0.78431373, 1)
 theme_override_font_sizes/font_size = 11
 text = "⊕ Companion"
 
-[node name="CallingLabel" type="Label" parent="RootVBox/Templates/EchoRowTemplate" unique_id=1073789561]
+[node name="RowHealthBar" parent="RootVBox/Templates/EchoRowTemplate/RowColumn" instance=ExtResource("9_healthbar")]
 layout_mode = 2
-text = "Calling"
-
-[node name="LevelLabel" type="Label" parent="RootVBox/Templates/EchoRowTemplate" unique_id=1891575605]
-layout_mode = 2
-text = "Lv 1"
-
-[node name="RankLabel" type="Label" parent="RootVBox/Templates/EchoRowTemplate" unique_id=1825308552]
-layout_mode = 2
-text = "R1"
-
-[node name="PartyBadge" type="Label" parent="RootVBox/Templates/EchoRowTemplate" unique_id=1321207795]
-layout_mode = 2
-text = "★"
 
 [node name="SelectButton" type="Button" parent="RootVBox/Templates/EchoRowTemplate" unique_id=921692777]
 custom_minimum_size = Vector2(64, 48)

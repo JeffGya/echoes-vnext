@@ -26,8 +26,7 @@ static func register(runner: CoreTestRunner) -> void:
 # Inline fake config service (no file I/O)
 # ─────────────────────────────────────────────────────────────────────────────
 
-class FakeConfigService:
-	var _balance: Dictionary = {}
+class FakeConfigService extends ConfigService:
 	func set_balance(b: Dictionary) -> void:
 		_balance = b
 	func get_balance() -> Dictionary:

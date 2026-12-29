@@ -72,6 +72,8 @@ func _init(_flow_ctx: FlowContext, _config_service: ConfigService, _econ: Econom
 ## economy.settle_time — settle Ase and show the balance from the bank tick in Sanctum.
 func handle_settle_time(action: Dictionary, t: int) -> FlowActionOutcome:
 	_settlement_service().settle(action, t)
+	# Health heals on the same update, and does not wait for the Ase flame. settle() has asked for the save.
+	HealthService.heal_elapsed(flow_ctx.save_data, ConfigService.get_health_cfg(config_service), flow_ctx.now_unix)
 	var snapshot := flow_ctx.last_snapshot
 	if action.get("source") != "bank.interval" or snapshot.get("type") != FlowStateIds.SANCTUM:
 		return FlowActionOutcome.snapshot_outcome(snapshot)

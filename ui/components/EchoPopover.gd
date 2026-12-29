@@ -13,8 +13,7 @@ const _TAIL_INSET := 16.0
 @onready var _name: Label = %NameLabel
 @onready var _status: Label = %StatusLabel
 @onready var _initials: Label = %InitialsLabel
-@onready var _hp_bar: ProgressBar = %HpBar
-@onready var _hp_label: Label = %HpLabel
+@onready var _hp_bar: HealthBar = %HpBar
 @onready var _scroll: KeyboardScroll = %Scroll
 @onready var _sections: VBoxContainer = %Sections
 @onready var _close: Button = %CloseButton
@@ -57,7 +56,7 @@ func begin(header: Dictionary, close_name: String = "") -> void:
 		var max_hp := maxi(1, int(header["max_hp"]))
 		_hp_bar.max_value = max_hp
 		_hp_bar.value = clampi(int(header["hp"]), 0, max_hp)
-		_hp_label.text = "HP %d/%d" % [int(header["hp"]), max_hp]
+		_hp_bar.set_numbers(int(header["hp"]), max_hp)
 	_close.accessibility_name = close_name
 
 
@@ -93,7 +92,7 @@ func header_name() -> String:
 
 
 func hp_text() -> String:
-	return _hp_label.text if _hp_bar.visible else ""
+	return _hp_bar.text() if _hp_bar.visible else ""
 
 
 func close_button() -> Button:

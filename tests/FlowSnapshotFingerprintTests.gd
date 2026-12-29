@@ -265,7 +265,10 @@ static func _hash(v: Variant) -> String:
 ## removed the previous value matched again. Previous value: a26556e1eaf749a276123e740511222676b7c27f50981573d365042059f832df.
 ## V2-WEAVE-003 step 7 re-derivation: one new additive `data` key (thread_unseen_events, D-37). Proof: with only
 ## that line removed the previous value matched again. Previous value: 1b2e1fb79080003228312a547ce0880642f20235f900acababe248673b14f730.
-const SANCTUM_FINGERPRINT_HASH := "5a645fb34b30acacef1ddbd7e88f8729e99b0e9bce25d7762d559dd4494b2248"
+## V2-PROG-017 step 9 re-derivation (Jeff approved it on 2026-12-27): each `echo_detail_roster` row gains hp and max_hp
+## (HealthService.view). Proof: with only that merge line removed the previous value matched again.
+## Previous value: 5a645fb34b30acacef1ddbd7e88f8729e99b0e9bce25d7762d559dd4494b2248.
+const SANCTUM_FINGERPRINT_HASH := "ba73ea5e005bdaae46f49a07fd116775d333ef5077872ed8da1b313447e39f81"
 
 static func test_sanctum_fingerprint() -> Dictionary:
 	var env := _shared_sanctum_env()

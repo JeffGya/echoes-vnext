@@ -172,6 +172,10 @@ func handle_begin_rite(t: int) -> FlowActionOutcome:
 	var outcome: String = WeavingRiteServiceScript.resolve_outcome(echo_ref, thread, flow_ctx.save_data, rite_cfg, ConfigService.get_bond_cfg(config_service))
 	flow_ctx.weave_commit_locked = true
 	WeavingRiteServiceScript.apply_outcome(outcome, echo_id, thread_id, flow_ctx.save_data, logger, t, cap)
+	# An accepted rite gives full health (V2-PROG-017 D-11). The rite uses up its Thread, so one Thread heals once.
+	var health_before := HealthService.current_of(echo_ref)
+	if outcome == "accept":
+		HealthService.restore_full(echo_ref)
 	ThreadService.note_weave_outcome(flow_ctx.save_data, outcome, ConfigService.get_threads_cfg(config_service))
 
 	# V2-CONTINUITY-001: Thread outcome drives Continuity.
@@ -210,6 +214,9 @@ func handle_begin_rite(t: int) -> FlowActionOutcome:
 		# V2-VOICE-001: rite bark line for WeavingRiteScreen outcome display.
 		"echo_bark": { "line": _rite_line, "context": _rite_ctx_key },
 	}
+	if outcome == "accept":
+		flow_ctx.weave_resolution["health_before"] = health_before
+		flow_ctx.weave_resolution["health_max"] = HealthService.max_of(echo_ref)
 
 	return FlowActionOutcome.snapshot_outcome(FlowWeavingRiteStateScript.build_snapshot(flow_ctx, t)).with_save_reason("weave.begin_rite")
 

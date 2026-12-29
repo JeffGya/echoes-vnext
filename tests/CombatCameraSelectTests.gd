@@ -2413,18 +2413,20 @@ static func _t_snapshot_updates_cards_in_place() -> Dictionary:
 	var realm := fx["realm"] as RealmShell
 	var before: Array = fx["cards"]
 	var first := before[0] as EchoCardItem
-	var text_before := first.hp_label.text
+	var text_before := first.hp_bar.text()
 	realm.set_snapshot(_snapshot_with_hp(fx, 1))
 	_frame_end(realm)
 	var after := _live_cards(realm)
 	var same := after.size() == before.size()
 	for i in range(mini(after.size(), before.size())):
 		same = same and after[i] == before[i]
-	var text_after := first.hp_label.text
+	# A lost point moves the bar first (V2-PROG-017); any interruption ends on the real value.
+	first.settle_feedback()
+	var text_after := first.hp_bar.text()
 	vp.free()
 	if not same:
 		return { "ok": false, "error": "A snapshot replaced the card instances instead of updating them" }
-	if text_after == text_before or not text_after.begins_with("HP 1/"):
+	if text_after == text_before or not text_after.begins_with("1/"):
 		return { "ok": false, "error": "The card text did not follow the snapshot ('%s' -> '%s')" % [text_before, text_after] }
 	return { "ok": true }
 

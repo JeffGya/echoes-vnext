@@ -11,6 +11,10 @@ const DROPS := [4.0, 5.0, 7.0]
 
 
 static func register(runner: CoreTestRunner) -> void:
+	runner.register_test("out_card_ui/bar_low_line_is_the_data_low_share", Callable(EchoOutCardUITests, "_t_low_line"))
+	runner.register_test("out_card_ui/a_fallen_card_says_fell_and_a_low_card_says_so", Callable(EchoOutCardUITests, "_t_fell_and_low"))
+	runner.register_test("out_card_ui/the_warning_line_names_every_low_echo", Callable(EchoOutCardUITests, "_t_warning_line"))
+	runner.register_test("out_card_ui/a_fall_and_a_rise_end_on_the_real_value", Callable(EchoOutCardUITests, "_t_health_motion"))
 	runner.register_test("out_card_ui/path_out_card_look_and_size_three_sizes", Callable(EchoOutCardUITests, "_t_path_look"))
 	runner.register_test("out_card_ui/path_out_card_tags_hidden_pill_word_no_hue_only_cue", Callable(EchoOutCardUITests, "_t_tags_and_cue"))
 	runner.register_test("out_card_ui/path_out_card_tap_and_enter_open_the_popover", Callable(EchoOutCardUITests, "_t_popover"))
@@ -29,6 +33,20 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("out_card_ui/party_screen_status_word_uses_the_ink", Callable(EchoOutCardUITests, "_t_party_screen_ink"))
 	runner.register_test("out_card_ui/out_card_health_text_is_readable_and_the_bar_stays_dim", Callable(EchoOutCardUITests, "_t_out_hp_contrast"))
 	runner.register_test("out_card_ui/fight_and_forced_leave_out_cards_show_status_word_and_health_three_sizes", Callable(EchoOutCardUITests, "_t_out_word_and_hp"))
+	runner.register_test("out_card_ui/every_health_bar_has_its_own_fill_material", Callable(EchoOutCardUITests, "_t_own_material"))
+	runner.register_test("out_card_ui/exactly_35_percent_health_is_not_red", Callable(EchoOutCardUITests, "_t_exactly_35"))
+	runner.register_test("out_card_ui/an_interrupted_health_motion_ends_on_the_real_health", Callable(EchoOutCardUITests, "_t_interrupted"))
+	runner.register_test("out_card_ui/the_fight_bar_says_fell_for_a_fall_and_out_for_a_leave", Callable(EchoOutCardUITests, "_t_fight_fell_or_out"))
+	runner.register_test("out_card_ui/the_token_bar_turns_red_below_the_low_line", Callable(EchoOutCardUITests, "_t_token_red"))
+	runner.register_test("out_card_ui/an_empty_health_bar_draws_no_fill", Callable(EchoOutCardUITests, "_t_empty_fill"))
+	runner.register_test("out_card_ui/a_hit_that_crosses_the_low_line_shows_no_mark_until_the_fill_arrives", Callable(EchoOutCardUITests, "_t_no_mark_flash"))
+	runner.register_test("out_card_ui/a_redrawn_sanctum_row_goes_on_with_the_recovery", Callable(EchoOutCardUITests, "_t_recovery_redraw"))
+	runner.register_test("out_card_ui/a_redrawn_screen_before_a_path_keeps_enter_in_place", Callable(EchoOutCardUITests, "_t_enter_in_place"))
+	runner.register_test("out_card_ui/a_party_list_row_keeps_the_name_beside_calling_undecided", Callable(EchoOutCardUITests, "_t_row_name"))
+	runner.register_test("out_card_ui/a_companion_row_is_no_wider_than_the_party_list", Callable(EchoOutCardUITests, "_t_companion_row"))
+	runner.register_test("out_card_ui/the_first_layout_sizes_the_low_line_before_a_path", Callable(EchoOutCardUITests, "_t_first_line_size"))
+	runner.register_test("out_card_ui/the_low_line_and_departure_list_sizes_come_from_balance", Callable(EchoOutCardUITests, "_t_sizes_from_balance"))
+	runner.register_test("out_card_ui/a_long_party_list_name_always_ends_in_dots", Callable(EchoOutCardUITests, "_t_name_dots"))
 
 
 static func _path_snap(benched_index: int) -> Dictionary:
@@ -98,7 +116,7 @@ static func _t_path_look() -> Dictionary:
 		var gold := (plain.get_theme_stylebox("panel") as StyleBoxFlat).border_color
 		if edge.is_equal_approx(gold) or edge.get_luminance() > 0.3:
 			return StageStopUITests._fail(m, "at %s: the Out edge must be ink, not the card gold: %s %s" % [str(size), str(edge), str(gold)])
-		if not is_equal_approx(out.hp_bar.self_modulate.a, 0.7) or not is_equal_approx(plain.hp_bar.self_modulate.a, 1.0) or out.hp_bar.modulate.a < 1.0:
+		if not is_equal_approx(_art_alpha(out), 0.7) or not is_equal_approx(_art_alpha(plain), 1.0) or out.hp_bar.modulate.a < 1.0:
 			return StageStopUITests._fail(m, "at %s: Out health must be dim (0.7), others full" % str(size))
 		var portrait := out.get_node("%PortraitPanel") as ColorRect
 		var plain_portrait := plain.get_node("%PortraitPanel") as ColorRect
@@ -155,8 +173,12 @@ static func _t_popover() -> Dictionary:
 	if out.focus_mode != Control.FOCUS_ALL or out.mouse_filter == Control.MOUSE_FILTER_IGNORE:
 		return StageStopUITests._fail(m, "the Out card must take focus and taps like the others")
 	out.card_pressed.emit("e1")
-	if not pop.is_open() or pop.header_name() != "Echo 1" or pop.section_titles() != ["Bonds"]:
-		return StageStopUITests._fail(m, "a tap on the Out card must open the popover with its bonds")
+	if not pop.is_open() or pop.header_name() != "Echo 1" or pop.section_titles() != ["Why", "Bonds"]:
+		return StageStopUITests._fail(m, "a tap on the Out card must open the popover with why it is Out and its bonds, got %s" % str(pop.section_titles()))
+	var why := pop.section_content(0) as WhySection
+	if why == null or (why.get_node("%TitleLabel") as Label).text != StageWhyText.text("ui", "bond_cost_sits_out") \
+			or (why.get_node("%HeaderGlyph") as Control).visible or (why.get_node("%Rows") as Control).visible:
+		return StageStopUITests._fail(m, "the Out line must be the authored Why section with its title only")
 	var word := StageWhyText.text("ui", "pill_out")
 	if not pop.get_node("%StatusLabel").text.contains(word):
 		return StageStopUITests._fail(m, "the popover header must say the pill word")
@@ -194,7 +216,7 @@ static func _t_back() -> Dictionary:
 	StageStopUITests._settle_layout(shell)
 	var card := _card(shell, "e1")
 	var ok: bool = card.pill_kind == "" and not (card.get_node("%OutPill") as Control).visible and card.theme_type_variation == &"" \
-		and absf(card.position.y) < 0.01 and is_equal_approx(card.hp_bar.self_modulate.a, 1.0) \
+		and absf(card.position.y) < 0.01 and is_equal_approx(_art_alpha(card), 1.0) \
 		and (card.get_node("%PortraitPanel") as ColorRect).color.is_equal_approx(_card(shell, "e0").get_node("%PortraitPanel").color) \
 		and (card.get_node("%BondTags") as Control).visible
 	m[0].free()
@@ -214,7 +236,7 @@ static func _t_fight_seats() -> Dictionary:
 			if ids != want:
 				return StageStopUITests._fail(m, "at %s seat %d: card order %s, wanted %s" % [str(size), seat, str(ids), str(want)])
 			var out := cards[seat] as EchoCardItem
-			if out.pill_kind != "out" or out.display_name() != "Efua" or out.hp_label.text != "HP 20/30":
+			if out.pill_kind != "out" or out.display_name() != "Efua" or out.hp_bar.text() != "20/30":
 				return StageStopUITests._fail(m, "at %s seat %d: the Out card keeps name and health" % [str(size), seat])
 			var plain := cards[(seat + 1) % 3] as EchoCardItem
 			if absf(out.size.x - plain.size.x) > 0.5 or absf(out.size.y - plain.size.y) > 0.5:
@@ -261,7 +283,7 @@ static func _t_dark_name_hp() -> Dictionary:
 	var m := _shell(Vector2(1280, 720), _path_snap(-1))
 	var card := _card(m[1], "e0")
 	var name_label := card.get_node("%NameLabel") as Label
-	var hp_label := card.get_node("%HpLabel") as Label
+	var hp_label := card.hp_label
 	var theme: Theme = EmotionPresentation.LIVING_TREE_THEME
 	var cream: Color = theme.get_color(&"font_color", &"RealmModalBody")
 	var ink: Color = theme.get_color(&"font_color", &"Label")
@@ -274,15 +296,11 @@ static func _t_dark_name_hp() -> Dictionary:
 			card.setup_spirit(actor, "")
 		if name_label.get_theme_color("font_color") != cream or ResolveBondUITests._contrast(cream, backs[promote]) < 4.5:
 			return StageStopUITests._fail(m, "%s: the name must be cream and readable" % promote)
-		# The empty part must be opaque: the card is see-through and the board behind it changes.
-		var empty: Color = (card.hp_bar.get_theme_stylebox("background") as StyleBoxFlat).bg_color
-		var fill: Color = (card.hp_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color
-		var filled := empty.lerp(Color(fill, 1.0), fill.a)
-		var hp_ink := hp_label.get_theme_color("font_color")
-		if empty.a < 1.0 or hp_ink != ink or ResolveBondUITests._contrast(hp_ink, empty) < 4.5 or ResolveBondUITests._contrast(hp_ink, filled) < 4.5:
-			return StageStopUITests._fail(m, "%s: the health text must be readable on both parts of the bar" % promote)
+		# The number is cream with an ink outline on the painted bar of every card.
+		if not _reads(hp_label):
+			return StageStopUITests._fail(m, "%s: the health text must be readable on the bar" % promote)
 		card.setup(actor)
-		if name_label.get_theme_color("font_color") != ink or hp_label.get_theme_color("font_color") != ink or card.hp_bar.has_theme_stylebox_override("background"):
+		if name_label.get_theme_color("font_color") != ink or not _reads(hp_label):
 			return StageStopUITests._fail(m, "after %s, the party card must look as before" % promote)
 	m[0].free()
 	return { "ok": true, "error": "" }
@@ -458,29 +476,372 @@ static func _t_abandon_refresh() -> Dictionary:
 	return { "ok": ok, "error": "the shell must draw the Out card from the dispatched snapshot" }
 
 
-## D-162: the Out card is dimmed, but its health text reads on both parts of the bar. Every alpha that reaches
-## the bar and the text is composited, over the worst backdrops (black and white behind the see-through card).
+## The bar turns red and shows the mark below the same share as core (data.sanctum.health.low_share, D-08, D-26).
+## D-28 T13, T15: a fall reads "Fell", keep going reads "Out", and a low card is heard as low.
+static func _t_fell_and_low() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _path_snap(1))
+	var card := _card(m[1] as RealmShell, "e1")
+	var got: Array = []
+	for why: String in ["fell", "stayed"]:
+		card.setup({ "id": "e1", "name": "Efua", "hp": 3, "max_hp": 30, "emotional_status": "grounded", "benched": true, "out_reason": why })
+		got.append((card.get_node("%OutPillLabel") as Label).text)
+	card.setup({ "id": "e1", "name": "Efua", "hp": 3, "max_hp": 30, "emotional_status": "grounded" })
+	got.append(card.accessibility_name)
+	got.append(card.hp_bar.text())
+	m[0].free()
+	var want: Array = ["Fell", "Out", "Efua, low Health", "3/30"]
+	return { "ok": got == want, "error": "got %s, want %s" % [str(got), str(want)] }
+
+
+## [viewport, bar], in the running tree so the bar is ready. Free the viewport.
+static func _bar() -> Array:
+	var m := StageStopUITests._mount(load("res://ui/components/HealthBar.tscn"))
+	(m[1] as Control).size = Vector2(200, 14)
+	return m
+
+
+static func _t_own_material() -> Dictionary:
+	var ma := _bar()
+	var a := ma[1] as HealthBar
+	# A list that duplicates a row duplicates the bar, and the copy starts with the same material.
+	var b := a.duplicate() as HealthBar
+	a.get_parent().add_child(b)
+	a.show_health(10, 100)
+	b.show_health(90, 100)
+	var ok: bool = a.fill.material != b.fill.material \
+		and is_equal_approx(float((a.fill.material as ShaderMaterial).get_shader_parameter(&"fraction")), 0.1)
+	ma[0].free()
+	return { "ok": ok, "error": "two bars must not share one fill material" }
+
+
+static func _t_exactly_35() -> Dictionary:
+	var mb := _bar()
+	var bar := mb[1] as HealthBar
+	bar.show_health(35, 100)
+	var at := [bar.is_low(), bar.tint() == bar.get_theme_color(&"low", &"HealthBar")]
+	bar.show_health(34, 100)
+	var below := [bar.is_low(), bar.tint() == bar.get_theme_color(&"low", &"HealthBar")]
+	mb[0].free()
+	return { "ok": at == [false, false] and below == [true, true], "error": "35: %s, 34: %s" % [str(at), str(below)] }
+
+
+## A rise or a hit that is cut off leaves the real number, fill and colour.
+static func _t_interrupted() -> Dictionary:
+	var was := StopMarkMotion.reduced
+	StopMarkMotion.reduced = false
+	var mb := _bar()
+	var bar := mb[1] as HealthBar
+	bar.play_rise(10, 90, 100, 0.0, 1.0, true)
+	var rise: Tween = bar.get("_motion")
+	bar.show_health(50, 100)
+	if rise.is_valid():
+		rise.custom_step(0.5)
+	var got: Array = [bar.value, bar.text(), bar.is_low(), bar.flash]
+	mb[0].free()
+	var m := _shell(Vector2(1280, 720), _path_snap(-1))
+	var card := _card(m[1] as RealmShell, "e0")
+	card.setup({ "id": "e0", "name": "Echo 0", "hp": 2, "max_hp": 12, "emotional_status": "grounded" })
+	card.play_hp_drop(10)
+	var drop: Tween = card.get("_hp_tween")
+	card.settle_feedback()
+	if drop.is_valid():
+		drop.custom_step(0.2)
+	got.append_array([card.hp_bar.value, card.hp_bar.text(), card.hp_bar.is_low()])
+	m[0].free()
+	StopMarkMotion.reduced = was
+	var want: Array = [50.0, "50/100", false, 0.0, 2.0, "2/12", true]
+	return { "ok": got == want, "error": "got %s, want %s" % [str(got), str(want)] }
+
+
+static func _t_fight_fell_or_out() -> Dictionary:
+	var snap := _fight_snap([_out_row(1)])
+	var fallen: Dictionary = (snap["data"]["actors"] as Array)[0]
+	fallen["status"] = "dead"
+	fallen["hp"] = 0
+	var m := _shell(Vector2(1280, 720), snap, true)
+	var got: Array = []
+	for id: String in ["a0", "out1"]:
+		got.append((_card(m[1] as RealmShell, id).get_node("%OutPillLabel") as Label).text)
+	m[0].free()
+	return { "ok": got == ["Fell", "Out"], "error": "got %s" % str(got) }
+
+
+static func _t_token_red() -> Dictionary:
+	var layer: Object = load("res://ui/screens/combat/CombatTokenLayer.gd").new()
+	var red := EmotionPresentation.LIVING_TREE_THEME.get_color(&"low", &"HealthBar")
+	var got := [layer.call("_hp_color", 0.34) == red, layer.call("_hp_color", 0.35) == red, layer.call("_hp_color", 0.9) == red]
+	layer.free()
+	return { "ok": got == [true, false, false], "error": "red at 0.34, 0.35, 0.9: %s" % str(got) }
+
+
+static func _t_empty_fill() -> Dictionary:
+	var mb := _bar()
+	var bar := mb[1] as HealthBar
+	bar.show_health(0, 100)
+	var empty := bar.fill.visible
+	bar.show_health(1, 100)
+	var one := bar.fill.visible
+	mb[0].free()
+	return { "ok": not empty and one, "error": "fill drawn at 0: %s, at 1: %s" % [str(empty), str(one)] }
+
+
+## The card is set up with the new, low health and the hit then starts from the old one, as the shell does it. The test
+## steps the motion frame by frame: the mark may show only when the fill has arrived on the real health.
+static func _t_no_mark_flash() -> Dictionary:
+	var was := StopMarkMotion.reduced
+	StopMarkMotion.reduced = false
+	var errs: Array = []
+	for hazard: bool in [false, true]:
+		var m := _shell(Vector2(1280, 720), _path_snap(-1))
+		var card := _card(m[1] as RealmShell, "e0")
+		card.setup({ "id": "e0", "name": "Echo 0", "hp": 2, "max_hp": 12, "emotional_status": "grounded" })
+		if hazard:
+			card.hold_before(10)
+		else:
+			card.play_hp_drop(10)
+		if card.hp_bar.low_mark.visible:
+			errs.append("hazard %s: the mark shows before the first step" % hazard)
+		var first := -1
+		for frame in 90:
+			if hazard and frame == 6:
+				card.play_hp_drop(10)
+			for tween: Tween in (Engine.get_main_loop() as SceneTree).get_processed_tweens():
+				if tween.is_valid():
+					tween.custom_step(1.0 / 60.0)
+			if card.hp_bar.low_mark.visible:
+				if first < 0:
+					first = frame
+				if not is_equal_approx(card.hp_bar.value, 2.0):
+					errs.append("hazard %s, frame %d: the mark shows while the fill is at %.2f" % [hazard, frame, card.hp_bar.value])
+					break
+			elif first >= 0:
+				errs.append("hazard %s, frame %d: the mark went away again" % [hazard, frame])
+				break
+		if first < 0:
+			errs.append("hazard %s: the mark never showed" % hazard)
+		m[0].free()
+	StopMarkMotion.reduced = was
+	return { "ok": errs.is_empty(), "error": "; ".join(errs) }
+
+
+static func _t_recovery_redraw() -> Dictionary:
+	var was := StopMarkMotion.reduced
+	StopMarkMotion.reduced = false
+	var screen := (load("res://ui/screens/sanctum/SanctumScreen.tscn") as PackedScene).instantiate()
+	screen.set("_health_recovery", { "echo_id": "e1", "from": 10, "to": 100, "max": 100 })
+	var first := _bar()
+	var second := _bar()
+	screen.call("_play_health", first[1], "e1", 100, 100)
+	(first[1] as HealthBar).skip_motion(1.0)
+	var before := (first[1] as HealthBar).value
+	screen.call("_play_health", second[1], "e1", 100, 100)
+	var after := (second[1] as HealthBar).value
+	screen.free()
+	first[0].free()
+	second[0].free()
+	StopMarkMotion.reduced = was
+	return { "ok": before > 10.0 and before < 100.0 and absf(after - before) < 0.5,
+		"error": "the fill was at %f, the redrawn row starts at %f" % [before, after] }
+
+
+## The same screen drawn three times. No deferred call runs between a draw and the check, as in the frame that lays out.
+static func _t_enter_in_place() -> Dictionary:
+	var errs: Array = []
+	for size: Vector2 in [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]:
+		for count: int in [1, 5]:
+			var m := StageStopUITests._mount(load("res://ui/screens/venture/StageMapScreen.tscn"), Vector2i(size))
+			var screen := m[1] as Control
+			screen.call("set_layout", { "profile": "standard", "logical_size": size, "safe_insets": Vector4.ZERO })
+			var rows: Array = []
+			for name: String in ["Kwabena Okofor", "Adwoa Mensah", "Yaa Asantewaa", "Kofi Boateng", "Ama Serwaa"].slice(0, count):
+				rows.append({ "name": name, "health_low": true })
+			var snap := { "type": "flow.stage_map", "data": { "stages": [], "party_preview": rows },
+				"actions": { "cta.enter_stage": { "type": "stage.enter", "label": "Enter next stage" } } }
+			var enter := screen.find_child("EnterButton", true, false) as Control
+			var first := Rect2()
+			for draw in 3:
+				screen.call("set_snapshot", snap)
+				StageStopUITests._settle_layout(screen)
+				var at := enter.get_global_rect()
+				if draw == 0:
+					first = at
+				if not Rect2(Vector2.ZERO, size).encloses(at) or not at.is_equal_approx(first):
+					errs.append("%s, %d low, draw %d: Enter %s, first %s" % [size, count, draw + 1, at, first])
+			m[0].free()
+	return { "ok": errs.is_empty(), "error": "; ".join(errs.slice(0, 4)) }
+
+
+## "Calling Undecided", a long name and the party star: the row fits the list, and the name keeps 8 characters.
+static func _t_row_name() -> Dictionary:
+	var errs: Array = []
+	for size: Vector2 in [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]:
+		var m := StageStopUITests._mount(load("res://ui/screens/sanctum/EchoPartyScreen.tscn"), Vector2i(size))
+		var screen := m[1] as Control
+		screen.call("set_layout", { "profile": "standard", "logical_size": size, "safe_insets": Vector4.ZERO })
+		screen.call("set_snapshot", { "type": "flow.echo_party", "data": { "echoes": [{ "id": "e1", "name": "Kwabena Okofor",
+			"standing": 3, "step": 1, "calling_eligible": true, "in_party": true, "max_hp": 120, "hp": 90 }] }, "actions": {} })
+		StageStopUITests._settle_layout(screen)
+		if screen.has_method("_fit_echo_rows"):
+			screen.call("_fit_echo_rows")
+		StageStopUITests._settle_layout(screen)
+		var list := screen.find_child("EchoListScroll", true, false) as Control
+		var rows := screen.find_child("EchoRows", true, false)
+		var row := rows.get_child(rows.get_child_count() - 1) as Control
+		var name_lbl := row.find_child("NameLabel", true, false) as Label
+		var font := name_lbl.get_theme_font("font")
+		var needed := font.get_string_size("Kwabena …", HORIZONTAL_ALIGNMENT_LEFT, -1, name_lbl.get_theme_font_size("font_size")).x
+		if name_lbl.size.x < needed or (size.x >= 1280.0 and row.get_combined_minimum_size().x > list.size.x):
+			errs.append("%s: name %.0f of %.0f, row %.0f, list %.0f" % [size, name_lbl.size.x, needed, row.get_combined_minimum_size().x, list.size.x])
+		m[0].free()
+	return { "ok": errs.is_empty(), "error": "; ".join(errs) }
+
+
+## The same Echo with and without the Companion tag: the tag takes no width from the row and no room from the calling word.
+static func _t_companion_row() -> Dictionary:
+	var m := StageStopUITests._mount(load("res://ui/screens/sanctum/EchoPartyScreen.tscn"), Vector2i(1280, 720))
+	var screen := m[1] as Control
+	screen.call("set_layout", { "profile": "standard", "logical_size": Vector2(1280, 720), "safe_insets": Vector4.ZERO })
+	var echo := { "id": "e1", "name": "Kwabena Okofor", "standing": 3, "step": 1, "calling_eligible": true,
+		"in_party": true, "max_hp": 120, "hp": 90 }
+	var ally := echo.merged({ "id": "a1", "origin": "recruited_ally" }, true)
+	screen.call("set_snapshot", { "type": "flow.echo_party", "data": { "echoes": [echo, ally] }, "actions": {} })
+	StageStopUITests._settle_layout(screen)
+	screen.call("_fit_echo_rows")
+	StageStopUITests._settle_layout(screen)
+	var rows := screen.find_child("EchoRows", true, false)
+	var plain := rows.get_child(rows.get_child_count() - 2) as Control
+	var row := rows.get_child(rows.get_child_count() - 1) as Control
+	var list := screen.find_child("EchoListScroll", true, false) as ScrollContainer
+	var tag := row.find_child("CompanionTag", true, false) as Label
+	var calling := func(r: Node) -> float: return (r.find_child("CallingLabel", true, false) as Control).custom_minimum_size.x
+	var got := [row.get_combined_minimum_size().x, plain.get_combined_minimum_size().x, list.size.x,
+		calling.call(row), calling.call(plain)]
+	var ok: bool = tag.is_visible_in_tree() and got[0] <= got[1] and got[0] <= got[2] and is_equal_approx(got[3], got[4]) \
+			and not list.get_h_scroll_bar().visible
+	m[0].free()
+	return { "ok": ok, "error": "Companion row %.0f, Echo row %.0f, list %.0f, calling %.0f and %.0f" % got }
+
+
+## The shell sends the first snapshot before the first layout.
+static func _t_first_line_size() -> Dictionary:
+	var errs: Array = []
+	for size: Vector2 in SIZES:
+		var m := StageStopUITests._mount(load("res://ui/screens/venture/StageMapScreen.tscn"), Vector2i(size))
+		var screen := m[1] as Control
+		screen.call("set_snapshot", { "type": "flow.stage_map",
+			"data": { "stages": [], "party_preview": [{ "name": "Kwabena Okofor", "health_low": true }] }, "actions": {} })
+		screen.call("set_layout", { "profile": "standard", "logical_size": size, "safe_insets": Vector4.ZERO })
+		var label := screen.find_child("LowWarningLabel", true, false) as Label
+		var want := int(ShareSize.px({}, "health_low_warning", size.y, 0.0222, 14.0, 19.0))
+		var got := label.get_theme_font_size("font_size")
+		if got != want:
+			errs.append("%s: size %d, want %d" % [size, got, want])
+		m[0].free()
+	return { "ok": errs.is_empty(), "error": "; ".join(errs) }
+
+
+## The balance block holds the numbers the screens had, and both screens read it.
+static func _t_sizes_from_balance() -> Dictionary:
+	var errs: Array = []
+	var root: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/balance.json"))
+	var block: Dictionary = (root["data"]["ui"] as Dictionary).get("share_sizes", {})
+	for token: Array in [["health_low_warning", 0.0222, 14.0, 19.0], ["departure_party_list", 0.38, 150.0, 320.0]]:
+		var got := [block.get(token[0] + "_share"), block.get(token[0] + "_floor_px"), block.get(token[0] + "_cap_px")]
+		if got != [token[1], token[2], token[3]]:
+			errs.append("%s: %s" % [token[0], got])
+	var was := ShareSize.ui_pres
+	ShareSize.ui_pres = { "health_low_warning_floor_px": 30.0, "health_low_warning_cap_px": 30.0,
+		"departure_party_list_floor_px": 40.0, "departure_party_list_cap_px": 40.0 }
+	var m := StageStopUITests._mount(load("res://ui/screens/venture/StageMapScreen.tscn"), Vector2i(1280, 720))
+	var map := m[1] as Control
+	map.call("set_snapshot", { "type": "flow.stage_map",
+		"data": { "stages": [], "party_preview": [{ "name": "Efua", "health_low": true }] }, "actions": {} })
+	var font_px := (map.find_child("LowWarningLabel", true, false) as Label).get_theme_font_size("font_size")
+	m[0].free()
+	m = StageStopUITests._mount(load("res://ui/screens/sanctum/SanctumScreen.tscn"), Vector2i(1280, 720))
+	var sanctum := m[1] as SanctumScreen
+	var tall := Control.new()
+	tall.custom_minimum_size.y = 500.0
+	sanctum.party_list.add_child(tall)
+	sanctum._sync_party_scroll_height()
+	var list_h := sanctum.party_scroll.custom_minimum_size.y
+	m[0].free()
+	ShareSize.ui_pres = was
+	if font_px != 30 or not is_equal_approx(list_h, 40.0):
+		errs.append("override not read: font %d, list %.0f" % [font_px, list_h])
+	return { "ok": errs.is_empty(), "error": "; ".join(errs) }
+
+
+static func _t_name_dots() -> Dictionary:
+	var screen := (load("res://ui/screens/sanctum/EchoPartyScreen.tscn") as PackedScene).instantiate()
+	var label := screen.find_child("NameLabel", true, false) as Label
+	var got := label.text_overrun_behavior
+	screen.free()
+	return { "ok": got == TextServer.OVERRUN_TRIM_ELLIPSIS_FORCE, "error": "overrun behaviour %d" % got }
+
+
+## D-27: motion starts from the old value, ends on the real one when it is cut off, and reduced motion shows the end at once.
+static func _t_health_motion() -> Dictionary:
+	var m := _shell(Vector2(1280, 720), _path_snap(1))
+	var card := _card(m[1] as RealmShell, "e1")
+	var was := StopMarkMotion.reduced
+	var got: Array = []
+	for reduced: bool in [false, true]:
+		StopMarkMotion.reduced = reduced
+		card.setup({ "id": "e1", "name": "Efua", "hp": 0, "max_hp": 30, "benched": true, "out_reason": "fell" })
+		card.play_fall(0.5)
+		got.append(card.pill_kind)
+		card.settle_feedback()
+		got.append(card.pill_kind)
+		card.hp_bar.play_rise(3, 30, 30, 0.0, 1.0, true)
+		got.append(card.hp_bar.text())
+		card.hp_bar.show_health(30, 30)
+		got.append(card.hp_bar.text())
+	StopMarkMotion.reduced = was
+	m[0].free()
+	var want: Array = ["", "out", "3/30", "30/30", "out", "out", "30/30", "30/30"]
+	return { "ok": got == want, "error": "got %s, want %s" % [str(got), str(want)] }
+
+
+## D-28 T6 to T8.
+static func _t_warning_line() -> Dictionary:
+	var got: Array = []
+	for names: Array in [[], ["Efua"], ["Efua", "Kofi"], ["Efua", "Kofi", "Yaw"]]:
+		got.append(load("res://ui/screens/venture/StageMapScreen.gd").low_line(PackedStringArray(names)))
+	var want: Array = ["", "Efua is low on Health.", "Efua and Kofi are low on Health.", "Efua, Kofi and Yaw are low on Health."]
+	return { "ok": got == want, "error": "got %s" % str(got) }
+
+
+static func _t_low_line() -> Dictionary:
+	var cs := ConfigService.new()
+	if not cs.load_balance():
+		return { "ok": false, "error": "could not load balance.json" }
+	var want := roundi(HealthService.low_share(ConfigService.get_health_cfg(cs)) * 100.0)
+	var got := EmotionPresentation.LIVING_TREE_THEME.get_constant(&"low_percent", &"HealthBar")
+	return { "ok": got == want, "error": "theme HealthBar/low_percent %d, data %d" % [got, want] }
+
+
+## D-162: the Out card dims the painted bar only; the number and its outline stay at full strength.
 static func _t_out_hp_contrast() -> Dictionary:
 	var m := _shell(Vector2(1280, 720), _path_snap(1))
 	var out := _card(m[1], "e1")
-	var panel := (out.get_theme_stylebox("panel") as StyleBoxFlat).bg_color
-	var back := (out.hp_bar.get_theme_stylebox("background") as StyleBoxFlat).bg_color
-	var fill := (out.hp_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color
-	var ink := out.hp_label.get_theme_color("font_color")
-	var bar_alpha := out.hp_bar.modulate.a * out.hp_bar.self_modulate.a
 	var text_alpha := out.hp_bar.modulate.a * out.hp_label.modulate.a * out.hp_label.self_modulate.a
-	if bar_alpha > 0.71:
-		return StageStopUITests._fail(m, "the Out bar must stay dimmed, alpha %s" % str(bar_alpha))
-	for behind: Color in [Color.BLACK, Color.WHITE]:
-		var card := behind.lerp(Color(panel, 1.0), panel.a)
-		var empty := card.lerp(Color(back, 1.0), back.a * bar_alpha)
-		var filled := empty.lerp(Color(fill, 1.0), fill.a * bar_alpha)
-		for part: Color in [empty, filled]:
-			var shown := part.lerp(Color(ink, 1.0), ink.a * text_alpha)
-			if ResolveBondUITests._contrast(shown, part) < 4.5:
-				return StageStopUITests._fail(m, "health text %.2f over %s" % [ResolveBondUITests._contrast(shown, part), str(behind)])
+	if _art_alpha(out) > 0.71:
+		return StageStopUITests._fail(m, "the Out bar must stay dimmed, alpha %s" % str(_art_alpha(out)))
+	if text_alpha < 1.0 or not _reads(out.hp_label):
+		return StageStopUITests._fail(m, "the health text of the Out card must stay at full strength")
 	m[0].free()
 	return { "ok": true }
+
+
+static func _art_alpha(card: EchoCardItem) -> float:
+	return (card.hp_bar.get_node("%Art") as Control).modulate.a
+
+
+## The health number reads on any part of the bar: it carries its own outline.
+static func _reads(label: Label) -> bool:
+	return label.get_theme_constant("outline_size") >= 4 \
+		and ResolveBondUITests._contrast(label.get_theme_color("font_color"), label.get_theme_color("font_outline_color")) >= 4.5
 
 
 ## D-162: the fight's benched row carries the status word, the forced-leave rows carry health.
@@ -495,13 +856,13 @@ static func _t_out_word_and_hp() -> Dictionary:
 			rows.append({ "id": "o%d" % i, "name": "Echo %d" % i, "calling_origin": "x", "emotional_status": "uncertain", "out": true,
 				"hp": 9, "current_hp": 9, "max_hp": 30 })
 		var forced := _shell(size, { "type": "flow.resolve", "data": { "run_type": "all_benched", "actors": rows } }, true)
-		for pair: Array in [[fight, "out1", "HP 20/30"], [forced, "o1", "HP 9/30"]]:
+		for pair: Array in [[fight, "out1", "20/30"], [forced, "o1", "9/30"]]:
 			var out := _card(pair[0][1], pair[1])
 			var word := out.get_node("%StatusLabel") as Label
 			var pill := out.get_node("%OutPill") as Control
 			if not word.is_visible_in_tree() or word.text != "Uncertain" or not pill.is_visible_in_tree() \
-					or not out.hp_bar.is_visible_in_tree() or out.hp_label.text != pair[2]:
-				return StageStopUITests._fail(pair[0], "at %s: word '%s', bar %s '%s'" % [str(size), word.text, str(out.hp_bar.visible), out.hp_label.text])
+					or not out.hp_bar.is_visible_in_tree() or out.hp_bar.text() != pair[2]:
+				return StageStopUITests._fail(pair[0], "at %s: word '%s', bar %s '%s'" % [str(size), word.text, str(out.hp_bar.visible), out.hp_bar.text()])
 			var rect := out.get_global_rect()
 			if word.size.x + 0.5 < word.get_minimum_size().x or not rect.grow(0.5).encloses(word.get_global_rect()) \
 					or not rect.grow(0.5).encloses(pill.get_global_rect()) or word.get_global_rect().intersects(pill.get_global_rect()):

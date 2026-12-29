@@ -968,3 +968,12 @@
 **Date:** 2026-12-25
 
 ---
+
+## #97 — One lasting health value per Echo, and all Echoes fallen is a loss (2026-12-29)
+
+**Q:** How does Echo health work across fights, paths and the Sanctum?
+**A:** Each Echo has one health value. It lasts across fights and paths, and it heals over time in the Sanctum, with the game open or closed. Every health bar shows this real value. A fallen Echo keeps 10% health and is Out until the Sanctum. When every Echo in the fight has fallen at the end of a round, the fight is a loss, also when the goal was reached in that round.
+**Source:** Jeff, 2026-12 (V2-PROG-017 decisions.md D-01 to D-18, D-29)
+**Date:** 2026-12-29
+
+---

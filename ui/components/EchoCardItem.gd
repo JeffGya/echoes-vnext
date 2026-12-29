@@ -28,15 +28,12 @@ const _SPIRIT_PANEL_STYLE: StyleBox = preload("res://ui/components/EchoCardSpiri
 # Mist Blue accent border applied only to the combat RECRUITED_ALLY slot. Authored declaratively
 # as a standalone StyleBox resource; script only toggles it on for the ally variant.
 const _ALLY_PANEL_STYLE: StyleBox = preload("res://ui/components/EchoCardAllyAccent.tres")
-# The empty health bar of those two cards: the colour a plain card shows, but opaque, so the board behind cannot darken it.
-const _DARK_HP_BACK: StyleBox = preload("res://ui/components/EchoCardDarkHpBack.tres")
 # The waiting ring takes its colour here (D-65): gold on an Echo card, ink on the parchment party card.
 const _WAIT_GOLD := Color(0.831, 0.686, 0.216, 1.0)
 const _WAIT_INK := Color(0.239, 0.157, 0.09, 1.0)
 
-@onready var hp_bar: ProgressBar     = %HpBar
-@onready var hp_label: Label         = %HpLabel
-@onready var _fill: StyleBoxFlat     = hp_bar.get_theme_stylebox("fill") as StyleBoxFlat
+@onready var hp_bar: HealthBar       = %HpBar
+@onready var hp_label: Label         = hp_bar.label
 @onready var portrait_label: Label   = %PortraitLabel
 @onready var name_label: Label       = %NameLabel
 @onready var status_label: Label     = %StatusLabel
@@ -88,6 +85,9 @@ var _glyph_pressed := false
 var presentation: Dictionary = {}
 ## Which pill the card shows: "" for none, "out" or "needs_help".
 var pill_kind := ""
+## True when the Out card is for a fall (actor.out_reason "fell"): the pill reads "Fell".
+var _fell := false
+var _fall_tween: Tween
 ## How far the Out card sits below the others, in px. Set by RealmShell from a share of the logical height.
 var out_drop_px := 0.0
 const _OUT_PORTRAIT_MIX := 0.25
@@ -127,10 +127,7 @@ var _hit_last_x := 0.0
 var _hit_side := 1.0
 var _hit_strength := 1.0
 var _hp_start := 0.0
-var _hp_low := 0.0
 var _hp_power := 3.0
-# The fill alpha the scene authors (white at 40 percent). Settle returns to it exactly.
-@onready var _fill_rest: float = _fill.bg_color.a
 
 func _ready() -> void:
 	focus_exited.connect(queue_redraw)
@@ -366,10 +363,11 @@ func set_pill(kind: String) -> void:
 		_help_pill_name_label.text = _help_pill_label.text
 	theme_type_variation = &"EchoCardOut" if out else &""
 	_portrait.color = _out_portrait_color() if out else _portrait_rest
-	# self_modulate dims the bar only: the health text stays full ink, so it keeps its contrast (D-162).
-	hp_bar.self_modulate.a = _OUT_HP_ALPHA if out else 1.0
+	# Dims the painted bar only: the health text stays at full strength, so it keeps its contrast (D-162).
+	hp_bar.art_alpha = _OUT_HP_ALPHA if out else 1.0
+	hp_bar.show_low_mark = not out
 	if out:
-		_out_pill_label.text = StageWhyText.text("ui", "pill_out")
+		_out_pill_label.text = StageWhyText.text("ui", "pill_fell" if _fell else "pill_out")
 	accessibility_name = _out_accessible_name()
 	_fit_row()
 	_hold_out_drop()
@@ -385,9 +383,12 @@ func _out_portrait_color() -> Color:
 ## The card's spoken name: the name, the pill word and the side counts. "" for a plain card without tags.
 func _out_accessible_name() -> String:
 	var tags := tag_line()
-	if _is_party or (pill_kind == "" and tags.is_empty()):
+	var low := hp_bar.visible and hp_bar.show_low_mark and hp_bar.is_low()
+	if _is_party or (pill_kind == "" and tags.is_empty() and not low):
 		return ""
 	var parts: PackedStringArray = [_full_name]
+	if low:
+		parts.append(StageWhyText.text("ui", "health_low_spoken"))
 	if pill_kind != "":
 		parts.append(_out_pill_label.text if pill_kind == "out" else _help_pill_label.text)
 	if not tags.is_empty():
@@ -528,6 +529,8 @@ func hold_before(hp_before: int = -1) -> void:
 		return
 	if _has_hp and hp_before > _hp:
 		_show_hp(hp_before)
+		# setup() showed the new health for a moment: the mark must not fade out over the old one.
+		hp_bar.settle_low_mark()
 	if _prev_status != "" and Engine.get_process_frames() == _prev_frame:
 		_show_status(_prev_status)
 	_arm_fallback()
@@ -636,9 +639,9 @@ func _settle_hit() -> void:
 		pivot_offset = Vector2.ZERO
 
 
-## The effect hurt this Echo: the bar drops from `hp_before` fast then slower (ease-out power curve) to a little below the real health,
-## then recoils back to it, with one white-fill pulse (alpha up, same hue). The label shows the new health when the drop starts.
-## The drop starts after the hit-stop and the stagger. Reduced motion shows the real health at once.
+## The effect hurt this Echo: the bar drops from `hp_before` fast then slower (ease-out power curve) to the real health and
+## never below it, with one white-fill pulse (alpha up, same hue). The label shows the new health when the drop starts; the
+## colour and the low mark change when the fill arrives (V2-PROG-017). Reduced motion shows the real health at once.
 func play_hp_drop(hp_before: int, order: int = 0) -> void:
 	if StopMarkMotion.reduced or not _has_hp or hp_before <= _hp:
 		_settle_hp()
@@ -653,27 +656,43 @@ func play_hp_drop(hp_before: int, order: int = 0) -> void:
 	var rest := StopMarkMotion.pres(p, "hp_flash_alpha_rest", 0.4)
 	_hp_power = maxf(1.0, StopMarkMotion.pres(p, "hp_drop_ease_power", 3.0))
 	_hp_start = float(hp_before)
-	_hp_low = float(_hp) - StopMarkMotion.pres(p, "hp_drop_recoil_share", 0.03) * float(_max_hp)
 	_show_hp(hp_before)
+	hp_bar.look = hp_before
+	hp_bar.settle_low_mark()
 	_hp_tween = create_tween().set_parallel(true)
 	_hp_tween.tween_callback(_set_hp_label.bind(_hp)).set_delay(delay)
 	_hp_tween.tween_method(_set_hp_drop, 0.0, 1.0, drop).set_delay(delay)
-	_hp_tween.tween_method(_set_hp_recoil, 0.0, 1.0, StopMarkMotion.pres(p, "hp_drop_recoil_seconds", 0.2)).set_delay(delay + drop)
-	_hp_tween.tween_property(_fill, "bg_color:a", peak, flash_half).set_delay(delay)
-	_hp_tween.tween_property(_fill, "bg_color:a", rest, flash_half).set_delay(delay + flash_half)
+	_hp_tween.tween_callback(func() -> void: hp_bar.look = -1.0).set_delay(delay + drop)
+	_hp_tween.tween_property(hp_bar, "flash", peak - rest, flash_half).set_delay(delay)
+	_hp_tween.tween_property(hp_bar, "flash", 0.0, flash_half).set_delay(delay + flash_half)
 	_hp_tween.chain().tween_callback(_settle_hp)
 
 
 func _set_hp_drop(t: float) -> void:
-	hp_bar.value = lerpf(_hp_start, _hp_low, 1.0 - pow(1.0 - t, _hp_power))
+	hp_bar.value = lerpf(_hp_start, float(_hp), 1.0 - pow(1.0 - t, _hp_power))
 
 
-func _set_hp_recoil(t: float) -> void:
-	hp_bar.value = lerpf(_hp_low, float(_hp), 1.0 - pow(1.0 - t, _hp_power))
+## The Echo fell in this step (D-27, ACTION-24): the card stays as it was until the health has dropped, then turns into
+## the Out card with "Fell". Reduced motion shows the Out card at once.
+func play_fall(delay: float) -> void:
+	_kill(_fall_tween)
+	if StopMarkMotion.reduced or pill_kind != "out":
+		return
+	set_pill("")
+	_fall_tween = create_tween()
+	_fall_tween.tween_interval(delay)
+	_fall_tween.tween_callback(play_out_drop.bind(StopMarkMotion.pres(presentation, "out_card_drop_seconds", 0.25)))
+
+
+func health() -> int:
+	return _hp if _has_hp else -1
 
 
 ## Ends any feedback or hold at once and shows the real word. The one safe point: setup() and every press call it.
 func settle_feedback() -> void:
+	if _fall_tween != null and _fall_tween.is_valid():
+		set_pill("out")
+	_kill(_fall_tween)
 	_kill(_fallback)
 	_kill(_feedback)
 	_dim.color.a = 0.0
@@ -687,9 +706,10 @@ func settle_feedback() -> void:
 
 func _settle_hp() -> void:
 	_kill(_hp_tween)
-	_fill.bg_color.a = _fill_rest
+	hp_bar.flash = 0.0
 	if _has_hp:
 		_show_hp(_hp)
+	hp_bar.look = -1.0
 
 
 func _show_hp(hp: int) -> void:
@@ -698,7 +718,7 @@ func _show_hp(hp: int) -> void:
 
 
 func _set_hp_label(hp: int) -> void:
-	hp_label.text = "HP %d/%d" % [hp, _max_hp]
+	hp_bar.set_numbers(hp, _max_hp)
 
 
 func _show_status(status: String) -> void:
@@ -710,10 +730,6 @@ func _show_status(status: String) -> void:
 func _apply_card_colours() -> void:
 	_on_dark = has_theme_stylebox_override("panel")
 	name_label.theme_type_variation = &"RealmModalBody" if _on_dark else &""
-	if _on_dark:
-		hp_bar.add_theme_stylebox_override("background", _DARK_HP_BACK)
-	else:
-		hp_bar.remove_theme_stylebox_override("background")
 	if _status != "":
 		_show_status(_status)
 
@@ -813,7 +829,7 @@ func setup(actor: Dictionary) -> void:
 		var max_hp: int = maxi(1, int(actor.get("max_hp", 1)))
 		hp_bar.max_value = max_hp
 		hp_bar.value     = clampi(hp, 0, max_hp)
-		hp_label.text    = "HP %d/%d" % [hp, max_hp]
+		hp_bar.set_numbers(hp, max_hp)
 		hp_bar.visible   = true
 		_hp = hp
 		_max_hp = max_hp
@@ -839,6 +855,7 @@ func setup(actor: Dictionary) -> void:
 	set_bond_tags(tags_v if tags_v is Dictionary else {}, levels_v if levels_v is Array else [])
 	# A benched Echo is drawn as the Out card. A row with no status field (the fight bar's benched row) shows no word: normalize() would invent one.
 	var benched := bool(actor.get("benched", false))
+	_fell = str(actor.get("out_reason", "")) == "fell"
 	if benched:
 		status_label.visible = str(actor.get("emotional_status", "")).strip_edges() != ""
 		set_pill("out")

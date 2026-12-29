@@ -97,7 +97,7 @@ func _update_ui() -> void:
 	
 	var stats_v: Variant = e.get("stats", {})
 	var stats: Dictionary = stats_v if stats_v is Dictionary else {}
-	stats_label.text = "Stats: HP %d  ATK %d  DEF %d  AGI %d" % [
+	stats_label.text = "Stats: Health %d  ATK %d  DEF %d  AGI %d" % [
 		int(stats.get("max_hp", 0)),
 		int(stats.get("atk", 0)),
 		int(stats.get("def", 0)),

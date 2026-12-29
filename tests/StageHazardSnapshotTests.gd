@@ -20,7 +20,6 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_snap/hazard_note_in_why", Callable(t, "_t_note"))
 	runner.register_test("hazard_snap/actions_slot_keyed_unchanged", Callable(t, "_t_actions"))
 	runner.register_test("hazard_snap/hidden_never_in_snapshot_json", Callable(t, "_t_hidden"))
-	runner.register_test("hazard_snap/stage_damage_counter_not_in_snapshot", Callable(t, "_t_damage"))
 	runner.register_test("hazard_snap/snapshot_pure_no_write", Callable(t, "_t_pure"))
 	runner.register_test("hazard_snap/hazard_log_missed_by_type", Callable(t, "_t_log_missed_by_type"))
 	runner.register_test("hazard_snap/hazard_log_missed_burning_needs_burned_note", Callable(t, "_t_log_burning_note"))
@@ -197,17 +196,6 @@ static func _t_hidden() -> Dictionary:
 		var triple := '"type":"%s"' % h["type"]
 		if text.contains(triple) and text.contains('"col":%d,' % int(h["col"])) and text.contains('"row":%d' % int(h["row"])) and h["type"] != "burning":
 			return _fail("hidden triple %s appears in the snapshot" % str(h))
-	return {"ok": true}
-
-
-static func _t_damage() -> Dictionary:
-	var runtime := _runtime()
-	var em := StageHazardRevealTests._em(runtime)
-	em["stage_damage"] = {"echo_st_0": 7351, "echo_st_1": 4242}
-	var text := JSON.stringify(_snap(runtime))
-	for needle in ["stage_damage", "7351", "4242"]:
-		if text.contains(needle):
-			return _fail("stage damage leaks into the snapshot: %s" % needle)
 	return {"ok": true}
 
 

@@ -510,7 +510,7 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 		var actor_rows := _copy_array(stored.get("actors", []))
 		# Health reads back from JSON as float.
 		for row_v in actor_rows:
-			for key: String in ["hp", "current_hp", "max_hp"]:
+			for key: String in ["hp", "max_hp"]:
 				if row_v is Dictionary and (row_v as Dictionary).has(key):
 					(row_v as Dictionary)[key] = int((row_v as Dictionary)[key])
 		ResolveSnapshotBuilder.add_actors(data, actor_rows)

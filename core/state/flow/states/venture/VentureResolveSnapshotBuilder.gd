@@ -119,7 +119,8 @@ static func build_scout_return_snapshot(flow_ctx_arg: FlowContext, t: int, run_t
 	# the lookalike substitution AGENTS.md #19 warns about. Order-equality is pinned by
 	# tests/PartyTests.gd sanctum.party/get_party_actors_static_matches_instance.
 	var _party_actors := SanctumService.get_party_actors_static(flow_ctx_arg.save_data)
-	var _out_ids := StageBondInterruptScript.benched_in_party(flow_ctx_arg.save_data, RealmService.selected_stage(flow_ctx_arg))
+	var _out_ids := StageBondInterruptScript.out_in_stage(flow_ctx_arg.save_data, RealmService.selected_stage(flow_ctx_arg))
+	var _health_cfg := ConfigService.get_health_cfg(flow_ctx_arg.config_service)
 	for _a_v in _party_actors:
 		if not _a_v is Dictionary:
 			continue
@@ -138,13 +139,8 @@ static func build_scout_return_snapshot(flow_ctx_arg: FlowContext, t: int, run_t
 		# The party bar draws a returning Echo by `faction`. A benched row has none, so it stays the Out card, as in a fight.
 		if not _out_ids.has(str(_a.get("id", ""))):
 			(actor_preview.back() as Dictionary)["faction"] = "echo"
-
-	# The forced-leave card draws every Echo as an Out card with a health bar (D-162): the fight bar's numbers.
-	if run_type == "all_benched":
-		for card: Dictionary in StageBondInterruptScript.benched_cards(flow_ctx_arg.save_data, RealmService.selected_stage(flow_ctx_arg)):
-			for row: Dictionary in actor_preview:
-				if row["id"] == card["id"]:
-					row.merge({ "hp": card["hp"], "current_hp": card["hp"], "max_hp": card["max_hp"] })
+		(actor_preview.back() as Dictionary).merge(HealthService.view(
+			SanctumService.find_roster_echo(flow_ctx_arg.save_data, str(_a.get("id", ""))), _health_cfg))
 
 	# V2-INFRA-003 Phase 5 Slice B: the two one-shot fields used to be zeroed HERE, which made a
 	# second call to this producer return different data. They are now consumed exactly once by
@@ -179,7 +175,7 @@ static func build_scout_return_snapshot(flow_ctx_arg: FlowContext, t: int, run_t
 	ResolveSnapshotBuilder.add_items(_data, flow_ctx_arg.pending_scout_return_items)
 	ResolveSnapshotBuilder.add_actors(_data, actor_preview)
 	ResolveSnapshotBuilder.add_out_marks(_data, StageBondInterruptScript.benched_out_rows(
-		flow_ctx_arg.save_data, RealmService.selected_stage(flow_ctx_arg)))
+		flow_ctx_arg.save_data, RealmService.selected_stage(flow_ctx_arg), _health_cfg))
 	if run_type == "all_benched":
 		ResolveSnapshotBuilder.add_forced_leave(_data, thread_marked)
 	ResolveSnapshotBuilder.add_victory_flag(_data, false)

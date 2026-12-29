@@ -124,13 +124,13 @@ static func _notice_text(m: Array) -> String:
 
 
 static func _shown_hp(card: EchoCardItem) -> String:
-	return card.hp_label.text
+	return card.hp_bar.text()
 
 
 static func _hp_text(m: Array, id: String, snap: int = 3) -> String:
 	for row_v in m[snap]["data"]["party_preview"]:
 		if str(row_v.get("id", "")) == id:
-			return "HP %d/%d" % [int(row_v["hp"]), int(row_v["max_hp"])]
+			return "%d/%d" % [int(row_v["hp"]), int(row_v["max_hp"])]
 	return ""
 
 

@@ -3,6 +3,7 @@ extends RefCounted
 ## Hidden hazards stay in `hidden_hazards` for good; a noticed one is copied to `known_hazards`.
 
 const PerceptionScript := preload("res://core/movement/StageHazardPerception.gd")
+const StageBondInterruptScript := preload("res://core/realms/StageBondInterrupt.gd")
 
 
 ## Party entries for `StageHazardPerception.look`: the stance echoes joined by id with the party actors.
@@ -143,52 +144,24 @@ static func slip_side_cell(entered: Dictionary, from_cell: Dictionary, walkable:
 	return pick
 
 
-## Adds a burn's health cost to `stage_damage` for each party actor: ceil(max_hp x hp_share), at least 1, stored value capped
-## at max_hp - 1 (D-48, D-57). A max_hp of 1 or less adds 0. The epsilon keeps 100 x 0.05 from rounding up to 6.
-## Returns one row per actor that lost health, in party order: {echo_id, amount, hp_before, hp_after, max_hp} (effective HP, D-84).
-static func add_stage_damage(explore_map: Dictionary, actors: Array, hp_share: float) -> Array:
-	var damage_v: Variant = explore_map.get("stage_damage", {})
-	var damage: Dictionary = damage_v if damage_v is Dictionary else {}
+## A burn: each Echo loses ceil(max health x hp_share), at least 1, and keeps at least 1 (D-48, D-57). The epsilon keeps
+## 100 x 0.05 from rounding up to 6. `echoes` are roster Echoes: the loss lasts (V2-PROG-017).
+## Returns one row per Echo that lost health, in the given order: {echo_id, amount, hp_before, hp_after, max_hp}.
+static func burn(echoes: Array, hp_share: float) -> Array:
 	var rows: Array = []
-	for a_v in actors:
-		var a: Dictionary = a_v if a_v is Dictionary else {}
-		var max_hp := int((a.get("stats", {}) as Dictionary).get("max_hp", 0))
-		var id := str(a.get("id", ""))
-		var before := int(damage.get(id, 0))
-		var loss := maxi(1, int(ceil(float(max_hp) * hp_share - 0.000001)))
-		damage[id] = clampi(before + loss, 0, maxi(max_hp - 1, 0)) if max_hp > 1 else before
-		if int(damage[id]) > before:
-			rows.append({"echo_id": id, "amount": int(damage[id]) - before, "hp_before": max_hp - before, "hp_after": max_hp - int(damage[id]), "max_hp": max_hp})
-	explore_map["stage_damage"] = damage
+	for echo: Dictionary in echoes:
+		var max_hp := HealthService.max_of(echo)
+		var before := HealthService.current_of(echo)
+		var lost := HealthService.lose(echo, maxi(1, int(ceil(float(max_hp) * hp_share - 0.000001))))
+		if lost > 0:
+			rows.append({"echo_id": str(echo.get("id", "")), "amount": lost, "hp_before": before, "hp_after": before - lost, "max_hp": max_hp})
 	return rows
 
 
-## Combat spawn (D-48, D-57, D-58): lowers a fresh party actor's `current_hp` by its counter, at least 1 left, then erases the
-## counter entry. Returns true when an entry was erased, so the caller can write the stage back and request a save.
-static func consume_spawn_damage(explore_map: Dictionary, actor: Dictionary) -> bool:
-	var damage_v: Variant = explore_map.get("stage_damage", {})
-	var id := str(actor.get("id", ""))
-	if not (damage_v is Dictionary) or not (damage_v as Dictionary).has(id):
-		return false
-	var max_hp := int((actor.get("stats", {}) as Dictionary).get("max_hp", 0))
-	actor["current_hp"] = maxi(1, max_hp - int((damage_v as Dictionary)[id]))
-	(damage_v as Dictionary).erase(id)
-	return true
-
-
-## Sanctum return (D-56): erases every non-empty `stage_damage` in every stage of every realm. Returns how many stages changed.
-## Walks the whole save because `realm_id` and `stage_id` can be empty at the Sanctum.
-static func clear_all_stage_damage(save_data: Dictionary) -> int:
-	var cleared := 0
-	var realms_v: Variant = save_data.get("realms", {})
-	for realm_v in (realms_v as Dictionary).values() if realms_v is Dictionary else []:
-		var stages_v: Variant = (realm_v as Dictionary).get("stages", []) if realm_v is Dictionary else []
-		for stage_v in stages_v if stages_v is Array else []:
-			var map_v: Variant = (stage_v as Dictionary).get("explore_map", {}) if stage_v is Dictionary else {}
-			if map_v is Dictionary and not ((map_v as Dictionary).get("stage_damage", {}) as Dictionary).is_empty():
-				(map_v as Dictionary)["stage_damage"] = {}
-				cleared += 1
-	return cleared
+## Who a hazard on the path can burn: the party without the Echoes that are Out (V2-PROG-017 plan default 3).
+static func _burnable(save_data: Dictionary, explore_map: Dictionary) -> Array:
+	var out := StageBondInterruptScript.out_ids(save_data, explore_map)
+	return StageBondInterruptScript.party_of(save_data).filter(func(e: Dictionary) -> bool: return not out.has(str(e.get("id", ""))))
 
 
 ## The party steps on `entered` (from `from_cell`). `fx` carries: hazard_cfg, move_cfg (data.combat.movement.hazards), walkable,
@@ -260,7 +233,7 @@ static func trigger_entry(explore_map: Dictionary, entered: Dictionary, from_cel
 			burned = burned or str(e.get("type", "")) == "hazard.burning.end"
 		if not burned:
 			return out
-		var rows := add_stage_damage(explore_map, SanctumService.get_party_actors_static(fx["save_data"]),
+		var rows := burn(_burnable(fx["save_data"], explore_map),
 			float((effects.get("burning", {}) as Dictionary).get("hp_share", 0.0)))
 		var shown: Array = explore_map.get("hazard_damage", [])
 		for row: Dictionary in rows:

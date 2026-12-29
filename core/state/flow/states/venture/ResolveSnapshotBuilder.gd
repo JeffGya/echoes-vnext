@@ -117,7 +117,7 @@ static func add_actors(data: Dictionary, actors: Array) -> void:
 
 
 ## 6b — Marks benched Echoes "out" on the actor rows (D-110). `out_rows` are the benched Echoes as four-field rows
-## (`StageBondInterrupt.benched_out_rows`). A row already in `data.actors` gets `out: true`; a benched Echo the card
+## (`StageBondInterrupt.benched_out_rows`). A row already in `data.actors` gets `out: true` and the health fields it lacks; a benched Echo the card
 ## omits (a fight gives it no seat) is appended as its row plus `out: true`. The key exists ONLY when true, so a card
 ## with no bench is unchanged. Call after add_actors. Mutates only the `actors` array it was handed.
 static func add_out_marks(data: Dictionary, out_rows: Array) -> void:
@@ -131,12 +131,25 @@ static func add_out_marks(data: Dictionary, out_rows: Array) -> void:
 			if a_v is Dictionary and str((a_v as Dictionary).get("id", "")) == str(row.get("id", "")) \
 					and str((a_v as Dictionary).get("faction", "echo")) == "echo":
 				(a_v as Dictionary)["out"] = true
+				(a_v as Dictionary).merge(row)
 				marked = true
 				break
 		if not marked:
 			var added: Dictionary = row.duplicate(true)
 			added["out"] = true
 			actors.append(added)
+
+
+## 6c — An Echo that fell in this fight shows the health she keeps after it, and why she is Out (V2-PROG-017 D-03). The
+## fight itself shows 0. Reads the roster, so call it after the fight wrote its health. No key is added for a trial.
+static func add_falls(data: Dictionary, save_data: Dictionary, health_cfg: Dictionary) -> void:
+	for a_v in data["actors"]:
+		var actor: Dictionary = a_v
+		if str(actor.get("status", "")) != "dead" or str(actor.get("faction", "")) != "echo":
+			continue
+		var echo := SanctumService.find_roster_echo(save_data, str(actor.get("id", "")))
+		if HealthService.is_fallen(echo):
+			actor.merge(HealthService.view(echo, health_cfg), true)
 
 
 ## 6d — This fight's pair changes (D-111), rows from `BondCardChanges.rows_between`. Keys exist ONLY when non-empty:

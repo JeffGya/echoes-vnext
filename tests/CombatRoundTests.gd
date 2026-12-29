@@ -6,7 +6,7 @@
 #   2. combat/end_condition_victory_all_enemies_dead
 #   3. combat/end_condition_defeat_all_echoes_dead
 #   4. combat/end_condition_reason_strings
-#   5. combat/end_condition_victory_priority_when_all_dead
+#   5. combat/end_condition_defeat_priority_when_all_dead
 #   6. combat/end_condition_defeat_reason_string
 #   7. combat/shrine_destroyed_while_enemy_alive_is_defeat
 #   8. combat/shrine_alive_all_enemies_dead_is_victory
@@ -28,7 +28,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("combat/end_condition_victory_all_enemies_dead",        Callable(CombatRoundTests, "_t_victory_all_enemies_dead"))
 	runner.register_test("combat/end_condition_defeat_all_echoes_dead",          Callable(CombatRoundTests, "_t_defeat_all_echoes_dead"))
 	runner.register_test("combat/end_condition_reason_strings",                  Callable(CombatRoundTests, "_t_reason_strings"))
-	runner.register_test("combat/end_condition_victory_priority_when_all_dead",  Callable(CombatRoundTests, "_t_victory_priority_when_all_dead"))
+	runner.register_test("combat/end_condition_defeat_priority_when_all_dead",  Callable(CombatRoundTests, "_t_defeat_priority_when_all_dead"))
 	runner.register_test("combat/end_condition_defeat_reason_string",            Callable(CombatRoundTests, "_t_defeat_reason_string"))
 	# COMBAT-006: shrine end-condition tests.
 	runner.register_test("combat/shrine_destroyed_while_enemy_alive_is_defeat",  Callable(CombatRoundTests, "_t_shrine_destroyed_while_enemy_alive_is_defeat"))
@@ -122,9 +122,9 @@ static func _t_reason_strings() -> Dictionary:
 	return { "ok": true }
 
 
-# Test 5: victory_priority_when_all_dead
-# All actors dead (echoes and enemies) → victory check runs first → victory=true.
-static func _t_victory_priority_when_all_dead() -> Dictionary:
+# Test 5: defeat_priority_when_all_dead
+# All actors dead (echoes and enemies) → nobody of the party stands → defeat (V2-PROG-017 D-29).
+static func _t_defeat_priority_when_all_dead() -> Dictionary:
 	var actors: Array = [
 		{ "id": "echo_01",  "faction": "echo",  "is_dead": true },
 		{ "id": "enemy_01", "faction": "enemy", "is_dead": true },
@@ -133,10 +133,10 @@ static func _t_victory_priority_when_all_dead() -> Dictionary:
 
 	if bool(result.get("over", false)) != true:
 		return { "ok": false, "error": "Expected over=true when all actors dead, got: %s" % str(result.get("over")) }
-	if bool(result.get("victory", false)) != true:
-		return { "ok": false, "error": "Expected victory=true (victory check first), got: %s" % str(result.get("victory")) }
-	if str(result.get("reason", "")) != "all_enemies_defeated":
-		return { "ok": false, "error": "Expected reason='all_enemies_defeated' (victory first), got: %s" % str(result.get("reason")) }
+	if bool(result.get("victory", true)) != false:
+		return { "ok": false, "error": "Expected victory=false (party wipe first), got: %s" % str(result.get("victory")) }
+	if str(result.get("reason", "")) != "all_echoes_dead":
+		return { "ok": false, "error": "Expected reason='all_echoes_dead' (party wipe first), got: %s" % str(result.get("reason")) }
 
 	return { "ok": true }
 

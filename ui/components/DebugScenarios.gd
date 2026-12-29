@@ -45,6 +45,7 @@ static func for_place(place: String) -> Array:
 static func _all() -> Array:
 	return [
 		_commands("sanctum_summon", PLACE_SANCTUM, "Summon and Ase", ["summon", "summon 3", "ase add 100"]),
+		_commands("sanctum_health", PLACE_SANCTUM, "Party health", ["health party 100", "health party 40", "health party 30", "health party 10"]),
 		_commands("sanctum_echoes", PLACE_SANCTUM, "Echoes and buildings", ["rankup", "institution unlock all", "force_recruit success", "force_recruit clear"]),
 		{
 			"id": "event_now", "place": PLACE_PATH, "label": "Pickup event now (from the path)", "kind": KIND_SCENE,

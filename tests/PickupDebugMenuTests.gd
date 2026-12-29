@@ -422,7 +422,7 @@ static func _t_source_scan() -> Dictionary:
 static func _t_for_place() -> Dictionary:
 	var m: Array = []
 	var want := {
-		"sanctum": ["sanctum_summon", "sanctum_echoes"],
+		"sanctum": ["sanctum_summon", "sanctum_health", "sanctum_echoes"],
 		"path": ["event_now", "arm", "path_realm"],
 		"combat": ["combat_force", "combat_guide"],
 	}
@@ -505,6 +505,7 @@ const _VALID_FORMS: Dictionary = {
 	"summon": ["^summon( [0-9]+)?$"],
 	"ase": ["^ase show$", "^ase add [0-9]+$"],
 	"rankup": ["^rankup$"],
+	"health": ["^health party ([1-9][0-9]?|100)$", "^health show$"],
 	"institution": ["^institution unlock (hearth|training_grounds|all)$"],
 	"force_recruit": ["^force_recruit (success|fail|clear)$"],
 	"force_claimant_combat": ["^force_claimant_combat$"],
