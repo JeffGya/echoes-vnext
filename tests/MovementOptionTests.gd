@@ -1358,9 +1358,18 @@ static func _t_living_blocker_in_long_corridor() -> Dictionary:
 	if not bool(around["ok"]):
 		return around
 	var blocked: Dictionary = _board(LONG_CORRIDOR, _cell(1, 2), [_actor("ally.b", _cell(4, 2))], {"ally.b": "friendly"})
-	# KNOWN DEFECT: this detour gains no straight distance either, so no option exists.
-	var options: Array = _options(blocked, 2, region)
-	return _pass() if options.is_empty() else _fail("Expected no option: %s" % str(options))
+	var detour: Dictionary = _expect(_find_style(_options(blocked, 2, region), "direct"), _cell(1, 0), 2.0 / 11.0)
+	if not bool(detour["ok"]):
+		return detour
+	# The walk round the ally must arrive and never go back to a cell it left.
+	var walk: Array = [_cell(1, 2)]
+	while walk.back() != _cell(8, 2) and walk.size() < 20:
+		var board: Dictionary = _board(LONG_CORRIDOR, walk.back(), [_actor("ally.b", _cell(4, 2))], {"ally.b": "friendly"})
+		var primary: Dictionary = _find_style(_options(board, 2, region), "direct")
+		if primary.is_empty() or walk.has(primary["destination"]):
+			return _fail("Walk round the ally stalled or returned after %s: %s" % [walk, primary])
+		walk.append(primary["destination"])
+	return _pass() if walk.back() == _cell(8, 2) else _fail("Walk round the ally did not arrive: %s" % str(walk))
 
 
 static func _t_unreachable_region_gives_no_option() -> Dictionary:

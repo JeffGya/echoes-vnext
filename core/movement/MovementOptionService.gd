@@ -87,7 +87,11 @@ static func generate_options(
 	if not (goal["destination_region"] as Array).has(origin):
 		routes = _candidate_routes(context, goal, planning_walkable, edge_costs)
 	var primary: Dictionary
-	for _attempt: int in 2:
+	# Three measures of progress, in order: walking distance over the ground, walking distance
+	# round the living actors, straight distance. The next one is used only when the one before
+	# gives no primary route.
+	var bodies_counted: bool = false
+	for _attempt: int in 3:
 		if primary_style == "lateral":
 			primary = _build_lateral_primary(
 				context, profile, goal, planning_walkable, edge_costs, edge_sources, routes
@@ -105,9 +109,14 @@ static func generate_options(
 			)
 		if not primary.is_empty() or (goal[ROUTE_FIELD] as Dictionary).is_empty():
 			break
-		# No progress by walking distance, e.g. the first part of a detour round a living
-		# actor: judge every option of this goal by straight distance.
-		goal[ROUTE_FIELD] = {}
+		# No progress over the ground, e.g. the first part of a detour round a living actor.
+		if not bodies_counted:
+			bodies_counted = true
+			goal[ROUTE_FIELD] = _route_field(
+				context, goal["destination_region"] as Array, planning_walkable.duplicate(), planning_walkable
+			)
+		else:
+			goal[ROUTE_FIELD] = {}
 	if bool(primary.get("failed", false)):
 		return _failure(str(primary["reason"]), str(primary["field"]))
 
