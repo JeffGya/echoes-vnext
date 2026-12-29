@@ -1,6 +1,6 @@
 # res://ui/components/WhySection.gd
 # The journey entry of the last Advance (D-32), as one section of the Echo popover. Title with the stop glyph, at most six rows.
-# RealmShell builds it only for the card that holds the stop glyph; the popover itself knows nothing about stops.
+# RealmShell builds it for the card that holds the stop glyph, or with one line for an Out card; the popover itself knows nothing about stops.
 class_name WhySection
 extends VBoxContainer
 
@@ -20,6 +20,15 @@ func fill(why: Dictionary) -> void:
 	for i in _rows.size():
 		_rows[i].text = str(lines[i]) if i < lines.size() else ""
 		_rows[i].visible = i < lines.size()
+
+
+## One line in the title style, with no glyph and no rows: why an Out card does not walk or fight.
+func set_line(text: String, wrap_px: float) -> void:
+	_glyph.visible = false
+	(%Rows as Control).visible = false
+	_title.text = text
+	_title.custom_minimum_size.x = wrap_px
+	_title.size.x = wrap_px
 
 
 func set_glyph_px(px: float) -> void:

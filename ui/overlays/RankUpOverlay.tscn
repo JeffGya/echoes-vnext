@@ -1,4 +1,4 @@
-[gd_scene load_steps=2 format=3 uid="uid://crr6taw8gvl7c"]
+[gd_scene load_steps=3 format=3 uid="uid://crr6taw8gvl7c"]
 
 [ext_resource type="Script" uid="uid://ckk5mnvdxsgxy" path="res://ui/overlays/RankUpOverlay.gd" id="1_rankup"]
 [ext_resource type="Script" path="res://ui/components/SafeAreaContainer.gd" id="2_safe"]
@@ -129,6 +129,13 @@ layout_mode = 2
 size_flags_horizontal = 4
 theme_type_variation = &"SanctumKicker"
 text = "★ A Calling stirs within {name}."
+horizontal_alignment = 1
+
+[node name="HealthRestoredLabel" type="Label" parent="SafeFrame/Center/Panel/Margin/Root/RevealPanel"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+autowrap_mode = 3
 horizontal_alignment = 1
 
 [node name="ContinueButton" type="Button" parent="SafeFrame/Center/Panel/Margin/Root/RevealPanel" unique_id=200000017]

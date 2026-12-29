@@ -379,8 +379,11 @@ static func execute_rank_up(
 			echo["calling_options"] = CallingService.compute_all_options(echo, calling_cfg)
 
 	# 7. Recompute derived stats with new rank.
+	# A rise in Standing gives full health (V2-PROG-017 D-11).
+	var was_hurt := HealthService.missing_of(echo) > 0
 	var new_stats: Dictionary = DerivedStatService.compute_stats(traits, new_rank, 1, birth_stats_cfg)
 	echo["stats"] = new_stats
+	HealthService.restore_full(echo)
 
 	# 8. Log the event.
 	var seed_ref: String = "echo.%s.rank_up.rank_%d" % [echo_id, new_rank]
@@ -397,6 +400,7 @@ static func execute_rank_up(
 		"calling_options":  echo.get("calling_options", []),
 		"seed_ref":         seed_ref,
 		"narrative_key":    str(drift.get("narrative_key", "")),
+		"health_restored":  was_hurt,
 	}
 	if logger != null:
 		logger.info(t, "progression.rank_up",

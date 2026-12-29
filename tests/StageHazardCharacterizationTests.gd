@@ -38,7 +38,7 @@ static func _sorted_keys(d: Dictionary) -> Array:
 
 
 # B1 inverted this test (it pinned "no hazard keys in a generated map"). A generated explore_map now carries
-# `hidden_hazards`, `known_hazards` and `stop_events_seen`. `stage_damage` (B5) is an empty Dictionary. `hazard_beats` (B3) is written by the walk only.
+# `hidden_hazards`, `known_hazards` and `stop_events_seen`. `hazard_beats` (B3) is written by the walk only.
 # The terrain dict never holds hazards (D-04). With no stages_cfg, as here, the lists are empty.
 static func _t_generated_map_has_no_hazard_keys() -> Dictionary:
 	var m: Array = []
@@ -52,8 +52,6 @@ static func _t_generated_map_has_no_hazard_keys() -> Dictionary:
 				m.append("generated explore_map has no '%s'" % key)
 		if emap.has("hazard_beats"):
 			m.append("generated explore_map already has 'hazard_beats'")
-		if emap.get("stage_damage", null) != {}:
-			m.append("generated explore_map must carry an empty stage_damage (B5), got %s" % str(emap.get("stage_damage")))
 		if (emap.get("terrain", {}) as Dictionary).has("hazards"):
 			m.append("generated terrain already has 'hazards'")
 	return _result(m)
@@ -107,8 +105,6 @@ static func _t_known_hazards_never_written() -> Dictionary:
 		m.append("the walk wrote no hazard_beats array")
 	if not (emap.get("stop_events_seen", null) is Dictionary) or not (emap["stop_events_seen"] as Dictionary).is_empty():
 		m.append("a stage walk wrote stop_events_seen (B4 owns it)")
-	if not (emap.get("stage_damage", null) is Dictionary):
-		m.append("a stage walk lost the stage_damage Dictionary (B5)")
 	return _result(m)
 
 

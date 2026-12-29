@@ -18,6 +18,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("pickup_flow/hook_runs_after_bond_and_thread_in_an_objective_fight", Callable(PickupFlowTests, "_t_objective_order"))
 	runner.register_test("pickup_flow/an_earlier_fallen_echo_cannot_choose", Callable(PickupFlowTests, "_t_fallen"))
 	runner.register_test("pickup_flow/reload_resumes_idle_then_resolve_after_the_end", Callable(PickupFlowTests, "_t_reload"))
+	runner.register_test("pickup_flow/a_fallen_echo_stays_at_0_on_the_board_after_a_reload", Callable(PickupFlowTests, "_t_reload_fallen"))
 	runner.register_test("pickup_flow/refused_and_accepted_actions_keep_the_result", Callable(PickupFlowTests, "_t_hold"))
 	runner.register_test("pickup_flow/replaying_the_hook_opens_nothing_new", Callable(PickupFlowTests, "_t_replay"))
 	runner.register_test("pickup_flow/pending_result_keys_are_additive", Callable(PickupFlowTests, "_t_pending_keys"))
@@ -403,6 +404,32 @@ static func _t_reload() -> Dictionary:
 	if str(again.get("type", "")) != FlowStateIds.RESOLVE or not (again.get("data", {}) as Dictionary).has("pickup_result"):
 		m.append("reload after the end: type '%s'" % str(again.get("type", "")))
 	_done(env)
+	return _result(m)
+
+
+## V2-PROG-017: the card keeps the 10 percent a fallen Echo has, the board shows her at 0, also from the stored result.
+static func _t_reload_fallen() -> Dictionary:
+	var cfg := _cfg(1, 2, 100)
+	var env: Dictionary = CombatRoundtripIntegrationTests._setup_two_combat_situations("pickup_flow_reload_fallen")
+	_prepare(env, cfg, PickupStateTests._finds(["ph_weapon_a", "ph_relic_a"]), false, -1)
+	var rt: FlowRuntime = env["runtime"]
+	HealthTests._engage(rt, str(env["sit_ids"][0]))
+	rt.dispatch({ "type": "combat.init" })
+	var fallen_id := str(HealthTests._fighters(rt)[0]["id"])
+	HealthTests._win(rt, [0])
+	var path := rt.save_path
+	var m: Array = []
+	var live := str(rt.flow_ctx.last_snapshot.get("type", ""))
+	if live != FlowStateIds.PICKUP:
+		m.append("fixture: '%s', expected the pickup event" % live)
+	var r2 := _reboot(path, { "pack": 1, "cap": 2 })
+	var out := r2.dispatch({ "type": "flow.continue" })
+	var rows: Array = (out.get("data", {}) as Dictionary).get("actors", []).filter(func(a: Dictionary) -> bool: return str(a.get("id", "")) == fallen_id)
+	if str(out.get("type", "")) != FlowStateIds.PICKUP or rows.size() != 1:
+		m.append("reload: type '%s', %d rows for the fallen Echo" % [out.get("type", ""), rows.size()])
+	elif int(rows[0].get("hp", -1)) != 0 or rows[0].has("health_low"):
+		m.append("the board must show 0 and no low flag, got %s / %s" % [str(rows[0].get("hp")), str(rows[0].get("health_low"))])
+	TestSaveHarness.remove_save_artifacts(path)
 	return _result(m)
 
 

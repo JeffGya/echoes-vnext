@@ -162,7 +162,8 @@ func choices() -> TwoChoiceButtons:
 static func reason_line(cause: String, object_word: String, possessive_word: String) -> String:
 	if not (cause in ["damage", "fear", "both"]):
 		return ""
-	var text := StageWhyText.text("ui", "bond_cause_" + cause).replace("{object}", object_word).replace("{possessive}", possessive_word)
+	var text := StageWhyText.text("ui", "bond_cause_" + cause).replace("{object}", object_word).replace("{possessive}", possessive_word) \
+		.replace("{subject}", "he's" if possessive_word == "his" else "she's")
 	return text.left(1).to_upper() + text.substr(1)
 
 
@@ -261,7 +262,8 @@ func _fit_text(width: float, px: int) -> bool:
 		var room := 1 if reason.size() > 1 else 2
 		shown = _entries.size()
 		bonds = _wrap_sentences(_bonds_label, _sentences(_entries, names, shown), width, px)
-		while shown > 1 and bonds.size() > room:
+		# Under a wrapped reason the partners can give up their names for "And 3 more.", so the reason is never cut (D-34).
+		while shown > (0 if room == 1 else 1) and bonds.size() > room:
 			shown -= 1
 			bonds = _wrap_sentences(_bonds_label, _sentences(_entries, names, shown), width, px)
 		height = name_font.get_height(px + 3) + _block_height(_cause_label, reason.size(), px) + _block_height(_bonds_label, bonds.size(), px) \

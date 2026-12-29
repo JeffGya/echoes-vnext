@@ -150,12 +150,11 @@ func _walk_to_stop(rt: FlowRuntime, stage_id: String, directive: String, preload
 	var cfg_data := ConfigService.get_balance_data(rt.config_service)
 	var party := Interrupt.party_of(rt.flow_ctx.save_data)
 	var share := float(cfg_data["stages"]["bond_interrupt"]["distress"]["hp_share_min"])
-	var damage: Dictionary = {}
 	var bonds: Array = []
 	for i in party.size():
 		var e: Dictionary = party[i]
 		var max_hp := int((EchoActor.from_echo(e).get("stats", {}) as Dictionary).get("max_hp", 0))
-		damage[str(e["id"])] = maxi(int(ceil(max_hp * share)) - 1, 0)
+		HealthService.lose(e, maxi(int(ceil(max_hp * share)) - 1, 0))
 		if preload_fear:
 			(e["emotion"] as Dictionary)["fear_current"] = int(BondService.distress_of(e, {}, cfg_data)["threshold"]) - 1
 		for j in range(i + 1, party.size()):
@@ -164,7 +163,6 @@ func _walk_to_stop(rt: FlowRuntime, stage_id: String, directive: String, preload
 			edge["strength"] = 50
 			bonds.append(edge)
 	rt.flow_ctx.save_data["sanctum"]["bonds"] = bonds
-	_em(rt)["stage_damage"] = damage
 	assert(party.size() == PARTY_SIZE and bonds.size() == PARTY_SIZE * (PARTY_SIZE - 1) / 2)
 	for _i in MAX_ADVANCES:
 		if not _advance(rt):

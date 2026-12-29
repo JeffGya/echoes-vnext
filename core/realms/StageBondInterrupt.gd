@@ -1,9 +1,10 @@
 extends RefCounted
-## The bond stop on the path (V2-BOND-004 C3; D-12, D-26, D-42, D-43). Pure static, no RNG, no clock.
+## The bond stop on the path (V2-BOND-004 C3; D-12, D-26, D-42, D-43). Pure static, draws nothing itself, no clock.
 ## Saved keys exist only while they mean something, so a path with no distress saves the same map as before:
 ##   explore_map.bond_rescue_gains        { "a|b": rescue gain so far on this path } (gain limit, C5), written by a rescue
 ##   explore_map.pending_bond_interrupt  { echo_id, cause, candidates: [{ echo_id, band, reluctant }], col, row, turn,
-##                                         deferred_situation_id, back: { col, row } | {} (the Go back cell, D-141) }
+##                                         deferred_situation_id, back: { col, row } | {} (the Go back cell, D-141),
+##                                         no_helper: true } (only on a low-health stop without a friend, V2-PROG-017 D-18)
 ##   explore_map.bond_interrupt_cooldown  walking Advances left before a new bond stop may fire (erased at 0)
 ##   explore_map.bond_tending_advances    Advances left that take no step after a rescue (erased at 0)
 ##   explore_map.benched_echo_ids         Echoes abandoned on this path (C8; D-26, D-41): no fight seat until the path ends
@@ -25,15 +26,15 @@ const ANSWER_LINES: Dictionary = {
 	"reluctant": "All right. We go back.",
 	# Go back with no Echo who helped. APPROVED (Jeff 2026-12-23, D-176).
 	"rescued_alone": "I need to rest.",
-	# By the stop record's cause. APPROVED (Jeff 2026-12-23, D-175).
-	"left_behind_fear": "My nerves are shot. Go on without me.",
-	"left_behind_damage": "The ground burned me. Go on without me.",
-	"left_behind_both": "I'm burned and my nerves are shot. Go on without me.",
+	# By the stop record's cause; "damage" is low health. APPROVED (Jeff 2026-12-23, D-175; health lines V2-PROG-017 D-28).
+	"left_behind_fear": "I'm scared. Go on without me.",
+	"left_behind_damage": "I'm worn down. Go on without me.",
+	"left_behind_both": "I'm worn down and scared. Go on without me.",
 	"friend_abandon": "I hate leaving {them} here.",
 	"turn_back": "No. We don't go without {them}.",
 }
 const COST_BANDS: Array = ["light", "heavy", "severe"]
-## Band by the stop record's cause (p1 group 6, ASSUMED mapping): fear only light, burn only heavy, both severe.
+## Band by the stop record's cause (p1 group 6, ASSUMED mapping): fear only light, low health only heavy, both severe.
 const CAUSE_BAND: Dictionary = { "fear": 0, "damage": 1, "both": 2 }
 
 
@@ -41,7 +42,7 @@ const CAUSE_BAND: Dictionary = { "fear": 0, "damage": 1, "both": 2 }
 ## Cost order (handoff PERFORMANCE): flag, cooldown, the O(party) distress scan; pair reads only after a distress.
 ## A popup that the same Advance queued moves into the record (D-42: one blocker at a time); `finish` gives it back.
 static func after_walk(explore_map: Dictionary, save_data: Dictionary, config_service: ConfigService, walked: bool,
-		logger: StructuredLogger, t: int) -> Dictionary:
+		logger: StructuredLogger, t: int, realm_seed: int, stage_id: String) -> Dictionary:
 	var bi_cfg := ConfigService.get_stage_bond_interrupt_cfg(config_service)
 	if not bool(bi_cfg.get("enabled", false)):
 		return {}
@@ -54,40 +55,44 @@ static func after_walk(explore_map: Dictionary, save_data: Dictionary, config_se
 				explore_map.erase(COOLDOWN_KEY)
 		return {}
 	var party := party_of(save_data)
-	var damage: Dictionary = explore_map.get("stage_damage", {}) if explore_map.get("stage_damage", {}) is Dictionary else {}
+	var losses := HealthService.path_losses(save_data)
 	var cfg_data := ConfigService.get_balance_data(config_service)
-	var distressed := BondService.distressed_ids(party, damage, cfg_data)
+	var rolls := HealthService.stop_rolls(losses, realm_seed, stage_id)
+	var distressed := BondService.distressed_ids(party, losses, cfg_data, rolls)
 	if distressed.is_empty():
 		return {}
 	var seen: Dictionary = explore_map.get("stop_events_seen", {}) if explore_map.get("stop_events_seen", {}) is Dictionary else {}
 	var sanctum: Dictionary = save_data.get("sanctum", {}) if save_data.get("sanctum", {}) is Dictionary else {}
 	var bonds: Array = sanctum.get("bonds", []) if sanctum.get("bonds", []) is Array else []
 	var bond_cfg := ConfigService.get_bond_cfg(config_service)
-	# Guarded or friendless Echoes are dropped before the fold, so one of them cannot hide a bonded Echo for the whole path.
-	# The last Echo that is not Out needs no friend (D-176). A solo party gets no stop: `distressed_ids` needs 2 Echoes.
-	var benched := benched_ids(explore_map)
+	# Guarded Echoes and frightened Echoes without a friend are dropped before the fold, so one of them cannot hide another
+	# Echo for the whole path. Low health needs no friend (V2-PROG-017 D-18), and the last Echo that is not Out needs none (D-176).
+	# A solo party gets no stop: `distressed_ids` needs 2 Echoes.
+	var out := out_ids(save_data, explore_map)
 	var standing: Array = party.map(func(e: Dictionary) -> String: return str(e.get("id", ""))) \
-		.filter(func(id: String) -> bool: return not benched.has(id))
+		.filter(func(id: String) -> bool: return not out.has(id))
 	var eligible: Array = []
-	for id_v in distressed:
-		var id := str(id_v)
-		if not seen.has(GUARD_PREFIX + id) and (_has_friend(id, party, bonds, bond_cfg) or standing == [id]):
+	var causes: Dictionary = {}
+	for e: Dictionary in party:
+		var id := str(e.get("id", ""))
+		if not distressed.has(id) or out.has(id) or seen.has(GUARD_PREFIX + id):
+			continue
+		var cause_of := str(BondService.distress_of(e, losses, cfg_data, rolls)["cause"])
+		if cause_of != "fear" or standing == [id] or _has_friend(id, party, bonds, bond_cfg):
 			eligible.append(id)
-	var ctx := { "party": party, "bonds": bonds, "cfg_data": cfg_data, "stage_damage": damage }
+			causes[id] = cause_of
+	var ctx := { "party": party, "bonds": bonds, "cfg_data": cfg_data }
 	var echo_id := BondService.strongest_distress(eligible, party, ctx, bond_cfg)
 	if echo_id.is_empty():
 		return {}
-	# A benched Echo is no candidate, though a benched friend still lets a stop fire.
+	# An Echo that is Out is no candidate, though a friend who is Out still lets a stop fire.
 	var candidates: Array = []
 	for row_v in BondService.pulls_for(echo_id, party, ctx, bond_cfg):
 		var row: Dictionary = row_v
-		if benched.has(str(row["rescuer_id"])):
+		if out.has(str(row["rescuer_id"])):
 			continue
 		candidates.append({ "echo_id": str(row["rescuer_id"]), "band": str(row["band"]), "reluctant": bool(row["reluctant"]) })
-	var cause := ""
-	for e_v in party:
-		if str((e_v as Dictionary).get("id", "")) == echo_id:
-			cause = str(BondService.distress_of(e_v, damage, cfg_data)["cause"])
+	var cause := str(causes[echo_id])
 	var pos: Dictionary = explore_map.get("party_pos", {}) if explore_map.get("party_pos", {}) is Dictionary else {}
 	var record := {
 		"echo_id": echo_id, "cause": cause, "candidates": candidates,
@@ -96,6 +101,8 @@ static func after_walk(explore_map: Dictionary, save_data: Dictionary, config_se
 		# Saved here because a re-entry erases the walk fields while the stop still waits.
 		"back": cell_before(explore_map),
 	}
+	if not candidates.is_empty() and not _has_friend(echo_id, party, bonds, bond_cfg):
+		record["no_helper"] = true
 	explore_map["pending_situation_id"] = ""
 	seen[GUARD_PREFIX + echo_id] = true
 	explore_map["stop_events_seen"] = seen
@@ -317,8 +324,7 @@ static func benched_ids(explore_map: Dictionary) -> Array:
 	return v if v is Array else []
 
 
-## Sanctum entry (D-81, D-82): erases the bench, the guard and the override count in every stage of every realm, like
-## `StageHazardService.clear_all_stage_damage` (D-56). Returns how many stages changed. Idempotent.
+## Sanctum entry (D-81, D-82): erases the bench, the guard and the override count in every stage of every realm. Returns how many stages changed. Idempotent.
 static func clear_path_state(save_data: Dictionary) -> int:
 	var cleared := 0
 	var realms_v: Variant = save_data.get("realms", {})
@@ -337,34 +343,58 @@ static func clear_path_state(save_data: Dictionary) -> int:
 	return cleared
 
 
-## Benches `echo_id` for the rest of the path. True when every party Echo is now benched.
+## The party Echoes that are Out, in party order: benched on this path, or fallen in a fight since the Sanctum
+## (V2-PROG-017 D-03). They take no fight seat, cannot help and do not burn. The one answer to "who is Out".
+## `seated` (the actors of a fight) leaves out the Echoes that have a seat in it: one that falls in this fight is on
+## the board and in its rows already.
+static func out_ids(save_data: Dictionary, explore_map: Dictionary, seated: Array = []) -> Array:
+	var benched := benched_ids(explore_map)
+	var on_board: Dictionary = {}
+	for a_v: Variant in seated:
+		if a_v is Dictionary:
+			on_board[str((a_v as Dictionary).get("id", ""))] = true
+	var fallen: Dictionary = {}
+	for echo: Dictionary in party_of(save_data):
+		if HealthService.is_fallen(echo):
+			fallen[str(echo.get("id", ""))] = true
+	return _party_ids(save_data).filter(func(id: String) -> bool:
+		return (benched.has(id) or fallen.has(id)) and not on_board.has(id))
+
+
+## out_ids for a stage record; {} works (no stage).
+static func out_in_stage(save_data: Dictionary, stage: Dictionary, seated: Array = []) -> Array:
+	var map_v: Variant = stage.get("explore_map", {})
+	return out_ids(save_data, map_v if map_v is Dictionary else {}, seated)
+
+
+## True when nobody of the party can fight.
+static func party_is_out(save_data: Dictionary, stage: Dictionary) -> bool:
+	var party := _party_ids(save_data)
+	return not party.is_empty() and out_in_stage(save_data, stage).size() == party.size()
+
+
+## Benches `echo_id` for the rest of the path. True when every party Echo is now Out.
 static func bench(explore_map: Dictionary, save_data: Dictionary, echo_id: String) -> bool:
 	var ids: Array = benched_ids(explore_map).duplicate()
 	if not ids.has(echo_id):
 		ids.append(echo_id)
 	explore_map[BENCH_KEY] = ids
-	var party_ids := _party_ids(save_data)
-	return not party_ids.is_empty() and party_ids.all(func(id: String) -> bool: return ids.has(id))
+	return party_is_out(save_data, { "explore_map": explore_map })
 
 
-## The benched Echoes of the stage that are in the party now, in party order. [] for a stage with no bench.
-static func benched_in_party(save_data: Dictionary, stage: Dictionary) -> Array:
-	var map_v: Variant = stage.get("explore_map", {})
-	var ids := benched_ids(map_v if map_v is Dictionary else {})
+## The health fields of an Echo that is Out, with why: "fell" (until the Sanctum) wins over "stayed" (this path).
+static func out_view(echo: Dictionary, health_cfg: Dictionary) -> Dictionary:
+	var view := HealthService.view(echo, health_cfg)
+	view["out_reason"] = view.get("out_reason", "stayed")
+	return view
+
+
+## The out cards of the fight bar (D-54): one row per party Echo that is Out and has no seat. `seat` is its index in the
+## party order. Health is the value she would start the fight with; `out_reason` is "fell" or "stayed".
+static func benched_cards(save_data: Dictionary, stage: Dictionary, health_cfg: Dictionary, seated: Array = []) -> Array:
+	var ids := out_in_stage(save_data, stage, seated)
 	if ids.is_empty():
 		return []
-	return _party_ids(save_data).filter(func(id: String) -> bool: return ids.has(id))
-
-
-## The out cards of the fight bar (D-54): one row per benched party Echo. `seat` is its index in the party order.
-## Health is the value the spawn would give (StageHazardService.consume_spawn_damage), without consuming the damage.
-static func benched_cards(save_data: Dictionary, stage: Dictionary) -> Array:
-	var ids := benched_in_party(save_data, stage)
-	if ids.is_empty():
-		return []
-	var map_v: Variant = stage.get("explore_map", {})
-	var damage_v: Variant = (map_v as Dictionary).get("stage_damage", {}) if map_v is Dictionary else {}
-	var damage: Dictionary = damage_v if damage_v is Dictionary else {}
 	var party_ids := _party_ids(save_data)
 	var out: Array = []
 	for e_v in party_of(save_data):
@@ -372,18 +402,17 @@ static func benched_cards(save_data: Dictionary, stage: Dictionary) -> Array:
 		if not ids.has(id):
 			continue
 		var actor := EchoActor.from_echo(e_v)
-		var max_hp := int((actor.get("stats", {}) as Dictionary).get("max_hp", 1))
-		var hp := maxi(1, max_hp - int(damage[id])) if damage.has(id) else int(actor.get("current_hp", max_hp))
-		out.append({ "id": id, "name": str(actor.get("name", "")), "hp": hp, "max_hp": max_hp,
-			"calling_origin": str(actor.get("calling_origin", "")), "seat": party_ids.find(id),
-			"emotional_status": EmotionStatusLean.status_of(actor) })
+		var card := { "id": id, "name": str(actor.get("name", "")), "calling_origin": str(actor.get("calling_origin", "")),
+			"seat": party_ids.find(id), "emotional_status": EmotionStatusLean.status_of(actor) }
+		card.merge(out_view(e_v, health_cfg))
+		out.append(card)
 	return out
 
 
-## The benched party Echoes as Resolve actor rows (D-110): the four fields of the party preview row. A Resolve
+## The party Echoes that are Out and have no seat as Resolve actor rows (D-110): the four fields of the party preview row and `out_view`. A Resolve
 ## card builder marks them "out" with `ResolveSnapshotBuilder.add_out_marks`. Party order; [] for a stage with no bench.
-static func benched_out_rows(save_data: Dictionary, stage: Dictionary) -> Array:
-	var ids := benched_in_party(save_data, stage)
+static func benched_out_rows(save_data: Dictionary, stage: Dictionary, health_cfg: Dictionary, seated: Array = []) -> Array:
+	var ids := out_in_stage(save_data, stage, seated)
 	var rows: Array = []
 	if ids.is_empty():
 		return rows
@@ -391,8 +420,10 @@ static func benched_out_rows(save_data: Dictionary, stage: Dictionary) -> Array:
 		if not ids.has(str((e_v as Dictionary).get("id", ""))):
 			continue
 		var actor := EchoActor.from_echo(e_v)
-		rows.append({ "id": str(actor.get("id", "")), "name": str(actor.get("name", "")),
-			"calling_origin": str(actor.get("calling_origin", "")), "emotional_status": EmotionStatusLean.status_of(actor) })
+		var row := { "id": str(actor.get("id", "")), "name": str(actor.get("name", "")),
+			"calling_origin": str(actor.get("calling_origin", "")), "emotional_status": EmotionStatusLean.status_of(actor) }
+		row.merge(out_view(e_v, health_cfg))
+		rows.append(row)
 	return rows
 
 
@@ -519,9 +550,9 @@ static func cost_preview(record: Dictionary, save_data: Dictionary, stage: Dicti
 	var bonds: Array = sanctum.get("bonds", []) if sanctum.get("bonds", []) is Array else []
 	var bond_cfg := ConfigService.get_bond_cfg(config_service)
 	# Keep going on the last Echo that is not Out ends the path, and the shared defeat changes the bonds (D-176).
-	var out_ids := benched_ids(stage.get("explore_map", {}))
+	var out := out_in_stage(save_data, stage)
 	var ends_path := _party_ids(save_data).all(func(id: String) -> bool:
-		return id == str(record.get("echo_id", "")) or out_ids.has(id))
+		return id == str(record.get("echo_id", "")) or out.has(id))
 	var thinner := false
 	if ends_path:
 		# Run on a copy, so the floor and the cap answer as they will at the leave.

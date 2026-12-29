@@ -527,7 +527,7 @@ func handle_bond_interrupt_resolve(action: Dictionary, t: int) -> FlowActionOutc
 	var distressed_id := str(record.get("echo_id", ""))
 	var party := StageBondInterruptScript.party_of(flow_ctx.save_data)
 	StageBarks.set_card_barks(explore_map, StageBondInterruptScript.answer_lines(info, distressed_id, party, bonds_before,
-		ConfigService.get_bond_cfg(config_service), StageBondInterruptScript.benched_ids(explore_map), record), flow_ctx.save_data, config_service)
+		ConfigService.get_bond_cfg(config_service), StageBondInterruptScript.out_ids(flow_ctx.save_data, explore_map), record), flow_ctx.save_data, config_service)
 	RealmService.write_stage_back(flow_ctx, stage)
 	flow_ctx.request_save("stage.bond_interrupt.resolve")
 	var snap := StageExploreSnapshotBuilder.build(flow_ctx, t)
@@ -551,7 +551,7 @@ func _all_benched_leave(stage: Dictionary, explore_map: Dictionary, info: Dictio
 		RealmService.contribute_segment(flow_ctx, NO_COMBAT_GRADE, thread_cfg, t)
 		thread_marked = _segment_compromised(int(stage.get("index", -1)))
 	logger.info(t, "stage.bond_interrupt.all_benched", "Every party Echo is benched: the party leaves the path", {
-		"stage_id": flow_ctx.stage_id, "benched": StageBondInterruptScript.benched_ids(explore_map).duplicate() })
+		"stage_id": flow_ctx.stage_id, "benched": StageBondInterruptScript.out_ids(flow_ctx.save_data, explore_map) })
 	return _finish_leave(stage, explore_map, directive_service.get_active_directive(), "all_benched",
 		["stage.bond_interrupt.all_benched", "all_benched_settle", "stage.bond_interrupt.all_benched"], t, thread_marked)
 

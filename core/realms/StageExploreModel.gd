@@ -79,7 +79,6 @@ static func make(
 		"hidden_hazards":   hazards,
 		"known_hazards":    [],
 		"stop_events_seen": {},
-		"stage_damage":     {},
 	}
 
 

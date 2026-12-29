@@ -14,6 +14,16 @@
 #   RISK_PROBE_MODES       comma list of combat,purify_shrine,recover,pursue,guide_escort, or "all"
 #   RISK_PROBE_ROWS        comma list of row ids, or "all"
 # Reading guide: docs/stories/v2-economy-004/phase5-risk-probe.md.
+#
+# Chains (V2-PROG-017 step 7): up to 5 fights of one party on one path, through the real route into
+# a fight. Each chain runs in two arms on the same party and boards: "full" (every Echo healed before
+# each fight, as before V2-PROG-017) and "lasting" (health and falls stay). The links after a lost
+# fight do not exist: a defeat ends the path.
+#   RISK_PROBE_CHAIN  chains to run (default 0: none); RISK_PROBE_SEED_START is the first index
+#   RISK_PROBE_REALM  "first" (default), "later", or "lost": the starts of 25 simulated lost fights, one per index
+#   RISK_PROBE_SIZE   party size (default 5; a "lost" start has its own)
+# The whole table with one command: scripts/risk-chain.sh. A run with RISK_PROBE_CHAIN runs only the chains.
+# Not in the chains: ambush, burns, bonds, vows, trained skills, retreat.
 
 class_name RiskProbeTests
 extends RefCounted
@@ -56,9 +66,13 @@ const _ROWS := [
 
 
 static func register(runner) -> void:
+	if int(OS.get_environment("RISK_PROBE_CHAIN")) > 0:
+		runner.register_test("risk_probe/chain", func(): return test_chain())
+		return
 	runner.register_test("risk_probe/matrix", func(): return test_matrix())
 	runner.register_test("risk_probe/deterministic", func(): return test_deterministic())
 	runner.register_test("risk_probe/mirrors_fingerprint_harness", func(): return test_mirrors_harness())
+	runner.register_test("risk_probe/chain_mirrors_real_route", func(): return test_chain_mirrors_real_route())
 
 
 ## Same construction as FlowFingerprintTests._setup_encounter, plus party size, Standing and
@@ -355,3 +369,263 @@ static func _row_by_id(id: String) -> Dictionary:
 		if r["id"] == id:
 			return r
 	return {}
+
+
+# ---- Chains ----
+
+const _CHAIN_LINKS := 5
+const _CHAIN_NOW := 1_800_000_000
+## "earlier" = Realms completed before this one. Standing and step are the same as in the balance probe.
+const _CHAIN_REALMS := {
+	"first": { "earlier": 0, "standing": 1, "step": 1 },
+	"later": { "earlier": 4, "standing": 3, "step": 4 },
+}
+## Starts of fights that the balance probe lost (simulated, not real play):
+## [Realm, mode, seed, Realms completed before, Standing, step, party size, place in the Realm from 0 to 1].
+const _LOST_STARTS := [
+	["realm.01", EncounterResolutionModes.COMBAT, 760, 9, 6, 4, 2, 1.0],
+	["realm.01", EncounterResolutionModes.COMBAT, 760, 9, 6, 4, 3, 1.0],
+	["realm.01", EncounterResolutionModes.COMBAT, 761, 9, 6, 4, 2, 1.0],
+	["realm.01", EncounterResolutionModes.COMBAT, 761, 9, 6, 4, 5, 1.0],
+	["realm.02", EncounterResolutionModes.COMBAT, 761, 9, 6, 1, 5, 0.0],
+	["realm.02", EncounterResolutionModes.COMBAT, 760, 0, 1, 3, 2, 1.0],
+	["realm.02", EncounterResolutionModes.COMBAT, 760, 4, 3, 4, 2, 1.0],
+	["realm.02", EncounterResolutionModes.COMBAT, 760, 9, 6, 4, 2, 1.0],
+	["realm.02", EncounterResolutionModes.COMBAT, 760, 0, 1, 3, 3, 1.0],
+	["realm.02", EncounterResolutionModes.COMBAT, 760, 0, 1, 3, 5, 1.0],
+	["realm.02", EncounterResolutionModes.COMBAT, 760, 9, 6, 4, 5, 1.0],
+	["realm.02", EncounterResolutionModes.COMBAT, 761, 0, 1, 3, 2, 1.0],
+	["realm.02", EncounterResolutionModes.COMBAT, 761, 4, 3, 4, 2, 1.0],
+	["realm.02", EncounterResolutionModes.COMBAT, 761, 9, 6, 4, 2, 1.0],
+	["realm.02", EncounterResolutionModes.COMBAT, 761, 9, 6, 4, 3, 1.0],
+	["realm.02", EncounterResolutionModes.COMBAT, 761, 0, 1, 3, 5, 1.0],
+	["realm.01", EncounterResolutionModes.PROTECT, 740, 0, 1, 3, 2, 1.0],
+	["realm.01", EncounterResolutionModes.PROTECT, 740, 4, 3, 4, 2, 1.0],
+	["realm.01", EncounterResolutionModes.PROTECT, 740, 4, 3, 4, 3, 1.0],
+	["realm.01", EncounterResolutionModes.PROTECT, 740, 4, 3, 4, 5, 1.0],
+	["realm.02", EncounterResolutionModes.PROTECT, 741, 0, 1, 3, 3, 1.0],
+	["realm.01", EncounterResolutionModes.PROTECT, 740, 9, 6, 1, 3, 0.0],
+	["realm.01", EncounterResolutionModes.PROTECT, 740, 1, 2, 1, 3, 1.0],
+	["realm.02", EncounterResolutionModes.PROTECT, 741, 9, 6, 4, 2, 1.0],
+	["realm.02", EncounterResolutionModes.PROTECT, 741, 1, 2, 1, 5, 1.0],
+]
+const _CHAIN_OBJECTIVES := [
+	EncounterResolutionModes.PURIFY_SHRINE, EncounterResolutionModes.RECOVER, EncounterResolutionModes.PROTECT,
+	EncounterResolutionModes.ENDURE, EncounterResolutionModes.PURSUE, EncounterResolutionModes.GUIDE_SPIRIT,
+]
+
+
+## A plain fight on the odd links (not seen before), an objective fight on the even links (seen before).
+static func _chain_mode(seed_idx: int, link: int) -> String:
+	if link % 2 == 0:
+		return EncounterResolutionModes.COMBAT
+	return _CHAIN_OBJECTIVES[(seed_idx * 2 + link / 2) % _CHAIN_OBJECTIVES.size()]
+
+
+## What `_campaign` needs, plus "mode" when every fight of the chain has the same one.
+static func _chain_spec(realm_key: String, seed_idx: int, size: int) -> Dictionary:
+	if realm_key != "lost":
+		var spec: Dictionary = _CHAIN_REALMS[realm_key].duplicate()
+		spec.merge({ "tag": "rc_%d" % seed_idx, "realm": "realm.01", "size": size, "stage": seed_idx })
+		return spec
+	var row: Array = _LOST_STARTS[seed_idx]
+	return { "tag": "bp_%d" % row[2], "realm": row[0], "mode": row[1], "earlier": row[3], "standing": row[4], "step": row[5],
+		"size": row[6], "place": row[7] }
+
+
+## A party on a path, reached with the actions of the player: Realm, stage, path.
+static func _campaign(spec: Dictionary) -> FlowRuntime:
+	var seed_tag := str(spec["tag"])
+	var realm_id := str(spec["realm"])
+	var other := "realm.02" if realm_id == "realm.01" else "realm.01"
+	var logger := StructuredLogger.new()
+	logger.set_level("off")
+	var config := ConfigService.new()
+	var rt := FlowRuntime.new(logger, config, TestSaveHarness.fresh_save_path("risk_chain_%s.json" % seed_tag))
+	rt.clock = func() -> int: return _CHAIN_NOW
+	rt.boot()
+	var ctx := rt.flow_ctx
+	HealthTests._skip_onboarding(rt)
+	var realms: Dictionary = ctx.save_data["realms"]
+	realms[RealmService.PROLOGUE_REALM_ID] = { "id": RealmService.PROLOGUE_REALM_ID, "status": "completed", "is_completed": true, "run_count": 1, "virtue": "courage" }
+	for i in int(spec["earlier"]):
+		var id := other if i == 0 else "realm.9%d" % i
+		realms[id] = { "id": id, "status": "completed", "is_completed": true, "run_count": 1, "stage_count": 5, "virtue": "wisdom" if i == 0 else "truth" }
+	var data: Dictionary = config.get_balance()["data"]
+	var roster: Array = []
+	for i in int(spec["size"]):
+		var echo := EchoFactory.generate(seed_tag, "echo.%d" % i, i, "summon", data["summoning"], data["maturity_expression"])
+		echo["id"] = "echo_%04d" % (i + 1)
+		EmotionService.init_echo(echo, logger, 0)
+		VectorService.init_vectors(echo, data["vectors"], logger, 0)
+		if int(spec["standing"]) > 1:
+			FlowFingerprintTests._promote_echo_rank(echo, int(spec["standing"]), config.get_balance(), ctx.campaign_seed, logger, 0)
+		echo["level"] = int(spec["step"])
+		roster.append(echo)
+	ctx.save_data["sanctum"]["roster"] = roster
+	ctx.save_data["sanctum"]["active_party_ids"] = roster.map(func(e: Dictionary) -> String: return str(e["id"]))
+	rt.dispatch({ "type": "directive.select", "directive_id": "directive.scout_carefully" })
+	rt.dispatch({ "type": "flow.select_realm", "realm_id": realm_id })
+	var stages: Array = RealmService.get_active(ctx).get("stages", [])
+	if stages.is_empty():
+		return null
+	var stage_index := roundi(float(spec["place"]) * (stages.size() - 1)) if spec.has("place") else int(spec["stage"]) % stages.size()
+	rt.dispatch({ "type": "flow.select_stage", "stage_id": "stage.%d" % stage_index })
+	rt.dispatch({ "type": "flow.go_state", "to": FlowStateIds.STAGE_EXPLORE })
+	return rt if str(ctx.last_snapshot.get("type", "")) == FlowStateIds.STAGE_EXPLORE else null
+
+
+## Puts a fight of the wanted mode on the path and walks into it. A situation of the same id is replaced.
+## An unseen fight surprises the party (more fear at the start).
+static func _enter_link(rt: FlowRuntime, situation_id: String, mode: String, seen: bool) -> EncounterContext:
+	var stage := RealmService.selected_stage(rt.flow_ctx)
+	var kept: Array = (stage["explore_map"]["situations"] as Array).filter(func(s: Dictionary) -> bool: return str(s["id"]) != situation_id)
+	kept.append({ "id": situation_id, "type": SituationModel.TYPE_COMBAT, "revealed": seen, "resolved": false,
+		"is_objective": false, "objective_index": -1, "col": 0, "row": 0 })
+	stage["explore_map"]["situations"] = kept
+	RealmService.write_stage_back(rt.flow_ctx, stage)
+	rt.flow_ctx.dev_combat_objective = mode
+	HealthTests._engage(rt, situation_id)
+	return rt.flow_ctx.encounter_ctx
+
+
+static func _party_actors(ectx: EncounterContext) -> Array:
+	return ectx.actors.filter(func(a: Dictionary) -> bool:
+		return str(a["faction"]) == "echo" and not bool(a.get("is_ally", false)) and not bool(a.get("is_spirit", false)))
+
+
+## Drives the fight to its end. Returns the number of refused turns of the party, or -1 when it does not end.
+static func _drive_link(rt: FlowRuntime, ectx: EncounterContext) -> int:
+	var party := _party_actors(ectx).map(func(a: Dictionary) -> String: return str(a["id"]))
+	var refused := 0
+	rt.dispatch({ "type": "combat.init" })
+	for _r in _MAX_ROUNDS:
+		rt.dispatch({ "type": "combat.confirm_round" })
+		for _i in 60:
+			if bool(ectx.combat_state.get("combat_over", false)) or str(ectx.combat_state.get("round_phase", "")) != "in_round":
+				break
+			rt.dispatch({ "type": "combat.next_actor" })
+		for row: Dictionary in ectx.last_round_results:
+			if str(row.get("action_type", "")) == "actor.refuse" and party.has(str(row.get("source_id", ""))):
+				refused += 1
+		if bool(ectx.combat_state.get("combat_over", false)):
+			return refused
+	return -1
+
+
+## One chain in one arm: one record per fight. The chain ends after a fight that is not won, or when every Echo is Out.
+static func _chain(seed_idx: int, realm_key: String, size: int, lasting: bool) -> Array:
+	var spec := _chain_spec(realm_key, seed_idx, size)
+	var rt := _campaign(spec)
+	if rt == null:
+		return []
+	var ctx := rt.flow_ctx
+	var roster: Array = ctx.save_data["sanctum"]["roster"]
+	var cfg_data := ConfigService.get_balance_data(rt.config_service)
+	var stopped := {}
+	var out: Array = []
+	for link in _CHAIN_LINKS:
+		if not lasting:
+			for echo: Dictionary in roster:
+				HealthService.restore_full(echo)
+				echo.erase(HealthService.FALLEN_KEY)
+		var mode := str(spec.get("mode", _chain_mode(seed_idx, link)))
+		var ectx := _enter_link(rt, "rc_%d_%d" % [seed_idx, link], mode, mode != EncounterResolutionModes.COMBAT)
+		if ectx == null:
+			return []
+		var seats := _party_actors(ectx).size()
+		var start := _health_share(roster)
+		var refused := _drive_link(rt, ectx)
+		var fighters := _party_actors(ectx)
+		var falls := fighters.filter(func(a: Dictionary) -> bool: return bool(a["is_dead"])).size()
+		var win := bool(ectx.combat_result.get("victory", false))
+		if refused < 0:
+			refused = 0
+		var stops := 0
+		for echo: Dictionary in roster:
+			var id := str(echo["id"])
+			var at_line := HealthService.current_of(echo) * 100 <= BondService.health_line(echo, cfg_data) * HealthService.max_of(echo)
+			if lasting and not stopped.has(id) and not HealthService.is_fallen(echo) and at_line:
+				stopped[id] = true
+				stops += 1
+		out.append({ "link": link + 1, "mode": mode, "win": win, "reason": str(ectx.combat_result.get("reason", "round_cap")),
+			"rounds": int(ectx.combat_state.get("round_counter", 0)), "seats": seats, "falls": falls, "refused": refused,
+			"start": start, "left": _health_share(roster), "stops": stops,
+			"fear": fighters.reduce(func(sum: float, a: Dictionary) -> float: return sum + float(a["fear"]), 0.0) / float(fighters.size()) })
+		if not win:
+			break
+		rt.dispatch({ "type": "flow.go_state", "to": FlowStateIds.STAGE_EXPLORE })
+		if str(ctx.last_snapshot.get("type", "")) != FlowStateIds.STAGE_EXPLORE:
+			break
+	return out
+
+
+## Stored health of the whole party as a share of its maximum.
+static func _health_share(roster: Array) -> float:
+	var now := 0
+	var full := 0
+	for echo: Dictionary in roster:
+		now += HealthService.current_of(echo)
+		full += HealthService.max_of(echo)
+	return float(now) / float(full)
+
+
+## Prints one line per fight; scripts and people read the lines. Asserts only that each chain ran.
+static func test_chain() -> Dictionary:
+	var chains := int(OS.get_environment("RISK_PROBE_CHAIN"))
+	var realm_key := OS.get_environment("RISK_PROBE_REALM") if OS.has_environment("RISK_PROBE_REALM") else "first"
+	var size := int(OS.get_environment("RISK_PROBE_SIZE")) if OS.has_environment("RISK_PROBE_SIZE") else 5
+	if not _CHAIN_REALMS.has(realm_key) and realm_key != "lost":
+		return { "ok": false, "error": "unknown RISK_PROBE_REALM: %s" % realm_key }
+	var last := _seed_start() + chains
+	if realm_key == "lost":
+		last = mini(last, _LOST_STARTS.size())
+	for s in range(_seed_start(), last):
+		for arm: String in ["full", "lasting"]:
+			var links := _chain(s, realm_key, size, arm == "lasting")
+			if links.is_empty():
+				return { "ok": false, "error": "chain %d %s did not run" % [s, arm] }
+			for rec: Dictionary in links:
+				rec.merge({ "arm": arm, "realm": realm_key, "size": int(_chain_spec(realm_key, s, size)["size"]), "seed": s })
+				print("RISK_CHAIN ", JSON.stringify(rec, "", true))
+	return { "ok": true }
+
+
+## The probe must meet the same fight as a player: for each fight that the generator put on a path, the
+## probe's forced fight has the same actors and board as the real one, and the first plain one ends the same.
+static func test_chain_mirrors_real_route() -> Dictionary:
+	var compared := 0
+	var driven := false
+	for realm_key: String in _CHAIN_REALMS:
+		for stage_pick in 3:
+			var tag := "mirror_%s_%d" % [realm_key, stage_pick]
+			var spec := _chain_spec(realm_key, stage_pick, 5)
+			spec["tag"] = tag
+			var listing := _campaign(spec)
+			if listing == null:
+				return { "ok": false, "error": "no path for %s" % tag }
+			for sit: Dictionary in RealmService.selected_stage(listing.flow_ctx)["explore_map"]["situations"]:
+				var id := str(sit["id"])
+				var real := _campaign(spec)
+				HealthTests._engage(real, id)
+				var theirs := real.flow_ctx.encounter_ctx
+				if theirs == null:
+					continue
+				var probe := _campaign(spec)
+				var mine := _enter_link(probe, id, theirs.resolution_mode, bool(sit["revealed"]))
+				var where := "%s %s %s" % [tag, id, theirs.resolution_mode]
+				if _fight_print(mine) != _fight_print(theirs):
+					return { "ok": false, "error": "another fight than on the real route: " + where }
+				if not driven and theirs.resolution_mode == EncounterResolutionModes.COMBAT:
+					driven = true
+					_drive_link(real, theirs)
+					_drive_link(probe, mine)
+					if _fight_print(mine) != _fight_print(theirs) or JSON.stringify(mine.combat_result) != JSON.stringify(theirs.combat_result):
+						return { "ok": false, "error": "another end than on the real route: " + where }
+				compared += 1
+	print("RISK_MIRROR fights compared: %d" % compared)
+	return { "ok": compared >= 6 and driven, "error": "only %d real fights to compare" % compared }
+
+
+static func _fight_print(ectx: EncounterContext) -> String:
+	return JSON.stringify([ectx.encounter_id, ectx.resolution_mode, ectx.actors, ectx.terrain], "", true)

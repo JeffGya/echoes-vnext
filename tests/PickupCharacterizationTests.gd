@@ -400,8 +400,10 @@ static func _t_win_no_finds_pinned() -> Dictionary:
 	# V2-STAGE-010 D-127 (set B hazard spread): "stage" moved ecbbb39c1334bfde -> f38a594b3913407a. Cause: the saved stage holds
 	# `hidden_hazards`, and the new patch size and depth band weights place them on other cells. Proof: with the old two
 	# tables (60/20/12/8 and 15/35/50) put back, the old hash ecbbb39c1334bfde returned (11 of 11 passed). Nothing else moved.
+	# V2-PROG-017 step 2: "stage" moved f38a594b3913407a -> 4e1b26ea4d1fd66d. Cause: burns lower the stored health, so the key
+	# `stage_damage` is gone from explore_map. Proof: with the empty key put back, the old hash returned (11 of 11 passed).
 	# Balance step 1: snapshot_data and pending_result moved, because the won fight itself changed. Stage and inventory did not.
-	var want := { "snapshot_data": "b55720e9f46a3f68", "snapshot_meta_t": 63, "stage": "f38a594b3913407a",
+	var want := { "snapshot_data": "b55720e9f46a3f68", "snapshot_meta_t": 63, "stage": "4e1b26ea4d1fd66d",
 		"inventory": "3d73c8662138083f", "pending_result": "1858eb4f5230eec1" }
 	if str(got) != str(want):
 		m.append("hashes %s, expected %s" % [str(got), str(want)])

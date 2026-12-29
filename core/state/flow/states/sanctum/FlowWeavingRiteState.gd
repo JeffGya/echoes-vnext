@@ -154,6 +154,9 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 		var fallout := WeavingRiteServiceScript.preview_non_chosen(selected_thread, selected_echo_id, flow_ctx.save_data, flow_ctx.config_service)
 		if not fallout.is_empty():
 			(snap["data"] as Dictionary)["fallout_preview"] = { selected_echo_id: fallout }
+	# V2-PROG-017 D-36: the result says so in one line. Only when the accepted rite healed something.
+	if int(resolution.get("health_before", 0)) < int(resolution.get("health_max", 0)):
+		(snap["data"] as Dictionary)["health_restored"] = true
 	return snap
 
 

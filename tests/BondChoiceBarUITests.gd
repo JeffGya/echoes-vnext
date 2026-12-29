@@ -422,7 +422,7 @@ static func _t_close_line() -> Dictionary:
 
 ## D-175 P1 to P3 with the Echo's pronouns, and the joining word and button words from the label map and the cta slots.
 static func _t_words() -> Dictionary:
-	for c: Array in [["fear", "her", "Her nerves are shot."], ["damage", "him", "The ground burned him."], ["both", "his", "Burned, and his nerves are shot."], ["other", "her", ""]]:
+	for c: Array in [["fear", "her", "She's scared."], ["fear", "his", "He's scared."], ["damage", "his", "His Health is low."], ["both", "his", "Low on Health, and scared."], ["other", "her", ""]]:
 		var got := BondChoiceBar.reason_line(c[0], c[1], c[1])
 		if got != c[2]:
 			return { "ok": false, "error": "%s reason '%s', want '%s'" % [c[0], got, c[2]] }
@@ -845,7 +845,10 @@ static func _t_short_names() -> Dictionary:
 					return StageStopUITests._fail(m, tag + "the bar keeps its height: %s '%s' / '%s'" % [str(_vp(bar).size.y), cause, shown])
 				if size.y >= 700.0:
 					var all_named := ["Adutwumwaa", "Ewurabena", "Emmanuel"].all(func(n: String) -> bool: return shown.contains(n))
-					if shown.contains("…") or cause.contains("…") or not all_named or block > 76.5:
+					# A reason on two lines leaves one line for the partners, so very long names become a count (V2-PROG-017 D-34).
+					var wrapped: bool = (bar.get_node("%CauseLabel") as Label).text.contains("\n")
+					var counted: bool = wrapped and str(shown).contains("3")
+					if shown.contains("…") or cause.contains("…") or not (all_named or counted) or block > 76.5:
 						return StageStopUITests._fail(m, tag + "every partner named in a block of %s: '%s' / '%s'" % [str(block), cause, shown])
 				m[0].free()
 	return { "ok": true }
@@ -906,7 +909,7 @@ static func _t_ekwan_width() -> Dictionary:
 	return { "ok": true }
 
 
-## The name shortens by whole word, the reason stays one whole line, nothing ends in an ellipsis and the bar keeps its 80 height.
+## The name shortens by whole word, the reason stays whole on one or two lines (Jeff, V2-PROG-017: the low-Health line wraps), nothing ends in an ellipsis and the bar keeps its 80 height.
 static func _t_cause_whole_words() -> Dictionary:
 	var line := BondChoiceBar.reason_line("both", "her", "her")
 	for size: Vector2 in SIZES:
@@ -921,10 +924,12 @@ static func _t_cause_whole_words() -> Dictionary:
 		var room := (bar.get_node("%TextArea") as Control).custom_minimum_size.x
 		var tag := "at %s: " % str(size)
 		for label: Label in [cause, who]:
-			var width := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
+			var width := 0.0
+			for text_line: String in label.text.split("\n"):
+				width = maxf(width, label.get_theme_font("font").get_string_size(text_line, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x)
 			if label.text.contains("…") or width > room + 0.5:
 				return StageStopUITests._fail(m, tag + "'%s' must fit the %s column by whole words" % [label.text, str(room)])
-		if cause.text != line or not who.text.begins_with("Emmanuel") or not bar.accessibility_name.contains(line):
+		if cause.text.replace("\n", " ") != line or not who.text.begins_with("Emmanuel") or not bar.accessibility_name.contains(line):
 			return StageStopUITests._fail(m, tag + "the whole reason and a whole-word name: '%s' / '%s'" % [cause.text, who.text])
 		if _vp(bar).size.y > 80.5:
 			return StageStopUITests._fail(m, tag + "the bar keeps its 80 height, got %s" % str(_vp(bar).size.y))

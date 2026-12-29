@@ -26,8 +26,7 @@ const _RADAR_AXIS_MAX: float = 100.0
 # V2-STAGE-004 P4 S15 UI-A2: Companion tag for recruited-ally roster echoes.
 @onready var detail_companion_tag: Label = %DetailCompanionTag
 @onready var detail_shout_label: Label = %DetailShout
-@onready var detail_hp_bar: ProgressBar = %DetailHPBar
-@onready var detail_hp_label: Label = %DetailHPLabel
+@onready var detail_hp_bar: HealthBar = %DetailHPBar
 @onready var detail_calling_label: Label = %DetailCalling
 @onready var detail_rank_label: Label = %DetailRank
 @onready var detail_grade_label: Label = %DetailGrade
@@ -83,6 +82,14 @@ var _inset_right := 0
 
 func _ready() -> void:
 	detail_panel.visible = false
+	# The panel's other rows can be wider than the panel (an older overflow). The bar takes the visible width only,
+	# so its number stays on screen (V2-PROG-017).
+	_detail_scroll = detail_panel.get_parent() as ScrollContainer
+	detail_hp_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_detail_scroll.resized.connect(_fit_detail_bar)
+	(echo_rows.get_parent() as Control).resized.connect(_fit_echo_rows)
+	_detail_scroll.get_v_scroll_bar().visibility_changed.connect(_fit_detail_bar)
+	_fit_detail_bar()
 	calling_info_overlay.visible = false
 	calling_info_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	compare_party_toggle.button_pressed = false
@@ -223,6 +230,7 @@ func _rebuild_echo_list() -> void:
 		var echo_id: String = str(e.get("id", ""))
 		var name_lbl := _row_node(row, "NameLabel") as Label
 		name_lbl.text = str(e.get("name", "Unknown"))
+		name_lbl.tooltip_text = name_lbl.text
 
 		# V2-STAGE-004 P4 S15 UI-A2: recruited allies stay in the roster as durable Companions.
 		var companion_tag := _row_node(row, "CompanionTag") as Label
@@ -243,8 +251,67 @@ func _rebuild_echo_list() -> void:
 		var select_btn := _row_node(row, "SelectButton") as Button
 		select_btn.pressed.connect(_on_echo_selected.bind(echo_id))
 
-		row.modulate = Color(1.0, 0.9, 0.65) if echo_id == _selected_echo_id else Color(1, 1, 1)
+		# The selection tint stays off the bar: its colour says how hurt the Echo is.
+		var tint := Color(1.0, 0.9, 0.65) if echo_id == _selected_echo_id else Color(1, 1, 1)
+		(_row_node(row, "MetaRow") as Control).modulate = tint
+		companion_tag.modulate = tint
+		select_btn.modulate = tint
 		echo_rows.add_child(row)
+		_fill_health(_row_node(row, "RowHealthBar") as HealthBar, e)
+		_fit_row_names(row)
+
+
+## A name keeps room for this many characters before it gets the "…".
+const _NAME_CHARS := 8
+
+var _detail_scroll: ScrollContainer
+
+
+func _fit_echo_rows() -> void:
+	for row: Node in echo_rows.get_children():
+		if not row.is_queued_for_deletion():
+			_fit_row_names(row as HBoxContainer)
+
+
+## The row stays inside the list: the calling word gets the "…" first, and the name keeps at least _NAME_CHARS.
+func _fit_row_names(row: HBoxContainer) -> void:
+	var list := echo_rows.get_parent() as ScrollContainer
+	var scroll_bar := list.get_v_scroll_bar()
+	var room := list.size.x - (scroll_bar.get_combined_minimum_size().x if scroll_bar.visible else 0.0) \
+		- (_row_node(row, "SelectButton") as Control).get_combined_minimum_size().x - row.get_theme_constant("separation")
+	if room <= 0.0:
+		return
+	var meta := _row_node(row, "MetaRow") as HBoxContainer
+	var name_lbl := _row_node(row, "NameLabel") as Label
+	var calling_lbl := _row_node(row, "CallingLabel") as Label
+	for child: Control in meta.get_children():
+		if child.visible and child != name_lbl:
+			room -= meta.get_theme_constant("separation")
+			if child != calling_lbl:
+				room -= child.get_combined_minimum_size().x
+	var full := name_lbl.text
+	var kept := full if full.length() <= _NAME_CHARS else full.left(_NAME_CHARS) + "…"
+	name_lbl.custom_minimum_size.x = _text_width(name_lbl, kept)
+	calling_lbl.custom_minimum_size.x = clampf(room - name_lbl.custom_minimum_size.x, 0.0, _text_width(calling_lbl, calling_lbl.text))
+
+
+func _text_width(label: Label, text: String) -> float:
+	return ceilf(label.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		label.get_theme_font_size("font_size")).x) + 1.0
+
+
+func _fit_detail_bar() -> void:
+	var bar_w := _detail_scroll.get_v_scroll_bar()
+	detail_hp_bar.custom_minimum_size.x = maxf(0.0, _detail_scroll.size.x - (bar_w.size.x if bar_w.visible else 0.0))
+
+
+## The Echo's real health (V2-PROG-017 D-08), from the shared health fields of the snapshot.
+func _fill_health(bar: HealthBar, e: Dictionary) -> void:
+	var max_hp := maxi(1, int(e.get("max_hp", e.get("hp_max", 1))))
+	var hp := clampi(int(e.get("hp", max_hp)), 0, max_hp)
+	bar.max_value = max_hp
+	bar.value = hp
+	bar.set_numbers(hp, max_hp)
 
 
 func _rebuild_party_cards() -> void:
@@ -319,9 +386,7 @@ func _render_detail(e: Dictionary) -> void:
 	detail_shout_label.text = shout
 	detail_shout_label.visible = not shout.is_empty()
 
-	detail_hp_bar.max_value = maxi(1, hp_max)
-	detail_hp_bar.value = hp_max
-	detail_hp_label.text = "HP %d/%d" % [hp_max, hp_max]
+	_fill_health(detail_hp_bar, e)
 
 	detail_rank_label.text = "Standing %d" % standing
 	detail_grade_label.text = rarity.capitalize()

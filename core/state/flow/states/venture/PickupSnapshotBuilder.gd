@@ -494,7 +494,7 @@ static func _board(flow_ctx: FlowContext) -> Dictionary:
 		terrain = ectx.terrain
 		for a_v in ectx.actors:
 			if a_v is Dictionary:
-				actors.append(EncounterSnapshotBuilder._project_actor(a_v))
+				actors.append(EncounterSnapshotBuilder._project_actor(a_v, null, ConfigService.get_health_cfg(flow_ctx.config_service)))
 	else:
 		var terrain_v: Variant = pending.get("terrain", {})
 		terrain = terrain_v if terrain_v is Dictionary else {}
@@ -507,6 +507,11 @@ static func _board(flow_ctx: FlowContext) -> Dictionary:
 			actors = (held_v as Array).duplicate(true)
 			# An out row (D-110) is a Resolve-card row, not a board actor.
 			actors = actors.filter(func(r: Variant) -> bool: return not (r is Dictionary and bool((r as Dictionary).get("out", false))))
+			# The board shows a fallen fighter at 0; the card's row has the health she keeps (add_falls).
+			for a: Variant in actors:
+				if a is Dictionary and str((a as Dictionary).get("status", "")) == "dead":
+					(a as Dictionary)["hp"] = 0
+					(a as Dictionary).erase("health_low")
 	for a: Variant in actors:
 		if a is Dictionary:
 			(a as Dictionary)["bark_line"] = ""

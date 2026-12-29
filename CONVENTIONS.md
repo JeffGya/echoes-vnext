@@ -462,7 +462,7 @@ The walkable set is threaded by `FlowEncounterState.enter()` (placement) and `Fl
 
 **Per-mode win/lose conditions (V2-STAGE-004 Phase 3 + Distinctiveness — `CombatState.check_end_condition(actors, objective, combat_state={})`):**
 
-`all_enemies_defeated` is the **universal first win** check — fires before any mode-specific check **except ENDURE** (see below). COMBAT and PURIFY_SHRINE are byte-identical to pre-P3 (pass empty `combat_state={}`). Mode-specific branches:
+`all_echoes_dead` runs **before every win** (V2-PROG-017 D-29): when no Echo in the fight stands at the end of the round, it is a loss, also when the last enemy died or the goal was reached in that round. Only `quarry_escaped` and `spirit_killed`, two other losses, run before it. `all_enemies_defeated` is the **universal first win** check — fires before any mode-specific check **except ENDURE** and the escort win (see below). COMBAT and PURIFY_SHRINE are byte-identical to pre-P3 (pass empty `combat_state={}`). Mode-specific branches:
 
 | Mode | Win condition | Lose condition |
 |------|--------------|---------------|
@@ -506,7 +506,7 @@ The walkable set is threaded by `FlowEncounterState.enter()` (placement) and `Fl
 - **PROTECT variant — guard-to-count.** A skittish spirit flees **1 deterministic away-step** when an enemy is within `skittish_radius` (3) and no echo is adjacent. Win = `guide_protect_counter ≥ duration_turns`; the counter advances **only** on rounds a living echo is within `escort_radius` (2, Chebyshev) of the living spirit and **NEVER resets** (accumulates). Reason `"spirit_protected"` sets `guide_spirit_protected: true` in the final snapshot (V2-ITEM-002 free-summon seam — flag only; reward wiring deferred).
 - **ESCORT variant.** The spirit steps **1 cell/round** via `StageTerrain.next_step` toward the destination **only** when `escort_started` (a first-adjacency latch) AND a living echo is within `escort_radius`; if the next cell is occupied it waits. Win `"spirit_escorted"` on `destination_reached` (priority over `all_enemies_defeated`, mirrors PURSUE). Destination = a **seeded random walkable EDGE cell**, min-distance-guarded.
 - **Both variants.** Spirit killed → `"spirit_killed"` defeat (early guard, priority over kill-win). A **joined** spirit is excluded from the `all_echoes_dead` check.
-- **End-priority ladder:** 0 PURSUE `quarry_escaped` → **0b GUIDE_SPIRIT `spirit_killed` / `spirit_escorted`** → 1 `all_enemies_defeated` → … → 9 GUIDE_SPIRIT protect guard-to-count win.
+- **End-priority ladder:** 0 PURSUE `quarry_escaped` → **0b GUIDE_SPIRIT `spirit_killed`** → **0c `all_echoes_dead`** → **0d GUIDE_SPIRIT `spirit_escorted`** → 1 `all_enemies_defeated` → … → 9 GUIDE_SPIRIT protect guard-to-count win.
 
 **GUIDE_SPIRIT board override:** long/winding board via `data.combat.board.guide_spirit_override.long_multiplier` (5.0), randomised wide-or-tall per encounter seed (same POST-clamp exception as PURSUE — intentionally exceeds `max_cols`/`max_rows`).
 
@@ -645,7 +645,7 @@ Pure-static `RefCounted`. It is the one bond API: a signed score (-100..+100) be
 - `left_behind_lines(bonds, echo_id, roster)`, `left_behind_words()`, `rite_fallout_words()`, `them_word(echo_id, roster)`, `their_word(echo_id, roster)`
 
 **Ask: path distress and pull**
-- `distress_of(echo, stage_damage, cfg_data)`, `distressed_ids(party, stage_damage, cfg_data)`, `strongest_distress(distressed_ids, party, ctx, cfg) -> String`. `cfg_data` is the balance `data` block, not `cfg`.
+- `distress_of(echo, path_losses, cfg_data, rolls = {})`, `distressed_ids(party, path_losses, cfg_data, rolls = {})`, `health_line(echo, cfg_data) -> int`, `strongest_distress(distressed_ids, party, ctx, cfg) -> String`. `cfg_data` is the balance `data` block, not `cfg`.
 - `pull_of(rescuer_id, rescued_id, ctx, cfg)`, `pulls_for(rescued_id, party, ctx, cfg)`, `pull_from_parts(parts, cfg)`, `pull_band(pull, cfg)`, `sure_override_strength(cfg)`
 - `override_pick(record, party, bonds, cfg, used) -> { echo_id, band, break_away }` or `{}`
 - `split_chance(strength, emotion_term)`, `split_seed_path(stage_id, turn, rescuer_id, rescued_id)`, `split_roll(p, seed_root, path) -> bool` (the only random draw)
@@ -794,9 +794,9 @@ Pure-static `RefCounted`. V2-WEAVE-002 foundation rite loop (deterministic; no R
 - `check_end_condition(actors, objective) -> { over: bool, victory: bool, reason: String }`
 
 End condition priority:
-1. `all_enemies_defeated` → victory
-2. `shrine_destroyed` → defeat (purify_shrine objective only)
-3. `all_echoes_dead` → defeat
+1. `all_echoes_dead` → defeat (before every win, V2-PROG-017 D-29)
+2. `all_enemies_defeated` → victory
+3. `shrine_destroyed` → defeat (purify_shrine objective only)
 
 **Readiness score** (V2-COMBAT-001): determines turn order — asks "how ready is this Echo *right now*?"
 
@@ -1467,13 +1467,13 @@ Design: `docs/inventory-and-items-design.md` sections 3.3 to 7 and 11.2. Decisio
 Records: `docs/stories/v2-stage-010/decisions.md` (D-01 to D-127) and `handoff.md`. The key contract, build plan and copy file were deleted at story close; they stay in git history before the cleanup commit. Facts below were checked against the code at HEAD `77cbd388`.
 - **Snapshot keys of `flow.stage_explore` (`data`).** Built in `StageExploreSnapshotBuilder.gd` (`:453-460`): `known_hazards` (flat `{type, col, row, triggered}`, no id), `hazard_beats` (`{col, row, type, step_index, mode, echo_id, trapped}`), `hazard_damage` (rows of burn damage), `travel_why` (gains `hazard_note`, `hazard_log`, `known_slowing`, `hazard_log_echo_id`), `camera_shake_cfg`. `party_preview[i]` gains `hp` and `max_hp` (`:245-246`). `situations[i].ambush` (`:82`). A hidden hazard and a hazard id never reach a snapshot.
 - **Hazard tokens and damage.** `travel_why.hazard_note` is one of `noticed`, `missed`, `slipped`, `held`, `burned` or `""`. `travel_why.hazard_log` is one of `missed_triggered`, `missed_binding`, `missed_burning`, `noticed_avoided` or `""` (`StageStopPolicy.HAZARD_LOGS`). The builder derives `hazard_log`, `known_slowing` (true when `stop.kind == "held_up"` and `hazard_note == ""`) and `hazard_log_echo_id` after `sanitise_why`. None of the three is in `WHY_SLOTS`, and none is stored. `noticed_avoided` rule: `StageStopPolicy.avoided_beat` (D-107, D-108). `travel_why.stop_kind` and `last_stop.kind` gain `held_up`. `hazard_beats[i].echo_id` is the noticing Echo for a `noticed` beat and `""` for a `missed` beat. The UI uses it for matching only and never shows it. `hazard_beats[i].trapped` is true only on the missed beat of a trap that fired as an ambush.
-- **Stage damage.** `explore_map.stage_damage` (`echo_id -> int`) is never in a snapshot. Burning adds 5 percent of `max_hp` per party Echo per Advance, rounded up, at least 1, never above `max_hp - 1` (D-47, D-48, D-57). `EncounterSetupService` applies it at the next combat spawn and erases it. It is cleared when the party returns to the Sanctum (D-56). The snapshot carries only `hazard_damage` rows and `party_preview[i].hp` (`max_hp` minus the counter, at least 1).
+- **Burn damage lasts** (V2-PROG-017; it replaced `explore_map.stage_damage`). Burning takes 5 percent of max health per party Echo per Advance, rounded up, at least 1, and leaves at least 1 (D-47, D-48, D-57). `StageHazardService` writes it to the roster Echo through `HealthService.lose`. Echoes who are Out do not burn. The snapshot carries `hazard_damage` rows, and `party_preview[i].hp` is the stored health. See "Lasting Echo health".
 - **Hazard action guard.** `snapshot.actions` stays slot-keyed; the action count stays 95 (96 since V2-BOND-004 C4 added `stage.bond_interrupt.resolve`, 98 since the two debug bond actions, 99 since `debug.realm.select`, pull request 158). The stage overview snapshot must not leak hidden hazards (`hazard_guard/no_leak_*`).
 - **`data.camera_shake_cfg`** exists on `flow.stage_explore` only. It is a copy of `data.ui.camera_shake` (`ConfigService.get_camera_shake_cfg`, `ConfigService.gd:207`); `{}` when the block is absent. `ConfigValidator.validate_camera_shake` (`ConfigValidator.gd:79`) checks five numbers above 0 at load. The screen passes it to `BoardCameraController.shake_cfg` (`StageExploreScreen.gd:386-388`).
 - **Stop kind.** `StageStopPolicy.KINDS` has seven values (`StageStopPolicy.gd:8`). The seventh is `held_up`, with cause `terrain` for a hazard. There is no kind named `hazard`.
 - **Config.** `data.stages.hazards` in `data/balance.json` (read by `ConfigService.get_stage_hazards_cfg`, `ConfigService.gd:218`). Sub-blocks: `counts`, `type_weights`, `type_weights_by_virtue`, `placement`, `retry`, `conceal`, `look`, `stamp`, `trap`, `bridge_exposure`, `stop`, `binding_ends_advance`, `burning_ends_advance`, `effects`. D-127 set B: `placement.patch_size_weights` `{1: 85, 2: 10, 3: 4, 4: 1}` and `placement.depth_band_weights` `{near: 30, mid: 40, deep: 30}`. A change affects new realms only. `data.ui.camera_shake` holds `amplitude_share`, `amplitude_floor_px`, `amplitude_cap_px`, `jitter_amplitude_share`, `jitter_angle_degrees`. Presentation timings and `hazard_shake_*` keys are in `data.stages.presentation`.
 - **Seed streams** (all new, appended; no existing stream moved). Placement (`StageHazardPlacement.gd:20`): `stage.N.explore.hazard.count`, `.cut`, `.cut.1`, `.I.type`, `.I.patch`, `.I.band.A`, `.I.grow.S`, `.I.pick`, `.I.retry.A`, `.I.trap`. Perception (`StageHazardPerception.gd:8-9`): `stage.N.explore.hazard.I.look.D`, `.I.stealth`. Service (`StageHazardService.gd`, search `slip` and `ambush`): `stage.N.explore.hazard.I.slip.T`, `.I.ambush.T`. Retired, never reuse: `.zone`, `.pair`.
-- **Save keys** in `explore_map` (no bridge, ANSWERS #88): `hidden_hazards`, `known_hazards`, `hazard_beats`, `stop_events_seen`, `stage_damage`. `StageHazardService` is the only reader that uses the cells of `hidden_hazards` (`StageHazardService.gd:79`, `:202`, `:282`). `_reset_session_state` only copies the key (`FlowStageExploreState.gd:122-126`, inside the map rebuild that starts at `:99`). `carry_journey` (`:174`) does not carry hazard keys.
+- **Save keys** in `explore_map` (no bridge, ANSWERS #88): `hidden_hazards`, `known_hazards`, `hazard_beats`, `stop_events_seen`. `StageHazardService` is the only reader that uses the cells of `hidden_hazards` (`StageHazardService.gd:79`, `:202`, `:282`). `_reset_session_state` only copies the key (`FlowStageExploreState.gd:122-126`, inside the map rebuild that starts at `:99`). `carry_journey` (`:174`) does not carry hazard keys.
 - **Fingerprint.** `snapshot_fingerprint/stage_explore` moved once for the whole story; attribution chain in `docs/stories/v2-stage-010/handoff.md`.
 - **UI.** Shared files are in `ui/shared/`. `BoardTileSet.tres` holds the floor weights and `no_repeat_neighbour` as tile data (D-81). `BoardHazardTiles.gd` holds atlas coordinates. `BoardHazardCue.gd` holds pure timing. `ImpactShake.gd` holds pure shake maths. `BoardCamera.gd` offers `shake(motion, key, strength, direction)`, `cancel_shake` and `is_shaking`. It moves only `offset`. It does not shake in reduced motion.
 - **Debug.** The temporary `debug.hazard.*` commands are removed. Do not document or call them.
@@ -1483,7 +1483,7 @@ Records: `docs/stories/v2-stage-010/decisions.md` (D-01 to D-127) and `handoff.m
 Records: `docs/stories/v2-bond-004/decisions.md`. Core: `core/realms/StageBondInterrupt.gd`, `VentureController.handle_bond_interrupt_resolve`, `StageExploreSnapshotBuilder.gd`. `data.stages.bond_interrupt.enabled` is `true` in `data/balance.json` (D5). With `false`, no new stop fires.
 
 **Start and end** (`StageBondInterrupt.after_walk`, once per Advance, after the walk and the arrival check).
-- Distress: fear at the refusal level, or stage damage at `distress.hp_share_min` of max health or more. The party needs two or more Echoes. The stopped Echo needs a friend in the party, or it is the last Echo that is not Out (D-176).
+- Distress: fear at the refusal level, or low health after a loss on this path: at or below `BondService.health_line` always, between it and `sanctum.health.low_share` by one seeded roll per Echo per path (V2-PROG-017 D-15). The party needs two or more Echoes. A fear stop needs a friend in the party, or the last Echo that is not Out (D-176). A low-health stop needs no friend (V2-PROG-017 D-18).
 - One stop per Echo: `"party:<echo_id>"` in `explore_map.stop_events_seen`. Overrides are counted there as `"override:<echo_id>"`. A return home and a Sanctum entry erase both (D-82).
 - Cooldown: the answer sets `bond_interrupt_cooldown` to `cooldown_advances`. Only walking Advances count down. The Advance that ends the cooldown fires no stop.
 - A popup from the same Advance waits in `deferred_situation_id`. It comes back after the answer if its situation is not resolved.
@@ -1565,3 +1565,19 @@ Records: `docs/stories/v2-bond-004/decisions.md`. Core: `core/realms/StageBondIn
 | `sfx.bond.crossing` | a bond crosses a tier on the Resolve card (D-64) | `BondTierBar.mark_crossing`. Play it with reduced motion also, but not on a replay (`BondChangeRow` passes `reduced or replay`) |
 
 `BondAnswerMoment.finish` runs all remaining beats at once (early press, hidden path). Do not play the sounds then. Put each sound where the beat runs, not in `plan()`.
+
+### Lasting Echo health (V2-PROG-017)
+
+`core/sanctum/HealthService.gd` is the only code that reads or changes the health of a roster Echo. Pure static, no clock: the caller passes the time in.
+
+- **Save keys.** On the roster Echo, only while they mean something: `health_lost` (points missing from max), `health_carry` (the part of a point that healing still owes), `fallen`. On the Sanctum: `health_away` (`path`, and `lost` per party Echo at departure) and `health_clock_unix`. A full Echo saves no health key. No migration (ANSWERS #88).
+- **One value everywhere.** `EchoActor.from_echo` starts a fight at the stored health. Every bar shows it. Never keep a second health counter.
+- **When it is written.** Burns at once; a fight at each round end, at fight end and on Back (`write_fight`).
+- **Healing.** `heal_elapsed` pays 2% of max per minute while the game is open, and the same rate on the Ase offline curve while it is closed. One clock serves both, so no second counts twice. Echoes on a path do not heal (`depart`, `return_home`).
+- **Fall.** `apply_fall` is the one place: 10% health and Out until the Sanctum. V2-INFRA-005 replaces this function.
+- **Full heal.** A Standing rise and an accepted Thread rite (`restore_full`). A Step adds its points to max and current health.
+- **Health stop on the path.** `BondService.health_line` is the personal line (12% to 35%). At or below it the Echo always stops the party; between it and `low_share` one roll per Echo per path decides, on the seed stream `bond.health_stop.<stage>.<echo>`. The Echo must have lost health on this path. No friend is needed.
+- **All Echoes fallen is a loss,** also when the last enemy fell in the same round (D-29). A new win condition is checked after `all_echoes_dead`.
+- **Config.** `data.sanctum.health`, `data.stages.bond_interrupt.health`, and `data.ui.combat_damage_number` (motion of the token number).
+- **UI.** `HealthBar.tscn` is the one shared bar. It shows numbers only (D-33). In a fight the damage number comes from the hit token (D-38), in the style of the card number (`StageDamageNumber`, D-39). Path burns show the number on the card.
+- **Debug.** `health party <1-100>`, `health <name or id> <1-100>`, `health show`.

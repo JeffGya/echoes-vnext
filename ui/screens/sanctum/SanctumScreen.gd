@@ -46,7 +46,8 @@ const EmotionPresentation := preload("res://ui/components/EmotionPresentation.gd
 @onready var party_empty_label: Label = %PartyEmptyLabel
 @onready var party_scroll: ScrollContainer = %PartyScroll
 @onready var party_list: VBoxContainer = %PartyList
-@onready var party_entry_template: HBoxContainer = %PartyEntryTemplate
+@onready var party_list_margin: MarginContainer = %PartyListMargin
+@onready var party_entry_template: VBoxContainer = %PartyEntryTemplate
 @onready var _thread_string: ThreadString = %ThreadString
 @onready var _ase_card: PanelContainer = %AseCard
 @onready var _layout_root: Control = %LayoutRoot
@@ -181,6 +182,7 @@ const FAMILY_ABBREV: Dictionary = {
 }
 
 func _ready() -> void:
+	(%LeftStack.get_parent() as Control).resized.connect(_sync_party_scroll_height, CONNECT_DEFERRED)
 	detail_back_button.pressed.connect(_on_detail_close_pressed)
 	detail_prev_button.pressed.connect(_on_detail_prev_pressed)
 	detail_next_button.pressed.connect(_on_detail_next_pressed)
@@ -368,6 +370,12 @@ func set_bottom_content_exclusion(value: int) -> void:
 func _render() -> void:
 	var data_v: Variant = _snapshot.get("data", {})
 	var data: Dictionary = data_v if data_v is Dictionary else {}
+	HealthBar.motion_pres = data.get("health_presentation", HealthBar.motion_pres)
+	# The runtime sends one recovery once. The same snapshot can be drawn again, so a new one is a new dictionary.
+	if data.has("health_recovery") and not is_same(data["health_recovery"], _health_recovery):
+		_health_recovery = data["health_recovery"]
+		_recovery_started = false
+		_recovery_held = bool(data.get("show_awakening_overlay", false))
 	var sanctum_name := str(data.get("sanctum_name", ""))
 	var suggested := str(data.get("sanctum_name_suggested", "Sanctum"))
 	var ase_balance := int(data.get("ase_balance", 0))
@@ -506,7 +514,8 @@ func _rebuild_party_list(party_slots: Array) -> void:
 		if not (slot_v is Dictionary):
 			continue
 		var slot: Dictionary = slot_v
-		var row := party_entry_template.duplicate() as HBoxContainer
+		var row := party_entry_template.duplicate() as VBoxContainer
+		var top_row := row.find_child("EntryTopRow", true, false) as HBoxContainer
 		row.visible = true
 		var existing_chip := row.find_child("EntryMoodChip", true, false)
 		if existing_chip != null:
@@ -515,8 +524,8 @@ func _rebuild_party_list(party_slots: Array) -> void:
 		var chip := EmotionChipScene.instantiate()
 		chip.name = "EntryMoodChip"
 		chip.call("setup", str(slot.get("emotional_status", "")))
-		row.add_child(chip)
-		row.move_child(chip, 1)
+		top_row.add_child(chip)
+		top_row.move_child(chip, 1)
 		(row.find_child("EntryStepLabel", true, false) as Label).text = "Standing %d  Step %d" % [
 			int(slot.get("standing", 1)),
 			int(slot.get("step", 1))
@@ -526,16 +535,80 @@ func _rebuild_party_list(party_slots: Array) -> void:
 		if companion_tag != null:
 			companion_tag.visible = str(slot.get("origin", "")) == "recruited_ally"
 		party_list.add_child(row)
+		var bar := row.find_child("EntryHealthBar", true, false) as HealthBar
+		var max_hp := maxi(1, int(slot.get("max_hp", 1)))
+		bar.visible = slot.has("max_hp")
+		_play_health(bar, str(slot.get("id", "")), clampi(int(slot.get("hp", max_hp)), 0, max_hp), max_hp)
 
 	call_deferred("_sync_party_scroll_height")
+
+
+## Echo id -> the health its row showed last, and the recovery that already played (V2-PROG-017 D-10).
+var _last_health: Dictionary = {}
+var _health_recovery: Dictionary = {}
+## True while the "Ase Flame Stirs" window covers the Sanctum: the row holds the health from after the trial.
+var _recovery_held := false
+var _recovery_started := false
+var _recovery_bar: HealthBar
+
+
+## The window has closed (SanctumShell.on_modal_dismissed): the recovery starts now.
+func release_recovery() -> void:
+	if not _recovery_held:
+		return
+	_recovery_held = false
+	if _recovery_bar != null and is_instance_valid(_recovery_bar) and not _recovery_started:
+		_start_recovery(_recovery_bar, int(_health_recovery.get("to", 0)), int(_health_recovery.get("max", 1)))
+
+
+func _start_recovery(bar: HealthBar, hp: int, max_hp: int) -> void:
+	_recovery_started = true
+	bar.play_rise(int(_health_recovery.get("from", hp)), hp, max_hp,
+		HealthBar.seconds("recovery_delay_seconds", 0.5), HealthBar.seconds("recovery_fill_seconds", 1.4), true)
+
+
+## The first Sanctum visit after the trial plays the first Echo's recovery. Later, a higher value rises from the old one.
+func _play_health(bar: HealthBar, id: String, hp: int, max_hp: int) -> void:
+	var before := int(_last_health.get(id, hp))
+	_last_health[id] = hp
+	if id != "" and str(_health_recovery.get("echo_id", "")) == id:
+		var shown := _recovery_bar
+		_recovery_bar = bar
+		if not _recovery_started:
+			if _recovery_held and not StopMarkMotion.reduced:
+				bar.show_health(int(_health_recovery.get("from", hp)), max_hp)
+			elif not _recovery_held:
+				_start_recovery(bar, hp, max_hp)
+			else:
+				bar.show_health(hp, max_hp)
+			return
+		# A redrawn row takes over the same motion at the same point; it plays once.
+		var delay := HealthBar.seconds("recovery_delay_seconds", 0.5)
+		var fill := HealthBar.seconds("recovery_fill_seconds", 1.4)
+		var done := delay + fill
+		if shown != null and is_instance_valid(shown):
+			done = shown.motion_elapsed(done)
+		if done < delay + fill:
+			bar.play_rise(int(_health_recovery.get("from", hp)), hp, max_hp, delay, fill, true)
+			bar.skip_motion(done)
+			return
+	bar.play_rise(before, hp, max_hp, 0.0, HealthBar.seconds("heal_rise_seconds", 0.8), false)
 
 
 func _sync_party_scroll_height() -> void:
 	if party_scroll == null or party_list == null:
 		return
 	var content_height := party_list.get_combined_minimum_size().y
-	var max_visible_height := 112.0
+	# V2-PROG-017 (mockup v1): the list takes a share of the screen, so the taller rows do not hide the party.
+	var max_visible_height := ShareSize.px(ShareSize.ui_pres, "departure_party_list", get_viewport_rect().size.y, 0.38, 150.0, 320.0)
+	# A short screen has less room than the share: the panel must not grow up over the header card.
+	var body := left_stack.get_parent() as Control
+	var room := body.size.y - (left_stack.get_combined_minimum_size().y - party_scroll.custom_minimum_size.y)
+	if body.size.y > 0.0:
+		max_visible_height = minf(max_visible_height, maxf(0.0, room))
 	party_scroll.custom_minimum_size.y = minf(content_height, max_visible_height)
+	# A list that scrolls keeps a gap, so the scroll bar does not touch the row text.
+	party_list_margin.add_theme_constant_override("margin_right", 6 if content_height > max_visible_height else 0)
 
 
 ## The string hangs from the bottom edge of the Ase card.

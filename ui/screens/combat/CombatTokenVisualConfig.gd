@@ -39,7 +39,8 @@ extends Resource
 
 @export var hp_bar_offset_y: float = 10.0
 @export var hp_bar_height: float = 4.0
-@export var hp_bar_background_color: Color = Color(0.15, 0.15, 0.15, 1.0)
+@export var hp_bar_background_color: Color = Color("2a1a14")
+@export var hp_bar_edge_color: Color = Color("3d2817")
 
 # Stop-short: cream stance cue, never red; Mist Blue / Akan Gold badges.
 @export var stance_color: Color = Color(1.0, 0.9725, 0.8627, 1.0)

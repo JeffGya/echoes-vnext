@@ -54,6 +54,7 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 		var bonds_v: Variant = sanctum.get("bonds", [])
 		bonds = bonds_v if bonds_v is Array else []
 
+	var health_cfg := ConfigService.get_health_cfg(flow_ctx.config_service)
 	var echo_entries: Array = []
 	for e_v in roster:
 		if not (e_v is Dictionary):
@@ -130,6 +131,7 @@ static func build_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 		var lines: Array = BondService.left_behind_lines(bonds, str(e.get("id", "")), roster)
 		if not lines.is_empty():
 			entry["left_behind_lines"] = lines
+		entry.merge(HealthService.view(e, health_cfg))
 		echo_entries.append(entry)
 
 	var echo_count: int = echo_entries.size()

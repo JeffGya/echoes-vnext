@@ -58,6 +58,7 @@ const _BADGE_AMBIVALENT: String = "Ambivalent"
 @onready var reveal_name: Label            = %RevealName
 @onready var reveal_text_label: Label      = %RevealText
 @onready var calling_stirs_label: Label    = %CallingStirs
+@onready var health_restored_label: Label = %HealthRestoredLabel
 @onready var continue_button: Button       = %ContinueButton
 
 # ── Scene refs — CallingPanel ───────────────────────────────────────────────
@@ -144,6 +145,10 @@ func show_reveal(rank_up_event: Dictionary) -> void:
 
 	calling_stirs_label.text    = _CALLING_STIRS.replace("{name}", echo_name)
 	calling_stirs_label.visible = calling_eligible
+
+	# V2-PROG-017 D-36: said only when the rise healed the Echo.
+	health_restored_label.visible = bool(rank_up_event.get("health_restored", false))
+	health_restored_label.text    = StageWhyText.text("ui", "health_restored").replace("{name}", echo_name)
 
 	# Store calling context so ContinueButton can route to CallingPanel.
 	_calling_echo_id = echo_id_from_event
