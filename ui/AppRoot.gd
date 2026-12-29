@@ -1644,6 +1644,11 @@ func _run_bond_command(parts: Array) -> void:
 
 # health party <percent> | health <name or id> <percent> | health show — see DebugController.handle_health_set.
 func _run_health_command(parts: Array) -> void:
+	# A play-test tool. A release build refuses; the core actions are unchanged.
+	if not OS.is_debug_build():
+		_debug_print("health: this command works in debug builds only.")
+		_flush_logs_to_console()
+		return
 	var action: Dictionary = {}
 	if parts.size() == 2 and str(parts[1]) == "show":
 		action = { "type": "debug.health.show" }

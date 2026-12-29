@@ -403,11 +403,9 @@ func handle_emotion_set(action: Dictionary, t: int) -> FlowActionOutcome:
 const HEALTH_USAGE := "Usage: health party <1-100> | health <name or id> <1-100> | health show"
 
 
-## debug.health.set — { percent, party: true } or { percent, echo }. Debug builds only. Refused in a running fight, where
+## debug.health.set — { percent, party: true } or { percent, echo }. Refused in a running fight, where
 ## the fighters hold their own health. Every denial writes nothing. `message` in the log is what the console prints.
 func handle_health_set(action: Dictionary, t: int) -> FlowActionOutcome:
-	if not OS.is_debug_build():
-		return _health_denied("health: this command works in debug builds only.", t)
 	if str(flow_ctx.last_snapshot.get("type", "")) in [FlowStateIds.ENCOUNTER, FlowStateIds.KEEPER_TRIAL]:
 		return _health_denied("health: not in a running fight. Finish or leave the fight first.", t)
 	var percent := int(action.get("percent", 0))

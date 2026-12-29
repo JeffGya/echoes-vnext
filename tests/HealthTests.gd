@@ -52,6 +52,7 @@ static func register(runner: CoreTestRunner) -> void:
 		"debug_health_sets_a_share_within_limits",
 		"debug_health_is_refused_in_a_fight",
 		"debug_health_lowered_on_a_path_is_a_new_loss",
+		"the_console_health_command_is_gated_to_debug_builds",
 	]:
 		runner.register_test("health/" + name, Callable(HealthTests, "_t_" + name))
 
@@ -845,6 +846,23 @@ static func _t_debug_health_lowered_on_a_path_is_a_new_loss() -> Dictionary:
 	echo = _party_echo(rt, 0)
 	_eq(errs, "the points taken away", int(HealthService.path_losses(save).get(str(echo["id"]), 0)),
 		(max_hp - max_hp / 2) - roundi(max_hp * 0.1))
+	return _result(errs)
+
+
+## The F1 `health` command (set and show) refuses outside a debug build, before the dispatch. core/ holds no build gate.
+static func _t_the_console_health_command_is_gated_to_debug_builds() -> Dictionary:
+	var errs: Array = []
+	var src := FileAccess.get_file_as_string("res://ui/AppRoot.gd")
+	var start := src.find("func _run_health_command(")
+	if start < 0:
+		return { "ok": false, "error": "_run_health_command not found" }
+	var end := src.find("\nfunc ", start + 10)
+	var body := src.substr(start, end - start if end > 0 else src.length() - start)
+	var gate := body.find("OS.is_debug_build()")
+	var dispatch := body.find("runtime.dispatch")
+	_eq(errs, "the debug-build check comes before runtime.dispatch", gate >= 0 and dispatch >= 0 and gate < dispatch, true)
+	var core := FileAccess.get_file_as_string("res://core/runtime/controllers/DebugController.gd")
+	_eq(errs, "no build gate in core/", core.contains("is_debug_build"), false)
 	return _result(errs)
 
 
