@@ -19,7 +19,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("hazard_char/exposure_build_stamps_no_hazard_since_b2", Callable(StageHazardCharacterizationTests, "_t_exposure_untyped_hostile_radius"))
 	runner.register_test("hazard_char/stop_kinds_are_seven_since_b4", Callable(StageHazardCharacterizationTests, "_t_stop_kinds_six"))
 	runner.register_test("hazard_char/read_echo_exact_key_list", Callable(StageHazardCharacterizationTests, "_t_read_echo_keys"))
-	runner.register_test("hazard_char/encounter_approach_has_no_hazard_key_and_combat_sees_fixtures_only", Callable(StageHazardCharacterizationTests, "_t_approach_no_hazard_key"))
+	runner.register_test("hazard_char/encounter_approach_has_no_hazard_key_and_combat_sees_no_hazard", Callable(StageHazardCharacterizationTests, "_t_approach_no_hazard_key"))
 	runner.register_test("hazard_char/encounter_approach_not_cleared_after_a_fight", Callable(StageHazardCharacterizationTests, "_t_approach_not_cleared"))
 
 
@@ -159,8 +159,8 @@ static func _t_read_echo_keys() -> Dictionary:
 
 
 # KNOWN DEFECT (STAGE-010 will change this): the approach written at an async engage has five keys and no hazard
-# key, and combat reads only the three authored fixtures. B7 adds `stage_hazards`, `situation_cell` and
-# `situation_id`, then replaces `stage_hazards` with translated `known_hazards` at setup.
+# key, so a live fight has no hazards: the three fixed cells are off until V2-COMBAT-004 can draw them. B7 adds
+# `stage_hazards`, `situation_cell` and `situation_id`, then replaces `stage_hazards` with translated `known_hazards`.
 static func _t_approach_no_hazard_key() -> Dictionary:
 	var bak: Dictionary = ConversationRepairTests._capture_save()
 	var env: Dictionary = DirectiveCharacterizationTests._make_env(DirectiveCharacterizationTests.SEEK, "combat")
@@ -177,9 +177,8 @@ static func _t_approach_no_hazard_key() -> Dictionary:
 	var ids: Array = []
 	for h_v in LiveMovementContextService.new(runtime.flow_ctx, runtime.logger)._live_combat_known_hazards():
 		ids.append(str((h_v as Dictionary).get("id", "")))
-	ids.sort()
-	if str(ids) != str(["hazard.binding.a", "hazard.burning.a", "hazard.unstable.a"]):
-		m.append("combat hazards are %s, expected the three authored fixtures" % str(ids))
+	if not ids.is_empty():
+		m.append("combat hazards are %s, expected none" % str(ids))
 	ConversationRepairTests._restore_save(bak)
 	return _result(m)
 

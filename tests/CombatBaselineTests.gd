@@ -344,15 +344,16 @@ const COMBAT_EMOTION_HASHES: Array = [
 # diverging from index 4, with one round removed.
 # Re-recorded: cell_search.enabled true. 8 rounds held; indices 3, 5, 6 and 7 moved.
 # Re-recorded: Scout route exposure acceptance x weight 17. 8 rounds held; indices 6 and 7 moved.
+# Re-recorded: the three fixed hazard cells are off in live fights (until V2-COMBAT-004 draws hazards). PURIFY_SHRINE_EMOTION_HASHES moved.
 const PURIFY_SHRINE_EMOTION_HASHES: Array = [
-	"30c1dad56dc011bb6b3dcf1dcabdad9d452083d3e8a2377d7d2e6f59c5c36cee",
-	"65d1a412e8b430da8e7f1de4f959fa8a41c98809df412e5edaf2a401b28c8003",
+	"740b0c67590fe57f8c3b2493daf3cae5816033bda1906fef68c035183deb7a85",
+	"79b3ed6736e0086f3a3abbd65fe48575b12f8ee67937b433e6e5030465ab4589",
 	"91e053df19e73cf3643a27fce4bfbf4bc88ecdaf3070d25f1e4e3e73339639b0",
 	"0647f41185cd3a196de7702c0dcbcba06c31a340af0653367d28ab5879f0de08",
-	"534bc45b18f421ea04f3d85ca272143310df89caa0008cb745884f3e40ebf7d2",
-	"2c2c88ee65151c21929ea330ac8002831f5ba644d4ad23f6f25265c7f515664d",
-	"ba5eb34235909423a4470c7cc2ba6319d2b9bf653fe22eab75e19903e28b7ca7",
-	"9bb4027ee95c3fe6a37a615b05ad825ba925a20ca7d938303382f30e3f03d693",
+	"b3a4682943ed94ea5322008f22c0eb54f87a8e9194f113eadd8a4955d3f598bd",
+	"6a7eca7717fc4d8307c028f9e2b91c7f970060280b968ae8a8ac7b4187a80989",
+	"ba54e7f1a15275510db426ece7ebdb41bd124a9d029a4b54b494f8272d88c7b2",
+	"dbc33805a9dc6938c668abdef67d62fd57e79405236c8707bab23ec4316883c0",
 ]
 # Phase 2d: 2 -> 3 rounds, both existing hashes byte-identical and one appended. The recover
 # cell is further from the party on the larger map, so the hold takes one more round to finish.
@@ -371,12 +372,13 @@ const RECOVER_EMOTION_HASHES: Array = [
 # from index 3.
 # Re-recorded: stop_short.enabled true. Only the last index (4) moved; 5 rounds held.
 # Re-recorded: emotional-state pull and state steps in route scoring. PROTECT_EMOTION_HASHES 5 -> 5 rounds; indices 0-3 byte-identical; diverges from index 4.
+# Re-recorded: the three fixed hazard cells are off in live fights (until V2-COMBAT-004 draws hazards). PROTECT_EMOTION_HASHES moved.
 const PROTECT_EMOTION_HASHES: Array = [
 	"2e597eac376a90bf068f5b367266eeadef53914a18199c0d591016c2e5b0bffc",
 	"9c988c5cf25c48b48a928ca51fee1bfe5ea3de92b9afcfb318f14fba07a48f71",
 	"1c7eabe14cc023537c13727e6368f37c07783ac4c1b02fc3b1edaeb1f1069e05",
-	"b5fccb101028b1170232b097bd9fec5a3ee752bf589681aa04b189f841d1b43e",
-	"df1f814f4b04b6e0fd73df935cb1f9e48e63751bdcd17364cd544bee329ca408",
+	"9b470103624afc9c1c24fa235ad7aef7e4e0665129d008d002a798e88e26a8ad",
+	"d822624272ba68f0f1df8a58feee47f574808dc3209b0352eb38023fdad2dd9b",
 ]
 # V2-COMBAT-003 Phase 7a: rounds 1-2 unchanged; diverges at round index 2, the same round the
 # decision log names (r03, echo_0001 at 6,2). Still 5 rounds.
@@ -411,13 +413,16 @@ const ENDURE_EMOTION_HASHES: Array = [
 # Matches the FlowFingerprintTests PURSUE round_ended move.
 # Re-recorded: group A, status reading in action layer and style (curved afraid value), composure computed before the movement profile, and initiative and bark triggers on the status. PURSUE_EMOTION_HASHES moved.
 # The quarry runs toward the extraction area. Rounds 1 and 2 are unchanged.
+# Re-recorded: the three fixed hazard cells are off in live fights (until V2-COMBAT-004 draws hazards). PURSUE_EMOTION_HASHES moved.
 const PURSUE_EMOTION_HASHES: Array = [
 	"85a90f60d938ab76c8bec51ae93c6b6f9a9ebe662f628f02f71b2a8376c41bf4",
-	"48b7cee20bca18a68526b48d98272aa6dce9e88a969e36cd558aff3c492e84ce",
-	"c81efc202fcae7b7df37277f068c96e0966fd421654209cee1769353df364d0d",
-	"19e7a99c4318507682dc644fa99481b774e558c8f1d415c4e5b22d861ec99d76",
-	"f2d7eba445ad41f5691635c84dcb05dddb75b9a9981b201075c9563bab44b0df",
-	"526fa73cfdb170662582ddc52ce0e55abf8851a873e6eec5ebc4abb9ba8d9de3",
+	"9ddf1e7b8eeae616fe7df46ba103e33a0626683edfbff98e24477de68b4595f7",
+	"6ff4cc5fcdcecbfcd0f8164bd1814ec84429e7da283ce381a60ec169625fa1c4",
+	"8d189c419366863c67c739c2726f246d9804604649513042c8065c9706d9e540",
+	"164661772f39bd88f038b212e03bbe5f9714c864cfa5e34ac6695751fd641653",
+	"cf7d80cfcead4b7d4bc22cbbbb60a03b0fa0213fc6587749d774ff00b913a902",
+	"502e1873f1dfab23e4c690d5ccccc16d5980b951f690dd1afc9392da09c43417",
+	"8a33778ae81a5041c55d6a163036c5d2ee9e3166fbcc1e8661739862817fb3cb",
 ]
 # Phase 2d: 6 -> 5 rounds, indices 0-3 byte-identical (no damage lands in those rounds on either
 # map, and this hash reads emotion only), diverging at index 4. Board went 60x12 -> 90x18. Like
