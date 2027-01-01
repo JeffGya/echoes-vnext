@@ -10,6 +10,7 @@ Subagent roles live in `.claude/agents/*.md` (gitignored, Claude-only).
 
 - `docs/canon-index.md`: search it, then read only that range of `CONVENTIONS.md` or the GDD.
 - `docs/LESSONS.md`: list the titles, read the entries that apply. Do not repeat them.
+- `docs/testing.md`: before a test change, a Godot run or a test result.
 - `ANSWERS.md`: do not read it whole. Search it before you re-decide something or ask Jeff.
 
 ---

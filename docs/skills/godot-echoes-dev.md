@@ -32,7 +32,7 @@ Checklists for adding a flow state, an action, a service and a test. The rules a
 1. Create `XxxTests.gd` in `tests/`. Register each test with a "suite/name" string and a `Callable`, as in `tests/EconomyTests.gd`.
 2. Register the suite in the run-tests block of `ui/AppRoot.gd`.
 3. Each test sets up an isolated environment, calls the service directly and asserts the result.
-4. To run, filter and read the result, follow `AGENTS.md` "How to Run & Verify". Only the `Tests:` line counts as evidence.
+4. To run, filter and read the result, follow `docs/testing.md`. Only the `Tests:` line counts as evidence.
 
 ## Related files
 - `AGENTS.md`, `CONVENTIONS.md`, `docs/canon-index.md`, `docs/MEMORY.md`

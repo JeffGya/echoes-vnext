@@ -154,7 +154,7 @@ done < <(comm -13 "$WORK_DIR/registered" "$WORK_DIR/map_names")
 registered_count="$(wc -l < "$WORK_DIR/registered" | tr -d ' ')"
 shard_count="${#SHARDS[@]}"
 if [[ "$problems" -gt 0 ]]; then
-  echo "SHARD MAP CHECK: FAILED ($problems problem(s)). Fix $MAP_FILE and the shard counts in AGENTS.md together." >&2
+  echo "SHARD MAP CHECK: FAILED ($problems problem(s)). Fix $MAP_FILE and the shard counts in docs/testing.md together." >&2
   exit 1
 fi
 echo "SHARD MAP CHECK: OK ($registered_count registered suites, each in exactly one of $shard_count shards or the merge step)."

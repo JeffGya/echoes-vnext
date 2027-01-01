@@ -3,7 +3,7 @@
 # each with its own ECHOES_TEST_SAVE_DIR, then sums the per-shard "Tests: N total, N passed,
 # M failed" lines into one combined result.
 #
-# Restriction (same as the full unsharded suite, AGENTS.md "Tests"): only the orchestrator
+# Restriction (same as the full unsharded suite, docs/testing.md "Tests"): only the orchestrator
 # and the QA/verification role may run this. It is still exclusive-resource-heavy (multiple
 # godot processes, real disk I/O) even though it is parallelized.
 #
@@ -20,7 +20,7 @@
 # fallbacks, so inside one shard it would see only that shard's suites. It is therefore in no shard.
 # After all shards finish, the "merge step" below runs it in one more process that has loaded the
 # ledger file of every shard (tests/LegacyLedgerFile.gd). The verdict equals the serial run's verdict,
-# including the serial rule that clears entries recorded before behavior_char (see AGENTS.md).
+# including the serial rule that clears entries recorded before behavior_char (see docs/testing.md).
 # A shard that wrote no ledger file makes the whole run INVALID.
 
 set -uo pipefail

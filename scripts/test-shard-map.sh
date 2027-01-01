@@ -28,7 +28,7 @@
 #
 # WHEN THE SUITE LIST CHANGES. scripts/check-shard-map.sh fails until each registered suite is in
 # exactly one shard (or in MERGE_SUITES). Add a new suite to the shard with the least estimated
-# time, then update the counts in AGENTS.md. Re-pack from fresh timing data when a suite becomes
+# time, then update the counts in docs/testing.md. Re-pack from fresh timing data when a suite becomes
 # slow. Older history of this map (the line-count bin-packs and the fingerprint-suite splits of
 # 2026-09) is in git: `git log --follow scripts/test-shard-map.sh scripts/run-tests-sharded.sh`.
 SHARDS=(

@@ -2,7 +2,7 @@
 #
 # The Godot version is NOT written here. The "Read the Godot version" step reads it from
 # `config/features` in project.godot, so a version change in the project changes CI with it.
-# AGENTS.md "Sharded full-suite runs" describes the runner. The runner exits 1 when any shard
+# docs/testing.md "Sharded full-suite runs" describes the runner. The runner exits 1 when any shard
 # has no "Tests:" line, when any test fails, and when a shard wrote no legacy-selector ledger.
 
 name: tests
@@ -82,7 +82,7 @@ jobs:
         run: ~/godot-bin/godot --version
 
       # The import cache holds converted assets only.
-      # THE STALE-CACHE TRAP (AGENTS.md "Rebuild the script class cache"): a restored .godot can
+      # THE STALE-CACHE TRAP (docs/testing.md "Rebuild the script class cache"): a restored .godot can
       # hold an old class cache, and then tests fail with "Identifier not declared" or with
       # drifted fingerprint hashes that look like real regressions. The next step therefore ALWAYS
       # runs `--import`, which rebuilds the class cache, even on a cache hit.
