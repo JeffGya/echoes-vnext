@@ -266,9 +266,9 @@ static func validate_melee_damage(block: Variant, logger: StructuredLogger = nul
 	return out
 
 
-# data.actor.walk_before_stand (BehaviorArbiter). Optional: absent = off.
-static func validate_walk_before_stand(value: Variant, logger: StructuredLogger = null, t: int = -1) -> Array:
-	var out: Array = [] if value is bool else ["actor.walk_before_stand is not true or false"]
+# The on/off rules in data.actor (BehaviorArbiter). Optional: absent = the code default.
+static func validate_actor_switch(key: String, value: Variant, logger: StructuredLogger = null, t: int = -1) -> Array:
+	var out: Array = [] if value is bool else ["actor.%s is not true or false" % key]
 	if logger != null:
 		for problem: Variant in out:
 			logger.info(t, "config.actor.invalid", str(problem), {})

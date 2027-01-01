@@ -53,9 +53,10 @@ func load_balance(logger: StructuredLogger= null, t: int = -1, path: String = PA
 	if birth_v != null and not ConfigValidator.validate_birth_stats(birth_v, logger, t).is_empty():
 		return false
 	var actor_v: Variant = bal_data.get("actor", {})
-	if actor_v is Dictionary and (actor_v as Dictionary).has("walk_before_stand") \
-			and not ConfigValidator.validate_walk_before_stand((actor_v as Dictionary)["walk_before_stand"], logger, t).is_empty():
-		return false
+	for switch_key: String in ["walk_before_stand", "protect_ally_offered"]:
+		if actor_v is Dictionary and (actor_v as Dictionary).has(switch_key) \
+				and not ConfigValidator.validate_actor_switch(switch_key, (actor_v as Dictionary)[switch_key], logger, t).is_empty():
+			return false
 	var combat_v: Variant = bal_data.get("combat", {})
 	var growth_v: Variant = (combat_v as Dictionary).get("realm_growth", null) if combat_v is Dictionary else null
 	if growth_v != null and not ConfigValidator.validate_realm_growth(growth_v, logger, t).is_empty():

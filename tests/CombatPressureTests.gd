@@ -45,6 +45,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("movement/pressure/attack_now_leaves_only_for_duty", Callable(CombatPressureTests, "_t_attack_now_leaves_only_for_duty"))
 	runner.register_test("movement/pressure/protect_line_goals", Callable(CombatPressureTests, "_t_protect_line_goals"))
 	runner.register_test("movement/pressure/protect_enemy_strikes_object", Callable(CombatPressureTests, "_t_protect_enemy_strikes_object"))
+	runner.register_test("movement/pressure/protect_ally_left_out", Callable(CombatPressureTests, "_t_protect_ally_left_out"))
 	runner.register_test("movement/pressure/protect_chase_carrier", Callable(CombatPressureTests, "_t_protect_chase_carrier"))
 	runner.register_test("movement/pressure/recover_holder_no_way_no_leash", Callable(CombatPressureTests, "_t_recover_holder_no_way_no_leash"))
 	runner.register_test("movement/pressure/recover_only_adjacent_echo_keeps_relic", Callable(CombatPressureTests, "_t_recover_only_adjacent_echo_keeps_relic"))
@@ -790,6 +791,39 @@ static func _t_guide_escort_company_leash() -> Dictionary:
 			for cell: Dictionary in goal["destination_region"] as Array:
 				if Service._chebyshev(cell, {"col": 3, "row": 4}) > 2:
 					return _fail("the only company may leave the radius: %s" % str(goal))
+	return _pass()
+
+
+## With the switch the same goals keep their ids and cells and plan a guard, also the goal of an
+## escort that already stands beside its spirit.
+static func _t_protect_ally_left_out() -> Dictionary:
+	var context: Dictionary = _context("guide_spirit", "party")
+	(context["objective_pressure"] as Dictionary)["escort_started"] = true
+	_move(context, "guide.spirit", {"col": 2, "row": 2})
+	(context["objective_pressure"] as Dictionary)["destination_region"] = [{"col": 1, "row": 2}]
+	var with_action: Dictionary = Service.build_goals(context, {}, null, 2)
+	var without: Dictionary = Service.build_goals(context, {Service.CFG_PROTECT_ALLY_OFF: true}, null, 2)
+	if not bool(with_action["valid"]) or not bool(without["valid"]):
+		return _fail("context rejected: %s / %s" % [with_action, without])
+	var protects: int = 0
+	var stays: bool = false
+	var before: Array = with_action["goals"]
+	var after: Array = without["goals"]
+	if before.size() != after.size():
+		return _fail("goal count changed: %s / %s" % [before, after])
+	for index: int in range(before.size()):
+		var old_goal: Dictionary = before[index]
+		var new_goal: Dictionary = after[index]
+		if old_goal["goal_id"] != new_goal["goal_id"] or old_goal["destination_region"] != new_goal["destination_region"]:
+			return _fail("goal moved: %s / %s" % [old_goal, new_goal])
+		if str((old_goal["planned_primary"] as Dictionary)["type"]) != "protect_ally":
+			continue
+		protects += 1
+		stays = stays or (new_goal["destination_region"] as Array).has(context["origin"])
+		if str((new_goal["planned_primary"] as Dictionary)["type"]) != "actor.guard":
+			return _fail("no guard in place of protect_ally: %s" % str(new_goal))
+	if protects == 0 or not stays:
+		return _fail("fixture has no protect_ally goal that may stay: %s" % str(before))
 	return _pass()
 
 

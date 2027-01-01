@@ -67,6 +67,10 @@ const CFG_LAST_STAND := "last_stand"
 ## `pressure_cfg` is the OPTIONAL `data.combat.movement.pressure` block. Omitting
 ## it (or passing `{}`) selects the frozen constants above, so every existing
 ## caller is unaffected.
+## Set in `pressure_cfg` by the live context when data.actor.protect_ally_offered is false.
+const CFG_PROTECT_ALLY_OFF := "protect_ally_off"
+
+
 static func build_goals(
 	context: Dictionary, pressure_cfg: Dictionary = {}, extraction_cells: Variant = null,
 	escort_radius: int = -1
@@ -111,6 +115,9 @@ static func build_goals(
 			_add_pursue(candidates, context, pressure, extraction_cells)
 		"guide_spirit":
 			_add_guide(candidates, context, pressure, pressure_cfg, leash, open_cache)
+
+	if bool(pressure_cfg.get(CFG_PROTECT_ALLY_OFF, false)):
+		_guard_in_place_of_protect(candidates)
 
 	# The anchor of PROTECT or of a shrine rite (their only leashed mover) and an enemy that strikes the
 	# object do not fall back.
@@ -1221,6 +1228,15 @@ static func _add_goal(
 		fallback
 	)
 	candidates.append({"bucket": bucket, "goal": goal})
+
+
+## A goal that plans protect_ally plans a guard instead. Its cells and its id stay the same, so the
+## mover still walks to its ally, or stays beside it.
+static func _guard_in_place_of_protect(candidates: Array) -> void:
+	for candidate: Dictionary in candidates:
+		var goal: Dictionary = candidate["goal"] as Dictionary
+		if str((goal["planned_primary"] as Dictionary)["type"]) == "protect_ally":
+			goal["planned_primary"] = ActionPlan.build("actor.guard")
 
 
 static func _goal_id(pressure: Dictionary, purpose: String, goal_role: String, region: Array) -> String:

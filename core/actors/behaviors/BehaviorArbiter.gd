@@ -152,6 +152,7 @@ const _DEFAULTS := {
 	"afraid_curve_exponent": 1.0,  # 1.0 = linear; the real value lives in data.actor
 	"fear_passive_actions":  ["actor.idle", "actor.guard"],
 	"walk_before_stand":     false,
+	"protect_ally_offered":  true,
 	"threat_threshold":      0.50,  # 0.50 = ally must be below 50% HP to qualify as threatened
 	"guard_range":           1,     # enemy must be adjacent for guard to be a candidate (melee-only MVP)
 	# V2-PROG-006: expression-band-based scoring defaults
@@ -367,6 +368,7 @@ func select_intent(context: Dictionary) -> Dictionary:
 		{
 			"intent_weights_by_calling_origin": _cfg_get("intent_weights_by_calling_origin"),
 			"default_intent_weight":            _cfg_get("default_intent_weight"),
+			"protect_ally_offered":             _cfg_get("protect_ally_offered"),
 		}
 	)
 
@@ -761,6 +763,7 @@ func select_movement_intent(
 		{
 			"intent_weights_by_calling_origin": _cfg_get("intent_weights_by_calling_origin"),
 			"default_intent_weight":            _cfg_get("default_intent_weight"),
+			"protect_ally_offered":             _cfg_get("protect_ally_offered"),
 		}
 	)
 	var legacy_by_plan: Dictionary = {}

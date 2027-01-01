@@ -22,7 +22,7 @@ const ReachAuthority = preload("res://core/movement/CombatActivationService.gd")
 ## - actor.guard: only when nearest enemy is within guard_range tiles
 ## - melee_attack: only when nearest enemy is at Chebyshev distance == 1
 ## - actor.move: when nearest enemy exists but is not yet adjacent
-## - protect_ally: only when a same-faction ally has taken any damage
+## - protect_ally: never when data.actor.protect_ally_offered is false; otherwise only when a same-faction ally has taken any damage
 ##
 ## guard_range, threat_threshold and situational_muls are data.actor config values
 ## resolved by the caller (BehaviorArbiter._cfg_get()); this class holds no
@@ -124,7 +124,7 @@ static func generate_candidates(
 
 	# protect_ally — only when a same-faction ally has taken any damage (current_hp < max_hp).
 	var threatened: Dictionary = ActorService.get_threatened_ally(actor, all_actors, threat_threshold)
-	if not threatened.is_empty():
+	if bool(skill_weight_cfg.get("protect_ally_offered", true)) and not threatened.is_empty():
 		var ally_id: String = str(threatened.get("id", ""))
 		candidates.append({
 			"action_type":       "protect_ally",

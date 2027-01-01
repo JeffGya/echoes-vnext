@@ -165,6 +165,9 @@ func prepare_live_movement_context(
 	if bool(combat_state.get("last_stand", false)):
 		pressure_cfg = pressure_cfg.duplicate()
 		pressure_cfg[CombatPressureServiceScript.CFG_LAST_STAND] = true
+	if not bool((bdata.get("actor", {}) as Dictionary).get("protect_ally_offered", true)):
+		pressure_cfg = pressure_cfg.duplicate()
+		pressure_cfg[CombatPressureServiceScript.CFG_PROTECT_ALLY_OFF] = true
 	var known_hazards: Array = _live_combat_known_hazards()
 	var movement_context: Dictionary = MovementContextScript.build(
 		str(actor.get("id", "")),

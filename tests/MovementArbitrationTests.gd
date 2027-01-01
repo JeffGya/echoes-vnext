@@ -34,6 +34,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("movement_arbiter/purifier_authority", _t_purifier_authority)
 	runner.register_test("movement_arbiter/unmatched_payload_policy", _t_unmatched_payload_policy)
 	runner.register_test("movement_arbiter/mirrored_intent", _t_mirrored_intent)
+	runner.register_test("movement_arbiter/protect_ally_offered_switch", _t_protect_ally_offered_switch)
 	runner.register_test("movement_arbiter/protect_needs_the_ally_in_reach", _t_protect_needs_the_ally_in_reach)
 	runner.register_test("movement_arbiter/healthy_echo_walks_before_standing", _t_healthy_echo_walks_before_standing)
 	runner.register_test("movement_arbiter/truncated_option_keeps_planned_primary", _t_truncated_option_keeps_planned_primary)
@@ -686,6 +687,28 @@ static func _t_mirrored_intent() -> Dictionary:
 	var right_path: Array = (right_result["intent"] as Dictionary)["path"]
 	if right_path != _mirror_path(left_path, 5):
 		return _fail("Selected intent did not mirror covariantly: %s / %s" % [left_path, right_path])
+	return _pass()
+
+
+## Both choice paths, with a hurt ally beside the Echo. data/balance.json leaves the action out.
+static func _t_protect_ally_offered_switch() -> Dictionary:
+	var config := ConfigService.new()
+	config.load_balance()
+	if bool((config._balance["data"]["actor"] as Dictionary).get("protect_ally_offered", true)):
+		return _fail("data.actor.protect_ally_offered must be false until Cover")
+	for offered: bool in [true, false]:
+		var fixture: Dictionary = _fixture("engage", "baseline", "enemy.a", "melee_attack")
+		_add_visible_actor(fixture, _ally(), "friendly")
+		var cfg: Dictionary = {"protect_ally_offered": offered,
+			"intent_weights_by_calling_origin": {"uncalled": {"protect_ally": 500.0}}}
+		var moved: Dictionary = _select({"context": fixture["context"], "movement_context": fixture["movement_context"],
+			"profile": fixture["profile"], "goals": fixture["goals"], "options": fixture["options"], "actor_cfg": cfg})
+		if not bool(moved["valid"]):
+			return _fail(str(moved))
+		var still: Dictionary = BehaviorArbiter.new(cfg).select_intent(fixture["context"])
+		for got: String in [str(((moved["intent"] as Dictionary)["planned_action"] as Dictionary)["type"]), str(still["action_type"])]:
+			if (got == "protect_ally") != offered:
+				return _fail("offered=%s chose %s" % [offered, got])
 	return _pass()
 
 
