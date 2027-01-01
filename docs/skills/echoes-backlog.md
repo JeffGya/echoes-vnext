@@ -17,4 +17,3 @@
 
 ## Related files
 - `docs/v2-migration-map.md` — read before any Alignment story
-- `docs/CONTEXT.md` — migration state summary

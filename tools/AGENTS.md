@@ -1,7 +1,7 @@
 # tools/ — Agent Instructions
 
 > Investigation and measurement tools. Run inside Godot via the Debug Panel, each gated behind its own command.
-> Full context: `../docs/CONTEXT.md`. Lessons: `../docs/LESSONS.md`.
+> Lessons: `../docs/LESSONS.md`.
 
 ---
 
@@ -26,7 +26,7 @@ Same mechanism as tests — inside Godot via the Debug Panel (`F1` → `tests <c
 tool owns its own command name rather than running as part of the suite. See `ui/AppRoot.gd`
 (`_run_tests`) for the dispatch. To verify from terminal (compile check only):
 ```bash
-/opt/homebrew/bin/godot --headless --check-only --path /Users/jeffreygyamfi/Sites/echoes-vnext 2>&1
+/opt/homebrew/bin/godot --headless --check-only --path <checkout> 2>&1
 ```
 
 ---

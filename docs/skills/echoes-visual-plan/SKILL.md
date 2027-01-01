@@ -12,7 +12,7 @@ Use this skill to make UX- and game-feel-focused HTML planning prototypes for Ec
 Inspect the project before drawing, but do not turn the scan into the artifact. A valid visual plan is grounded in:
 
 - `docs/Echoes vNext Working GDD.md` for design canon.
-- `CONVENTIONS.md`, `docs/CONTEXT.md`, and `docs/LESSONS.md` for contracts and workflow.
+- `CONVENTIONS.md`, `AGENTS.md`, and `docs/LESSONS.md` for contracts and workflow.
 - `docs/skills/godot-echoes-dev.md`, `docs/skills/echoes-sankofa-gdd.md`, and `docs/skills/game-ui-ux-echoes.md` for project-specific references.
 - current flow, screen, shell, and scene reality as internal context only.
 

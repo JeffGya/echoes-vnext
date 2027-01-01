@@ -1,7 +1,7 @@
 # tests/ — Agent Instructions
 
 > Deterministic unit tests for the core simulation. Run inside Godot via CoreTestRunner.
-> Full context: `../docs/CONTEXT.md`. Lessons: `../docs/LESSONS.md`.
+> Lessons: `../docs/LESSONS.md`.
 
 ---
 

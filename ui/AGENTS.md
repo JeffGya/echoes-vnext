@@ -1,16 +1,26 @@
 # ui/ — Agent Instructions
 
-> Snapshot renderer. Emits actions for AppRoot.gd to dispatch. Never touches sim state directly.
-> Full contracts: `../CONVENTIONS.md`. Full context: `../docs/CONTEXT.md`.
+Snapshot renderer. It emits actions; only `AppRoot.gd` calls `dispatch()`. It never touches sim state. Contracts: `../CONVENTIONS.md` (find sections with `../docs/canon-index.md`).
 
 ---
 
-## What Goes Here
+## Visual-first player communication
 
-Screens, shells, components, overlays. The UI receives a snapshot from the sim and renders it.
-When the player acts, the UI emits an action — it never mutates state itself.
-
----
+- For every player-facing fact, first ask whether world behavior, composition,
+  animation, posture, orientation, proximity, lighting, VFX, sound, portraits,
+  icons, gauges, or persistent world change can communicate it. Text clarifies the
+  visual read; it must not carry the whole system by default.
+- Follow this information order: world behavior, spatial UI, compact contextual UI,
+  then optional reference UI. Use more than one channel for important outcomes.
+- Protect the current critical focus area and arrange supporting information along
+  the player's eye flow. Show only what matters in the current context.
+- Match visual weight to urgency. A non-actionable signal cannot look blocking, and
+  routine information cannot compete with a major beat.
+- Judge primary compositions at 1920×1080 and test worst-case density. A short glance
+  should reveal participants, direction of change, next action, and unresolved state
+  without reading every sentence.
+- Apply these rules to all future work, not only Sanctum or prototype UI. Review
+  `prototypes/sanctum_systems_exploration/SPEC.md`, section 29, when relevant.
 
 ## Absolute Rules for ui/
 
@@ -38,8 +48,8 @@ func set_snapshot(snap):
 ```
 
 ### Only set values in .gd — never create or layout
-Allowed in `.gd`: `.text = ...`, `.modulate = ...`, `.visible = ...`, `.disabled = ...`, `.value = ...`
-Forbidden in `.gd`: `Node.new()`, `add_child()`, `StyleBoxFlat.new()` (except modal overlays with no persistent scene ref)
+Allowed in `.gd`: `.text`, `.modulate`, `.visible`, `.disabled`, `.value`, and responsive profile values (margins, columns, wrap widths, min/max sizes).
+Forbidden in `.gd`: `Node.new()`, `add_child()`, `reparent()`, `StyleBoxFlat.new()` (except modal overlays with no persistent scene ref)
 
 ### Theme-first styling
 - Reused visual treatments belong in `assets/theme/LivingTreeSystem.tres`, not as repeated per-scene overrides.
@@ -51,65 +61,45 @@ Forbidden in `.gd`: `Node.new()`, `add_child()`, `StyleBoxFlat.new()` (except mo
 
 ## Screen Contract
 
-Every bespoke screen extends `ScreenTemplate.gd`:
+Every bespoke screen extends `ScreenTemplate.gd`, implements `set_snapshot(snap: Dictionary)` and emits `action_requested(action: Dictionary)`. Per-row actions are emitted by the row component, never read from `snapshot.actions`.
 
-```gdscript
-# Entry point — called by shell when snapshot changes
-func set_snapshot(snap: Dictionary) -> void
-
-# Exit signal — emit this when player acts
-signal action_requested(action: Dictionary)
-```
-
-Screens never call `dispatch()`. They emit `action_requested` → shell → `AppRoot.gd`, the one
-sanctioned dispatcher, which calls `FlowRuntime.dispatch()`.
+New screen: build `XxxScreen.tscn` first (node tree, theme properties, `unique_name_in_owner` on referenced nodes), add `XxxScreen.gd` in `ui/screens/`, route it in the shell.
 
 ---
 
-## Shell Routing
+## Layout, sizing and layers
 
-| Shell | Handles |
-|-------|---------|
-| `SanctumShell.gd` | `flow.sanctum`, `flow.summon`, `flow.echo_party`, `flow.realm_select`, `flow.vow_manage`, `flow.weaving_rite` |
-| `RealmShell.gd` | `flow.stage_map`, `flow.stage`, `flow.stage_explore`, `flow.encounter`, `flow.keeper_trial`, `flow.pickup`, `flow.resolve` |
-
-AppRoot routes on `snapshot.type` → shell. Shell routes to screen.
-
-### Shell-owned chrome — never put in snapshots
-- `SanctumShell` owns the persistent **NavBar** via `_cached_nav`
-  - On `flow.sanctum`: shell caches all `nav.*` and `cta.*` slots from `snap.actions` → `_cached_nav`
-  - All other sanctum-family screens inherit cached NavBar unchanged
-  - Do NOT inject nav actions into SummonState, PartyManageState, etc.
-
-- `RealmShell` owns the persistent **EchoBar** (bottom 88px, full-width)
-  - `_update_echo_bar(snap)` called on every `set_snapshot()` — always reflects latest state
-  - `OverlayRoot` sized to stop 88px above bottom — bar never overlaps content
-  - Do NOT render the EchoBar inside individual screens
+- The responsive base is 1280×720 landscape; desktop starts at 1600×900 and may resize down to a minimum layout of 1280×720 logical, with a check at 1920×1080 (decision D-39: the game never runs at 960×540)
+- Responsive means profile recomposition, capped readable UI, and spatial surplus on wide views — not uniform root scaling or scroll containers everywhere
+- **Final art lives in `assets/` (Jeff, 2026-12-04).** Copy final art to `assets/` when you implement it. Game code, scenes and resources load art only from `assets/`, never from `docs/` or `prototypes/`. Sources and concept art stay in `docs/` as reference. The export excludes `docs/` and `prototypes/`.
+- **Relative sizing for all new UI (Jeff, 2026-12-04).** Size new UI blocks as a share of the logical screen height, with a stated floor and cap, not as fixed units. At every supported size (1280×720 and the 1920×1080 profile at minimum) check and record what the share must be. Responsiveness is part of the design from the start, not a later fix. Keep touch floors (48×48 for pressable things). Keep the share, floor and cap in a theme or config resource (ANSWERS #83), not hard-coded in a script. First use: the V2-WEAVE-003 Thread string (`docs/weave/v2-weave-003-plan.md`).
+- Screens reserve safe edges and persistent bottom chrome; full-bleed spatial presentation may extend beyond the safe frame, actionable content may not
+- AppRoot owns the single layer-40 blocking `ModalHost`; shell screens request modals by id and payload
+- Blocking modal roots cover all chrome, stop underlying input, contain focus, and restore prior focus on dismissal
+- Minimum target 48×48; primary CTA height 56; adjacent targets keep at least 8 units separation
+- Canonical layers: world 0, screen 10, persistent chrome 20, non-modal transient 30, pickup details card and the stage's one `CauseTooltip` 31 (both in the `CardLayer` inside the combat board during the pickup event; above the bark layer, below the modal), blocking modal 40, recovery/debug 128
+- Every shell-owned `CanvasLayer` must mirror inherited shell visibility so hidden Realm/Sanctum layers cannot draw or intercept input
+- Safe zone: 16 logical units from screen edges. Preferred primary CTA 56×56.
+- Test desktop resizing in a standalone game window. The editor's embedded game dock follows editor-dock sizing and proves nothing.
 
 ---
 
-## Snapshot Reading Pattern
+## Shells
 
-```gdscript
-func set_snapshot(snap: Dictionary) -> void:
-    var data = snap["data"]
-    var actions = snap["actions"]   # always Dictionary, never Array
+| Shell | Snapshot types |
+|---|---|
+| `SanctumShell` | `flow.sanctum`, `flow.summon`, `flow.echo_party`, `flow.realm_select`, `flow.vow_manage`, `flow.weaving_rite` |
+| `RealmShell` | `flow.stage_map`, `flow.stage`, `flow.stage_explore`, `flow.encounter`, `flow.keeper_trial`, `flow.pickup`, `flow.resolve` |
 
-    _name_label.text = data.get("name", "")
-    _ase_label.text = str(data.get("ase", 0))
+AppRoot routes on `snapshot.type` to a shell; the shell routes to a screen. Shell chrome is never put in snapshots:
+- `SanctumShell` owns the inset BottomRail. It caches `nav.*` and `cta.*` from `flow.sanctum` in `_cached_nav`. Do not inject nav actions into other sanctum-family states.
+- `RealmShell` owns the inset, capped EchoBar (88 logical units high). `_update_echo_bar(snap)` runs on every `set_snapshot()`. Do not render it in a screen.
 
-    # Wire action slots
-    var cta = actions.get("cta.summon", {})
-    _summon_button.disabled = cta.get("disabled", true)
-    _summon_button.text = cta.get("label", "Summon")
-```
-
-**Per-row actions** — dispatched by the row component itself, never from `snap.actions`:
-```gdscript
-# In a row component
-func _on_toggle_pressed():
-    action_requested.emit({ "type": "sanctum.party.toggle", "payload": { "echo_id": _echo_id } })
-```
+**Inventory panels (V2-ITEM-001a) add no snapshot type, no flow state and no `snapshot.actions` slot.** The Sanctum panel
+(rail button `InventoryButton` in `SanctumShell`) and the party pack panel (`InventoryPanels.tscn`, in `SanctumShell` and
+`RealmShell`) are UI-local state. The party pack button and the path HUD pack button emit `ui.toggle_pack_panel`; the shell
+intercepts it and never forwards it to `FlowRuntime`. Moves and discards are per-row actions
+(`inventory.move.apply`, `inventory.discard.apply`), dispatched by the panel through `AppRoot` like any row action.
 
 ---
 
@@ -118,17 +108,7 @@ func _on_toggle_pressed():
 - Show **Standing** not `rank`, **Step** not `level`, **Storyweight** not `xp_total`
 - Show the calling by its display name, not the internal ID (callings: Okofor, Aduro, Onyamesu, Okomfo, Kra-Soro, Sum-Okwanfo; see `docs/calling-reference.md`)
 - Show emotion as the projected `emotional_status` (radiant, whole, grounded, uncertain, hesitant, burdened, pressed, strained, fraying, hollow) through `EmotionPresentation.gd` — not raw morale or fear, and not the morale tier
-- Never show internal `id` fields to the player
-
----
-
-## Adding a New Screen
-
-1. Create `XxxScreen.tscn` — full node tree, theme properties, StyleBoxFlat resources authored here
-2. Create `XxxScreen.gd` implementing `set_snapshot()` + `action_requested` signal only
-3. Use `unique_name_in_owner = true` on nodes referenced by script
-4. Wire in the appropriate shell's routing logic
-5. Add scene to `ui/screens/`
+- Never show internal `id` fields to the player (names, Standings and callings only)
 
 ---
 
@@ -140,12 +120,3 @@ func _on_toggle_pressed():
 - unrelated pre-stage management
 
 Pre-stage prep belongs on `StageMapScreen`. When in doubt, ask Jeff before adding anything to StageScreen.
-
----
-
-## Touch Targets
-
-- Minimum: **48×48 logical units** for all interactive elements
-- Preferred: 56×56 logical units for primary CTAs
-- Spacing: at least 8 logical units between adjacent touch targets
-- Safe zone: 16 logical units of margin from screen edges
