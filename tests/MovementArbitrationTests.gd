@@ -34,6 +34,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("movement_arbiter/purifier_authority", _t_purifier_authority)
 	runner.register_test("movement_arbiter/unmatched_payload_policy", _t_unmatched_payload_policy)
 	runner.register_test("movement_arbiter/mirrored_intent", _t_mirrored_intent)
+	runner.register_test("movement_arbiter/guard_needs_a_reason", _t_guard_needs_a_reason)
+	runner.register_test("movement_arbiter/guard_reason_config", _t_guard_reason_config)
 	runner.register_test("movement_arbiter/protect_ally_offered_switch", _t_protect_ally_offered_switch)
 	runner.register_test("movement_arbiter/protect_needs_the_ally_in_reach", _t_protect_needs_the_ally_in_reach)
 	runner.register_test("movement_arbiter/healthy_echo_walks_before_standing", _t_healthy_echo_walks_before_standing)
@@ -687,6 +689,96 @@ static func _t_mirrored_intent() -> Dictionary:
 	var right_path: Array = (right_result["intent"] as Dictionary)["path"]
 	if right_path != _mirror_path(left_path, 5):
 		return _fail("Selected intent did not mirror covariantly: %s / %s" % [left_path, right_path])
+	return _pass()
+
+
+## The rows of data/balance.json. The guard score is set far above the strike, so "guard" means
+## that it was offered. The Echo stands at (0,0).
+static func _t_guard_needs_a_reason() -> Dictionary:
+	var config := ConfigService.new()
+	config.load_balance()
+	var rule: Dictionary = (config._balance["data"]["actor"] as Dictionary).get("guard_reason", {})
+	var movement_cfg: Dictionary = config._balance["data"]["combat"]["movement"] as Dictionary
+	# [name, actor changes, enemies beside the Echo, guard offered, extra]
+	var cases: Array = [
+		["okofor, one enemy", {"calling_origin": "okofor"}, 1, false, ""],
+		["okofor, two enemies", {"calling_origin": "okofor"}, 2, true, ""],
+		["okofor, hurt", {"calling_origin": "okofor", "current_hp": 45}, 1, true, ""],
+		["onyamesu, two enemies", {"calling_origin": "onyamesu"}, 2, true, ""],
+		["onyamesu, hurt", {"calling_origin": "onyamesu", "current_hp": 55}, 1, true, ""],
+		["okomfo, two enemies", {"calling_origin": "okomfo"}, 2, false, ""],
+		["okomfo, hurt", {"calling_origin": "okomfo", "current_hp": 45}, 1, true, ""],
+		["aduro, two enemies", {"calling_origin": "aduro"}, 2, false, ""],
+		["aduro, three enemies", {"calling_origin": "aduro"}, 3, true, ""],
+		["uncalled, at 40", {"current_hp": 40}, 1, false, ""],
+		["uncalled, at 30", {"current_hp": 30}, 1, true, ""],
+		["chosen Calling first", {"calling_origin": "okofor", "calling": "aduro"}, 2, false, ""],
+		["careful Directive", {"current_hp": 45}, 1, true, "careful"],
+		["bold Directive", {"current_hp": 45}, 1, false, "bold"],
+		["afraid", {"fear": 45}, 1, true, ""],
+		["guard after a walk", {}, 0, true, "walk"],
+		["holds its cell", {}, 1, true, "hold"],
+		["Keeper asks for a guard", {}, 1, true, "keeper"],
+		["enemy", {"faction": "enemy", "actor_type": "enemy"}, 1, true, ""],
+		["switch off", {}, 1, true, "off"],
+	]
+	var cells: Array = [{"col": 1, "row": 0}, {"col": 0, "row": 1}, {"col": 1, "row": 1}]
+	var weights: Dictionary = {}
+	for calling: String in ["uncalled", "okofor", "onyamesu", "okomfo", "aduro"]:
+		weights[calling] = {"melee_attack": 0.0, "actor.guard": 500.0}
+	for case_value: Variant in cases:
+		var actor: Dictionary = _actor()
+		actor.merge(case_value[1] as Dictionary, true)
+		var foe_faction: String = "echo" if str(actor["faction"]) == "enemy" else "enemy"
+		var foes: Array = []
+		for index: int in range(maxi(1, int(case_value[2]))):
+			var foe: Dictionary = _enemy("enemy.%d" % index, cells[index] if int(case_value[2]) > 0 else {"col": 3, "row": 0})
+			foe["faction"] = foe_faction
+			foes.append(foe)
+		var extra: String = str(case_value[4])
+		var context: Dictionary = {"actor": actor, "all_actors": foes, "t": 1, "judgment": 0.3}
+		if extra in ["careful", "bold"]:
+			context["directive"] = {"intent_weights": {"survival_bias": 0.4 if extra == "careful" else 0.1}}
+		if extra == "keeper":
+			context["guidance"] = {"action_type": "actor.guard"}
+		var goals: Array = []
+		var options: Array = []
+		if extra == "hold":
+			var hold: Dictionary = _goal("hold", "holder", {"col": 0, "row": 0}, "", "actor.guard")
+			goals = [hold]
+			options = [_option(hold, "direct", {"col": 0, "row": 0}, [], 0, 1.0)]
+		if extra == "walk":
+			var step: Dictionary = {"col": 1, "row": 0}
+			foes[0]["grid_pos"] = {"col": 3, "row": 0}
+			var walk: Dictionary = _goal("protect", "holder", step, "", "actor.guard")
+			goals = [walk]
+			options = [_option(walk, "direct", step, [step], 1, 1.0)]
+		var cfg: Dictionary = {"guard_reason": {} if extra == "off" else rule, "intent_weights_by_calling_origin": weights}
+		var result: Dictionary = BehaviorArbiter.new(cfg, movement_cfg).select_movement_intent(
+			context, _movement_context(actor, foes), ProfileContract.build(4, [], true, "echo", {}), goals, options)
+		if not bool(result["valid"]):
+			return _fail("%s: %s" % [case_value[0], str(result)])
+		var got: String = str(((result["intent"] as Dictionary)["planned_action"] as Dictionary)["type"])
+		if (got == "actor.guard") != bool(case_value[3]):
+			return _fail("%s: guard offered expected %s, chose %s" % [case_value[0], case_value[3], got])
+	return _pass()
+
+
+static func _t_guard_reason_config() -> Dictionary:
+	var config := ConfigService.new()
+	config.load_balance()
+	var rule: Dictionary = (config._balance["data"]["actor"] as Dictionary).get("guard_reason", {})
+	if not ConfigValidator.validate_guard_reason(rule).is_empty():
+		return _fail("data/balance.json block is not valid: %s" % str(ConfigValidator.validate_guard_reason(rule)))
+	for bad: Array in [["enemies", 0], ["health_below", 1.5]]:
+		var copy: Dictionary = rule.duplicate(true)
+		(copy["by_calling"]["okofor"] as Dictionary)[bad[0]] = bad[1]
+		if ConfigValidator.validate_guard_reason(copy).is_empty():
+			return _fail("%s = %s must not be valid" % bad)
+	var missing: Dictionary = rule.duplicate(true)
+	missing.erase("default")
+	if ConfigValidator.validate_guard_reason(missing).is_empty():
+		return _fail("a block without default must not be valid")
 	return _pass()
 
 

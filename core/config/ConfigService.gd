@@ -57,6 +57,9 @@ func load_balance(logger: StructuredLogger= null, t: int = -1, path: String = PA
 		if actor_v is Dictionary and (actor_v as Dictionary).has(switch_key) \
 				and not ConfigValidator.validate_actor_switch(switch_key, (actor_v as Dictionary)[switch_key], logger, t).is_empty():
 			return false
+	if actor_v is Dictionary and (actor_v as Dictionary).has("guard_reason") \
+			and not ConfigValidator.validate_guard_reason((actor_v as Dictionary)["guard_reason"], logger, t).is_empty():
+		return false
 	var combat_v: Variant = bal_data.get("combat", {})
 	var growth_v: Variant = (combat_v as Dictionary).get("realm_growth", null) if combat_v is Dictionary else null
 	if growth_v != null and not ConfigValidator.validate_realm_growth(growth_v, logger, t).is_empty():

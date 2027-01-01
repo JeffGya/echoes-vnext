@@ -275,6 +275,35 @@ static func validate_actor_switch(key: String, value: Variant, logger: Structure
 	return out
 
 
+# data.actor.guard_reason (BehaviorArbiter). Optional: absent = off.
+static func validate_guard_reason(block: Variant, logger: StructuredLogger = null, t: int = -1) -> Array:
+	var out: Array = []
+	if not block is Dictionary:
+		out.append("actor.guard_reason is not a Dictionary")
+	else:
+		var cfg: Dictionary = block
+		for key: String in ["directive_survival_bias", "directive_health_add"]:
+			if not _is_finite_num(cfg.get(key, null)) or float(cfg[key]) < 0.0:
+				out.append("guard_reason.%s is missing or not a number of 0 or more" % key)
+		var rows: Dictionary = {}
+		if cfg.get("by_calling", null) is Dictionary:
+			rows = (cfg["by_calling"] as Dictionary).duplicate()
+		else:
+			out.append("guard_reason.by_calling is missing or not a Dictionary")
+		rows["default"] = cfg.get("default", null)
+		for name: Variant in rows:
+			var row: Variant = rows[name]
+			if not row is Dictionary or not _is_whole((row as Dictionary).get("enemies", null)) \
+					or int((row as Dictionary)["enemies"]) < 1 \
+					or not _is_finite_num((row as Dictionary).get("health_below", null)) \
+					or float((row as Dictionary)["health_below"]) < 0.0 or float((row as Dictionary)["health_below"]) > 1.0:
+				out.append("guard_reason row %s needs enemies of 1 or more and health_below from 0 to 1" % str(name))
+	if logger != null:
+		for problem: Variant in out:
+			logger.info(t, "config.actor.invalid", str(problem), {})
+	return out
+
+
 # data.combat.realm_growth (RealmGrowthRules). Returns one problem per broken rule; [] = valid.
 # ConfigService.load_balance refuses a balance file whose block is present and invalid.
 const GROWTH_POSITIONS := 10

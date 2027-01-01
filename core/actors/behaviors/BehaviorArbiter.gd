@@ -153,6 +153,7 @@ const _DEFAULTS := {
 	"fear_passive_actions":  ["actor.idle", "actor.guard"],
 	"walk_before_stand":     false,
 	"protect_ally_offered":  true,
+	"guard_reason":          {},
 	"threat_threshold":      0.50,  # 0.50 = ally must be below 50% HP to qualify as threatened
 	"guard_range":           1,     # enemy must be adjacent for guard to be a candidate (melee-only MVP)
 	# V2-PROG-006: expression-band-based scoring defaults
@@ -604,27 +605,81 @@ func _walks_before_standing(
 	candidates: Array,
 	origin: Dictionary
 ) -> bool:
-	if not bool(_cfg_get("walk_before_stand")) or not EmotionStatusLean.is_echo(actor):
+	if not bool(_cfg_get("walk_before_stand")) or not _may_limit_choices(actor, context, goals, origin, "actor.idle"):
 		return false
 	var low_row: Dictionary = (_cfg_get("situational_muls") as Dictionary).get("own_hp_low", {}) as Dictionary
 	if float(board_summary.get("hp_ratio", 1.0)) < float(low_row.get("threshold", 0.35)):
+		return false
+	return candidates.any(func(candidate: Dictionary) -> bool:
+		return bool(candidate.get("_movement_route", false)) \
+			and str((candidate["_movement_goal"] as Dictionary)["purpose"]) == "engage" \
+			and not (candidate["_movement_path"] as Array).is_empty())
+
+
+## True when a rule may take a choice away from `actor`: a real Echo with fear below the first
+## fear step (morale does not count), and no purpose for that choice. A purpose is a goal that
+## keeps the Echo where it is (hold an object, the shrine or the relic, protect, block), or the
+## Keeper asking for `choice` or to hold.
+func _may_limit_choices(
+	actor: Dictionary, context: Dictionary, goals: Array, origin: Dictionary, choice: String
+) -> bool:
+	if not EmotionStatusLean.is_echo(actor):
 		return false
 	if maxi(int(actor.get("fear", 0)), int(actor.get("fear_base", 0))) >= EmotionService.FIRST_FEAR_STEP:
 		return false
 	if bool(context.get("anchor_attacks", false)):
 		return false
 	var request: Dictionary = context.get("guidance", {}) as Dictionary
-	if str(request.get("action_type", "")) == "actor.idle" or str(request.get("purpose", "")) == "hold":
+	if str(request.get("action_type", "")) == choice or str(request.get("purpose", "")) == "hold":
 		return false
 	for goal_value: Variant in goals:
 		var goal: Dictionary = goal_value as Dictionary
 		if str(goal["purpose"]) in ["hold", "protect", "intercept", "cut_off"] \
 				and (goal["destination_region"] as Array).has(origin):
 			return false
+	return true
+
+
+## True when `actor` must not choose to guard (data.actor.guard_reason): it can strike this turn,
+## fewer enemies than its Calling's number can be struck from its cell, and its health is not below
+## its Calling's limit. A careful Directive raises that limit.
+func _guards_without_reason(
+	actor: Dictionary,
+	context: Dictionary,
+	board_summary: Dictionary,
+	directive: Dictionary,
+	goals: Array,
+	candidates: Array,
+	all_actors: Array,
+	origin: Dictionary
+) -> bool:
+	var cfg: Dictionary = _cfg_get("guard_reason") as Dictionary
+	if cfg.is_empty() or not _may_limit_choices(actor, context, goals, origin, "actor.guard"):
+		return false
+	var rule: Dictionary = (cfg["by_calling"] as Dictionary).get(
+		CallingService.effective_calling(actor), cfg["default"]) as Dictionary
+	var limit: float = float(rule["health_below"])
+	var weights: Dictionary = directive.get("intent_weights", {}) as Dictionary
+	if float(weights.get("survival_bias", 0.0)) >= float(cfg["directive_survival_bias"]):
+		limit += float(cfg["directive_health_add"])
+	if float(board_summary.get("hp_ratio", 1.0)) < limit:
+		return false
+	var positions: Dictionary = {}
+	var beside: int = 0
+	for other_value: Variant in all_actors:
+		var other: Dictionary = other_value as Dictionary
+		positions[str(other.get("id", ""))] = other.get("grid_pos", {})
+		if str(other.get("faction", "")) == "enemy" and not bool(other.get("is_dead", false)) \
+				and ReachAuthority.in_reach(origin, other.get("grid_pos", {}), "melee_attack"):
+			beside += 1
+	if beside >= int(rule["enemies"]):
+		return false
 	return candidates.any(func(candidate: Dictionary) -> bool:
-		return bool(candidate.get("_movement_route", false)) \
-			and str((candidate["_movement_goal"] as Dictionary)["purpose"]) == "engage" \
-			and not (candidate["_movement_path"] as Array).is_empty())
+		var plan: Dictionary = candidate["_movement_plan"] as Dictionary
+		var path: Array = candidate["_movement_path"] as Array
+		return str(plan["type"]) in ["melee_attack", "actor.press"] \
+			and ReachAuthority.in_reach(origin if path.is_empty() else path.back(),
+				positions.get(str(plan["target_id"]), {}), str(plan["type"])))
 
 
 ## The Keeper's suggestion, and this Echo's answer to it (V2-COMBAT-003).
@@ -856,6 +911,10 @@ func select_movement_intent(
 		candidates.assign(candidates.filter(func(candidate: Dictionary) -> bool:
 			return str((candidate["_movement_plan"] as Dictionary)["type"]) != "actor.idle" \
 				or not (candidate["_movement_path"] as Array).is_empty()))
+	# A healthy, unafraid Echo that can strike guards only with a reason.
+	if _guards_without_reason(actor, context, board_summary, directive, goals, candidates, all_actors, movement_context["origin"] as Dictionary):
+		candidates.assign(candidates.filter(func(candidate: Dictionary) -> bool:
+			return str((candidate["_movement_plan"] as Dictionary)["type"]) != "actor.guard"))
 	var spatial_cfg: Dictionary = _movement_cfg["spatial_utility"] as Dictionary
 	var pull: Array = [1.0, 1.0]
 	var lean_cfg: Dictionary = _felt_section("lean") if EmotionStatusLean.is_echo(actor) else {}

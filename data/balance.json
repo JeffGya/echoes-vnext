@@ -833,6 +833,17 @@
 			"afraid_curve_exponent": 2.5,
 			"walk_before_stand": true,
 			"protect_ally_offered": false,
+			"guard_reason": {
+				"_comment": "A real Echo with fear below 45 that can strike this turn is offered guard only with a reason: at least `enemies` enemies it can strike from its cell, or health below `health_below`. by_calling reads the chosen Calling, else the birth value; `default` covers the others. A Directive with survival_bias of at least directive_survival_bias raises the health limit by directive_health_add. Remove the block to switch the rule off.",
+				"directive_survival_bias": 0.3,
+				"directive_health_add": 0.15,
+				"default": { "enemies": 3, "health_below": 0.35 },
+				"by_calling": {
+					"okofor": { "enemies": 2, "health_below": 0.5 },
+					"onyamesu": { "enemies": 2, "health_below": 0.6 },
+					"okomfo": { "enemies": 3, "health_below": 0.5 }
+				}
+			},
 			"fear_passive_actions": [
 				"actor.idle",
 				"actor.guard"
