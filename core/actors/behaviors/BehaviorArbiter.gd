@@ -580,6 +580,16 @@ func select_intent(context: Dictionary) -> Dictionary:
 	return winner
 
 
+static func _is_protect_out_of_reach(candidate: Dictionary, all_actors: Array, origin: Dictionary) -> bool:
+	var plan: Dictionary = candidate["_movement_plan"] as Dictionary
+	if str(plan["type"]) != "protect_ally" or not (candidate["_movement_path"] as Array).is_empty():
+		return false
+	var ally_id: String = str(plan["target_id"])
+	return all_actors.any(func(other: Variant) -> bool:
+		return str((other as Dictionary).get("id", "")) == ally_id \
+			and not ReachAuthority.in_reach(origin, (other as Dictionary).get("grid_pos", {}), "protect_ally"))
+
+
 ## True when `actor` must not choose to stand (data.actor.walk_before_stand): a real Echo, not
 ## low on health, with fear below the first fear step (morale does not count), with a walk to an enemy. Standing stays
 ## when it has a purpose: a goal keeps the Echo where it is (hold an object, the shrine or the
@@ -828,6 +838,11 @@ func select_movement_intent(
 		"vow_lean":         0.0 if active_vow.is_empty() else -1.0,
 		"cfg":              _cfg_get("movement_style_weights") as Dictionary,
 	}
+
+	# An Echo that does not move cannot protect an ally that is out of reach: the
+	# activation would turn that choice into a lost turn, so it is not offered.
+	candidates.assign(candidates.filter(func(candidate: Dictionary) -> bool:
+		return not _is_protect_out_of_reach(candidate, all_actors, movement_context["origin"] as Dictionary)))
 
 	var stop_short_vetoes: Array = StopShortContextService.screen(
 		candidates, actor, all_actors, context, movement_context, options,

@@ -34,6 +34,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("movement_arbiter/purifier_authority", _t_purifier_authority)
 	runner.register_test("movement_arbiter/unmatched_payload_policy", _t_unmatched_payload_policy)
 	runner.register_test("movement_arbiter/mirrored_intent", _t_mirrored_intent)
+	runner.register_test("movement_arbiter/protect_needs_the_ally_in_reach", _t_protect_needs_the_ally_in_reach)
 	runner.register_test("movement_arbiter/healthy_echo_walks_before_standing", _t_healthy_echo_walks_before_standing)
 	runner.register_test("movement_arbiter/truncated_option_keeps_planned_primary", _t_truncated_option_keeps_planned_primary)
 	runner.register_test("movement_arbiter/commitment_tracks_distance_and_capacity", _t_commitment_tracks_distance_and_capacity)
@@ -685,6 +686,28 @@ static func _t_mirrored_intent() -> Dictionary:
 	var right_path: Array = (right_result["intent"] as Dictionary)["path"]
 	if right_path != _mirror_path(left_path, 5):
 		return _fail("Selected intent did not mirror covariantly: %s / %s" % [left_path, right_path])
+	return _pass()
+
+
+static func _t_protect_needs_the_ally_in_reach() -> Dictionary:
+	# [ally cell, expected planned action of an Echo that stands at (0,0)]
+	var cases: Array = [
+		[{"col": 0, "row": 1}, "protect_ally"],
+		[{"col": 1, "row": 1}, "protect_ally"],
+		[{"col": 4, "row": 2}, "melee_attack"],
+	]
+	for case_value: Variant in cases:
+		var fixture: Dictionary = _fixture("engage", "baseline", "enemy.a", "melee_attack")
+		var ally: Dictionary = _ally()
+		ally["grid_pos"] = case_value[0]
+		_add_visible_actor(fixture, ally, "friendly")
+		fixture["actor_cfg"] = {"intent_weights_by_calling_origin": {"uncalled": {"melee_attack": 0.0, "protect_ally": 500.0}}}
+		var result: Dictionary = _select(fixture)
+		if not bool(result["valid"]):
+			return _fail("%s: %s" % [case_value[0], str(result)])
+		var got: String = str(((result["intent"] as Dictionary)["planned_action"] as Dictionary)["type"])
+		if got != str(case_value[1]):
+			return _fail("Ally at %s: expected %s, got %s" % [case_value[0], case_value[1], got])
 	return _pass()
 
 
