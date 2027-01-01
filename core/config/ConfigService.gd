@@ -53,7 +53,7 @@ func load_balance(logger: StructuredLogger= null, t: int = -1, path: String = PA
 	if birth_v != null and not ConfigValidator.validate_birth_stats(birth_v, logger, t).is_empty():
 		return false
 	var actor_v: Variant = bal_data.get("actor", {})
-	for switch_key: String in ["walk_before_stand", "protect_ally_offered"]:
+	for switch_key: String in ["walk_before_stand", "protect_ally_offered", "move_up"]:
 		if actor_v is Dictionary and (actor_v as Dictionary).has(switch_key) \
 				and not ConfigValidator.validate_actor_switch(switch_key, (actor_v as Dictionary)[switch_key], logger, t).is_empty():
 			return false

@@ -34,6 +34,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("movement_arbiter/purifier_authority", _t_purifier_authority)
 	runner.register_test("movement_arbiter/unmatched_payload_policy", _t_unmatched_payload_policy)
 	runner.register_test("movement_arbiter/mirrored_intent", _t_mirrored_intent)
+	runner.register_test("movement_arbiter/move_up_replaces_standing", _t_move_up_replaces_standing)
 	runner.register_test("movement_arbiter/guard_needs_a_reason", _t_guard_needs_a_reason)
 	runner.register_test("movement_arbiter/guard_reason_config", _t_guard_reason_config)
 	runner.register_test("movement_arbiter/protect_ally_offered_switch", _t_protect_ally_offered_switch)
@@ -761,6 +762,57 @@ static func _t_guard_needs_a_reason() -> Dictionary:
 		var got: String = str(((result["intent"] as Dictionary)["planned_action"] as Dictionary)["type"])
 		if (got == "actor.guard") != bool(case_value[3]):
 			return _fail("%s: guard offered expected %s, chose %s" % [case_value[0], case_value[3], got])
+	return _pass()
+
+
+## The walk up has little progress and another walk toward the enemy has much, so the walk up wins
+## only when the rule removes the other choices.
+static func _t_move_up_replaces_standing() -> Dictionary:
+	var config := ConfigService.new()
+	config.load_balance()
+	var movement_cfg: Dictionary = config._balance["data"]["combat"]["movement"] as Dictionary
+	# [name, actor changes, extra, takes the walk up]
+	var cases: Array = [
+		["healthy Echo", {}, "", true],
+		["hurt Echo", {"current_hp": 20}, "", false],
+		["afraid Echo", {"fear": 45}, "", false],
+		["Echo that holds its cell", {}, "hold", false],
+		["Keeper asks for a guard", {}, "keeper", false],
+		["enemy", {"faction": "enemy", "actor_type": "enemy", "fear": 45, "current_hp": 20}, "", true],
+		["enemy that holds its cell", {"faction": "enemy", "actor_type": "enemy"}, "hold", false],
+	]
+	for case_value: Variant in cases:
+		var actor: Dictionary = _actor()
+		actor.merge(case_value[1] as Dictionary, true)
+		var foe: Dictionary = _enemy("enemy.0", {"col": 5, "row": 0})
+		foe["faction"] = "echo" if str(actor["faction"]) == "enemy" else "enemy"
+		var up: Dictionary = {"col": 1, "row": 0}
+		var side: Dictionary = {"col": 0, "row": 1}
+		var walk_up: Dictionary = _goal("engage", "vanguard", up, "enemy.0", "melee_attack")
+		var other: Dictionary = _goal("engage", "breaker", side, "enemy.0", "melee_attack")
+		var goals: Array = [walk_up, other]
+		var options: Array = [
+			_option(walk_up, "direct", up, [up], 1, 0.1), _option(other, "direct", side, [side], 1, 1.0)]
+		var extra: String = str(case_value[2])
+		var context: Dictionary = {"actor": actor, "all_actors": [foe], "t": 1, "judgment": 0.3}
+		if extra == "keeper":
+			context["guidance"] = {"action_type": "actor.guard"}
+		if extra == "hold":
+			var hold: Dictionary = _goal("hold", "holder", {"col": 0, "row": 0}, "", "actor.guard")
+			goals.append(hold)
+			options.append(_option(hold, "direct", {"col": 0, "row": 0}, [], 0, 1.0))
+		goals.sort_custom(Callable(CombatPressureService, "_final_goal_before"))
+		var ordered: Array = []
+		for goal: Dictionary in goals:
+			ordered.append_array(options.filter(func(option: Dictionary) -> bool: return option["goal_id"] == goal["goal_id"]))
+		var result: Dictionary = BehaviorArbiter.new({}, movement_cfg).select_movement_intent(
+			context, _movement_context(actor, [foe]), ProfileContract.build(4, [], true, str(actor["faction"]), {}), goals, ordered)
+		if not bool(result["valid"]):
+			return _fail("%s: %s" % [case_value[0], str(result)])
+		var intent: Dictionary = result["intent"]
+		var took: bool = str(intent.get("goal_id", "")) == str(walk_up["goal_id"])
+		if took != bool(case_value[3]):
+			return _fail("%s: walk up expected %s: %s" % [case_value[0], case_value[3], str(intent)])
 	return _pass()
 
 

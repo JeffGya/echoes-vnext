@@ -69,6 +69,8 @@ const CFG_LAST_STAND := "last_stand"
 ## caller is unaffected.
 ## Set in `pressure_cfg` by the live context when data.actor.protect_ally_offered is false.
 const CFG_PROTECT_ALLY_OFF := "protect_ally_off"
+## The goal role that only the walk up behind the front has.
+const MOVE_UP_ROLE := "vanguard"
 
 
 static func build_goals(
@@ -299,21 +301,10 @@ static func _duty_anchor(context: Dictionary, pressure: Dictionary) -> Dictionar
 ## counts as ground for the distance, but not for the walk: the mover goes up to the fighter in its way and
 ## never takes a detour. A detour step loses distance, and the next round takes it back.
 static func _queue_region(context: Dictionary) -> Array:
-	var ground: Dictionary = (context["authoritative_walkable"] as Dictionary).duplicate()
-	for actor: Variant in context["perceived_actors"] as Array:
-		if bool((actor as Dictionary)["is_structure"]):
-			ground.erase(V.canonical_cell_key((actor as Dictionary)["position"] as Dictionary))
+	var field: Dictionary = _front_steps(context)
+	var ground: Dictionary = field["ground"]
+	var steps: Dictionary = field["steps"]
 	var bounds: Dictionary = context["bounds"] as Dictionary
-	var fronts: Dictionary = {}
-	for hostile: Variant in _hostiles(context):
-		var center: Dictionary = (hostile as Dictionary)["position"] as Dictionary
-		for col: int in range(int(center["col"]) - 1, int(center["col"]) + 2):
-			for row: int in range(int(center["row"]) - 1, int(center["row"]) + 2):
-				var cell: Dictionary = {"col": col, "row": row}
-				if cell != center and ground.has(V.canonical_cell_key(cell)):
-					fronts[V.canonical_cell_key(cell)] = cell
-	var steps: Dictionary = {}
-	_flood(fronts.values(), ground, bounds, steps)
 	var origin: Dictionary = context["origin"] as Dictionary
 	for key: Variant in context["occupancy"] as Dictionary:
 		ground.erase(key)
@@ -331,6 +322,87 @@ static func _queue_region(context: Dictionary) -> Array:
 			best = nearer.values()
 		layer = nearer
 	return _canonical_cells(best)
+
+
+## The walking distance from each cell to the nearest cell next to an enemy, as if no fighter stood
+## in the way (a structure does). "ground" = the walkable cells without the structures.
+static func _front_steps(context: Dictionary) -> Dictionary:
+	var ground: Dictionary = (context["authoritative_walkable"] as Dictionary).duplicate()
+	for actor: Variant in context["perceived_actors"] as Array:
+		if bool((actor as Dictionary)["is_structure"]):
+			ground.erase(V.canonical_cell_key((actor as Dictionary)["position"] as Dictionary))
+	var bounds: Dictionary = context["bounds"] as Dictionary
+	var fronts: Dictionary = {}
+	for hostile: Variant in _hostiles(context):
+		var center: Dictionary = (hostile as Dictionary)["position"] as Dictionary
+		for col: int in range(int(center["col"]) - 1, int(center["col"]) + 2):
+			for row: int in range(int(center["row"]) - 1, int(center["row"]) + 2):
+				var cell: Dictionary = {"col": col, "row": row}
+				if cell != center and ground.has(V.canonical_cell_key(cell)):
+					fronts[V.canonical_cell_key(cell)] = cell
+	var steps: Dictionary = {}
+	_flood(fronts.values(), ground, bounds, steps)
+	return {"ground": ground, "steps": steps}
+
+
+## Move up behind the front: the goal to the free cell nearest to an enemy, for a mover whose own
+## side or other fighters close every way to a cell next to an enemy. {} when a way is open (also when
+## the mover can strike now: its own cell is then next to an enemy), or when
+## no free cell within `max_steps` is nearer than the mover's own. "Nearer" is measured over the
+## ground only, so a mover never walks to and fro. Ties: fewer steps, then the cell key. It does not
+## end next to a spirit that is being led.
+static func move_up_goal(context: Dictionary, max_steps: int) -> Dictionary:
+	var hostiles: Array = _hostiles(context)
+	if hostiles.is_empty() or max_steps < 1:
+		return {}
+	var open: Dictionary = _open_cells(context, {})
+	if hostiles.any(func(hostile: Variant) -> bool:
+			return _reaches(_adjacent_region(context, (hostile as Dictionary)["position"] as Dictionary, true), open)):
+		return {}
+	var field: Dictionary = _front_steps(context)
+	var steps: Dictionary = field["steps"]
+	var origin: Dictionary = context["origin"] as Dictionary
+	var origin_key: String = V.canonical_cell_key(origin)
+	if not steps.has(origin_key):
+		return {}
+	var free: Dictionary = (field["ground"] as Dictionary).duplicate()
+	for key: Variant in context["occupancy"] as Dictionary:
+		free.erase(key)
+	free[origin_key] = true
+	var pressure: Dictionary = context["objective_pressure"] as Dictionary
+	var led: Dictionary = {}
+	if bool(pressure["escort_started"]) and str(pressure["factual_role"]) != "spirit":
+		led = _actor_by_id(context, str(pressure["spirit_id"]))
+	var bounds: Dictionary = context["bounds"] as Dictionary
+	var walked: Dictionary = {origin_key: 0}
+	var layer: Array = [origin]
+	var best: Array = [int(steps[origin_key]), 0, "", {}]
+	for walk: int in range(1, max_steps + 1):
+		var next_layer: Array = []
+		for cell: Variant in layer:
+			for next: Variant in StageTerrain.legal_neighbors(cell as Dictionary, free, bounds):
+				var key: String = V.canonical_cell_key(next as Dictionary)
+				if walked.has(key):
+					continue
+				walked[key] = walk
+				next_layer.append(next)
+				if not steps.has(key) or (not led.is_empty() \
+						and _is_adjacent(next as Dictionary, led["position"] as Dictionary)):
+					continue
+				var entry: Array = [int(steps[key]), walk, key, next]
+				if entry[0] < best[0] or entry[0] == best[0] and not (best[3] as Dictionary).is_empty() \
+						and (entry[1] < best[1] or entry[1] == best[1] and key < str(best[2])):
+					best = entry
+		layer = next_layer
+	if (best[3] as Dictionary).is_empty():
+		return {}
+	var nearest: Array = hostiles.map(func(hostile: Variant) -> Array:
+		return [_chebyshev(best[3], (hostile as Dictionary)["position"] as Dictionary), str((hostile as Dictionary)["id"])])
+	var candidates: Array = []
+	_add_goal(candidates, BUCKET_TACTICAL, context, pressure, "engage", MOVE_UP_ROLE, [best[3]], HIGH, [nearest.min()[1]])
+	if candidates.is_empty() or not bool(_validate_candidates(candidates, origin)["valid"]):
+		return {}
+	return candidates[0]["goal"]
 
 
 ## {"anchor", "radius"}: the cells a party mover must stay in to keep its duty, or {}.

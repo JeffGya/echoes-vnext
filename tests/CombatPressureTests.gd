@@ -45,6 +45,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("movement/pressure/attack_now_leaves_only_for_duty", Callable(CombatPressureTests, "_t_attack_now_leaves_only_for_duty"))
 	runner.register_test("movement/pressure/protect_line_goals", Callable(CombatPressureTests, "_t_protect_line_goals"))
 	runner.register_test("movement/pressure/protect_enemy_strikes_object", Callable(CombatPressureTests, "_t_protect_enemy_strikes_object"))
+	runner.register_test("movement/pressure/move_up", Callable(CombatPressureTests, "_t_move_up"))
 	runner.register_test("movement/pressure/protect_ally_left_out", Callable(CombatPressureTests, "_t_protect_ally_left_out"))
 	runner.register_test("movement/pressure/protect_chase_carrier", Callable(CombatPressureTests, "_t_protect_chase_carrier"))
 	runner.register_test("movement/pressure/recover_holder_no_way_no_leash", Callable(CombatPressureTests, "_t_recover_holder_no_way_no_leash"))
@@ -824,6 +825,59 @@ static func _t_protect_ally_left_out() -> Dictionary:
 			return _fail("no guard in place of protect_ally: %s" % str(new_goal))
 	if protects == 0 or not stays:
 		return _fail("fixture has no protect_ally goal that may stay: %s" % str(before))
+	return _pass()
+
+
+## A passage along row 2, the mover at col 0, an enemy at col 5 and friends that close the way.
+static func _t_move_up() -> Dictionary:
+	var passage: Array = ["0,2", "1,2", "2,2", "3,2", "4,2", "5,2"]
+	var wide: Array = passage + ["0,3", "1,3", "2,3", "3,3", "4,3", "5,3"]
+	# [name, cells, mover col, friends, steps, led spirit cell or {}, expected cell or ""]
+	var cases: Array = [
+		["closed way", passage, 0, ["3,2"], 3, {}, "2,2"],
+		["walking range", passage, 0, ["3,2"], 1, {}, "1,2"],
+		["through free cells only", passage, 0, ["2,2"], 5, {}, "1,2"],
+		["open way", passage, 0, [], 3, {}, ""],
+		["no nearer cell", passage, 2, ["3,2"], 3, {}, ""],
+		["can strike", passage, 4, ["1,2"], 3, {}, ""],
+		["led spirit", passage + ["3,1"], 0, ["4,2"], 3, {"col": 3, "row": 1}, "1,2"],
+		["tie by cell", wide, 0, ["3,2", "3,3"], 2, {}, "2,2"],
+		["no enemy ahead without fighters", ["0,2", "1,2", "2,2", "5,2"], 0, ["2,2"], 3, {}, ""],
+	]
+	for case_value: Variant in cases:
+		var spirit_cell: Dictionary = case_value[5]
+		var context: Dictionary = _context("guide_spirit" if not spirit_cell.is_empty() else "combat", "party")
+		var cells: Dictionary = {}
+		for key: String in case_value[1]:
+			cells[key] = true
+		context["authoritative_walkable"] = cells
+		context["perceived_planning_cells"] = cells.duplicate()
+		context["origin"] = {"col": int(case_value[2]), "row": 2}
+		var occupancy: Dictionary = context["occupancy"]
+		occupancy.clear()
+		_actor_ref(context, "echo.mover")["position"] = context["origin"]
+		_actor_ref(context, "enemy.1")["position"] = {"col": 5, "row": 2}
+		occupancy["%d,2" % int(case_value[2])] = "echo.mover"
+		occupancy["5,2"] = "enemy.1"
+		(context["perceived_actors"] as Array).assign((context["perceived_actors"] as Array).filter(
+			func(actor: Dictionary) -> bool: return str(actor["id"]) != "objective.relic"))
+		var index: int = 0
+		for key: String in case_value[3]:
+			var friend_id: String = "echo.friend%d" % index
+			var at: PackedStringArray = key.split(",")
+			(context["perceived_actors"] as Array).append(_actor(friend_id, {"col": int(at[0]), "row": int(at[1])}, "echo"))
+			(context["relationships"] as Dictionary)[friend_id] = "friendly"
+			occupancy[key] = friend_id
+			index += 1
+		if not spirit_cell.is_empty():
+			(context["objective_pressure"] as Dictionary)["escort_started"] = true
+			_actor_ref(context, "guide.spirit")["position"] = spirit_cell
+			occupancy["3,1"] = "guide.spirit"
+		var goal: Dictionary = Service.move_up_goal(context, int(case_value[4]))
+		var got: String = "" if goal.is_empty() else "%d,%d" % [
+			int(goal["destination_region"][0]["col"]), int(goal["destination_region"][0]["row"])]
+		if got != str(case_value[6]):
+			return _fail("%s: expected '%s', got '%s'" % [case_value[0], case_value[6], got])
 	return _pass()
 
 

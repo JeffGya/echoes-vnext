@@ -20,6 +20,7 @@ const OptionService = preload("res://core/movement/MovementOptionService.gd")
 
 
 static func register(runner: CoreTestRunner) -> void:
+	runner.register_test("live_movement_style/move_up_switch", Callable(LiveMovementStyleTests, "_t_move_up_switch"))
 	runner.register_test("live_movement_style/live_path_publishes_many_route_shapes", _t_many_route_shapes)
 	runner.register_test("live_movement_style/direct_option_spatial_terms_unchanged", _t_direct_option_terms_unchanged)
 	runner.register_test("live_movement_style/distinct_styles_reachable_live", _t_distinct_styles_reachable)
@@ -317,8 +318,25 @@ static func _destinations(fixture: Dictionary) -> Array:
 	return cells
 
 
+## data.actor.move_up: a friend closes the passage, so the Echo gets the walk up behind it.
+static func _t_move_up_switch() -> Dictionary:
+	for on: bool in [true, false]:
+		var bdata: Dictionary = BehaviorCharacterizationTests._real_bdata()
+		if not bool((bdata["actor"] as Dictionary).get("move_up", false)):
+			return {"ok": false, "error": "data/balance.json must switch move_up on"}
+		var mover: Dictionary = BehaviorCharacterizationTests._echo_actor("echo.mover", 0, 0)
+		var friend: Dictionary = BehaviorCharacterizationTests._echo_actor("echo.friend", 4, 0)
+		var enemy: Dictionary = BehaviorCharacterizationTests._enemy_actor("enemy.1", 8, 0)
+		var fixture: Dictionary = _build(mover, [friend, enemy], [".........."], EncounterResolutionModes.COMBAT, on)
+		var walks: Array = ((fixture["prepared"] as Dictionary)["options"] as Array).filter(
+			func(option: Dictionary) -> bool: return str(option["goal_id"]).get_slice(".", 3) == "vanguard")
+		if walks.is_empty() == on:
+			return {"ok": false, "error": "move_up %s: %s" % [on, (fixture["prepared"] as Dictionary)["options"]]}
+	return {"ok": true}
+
+
 ## `rows`: the board, "." = ground. Empty = a full board of 10 x 10.
-static func _build(mover: Dictionary, others: Array, rows: Array = [], mode: String = EncounterResolutionModes.COMBAT) -> Dictionary:
+static func _build(mover: Dictionary, others: Array, rows: Array = [], mode: String = EncounterResolutionModes.COMBAT, move_up: bool = true) -> Dictionary:
 	var ectx := EncounterContext.new()
 	ectx.actors = [mover] + others
 	ectx.resolution_mode = mode
@@ -331,7 +349,8 @@ static func _build(mover: Dictionary, others: Array, rows: Array = [], mode: Str
 	var logger := StructuredLogger.new()
 	logger.set_level("off")
 
-	var bdata: Dictionary = BehaviorCharacterizationTests._real_bdata()
+	var bdata: Dictionary = BehaviorCharacterizationTests._real_bdata().duplicate(true)
+	(bdata["actor"] as Dictionary)["move_up"] = move_up
 	var board_cfg: Dictionary = {
 		"board_cols": 10, "board_rows": 10,
 		"walkable": BehaviorCharacterizationTests._full_walkable(10, 10),

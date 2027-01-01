@@ -48,6 +48,7 @@ const ReachAuthority = preload("res://core/movement/CombatActivationService.gd")
 const GuidanceContributionScript = preload("res://core/actors/behaviors/GuidanceContribution.gd")
 const MovementStyleServiceScript = preload("res://core/actors/behaviors/MovementStyleService.gd")
 const BoardAssessmentServiceScript = preload("res://core/actors/behaviors/BoardAssessmentService.gd")
+const CombatPressureServiceScript := preload("res://core/movement/CombatPressureService.gd")
 const ActionCandidateGeneratorScript = preload("res://core/actors/behaviors/ActionCandidateGenerator.gd")
 
 ## ROUTE-shape validation order (mirrors MovementOptionService.STYLE_ORDER / OptionContract.STYLES).
@@ -607,8 +608,7 @@ func _walks_before_standing(
 ) -> bool:
 	if not bool(_cfg_get("walk_before_stand")) or not _may_limit_choices(actor, context, goals, origin, "actor.idle"):
 		return false
-	var low_row: Dictionary = (_cfg_get("situational_muls") as Dictionary).get("own_hp_low", {}) as Dictionary
-	if float(board_summary.get("hp_ratio", 1.0)) < float(low_row.get("threshold", 0.35)):
+	if not _is_healthy(board_summary):
 		return false
 	return candidates.any(func(candidate: Dictionary) -> bool:
 		return bool(candidate.get("_movement_route", false)) \
@@ -632,12 +632,55 @@ func _may_limit_choices(
 	var request: Dictionary = context.get("guidance", {}) as Dictionary
 	if str(request.get("action_type", "")) == choice or str(request.get("purpose", "")) == "hold":
 		return false
-	for goal_value: Variant in goals:
-		var goal: Dictionary = goal_value as Dictionary
-		if str(goal["purpose"]) in ["hold", "protect", "intercept", "cut_off"] \
-				and (goal["destination_region"] as Array).has(origin):
-			return false
-	return true
+	return not _keeps_its_cell(goals, origin)
+
+
+## True when the health of the actor is not below the "own_hp_low" limit.
+func _is_healthy(board_summary: Dictionary) -> bool:
+	var low_row: Dictionary = (_cfg_get("situational_muls") as Dictionary).get("own_hp_low", {}) as Dictionary
+	return float(board_summary.get("hp_ratio", 1.0)) >= float(low_row.get("threshold", 0.35))
+
+
+## Move up behind the front: when the walk of CombatPressureService.move_up_goal is open to the actor, it does
+## not stand idle and takes no other walk toward an enemy. An Echo takes it only when healthy and under the
+## exceptions of walk_before_stand. Otherwise the walk is removed and the other choices stay. An enemy
+## takes it unless a goal of its own cell keeps it there.
+func _apply_move_up(
+	actor: Dictionary,
+	context: Dictionary,
+	board_summary: Dictionary,
+	goals: Array,
+	candidates: Array,
+	origin: Dictionary
+) -> void:
+	var is_walk := func(candidate: Dictionary) -> bool:
+		return bool(candidate.get("_movement_route", false)) \
+			and str((candidate["_movement_goal"] as Dictionary)["goal_id"]).get_slice(".", 3) == CombatPressureServiceScript.MOVE_UP_ROLE \
+			and str((candidate["_movement_goal"] as Dictionary)["purpose"]) == "engage"
+	if not candidates.any(is_walk):
+		return
+	var takes: bool = not _keeps_its_cell(goals, origin)
+	if takes and str(actor.get("faction", "")) == "echo":
+		takes = _is_healthy(board_summary) and _may_limit_choices(actor, context, goals, origin, "actor.idle") \
+			and str((context.get("guidance", {}) as Dictionary).get("action_type", "")) != "actor.guard"
+	if not takes:
+		candidates.assign(candidates.filter(func(candidate: Dictionary) -> bool: return not is_walk.call(candidate)))
+		return
+	candidates.assign(candidates.filter(func(candidate: Dictionary) -> bool:
+		if is_walk.call(candidate):
+			return true
+		if (candidate["_movement_path"] as Array).is_empty():
+			return str((candidate["_movement_plan"] as Dictionary)["type"]) != "actor.idle"
+		# Another walk toward a closed-off enemy stops at a fighter: the walk up replaces it.
+		return not bool(candidate.get("_movement_route", false)) \
+			or str((candidate["_movement_goal"] as Dictionary)["purpose"]) != "engage"))
+
+
+## True when a goal keeps the mover on its own cell: hold, protect, intercept or block.
+static func _keeps_its_cell(goals: Array, origin: Dictionary) -> bool:
+	return goals.any(func(goal: Dictionary) -> bool:
+		return str(goal["purpose"]) in ["hold", "protect", "intercept", "cut_off"] \
+			and (goal["destination_region"] as Array).has(origin))
 
 
 ## True when `actor` must not choose to guard (data.actor.guard_reason): it can strike this turn,
@@ -915,6 +958,7 @@ func select_movement_intent(
 	if _guards_without_reason(actor, context, board_summary, directive, goals, candidates, all_actors, movement_context["origin"] as Dictionary):
 		candidates.assign(candidates.filter(func(candidate: Dictionary) -> bool:
 			return str((candidate["_movement_plan"] as Dictionary)["type"]) != "actor.guard"))
+	_apply_move_up(actor, context, board_summary, goals, candidates, movement_context["origin"] as Dictionary)
 	var spatial_cfg: Dictionary = _movement_cfg["spatial_utility"] as Dictionary
 	var pull: Array = [1.0, 1.0]
 	var lean_cfg: Dictionary = _felt_section("lean") if EmotionStatusLean.is_echo(actor) else {}

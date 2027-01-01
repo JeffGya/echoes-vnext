@@ -260,6 +260,24 @@ func prepare_live_movement_context(
 					options.append_array(all_options.filter(func(option: Dictionary) -> bool:
 						return str(option["goal_id"]) == str(goal["goal_id"])))
 				break
+	# Move up behind the front (data.actor.move_up). BehaviorArbiter decides who takes the walk.
+	if not is_quarry and bool((bdata.get("actor", {}) as Dictionary).get("move_up", false)) \
+			and bool(goals_result.get("may_wait", false)):
+		var move_up: Dictionary = CombatPressureServiceScript.move_up_goal(movement_context, int(profile["capacity"]))
+		if not move_up.is_empty():
+			var walk: Array = _movement_live_options(movement_context, profile, [move_up], t).filter(
+				func(option: Dictionary) -> bool: return option["destination"] == (move_up["destination_region"] as Array)[0])
+			if not walk.is_empty():
+				goals = goals + [move_up]
+				goals.sort_custom(Callable(CombatPressureServiceScript, "_final_goal_before"))
+				var at: int = options.size()
+				for index: int in range(goals.find(move_up) + 1, goals.size()):
+					var first: Array = options.filter(func(option: Dictionary) -> bool:
+						return option["goal_id"] == (goals[index] as Dictionary)["goal_id"])
+					if not first.is_empty():
+						at = options.find(first[0])
+						break
+				options = options.slice(0, at) + walk + options.slice(at)
 	# V2-COMBAT-002 Slice 6E: gate the movement-aware layer on GOALS, not options.
 	# An empty option set only means no destination region was routable this activation
 	# (boxed in by allies, objective behind a wall, capacity 0 after truncation). The
