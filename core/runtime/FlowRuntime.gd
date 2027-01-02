@@ -1814,8 +1814,11 @@ func _end_round(t: int) -> void:
 	# countdown resets the streak each round, so it cannot start there: the fight ends by its own clock.
 	# A lone Echo that keeps walking makes every board new, so its quiet rounds have their own count.
 	var _ls_streak: int = int(ectx.stalemate_cfg.get("last_stand_streak", 0))
-	var _ls_quiet: int = maxi(int(combat_state["no_progress_streak"]),
-		CombatState.record_lone_echo(combat_state, ectx.actors, _np_damage_this_round))
+	# Normal fights only: ENDURE is won by waiting, so its lone Echo is not sent forward.
+	var _ls_quiet: int = int(combat_state["no_progress_streak"])
+	if ectx.resolution_mode == EncounterResolutionModes.COMBAT:
+		_ls_quiet = maxi(_ls_quiet,
+			CombatState.record_lone_echo(combat_state, ectx.actors, _np_damage_this_round))
 	if _np_damage_this_round:
 		combat_state["last_stand"] = false
 	elif _ls_streak > 0 and not bool(combat_state.get("last_stand", false)) \

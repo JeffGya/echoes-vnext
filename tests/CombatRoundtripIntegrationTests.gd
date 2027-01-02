@@ -124,6 +124,7 @@ static func register(runner) -> void:
 	runner.register_test("combat_roundtrip/forced_retreat_grants_nothing", func(): return test_forced_retreat_grants_nothing())
 	runner.register_test("combat_roundtrip/last_stand_brings_hurt_fighters_together", func(): return test_last_stand_brings_hurt_fighters_together())
 	runner.register_test("combat_roundtrip/lone_walking_echo_makes_a_last_stand", func(): return test_lone_walking_echo_makes_a_last_stand())
+	runner.register_test("combat_roundtrip/lone_echo_in_endure_keeps_waiting", func(): return test_lone_echo_in_endure_keeps_waiting())
 	runner.register_test("combat_roundtrip/damage_ends_the_last_stand", func(): return test_damage_ends_the_last_stand())
 	runner.register_test("combat_roundtrip/last_stand_key_0_keeps_the_standoff", func(): return test_last_stand_key_0_keeps_the_standoff())
 	runner.register_test("combat_roundtrip/a_refusing_echo_can_still_stand_off", func(): return test_a_refusing_echo_can_still_stand_off())
@@ -698,6 +699,26 @@ static func test_lone_walking_echo_makes_a_last_stand() -> Dictionary:
 		).any(func(c: Dictionary) -> bool: return c["action_type"] == "actor.retreat")
 		if offered == stand:
 			return { "ok": false, "error": "last stand %s: retreat offered %s" % [stand, offered] }
+	return { "ok": true }
+
+
+## ENDURE is won by waiting: a lone Echo gets no last stand there.
+static func test_lone_echo_in_endure_keeps_waiting() -> Dictionary:
+	var env: Dictionary = _setup_last_stand("last_stand_a", 3)
+	if env.is_empty():
+		return { "ok": false, "error": "setup failed" }
+	var ectx: EncounterContext = env["ectx"]
+	ectx.resolution_mode = EncounterResolutionModes.ENDURE
+	ectx.objective_params = {"duration_turns": 10}
+	_allow_zero_damage(env["runtime"])
+	for i in range(2):
+		ectx.actors[i]["stats"]["atk"] = 0
+		ectx.actors[i]["stats"]["def"] = 999
+	env["runtime"].dispatch({ "type": "combat.init" })
+	for round_n: int in range(1, 6):
+		_drive_no_progress_rounds(env["runtime"], ectx, 1)
+		if bool(ectx.combat_state.get("combat_over", false)) or bool(ectx.combat_state["last_stand"]):
+			return { "ok": false, "error": "round %d: %s" % [round_n, ectx.combat_state] }
 	return { "ok": true }
 
 
