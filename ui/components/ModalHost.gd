@@ -130,10 +130,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			viewport.set_input_as_handled()
 
 func _on_gui_focus_changed(control: Control) -> void:
-	if not has_active_modal():
+	if not has_active_modal() or _is_valid_modal_focus(control):
 		return
-	if not _is_valid_modal_focus(control):
-		_focus_first_control(_active_modal)
+	# A text field outside the modal (the debug menu) grabs the focus again while the engine is still
+	# giving it the focus. Taking it back inside that call recurses until the game ends.
+	if control is LineEdit or control is TextEdit:
+		_contain_focus.call_deferred()
+		return
+	_focus_first_control(_active_modal)
 
 func _on_modal_action_requested(action: Dictionary) -> void:
 	action_requested.emit(action)

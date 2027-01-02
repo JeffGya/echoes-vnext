@@ -45,6 +45,7 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("foundation_ui/app_root_layers_and_full_rect_host", Callable(FoundationUITests, "_t_app_root_layers_and_full_rect_host"))
 	runner.register_test("foundation_ui/app_root_layout_forwarding_contract", Callable(FoundationUITests, "_t_app_root_layout_forwarding_contract"))
 	runner.register_test("foundation_ui/modal_host_one_active_contract", Callable(FoundationUITests, "_t_modal_host_one_active_contract"))
+	runner.register_test("foundation_ui/modal_keeps_focus_from_a_text_field", Callable(FoundationUITests, "_t_modal_keeps_focus_from_a_text_field"))
 	runner.register_test("foundation_ui/modal_dismissal_notifies_owner_once", Callable(FoundationUITests, "_t_modal_dismissal_notifies_owner_once"))
 	runner.register_test("foundation_ui/modal_host_backdrop_and_trap_contract", Callable(FoundationUITests, "_t_modal_host_backdrop_and_trap_contract"))
 	runner.register_test("foundation_ui/keeper_intro_body_text_uses_the_width", _t_keeper_intro_body_text_uses_the_width)
@@ -589,6 +590,25 @@ static func _t_app_root_layout_forwarding_contract() -> Dictionary:
 		return { "ok": false, "error": "Layout change emitted an action unexpectedly" }
 	root.free()
 	return { "ok": true }
+
+# A text field outside an open card takes the focus (the debug menu). Before the repair the card and
+# the field took it from each other until the game ended.
+static func _t_modal_keeps_focus_from_a_text_field() -> Dictionary:
+	var fixture := _make_in_tree_modal_host_fixture()
+	var viewport := fixture.get("viewport") as SubViewport
+	var host := fixture.get("host") as Control
+	if viewport == null or host == null or not host.call("present_modal_for_id", &"card", TestModalFixtureScene, {}):
+		_free_modal_host_fixture(fixture)
+		return { "ok": false, "error": "Failed to present the fixture card" }
+	var field := LineEdit.new()
+	viewport.add_child(field)
+	var first := viewport.gui_get_focus_owner()
+	field.edit()
+	host.call("_contain_focus")  # the deferred step of the next frame
+	var ok: bool = viewport.gui_get_focus_owner() == first
+	_free_modal_host_fixture(fixture)
+	return { "ok": ok, "error": "" if ok else "The card did not get its focus back" }
+
 
 static func _t_modal_host_one_active_contract() -> Dictionary:
 	var fixture := _make_in_tree_modal_host_fixture()
