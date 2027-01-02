@@ -123,6 +123,7 @@ static func register(runner) -> void:
 	runner.register_test("combat_roundtrip/no_progress_stalemate_ends_as_forced_retreat", func(): return test_no_progress_stalemate_ends_as_forced_retreat())
 	runner.register_test("combat_roundtrip/forced_retreat_grants_nothing", func(): return test_forced_retreat_grants_nothing())
 	runner.register_test("combat_roundtrip/last_stand_brings_hurt_fighters_together", func(): return test_last_stand_brings_hurt_fighters_together())
+	runner.register_test("combat_roundtrip/lone_walking_echo_makes_a_last_stand", func(): return test_lone_walking_echo_makes_a_last_stand())
 	runner.register_test("combat_roundtrip/damage_ends_the_last_stand", func(): return test_damage_ends_the_last_stand())
 	runner.register_test("combat_roundtrip/last_stand_key_0_keeps_the_standoff", func(): return test_last_stand_key_0_keeps_the_standoff())
 	runner.register_test("combat_roundtrip/a_refusing_echo_can_still_stand_off", func(): return test_a_refusing_echo_can_still_stand_off())
@@ -655,6 +656,48 @@ static func test_last_stand_brings_hurt_fighters_together() -> Dictionary:
 	for cond: String in ["own_hp_low", "own_hp_critical", "last_echo_standing"]:
 		if (summary["active_conditions"] as Array).has(cond):
 			return { "ok": false, "error": "%s still counts in a last stand" % cond }
+	return { "ok": true }
+
+
+## The two walk toward each other, so every board is new. Still, a lone Echo makes its last stand
+## after 3 rounds without damage. It gets no retreat then.
+static func test_lone_walking_echo_makes_a_last_stand() -> Dictionary:
+	var env: Dictionary = _setup_last_stand("last_stand_a", 3)
+	if env.is_empty() or int(env["apart"]) < 8:
+		return { "ok": false, "error": "setup failed or the board is too small: %s" % str(env.get("apart", -1)) }
+	var ectx: EncounterContext = env["ectx"]
+	# No damage at all, so only the count decides.
+	_allow_zero_damage(env["runtime"])
+	for i in range(2):
+		ectx.actors[i]["stats"]["atk"] = 0
+		ectx.actors[i]["stats"]["def"] = 999
+	env["runtime"].dispatch({ "type": "combat.init" })
+	for round_n: int in range(1, 4):
+		_drive_no_progress_rounds(env["runtime"], ectx, 1)
+		if bool(ectx.combat_state["last_stand"]) != (round_n == 3):
+			return { "ok": false, "error": "round %d: last stand is %s" % [round_n, ectx.combat_state["last_stand"]] }
+	if int(ectx.combat_state["no_progress_streak"]) >= 3:
+		return { "ok": false, "error": "the boards were not new, so this proves nothing" }
+
+	var ally := {"id": "b", "faction": "echo", "kind": "ally", "current_hp": 10}
+	var echo := {"id": "a", "faction": "echo", "current_hp": 10}
+	var second := {"id": "c", "faction": "echo", "current_hp": 10}
+	var state := {}
+	for case_value: Array in [[[echo, ally], false, 1], [[echo, ally], false, 2], [[echo], true, 0],
+			[[echo], false, 1], [[echo, second], false, 0]]:
+		var quiet: int = CombatState.record_lone_echo(state, case_value[0], case_value[1])
+		if quiet != int(case_value[2]):
+			return { "ok": false, "error": "expected %s quiet rounds, got %d" % [str(case_value[2]), quiet] }
+
+	var hurt := {"id": "a", "faction": "echo", "actor_type": "echo", "calling_origin": "okofor",
+		"current_hp": 5, "stats": {"max_hp": 100}, "grid_pos": {"col": 0, "row": 0}}
+	for stand: bool in [false, true]:
+		var offered: bool = ActionCandidateGenerator.generate_candidates(
+			hurt, [hurt], {"last_stand": stand}, "forming", {"retreat_threshold": 0.35}, {}, 1, 0.5, {},
+			{"intent_weights_by_calling_origin": {}, "default_intent_weight": {}}
+		).any(func(c: Dictionary) -> bool: return c["action_type"] == "actor.retreat")
+		if offered == stand:
+			return { "ok": false, "error": "last stand %s: retreat offered %s" % [stand, offered] }
 	return { "ok": true }
 
 

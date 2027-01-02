@@ -137,7 +137,8 @@ static func generate_candidates(
 	if actor_type == "echo" \
 			and (expression_band == "forming" or expression_band == "grounded" or expression_band == "whole"):
 		var retreat_threshold: Variant = calling_behavior.get("retreat_threshold", null)
-		if retreat_threshold != null and calling_origin != "aduro":
+		# No retreat during a last stand.
+		if retreat_threshold != null and calling_origin != "aduro" and not bool(context.get("last_stand", false)):
 			var hp_r: float = ActorService.health_ratio(actor)
 			# threat_read — a Whole leader in range reads the threat for its allies, so
 			# they hold on longer before retreat enters the pool.

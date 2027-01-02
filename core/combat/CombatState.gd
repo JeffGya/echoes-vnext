@@ -403,6 +403,17 @@ static func check_end_condition(actors: Array, objective: String,
 ## EVERY VALUE MUST BE FLAT (int/String). Godot compares nested Arrays and Dictionaries inside a
 ## Dictionary by REFERENCE, so a nested container here would read as "changed" every round and
 ## silently disable the detector.
+## Rounds without damage while exactly one Echo of the party stands (allies and spirits do not
+## count). Damage sets it back to 0. It feeds the last stand only, never the forced retreat.
+static func record_lone_echo(combat_state: Dictionary, actors: Array, damaged: bool) -> int:
+	var standing: int = actors.filter(func(actor: Dictionary) -> bool:
+		return EmotionStatusLean.is_echo(actor) and not bool(actor.get("is_dead", false)) \
+			and int(actor.get("current_hp", 0)) > 0).size()
+	var quiet: int = 0 if damaged or standing != 1 else int(combat_state.get("lone_quiet_rounds", 0)) + 1
+	combat_state["lone_quiet_rounds"] = quiet
+	return quiet
+
+
 static func get_progress_watch(actors: Array, objective: String, combat_state: Dictionary) -> Dictionary:
 	var watch: Dictionary = {
 		"protect_counter":       int(combat_state.get("protect_counter", 0)),

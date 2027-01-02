@@ -1812,11 +1812,14 @@ func _end_round(t: int) -> void:
 
 	# Last stand. It stays until damage: the first step to a new cell resets the streak. In ENDURE the
 	# countdown resets the streak each round, so it cannot start there: the fight ends by its own clock.
+	# A lone Echo that keeps walking makes every board new, so its quiet rounds have their own count.
 	var _ls_streak: int = int(ectx.stalemate_cfg.get("last_stand_streak", 0))
+	var _ls_quiet: int = maxi(int(combat_state["no_progress_streak"]),
+		CombatState.record_lone_echo(combat_state, ectx.actors, _np_damage_this_round))
 	if _np_damage_this_round:
 		combat_state["last_stand"] = false
 	elif _ls_streak > 0 and not bool(combat_state.get("last_stand", false)) \
-			and int(combat_state["no_progress_streak"]) >= _ls_streak \
+			and _ls_quiet >= _ls_streak \
 			and (ectx.resolution_mode == EncounterResolutionModes.COMBAT
 				or ectx.resolution_mode == EncounterResolutionModes.ENDURE):
 		combat_state["last_stand"] = true
