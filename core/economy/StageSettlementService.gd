@@ -261,9 +261,10 @@ func _plan(realm_model: Dictionary, stage_ref: Dictionary, stage_index: int,
 
 	return {
 		"base":           int(packs["scaled_ase"]),
-		"realm_scale":    RewardCalc.realm_scale(flow_ctx.realm_id,
-			ConfigService.get_realm_order(config_service), reward_cfg, log, t),
-		"replay_factor":  RewardCalc.replay_factor(int(realm_model.get("run_count", 0)), reward_cfg, log, t),
+		"realm_scale":    RewardCalc.realm_scale(RealmService.played_position(flow_ctx.realm_id, flow_ctx.save_data),
+			reward_cfg, log, t),
+		"replay_factor":  RewardCalc.replay_factor(int(realm_model.get("run_count", 0)), reward_cfg, log, t,
+			RealmService.replay_mode(realm_model), ConfigService.get_replay_harder_factor(config_service)),
 		"ekwan_base":     int(packs["scaled_ekwan"]),
 		"counts":         RewardCalc.objective_counts(objectives, reward_cfg),
 		"echo_home":      _echo_home(realm_model, reward_cfg, log, t),
@@ -700,8 +701,10 @@ func _award_stage_clear_xp(realm_model: Dictionary, stage_index: int, t: int) ->
 	var realm_complete_now := stage_index >= stage_count - 1
 
 	# XP tuning: realm XP multiplier from campaign position (run_index).
+	var balance_data: Dictionary = config_service.get_balance().get("data", {}) if config_service != null else {}
+	var replay_cfg: Dictionary = balance_data.get("replay", {})
 	var realm_xp_mult := ProgressionService.get_realm_xp_multiplier(
-		flow_ctx.realm_id, flow_ctx.save_data, prog_cfg
+		flow_ctx.realm_id, flow_ctx.save_data, prog_cfg, float(replay_cfg.get("storyweight_factor", 1.0))
 	)
 
 	return ProgressionService.award_post_combat_xp(
@@ -714,5 +717,7 @@ func _award_stage_clear_xp(realm_model: Dictionary, stage_index: int, t: int) ->
 		logger,
 		t,
 		realm_xp_mult,
-		true
+		true,
+		StoryweightRules.place_standing(realm_model, flow_ctx.save_data.get("realms", {}), stage_index, balance_data),
+		replay_cfg
 	)

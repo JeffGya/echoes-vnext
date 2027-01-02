@@ -14,7 +14,7 @@ static func crystallize_threads(
 	cfg: Dictionary,    # data.threads block from balance.json
 	t: int,
 	logger
-) -> Array:
+, as_it_was_count: int = 1) -> Array:
 	var realms_v: Variant = save_data.get("realms", {})
 	var realms: Dictionary = realms_v if realms_v is Dictionary else {}
 	var realm_v: Variant = realms.get(realm_id, {})
@@ -44,6 +44,8 @@ static func crystallize_threads(
 	# Virtue and quality tier still come from the run; only the count is pinned.
 	if RealmService.is_prologue_run(realm_id):
 		thread_count = RealmService.PROLOGUE_THREAD_COUNT
+	elif RealmService.replay_mode(realm) == RealmService.REPLAY_AS_IT_WAS:
+		thread_count = as_it_was_count
 
 	var quality_tiers_v: Variant = cfg.get("quality_tiers", {})
 	var quality_tiers: Dictionary = quality_tiers_v if quality_tiers_v is Dictionary else {}

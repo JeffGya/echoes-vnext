@@ -456,10 +456,11 @@ static func build_round_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 			}
 			# UI-004: compute retreat fields from ectx.actors.
 			var raw_actors_for_retreat: Array = ectx.actors if ectx != null else []
-			retreat_eligible = RetreatService.can_attempt(raw_actors_for_retreat)
 			retreat_ase_cost = RetreatService.get_ase_cost(flow_ctx.config_service)
 			retreat_affordable = int(flow_ctx.save_data.get("economy", {}).get("ase", 0)) >= retreat_ase_cost
-			if not RetreatService.chance_tier(raw_actors_for_retreat, flow_ctx.config_service).is_empty():
+			retreat_eligible = not RetreatService.chance_tier(raw_actors_for_retreat, flow_ctx.config_service,
+				flow_ctx.realm_id).is_empty()
+			if retreat_eligible:
 				actions["cta.retreat"] = {
 					"type":     "encounter.retreat",
 					"slot":     "cta.retreat",

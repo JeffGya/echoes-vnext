@@ -64,7 +64,9 @@ static func award_post_combat_xp(
 	logger,
 	t: int,
 	realm_xp_multiplier: float = 1.0,
-	skip_kill_xp: bool = false
+	skip_kill_xp: bool = false,
+	place_standing: float = -1.0,
+	replay_cfg: Dictionary = {}
 ) -> Array:
 	var xp_events: Array = []
 
@@ -121,7 +123,8 @@ static func award_post_combat_xp(
 		# XP from realm completion (victory + final stage) — scaled by realm_xp_multiplier.
 		var realm_xp: int = roundi(float(realm_bonus) * realm_xp_multiplier) if (victory and realm_completed) else 0
 
-		var raw_xp: int = kill_xp + clear_xp + realm_xp
+		var raw_xp: int = roundi(float(kill_xp + clear_xp + realm_xp)
+			* StoryweightRules.place_share(echo_rank, place_standing, replay_cfg))
 		if raw_xp <= 0:
 			continue
 
@@ -272,20 +275,19 @@ static func compute_virtue_multiplier(
 ## realm_id  — FlowContext.realm_id (empty string → 1.0)
 ## save_data — FlowContext.save_data (live ref, not a copy); read-only here
 ## prog_cfg  — data.progression dict from balance.json
-static func get_realm_xp_multiplier(realm_id: String, save_data: Dictionary, prog_cfg: Dictionary) -> float:
+## The factor follows the Realm position that is played. A replay as it was also takes
+## `replay_storyweight_factor` (data.replay.storyweight_factor).
+static func get_realm_xp_multiplier(realm_id: String, save_data: Dictionary, prog_cfg: Dictionary,
+		replay_storyweight_factor: float = 1.0) -> float:
 	if realm_id.is_empty():
 		return 1.0
-	var rate: float = float(prog_cfg.get("realm_xp_multiplier_per_realm", 0.0))
-	if rate <= 0.0:
-		return 1.0
-	var realms_v: Variant = save_data.get("realms", {})
-	if not realms_v is Dictionary:
-		return 1.0
-	var realm_entry_v: Variant = (realms_v as Dictionary).get(realm_id, {})
-	if not realm_entry_v is Dictionary:
-		return 1.0
-	var run_idx: int = int((realm_entry_v as Dictionary).get("run_index", 0))
-	return 1.0 + float(run_idx) * rate
+	var rate: float = maxf(0.0, float(prog_cfg.get("realm_xp_multiplier_per_realm", 0.0)))
+	var position := RealmService.played_position(realm_id, save_data)
+	var factor := 1.0 + float(maxi(0, position - 1)) * rate
+	var model: Dictionary = save_data["realms"][realm_id] if position > 0 else {}
+	if RealmService.replay_mode(model) == RealmService.REPLAY_AS_IT_WAS:
+		factor *= replay_storyweight_factor
+	return factor
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -473,11 +475,12 @@ static func apply_mid_combat_kill_xp(
 	birth_stats_cfg: Dictionary,
 	realm_xp_multiplier: float,
 	logger,
-	t: int
+	t: int,
+	place_share: float = 1.0
 ) -> Dictionary:
 	var kill_bonus: int  = int(prog_cfg.get("xp_kill_bonus", 25))
 	var max_level: int   = int(prog_cfg.get("max_level_per_rank", 5))
-	var kill_xp: int     = roundi(float(kill_bonus) * realm_xp_multiplier)
+	var kill_xp: int     = roundi(float(kill_bonus) * realm_xp_multiplier * place_share)
 	if kill_xp <= 0:
 		return {}
 

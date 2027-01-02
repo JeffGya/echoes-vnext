@@ -1670,6 +1670,7 @@
 				}
 			}
 		},
+		"replay": { "_comment": "Balance core B (point 7, replay by choice). as it was = the Realm position of the first visit; harder = harder_positions above the hardest version completed there. Ase and Ekwan of objectives: rewards.replay_factor (as it was), harder_factor (harder). Storyweight x storyweight_factor as it was, x 1 harder. place_limit (as it was only): an Echo up to place_above_standings above the strength of the place gets place_above_share of its Storyweight, a stronger one none.", "harder_positions": 1, "harder_factor": 0.70, "storyweight_factor": 0.6, "as_it_was_threads": 1, "place_above_standings": 1, "place_above_share": 0.5 },
 		"rewards": {
 			"_comment": "ECONOMY-004: Stage reward payout config. All values tunable without code changes.",
 			"_objective_weights_comment": "Ase per objective type (D-09). A type with no key logs an error and pays 0. boss stays 0 until a boss story exists (D-02).",
@@ -1706,9 +1707,9 @@
 			"echo_home_cap_replay": 5,
 			"pace_full_ratio": 1.1,
 			"pace_zero_ratio": 1.6,
-			"_realm_scale_comment": "V2-ECONOMY-004 D-63: scale on objective Ase and Ekwan = 1 + realm_scale_step x (position in realms.json realm_order - 1). A realm outside realm_order (the prologue) uses 1.0. The stipend is not scaled.",
+			"_realm_scale_comment": "V2-ECONOMY-004 D-63: scale on objective Ase and Ekwan = 1 + realm_scale_step x (Realm position that is played - 1). The opening Realm uses 1.0. The stipend is not scaled.",
 			"realm_scale_step": 0.25,
-			"_replay_factor_comment": "V2-ECONOMY-004 D-54: flat factor on objective Ase and Ekwan when the realm run_count is above 0. Rounded once on the stage sum. The stipend and the rank ignore it.",
+			"_replay_factor_comment": "V2-ECONOMY-004 D-54: flat factor on objective Ase and Ekwan of a replay as it was (run_count above 0); a harder replay uses data.replay.harder_factor. Rounded once on the stage sum. The stipend and the rank ignore it.",
 			"replay_factor": 0.35,
 			"defeat_factor": 0.25,
 			"_rank_points_comment": "V2-ECONOMY-004 D-49: rank score = win + home + pace. home is Echoes alive / Echoes started in the fight; pace is the pace fraction (a no-pace mode gets the full pace points). Ase amounts do not enter the score.",
@@ -2074,6 +2075,7 @@
 				"max_count": 4
 			},
 			"retreat_ase_cost": 10.0,
+			"retreat_chance": { "_comment": "Balance core B (point 7): after the opening Realm. Chance = base_pct + per_speed x (party speed - enemy speed) + per_agility x (party agility - enemy agility), min_pct to max_pct, averages of the living. The opening Realm keeps retreat_agi_tiers and the speed gate.", "base_pct": 50, "per_speed": 6, "per_agility": 1, "min_pct": 35, "max_pct": 95 },
 			"retreat_agi_tiers": [
 				{
 					"min_delta": 10.0,

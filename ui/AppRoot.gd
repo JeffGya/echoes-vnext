@@ -644,6 +644,7 @@ func _run_tests(parts: Array) -> void:
 	ResolveBondUITestsScript.register(runner)
 	BondChoiceBarUITestsScript.register(runner)
 	RetreatTests.register(runner)        # UI-004
+	PathRulesTests.register(runner)      # Balance core B
 	ArchetypeTests.register(runner)      # 9-archetype personality system
 	MaturityExpressionTests.register(runner)  # V2-PROG-006
 	RealmModelTests.register(runner)     # REALM-001

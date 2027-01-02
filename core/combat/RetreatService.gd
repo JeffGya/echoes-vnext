@@ -24,13 +24,31 @@ static func get_ase_cost(config_service: ConfigService) -> int:
 	return int(combat_cfg["retreat_ase_cost"])
 
 
-## The chance tier of the live party against the live enemies, from data.combat.retreat_agi_tiers.
-## The one reader for the snapshot (cta.retreat) and the dispatch handler, so a hand-sent action
-## cannot set its own chance. {} when the party cannot attempt a retreat.
-static func chance_tier(actors: Array, config_service: ConfigService) -> Dictionary:
+## The retreat chance of the live party against the live enemies. The one reader for the snapshot
+## (cta.retreat) and the dispatch handler, so a hand-sent action cannot set its own chance.
+## {} when the party cannot attempt a retreat. The opening Realm and a fight outside a Realm keep the speed
+## gate and data.combat.retreat_agi_tiers; any other Realm uses data.combat.retreat_chance.
+static func chance_tier(actors: Array, config_service: ConfigService, realm_id: String) -> Dictionary:
 	var bal: Dictionary = config_service.get_balance() if config_service != null else {}
-	var tier_cfg: Array = bal.get("data", {}).get("combat", {}).get("retreat_agi_tiers", [])
-	return get_chance_tier(actors, tier_cfg)
+	var combat_cfg: Dictionary = bal.get("data", {}).get("combat", {})
+	if realm_id.is_empty() or RealmService.is_prologue_run(realm_id):
+		return get_chance_tier(actors, combat_cfg.get("retreat_agi_tiers", []))
+	if not combat_cfg.has("retreat_chance"):
+		push_error("RetreatService: data.combat.retreat_chance is missing; no retreat")
+		return {}
+	return open_chance(actors, combat_cfg["retreat_chance"])
+
+
+## { "label": "", "success_pct" } from speed and agility; every party may try. {} without a living side.
+static func open_chance(actors: Array, cfg: Dictionary) -> Dictionary:
+	var echo_actors  := _filter_live_faction(actors, "echo")
+	var enemy_actors := _filter_live_faction(actors, "enemy")
+	if echo_actors.is_empty() or enemy_actors.is_empty():
+		return {}
+	var pct: float = float(cfg["base_pct"]) \
+		+ float(cfg["per_speed"]) * (_avg_stat(echo_actors, "speed") - _avg_stat(enemy_actors, "speed")) \
+		+ float(cfg["per_agility"]) * (_avg_stat(echo_actors, "agi") - _avg_stat(enemy_actors, "agi"))
+	return { "label": "", "success_pct": clampi(roundi(pct), int(cfg["min_pct"]), int(cfg["max_pct"])) }
 
 
 ## Returns true if the echo faction can ATTEMPT a retreat (speed gate).

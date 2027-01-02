@@ -107,21 +107,20 @@ static func encounter_weight(reward_cfg: Dictionary, kind: String,
 	return roundi(cfg_num(table_v if table_v is Dictionary else {}, kind, 0.0, logger, t))
 
 
-## Realm scale on objective Ase and Ekwan (D-63): 1 + step x (position in `realm_order` - 1).
-## A realm outside `realm_order` (the prologue) uses 1.0. The Echoes stipend is never scaled.
-static func realm_scale(realm_id: String, realm_order: Array, reward_cfg: Dictionary,
+## Scale on objective Ase and Ekwan (D-63): follows the Realm position that is played. 1.0 at position 0 and 1.
+static func realm_scale(position: int, reward_cfg: Dictionary,
 		logger: StructuredLogger = null, t: int = 0) -> float:
-	var pos := realm_order.find(realm_id)
-	if pos < 0:
-		return 1.0
-	return 1.0 + cfg_num(reward_cfg, "realm_scale_step", 0.0, logger, t) * float(pos)
+	return 1.0 + cfg_num(reward_cfg, "realm_scale_step", 0.0, logger, t) * float(maxi(0, position - 1))
 
 
-## Replay factor on objective Ase and Ekwan (D-54): flat, 1.0 on a first run (`run_count` 0).
+## Factor on objective Ase and Ekwan of a replay (D-54), 1.0 on a first run (`run_count` 0).
+## As it was: rewards.replay_factor. A harder replay: `harder_factor` (data.replay).
 static func replay_factor(run_count: int, reward_cfg: Dictionary,
-		logger: StructuredLogger = null, t: int = 0) -> float:
+		logger: StructuredLogger = null, t: int = 0, mode: String = "", harder_factor: float = 1.0) -> float:
 	if run_count <= 0:
 		return 1.0
+	if mode == RealmService.REPLAY_HARDER:
+		return harder_factor
 	return cfg_num(reward_cfg, "replay_factor", 1.0, logger, t)
 
 
@@ -179,7 +178,9 @@ static func compute(
 	logger: StructuredLogger = null,
 	t: int = 0,
 	fought_index: int = -1,
-	realm_scale_in: float = 1.0
+	realm_scale_in: float = 1.0,
+	replay_mode: String = "",
+	harder_factor: float = 1.0
 ) -> Dictionary:
 	var base := base_reward(objectives, reward_cfg, logger, t, MODE_COMPLETED_PLUS_FOUGHT, fought_index)
 	# The fought objective is already inside `base`, so it logs there; no second log here.
@@ -190,7 +191,7 @@ static func compute(
 	var zero_ratio := cfg_num(reward_cfg, "pace_zero_ratio", 2.0, logger, t) if is_pace else 2.0
 	var fraction   := PaceService.bonus_fraction(round_ended, par_rounds, full_ratio, zero_ratio)
 
-	var replay := replay_factor(run_count, reward_cfg, logger, t)
+	var replay := replay_factor(run_count, reward_cfg, logger, t, replay_mode, harder_factor)
 
 	# A no-pace mode has no speed to earn, so it takes the full pace points and is not capped.
 	# `rank_without_pace` is the grade with the pace points removed, for the rank-cause note.

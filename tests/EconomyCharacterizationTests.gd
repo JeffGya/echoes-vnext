@@ -45,6 +45,8 @@ const _STAGE_CELLS := {
 }
 # The base row of the stage payout is the Ase after the realm scale and before the replay factor.
 const _REALM_SCALE := { "realm.01": 1.0, "realm.02": 1.25 }
+# The scale follows the Realm position that is played: these fixtures play realm.02 as the second Realm.
+const _PLAYED_POSITION := { "realm.01": 1, "realm.02": 2 }
 
 
 static func register(runner: CoreTestRunner) -> void:
@@ -368,8 +370,7 @@ static func _stage_ctx(cfg: ConfigService, objs: Array, fought_index: int = -1) 
 static func _t_missing_key_logs() -> Dictionary:
 	var mismatches: Array = []
 	var logger := StructuredLogger.new()
-	var order: Array = ["realm.01", "realm.02"]
-	if not is_equal_approx(RewardCalc.realm_scale("realm.02", order, {}, logger, 5), 1.0):
+	if not is_equal_approx(RewardCalc.realm_scale(2, {}, logger, 5), 1.0):
 		mismatches.append("realm_scale with no step is not 1.0")
 	if not is_equal_approx(RewardCalc.replay_factor(1, {}, logger, 5), 1.0):
 		mismatches.append("replay_factor with no key is not 1.0")
@@ -393,7 +394,7 @@ static func _t_missing_key_logs() -> Dictionary:
 			mismatches.append("log line is %s" % str(e))
 	var quiet := StructuredLogger.new()
 	var cfg := _rewards_cfg()
-	RewardCalc.realm_scale("realm.02", order, cfg, quiet, 5)
+	RewardCalc.realm_scale(2, cfg, quiet, 5)
 	RewardCalc.replay_factor(1, cfg, quiet, 5)
 	if not quiet.get_logs().is_empty():
 		mismatches.append("a complete config logged %s" % str(quiet.get_logs()))
@@ -506,25 +507,20 @@ static func _t_unknown_type() -> Dictionary:
 	return { "ok": mismatches.is_empty(), "error": "; ".join(mismatches) }
 
 
-## D-63: scale = 1 + step x (position in realm_order - 1); outside the list it is 1.0. D-54: the
-## replay factor is flat, and 1.0 on a first run. Both read from data.rewards.
+## D-63: scale = 1 + step x (Realm position that is played - 1); 1.0 at position 0. D-54: the replay
+## factor as it was is flat, and 1.0 on a first run. A harder replay takes data.replay.harder_factor.
 static func _t_scale_and_replay() -> Dictionary:
 	var m: Array = []
 	var cfg := _rewards_cfg()
-	var order: Array = ConfigService.get_realm_order(_config())
-	if order != ["realm.01", "realm.02"]:
-		m.append("realm_order is %s, expected [realm.01, realm.02]" % str(order))
-	var by_rule: Array = ["realm.01", "realm.02", "realm.03", "realm.04"]
-	for c in [["realm.01", 1.0], ["realm.02", 1.25], ["realm.03", 1.5], ["realm.04", 1.75]]:
-		var got := RewardCalc.realm_scale(c[0], by_rule, cfg)
+	for c in [[0, 1.0], [1, 1.0], [2, 1.25], [3, 1.5], [10, 3.25]]:
+		var got := RewardCalc.realm_scale(c[0], cfg)
 		if not is_equal_approx(got, c[1]):
-			m.append("%s scale %s, expected %s" % [c[0], str(got), str(c[1])])
-	for outside in ["realm.prologue", "", "realm.09"]:
-		if not is_equal_approx(RewardCalc.realm_scale(outside, by_rule, cfg), 1.0):
-			m.append("'%s' is outside realm_order and must scale 1.0" % outside)
+			m.append("position %d scale %s, expected %s" % [c[0], str(got), str(c[1])])
 	if not is_equal_approx(float(cfg.get("realm_scale_step", 0.0)), 0.25) \
 			or not is_equal_approx(float(cfg.get("replay_factor", 0.0)), 0.35):
 		m.append("data.rewards holds step %s, replay %s" % [str(cfg.get("realm_scale_step")), str(cfg.get("replay_factor"))])
+	if not is_equal_approx(RewardCalc.replay_factor(1, cfg, null, 0, RealmService.REPLAY_HARDER, 0.7), 0.7):
+		m.append("a harder replay must take the harder factor")
 	for run_count in [-1, 0]:
 		if not is_equal_approx(RewardCalc.replay_factor(run_count, cfg), 1.0):
 			m.append("run_count %d must take no factor" % run_count)
@@ -534,8 +530,8 @@ static func _t_scale_and_replay() -> Dictionary:
 	# The step is read from config, not fixed in code.
 	var wide := cfg.duplicate(true)
 	wide["realm_scale_step"] = 0.5
-	if not is_equal_approx(RewardCalc.realm_scale("realm.03", by_rule, wide), 2.0):
-		m.append("realm_scale_step 0.5 must give realm.03 a scale of 2.0")
+	if not is_equal_approx(RewardCalc.realm_scale(3, wide), 2.0):
+		m.append("realm_scale_step 0.5 must give position 3 a scale of 2.0")
 	# The factors of the real stage context.
 	var ctx := _stage_ctx(_config(), [_obj(0, "combat", true)])
 	var f := ActiveStageService.get_payout_factors(ctx, ctx.config_service)
@@ -544,6 +540,7 @@ static func _t_scale_and_replay() -> Dictionary:
 	(ctx.save_data["realms"]["realm.01"] as Dictionary)["run_count"] = 2
 	ctx.realm_id = "realm.02"
 	ctx.save_data["realms"]["realm.02"] = (ctx.save_data["realms"]["realm.01"] as Dictionary).duplicate(true)
+	ctx.save_data["realms"]["realm.02"]["difficulty_position"] = _PLAYED_POSITION["realm.02"]
 	f = ActiveStageService.get_payout_factors(ctx, ctx.config_service)
 	if not is_equal_approx(float(f["realm_scale"]), 1.25) or not is_equal_approx(float(f["replay_factor"]), 0.35):
 		m.append("realm.02 run 2 factors %s" % str(f))
@@ -655,6 +652,7 @@ static func _t_partial_factors() -> Dictionary:
 		var ctx := _stage_ctx(cfg, [_obj(0, "shrine", true), boss.duplicate(true)])
 		var stage_realm: Dictionary = ctx.save_data["realms"]["realm.01"]
 		stage_realm["run_count"] = c[1]
+		stage_realm["difficulty_position"] = _PLAYED_POSITION[c[0]]
 		ctx.save_data["realms"][c[0]] = stage_realm
 		ctx.realm_id = c[0]
 		var gathered := int(StageSettlementService.settle_plan(ctx, cfg)["ase"])
@@ -729,6 +727,7 @@ static func _settle_cell(env: Dictionary, objectives: Array, stage_index: int, r
 		stage["settled_ekwan"] = settled_ekwan
 	realm["run_count"] = run_count
 	realm["run_index"] = 0
+	realm["difficulty_position"] = _PLAYED_POSITION[realm_id]
 	var economy: Dictionary = save_data["economy"]
 	economy["ase"] = 0
 	economy["ekwan"] = 0
@@ -1906,7 +1905,8 @@ static func _carry_ctx(realm_id: String, run_count: int, objs: Array, realm_seed
 		ids.append("e%d" % i)
 	ctx.save_data = { "economy": { "ase": 0, "ekwan": 0 },
 		"sanctum": { "roster": roster, "active_party_ids": ids },
-		"realms": { realm_id: { "run_count": run_count, "seed": realm_seed, "stages": [stage] } } }
+		"realms": { realm_id: { "run_count": run_count, "seed": realm_seed, "stages": [stage],
+			"difficulty_position": _PLAYED_POSITION[realm_id] } } }
 	return ctx
 
 

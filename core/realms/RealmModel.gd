@@ -44,6 +44,10 @@ static func make(
 		"run_index":            run_index,
 		"run_count":            run_count,
 		"difficulty_position":  -1,  # Set by RealmService.get_or_create. Not in REQUIRED_FIELDS: old saves lack it.
+		# The replay keys are not in REQUIRED_FIELDS either. replay_mode: "" on a first run.
+		"replay_mode":          "",
+		"first_position":       -1,
+		"top_position":         -1,  # Hardest position completed before this run.
 		"stages":                    [],  # Populated by RealmService via RealmGenerator after make()
 		"realm_recovery_segments":   [],  # V2-WEAVE-001: Array[{stage_index, quality_tier}]
 	}

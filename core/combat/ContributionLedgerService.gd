@@ -125,6 +125,36 @@ static func new_entry() -> Dictionary:
 	}
 
 
+## A fixed fight pays the Storyweight of each enemy once, also after a lost try. The paid enemies are
+## saved on the path record, by fight. True when this enemy was not paid yet; without a path, always true.
+func _take_first_payment(enemy_id: String) -> bool:
+	var stage := RealmService.selected_stage(flow_ctx)
+	if stage.is_empty() or enemy_id.is_empty():
+		return true
+	var paid: Dictionary = stage.get("paid_kills", {})
+	var ids: Array = paid.get(flow_ctx.encounter_id, [])
+	if ids.has(enemy_id):
+		return false
+	ids.append(enemy_id)
+	paid[flow_ctx.encounter_id] = ids
+	stage["paid_kills"] = paid
+	return true
+
+
+## XP tuning: kill XP applied immediately for mid-combat stat bump.
+func _pay_kill_xp(roster_echo: Dictionary, actor: Dictionary, prog_cfg: Dictionary,
+		birth_stats: Dictionary, t: int) -> void:
+	var balance_data: Dictionary = flow_ctx.config_service.get_balance().get("data", {}) \
+		if flow_ctx.config_service != null else {}
+	var replay_cfg: Dictionary = balance_data.get("replay", {})
+	var place := StoryweightRules.place_standing(RealmService.get_active(flow_ctx),
+		flow_ctx.save_data.get("realms", {}), RealmService.stage_index_from_id(flow_ctx.stage_id), balance_data)
+	ProgressionService.apply_mid_combat_kill_xp(roster_echo, actor, prog_cfg, birth_stats,
+		ProgressionService.get_realm_xp_multiplier(str(flow_ctx.realm_id), flow_ctx.save_data, prog_cfg,
+			float(replay_cfg.get("storyweight_factor", 1.0))),
+		logger, t, StoryweightRules.place_share(int(roster_echo.get("rank", 1)), place, replay_cfg))
+
+
 ## S14b Tier 2: accumulate a support metric onto the acting actor's transient _support_tally
 ## dict (folded into echo_action_logs once per turn by accumulate_turn() below, then erased).
 ## Additive, read-only bookkeeping — never influences a decision. amount == 0 is a no-op.
@@ -196,21 +226,8 @@ func accumulate_turn(
 					alog["kill_count"] += 1
 					# XP tuning: kill XP applied immediately for mid-combat stat bump.
 					var roster_echo: Dictionary = SanctumService.find_roster_echo(flow_ctx.save_data, str(actor.get("id", "")))
-					if not roster_echo.is_empty():
-						ProgressionService.apply_mid_combat_kill_xp(
-							roster_echo, actor, prog_cfg_block, birth_stats_block,
-							# V2-INFRA-003 Phase 6 Slice 6F: was
-							# _progression_controller().get_realm_xp_multiplier() — a
-							# controller-to-controller call that blocked this function from ever
-							# joining a CombatController. Now a static on the progression domain
-							# service. The three arguments are the same values the controller
-							# read for itself: prog_cfg_block IS
-							# config_service.get_balance().data.progression, read once at the top
-							# of this function from the same immutable balance dict.
-							ProgressionService.get_realm_xp_multiplier(
-								str(flow_ctx.realm_id), flow_ctx.save_data, prog_cfg_block
-							), logger, t
-						)
+					if not roster_echo.is_empty() and _take_first_payment(str(last_res.get("target_id", ""))):
+						_pay_kill_xp(roster_echo, actor, prog_cfg_block, birth_stats_block, t)
 			"actor.guard":
 				alog["guard_count"] += 1
 				alog["total_count"] += 1

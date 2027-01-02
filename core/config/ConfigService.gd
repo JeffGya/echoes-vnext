@@ -67,6 +67,11 @@ func load_balance(logger: StructuredLogger= null, t: int = -1, path: String = PA
 	var strength_v: Variant = (combat_v as Dictionary).get("enemy_strength", null) if combat_v is Dictionary else null
 	if strength_v != null and not ConfigValidator.validate_enemy_strength(strength_v, logger, t).is_empty():
 		return false
+	if bal_data.has("replay") and not ConfigValidator.validate_replay(bal_data, logger, t).is_empty():
+		return false
+	var retreat_v: Variant = (combat_v as Dictionary).get("retreat_chance", null) if combat_v is Dictionary else null
+	if retreat_v != null and not ConfigValidator.validate_retreat_chance(retreat_v, logger, t).is_empty():
+		return false
 	var melee_v: Variant = (combat_v as Dictionary).get("melee_damage", null) if combat_v is Dictionary else null
 	if melee_v != null and not ConfigValidator.validate_melee_damage(melee_v, logger, t).is_empty():
 		return false
@@ -724,3 +729,12 @@ static func merge_actor_cfg(actor_data_cfg: Dictionary, maturity_cfg: Dictionary
 		if not merged.has(k):
 			merged[k] = maturity_cfg[k]
 	return merged
+
+
+static func get_replay_harder_factor(config_service: ConfigService) -> float:
+	var replay: Dictionary = config_service.get_balance().get("data", {}).get("replay", {}) \
+		if config_service != null else {}
+	if not replay.has("harder_factor"):
+		push_error("ConfigService: data.replay.harder_factor is missing; a harder replay pays in full")
+		return 1.0
+	return float(replay["harder_factor"])

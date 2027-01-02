@@ -307,9 +307,11 @@ static func get_payout_factors(flow_ctx_arg: FlowContext, config_service_arg: Co
 	var reward_cfg := ConfigService.get_rewards_cfg(config_service_arg)
 	var run_count := int(RealmService.get_active(flow_ctx_arg).get("run_count", 0))
 	return {
-		"realm_scale": RewardCalc.realm_scale(flow_ctx_arg.realm_id,
-			ConfigService.get_realm_order(config_service_arg), reward_cfg, logger, t),
-		"replay_factor": RewardCalc.replay_factor(run_count, reward_cfg, logger, t),
+		"realm_scale": RewardCalc.realm_scale(
+			RealmService.played_position(flow_ctx_arg.realm_id, flow_ctx_arg.save_data), reward_cfg, logger, t),
+		"replay_factor": RewardCalc.replay_factor(run_count, reward_cfg, logger, t,
+			RealmService.replay_mode(RealmService.get_active(flow_ctx_arg)),
+			ConfigService.get_replay_harder_factor(config_service_arg)),
 	}
 
 

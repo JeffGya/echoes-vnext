@@ -210,7 +210,9 @@ static func build_final_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 		flow_ctx.logger,
 		t,
 		flow_ctx.active_encounter_objective_index,
-		float(payout_factors["realm_scale"])
+		float(payout_factors["realm_scale"]),
+		RealmService.replay_mode(realm_model),
+		ConfigService.get_replay_harder_factor(flow_ctx.config_service)
 	)
 	var _pace_mode := bool(reward_data.get("pace_mode", false))
 

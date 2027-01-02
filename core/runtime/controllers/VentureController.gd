@@ -671,7 +671,7 @@ func handle_select_realm(action: Dictionary, t: int, skip_realm_lock: bool = fal
 		logger.info(t, "realm.select.denied", "The Realm is locked", { "realm_id": realm_id })
 		return FlowActionOutcome.handled_outcome()
 	flow_ctx.realm_id = realm_id
-	RealmService.get_or_create(realm_id, flow_ctx, t)  # sets save_request internally
+	RealmService.get_or_create(realm_id, flow_ctx, t, {}, str(action.get("replay_mode", "")))  # sets save_request internally
 	return FlowActionOutcome.transition_outcome(FlowStateIds.STAGE_MAP, "ui.realm_selected")
 
 
@@ -872,7 +872,8 @@ func handle_complete_stage(action: Dictionary, t: int) -> FlowActionOutcome:
 		if not _thread_cfg.is_empty():
 			var _completed_realm_id := flow_ctx.realm_id  # capture BEFORE clearing
 			flow_ctx.last_realm_threads_earned = ThreadService.crystallize_threads(
-				_completed_realm_id, flow_ctx.save_data, _thread_cfg, t, flow_ctx.logger
+				_completed_realm_id, flow_ctx.save_data, _thread_cfg, t, flow_ctx.logger,
+				int(config_service.get_balance().get("data", {}).get("replay", {}).get("as_it_was_threads", 1))
 			)
 			flow_ctx.request_save("thread.crystallize")
 

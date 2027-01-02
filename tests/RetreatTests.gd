@@ -209,6 +209,7 @@ static func _t_excludes_dead_and_structures() -> Dictionary:
 static func force_chance(flow_ctx: FlowContext, pct: int) -> void:
 	var combat_cfg: Dictionary = flow_ctx.config_service._balance["data"]["combat"]
 	combat_cfg["retreat_agi_tiers"] = [{ "min_delta": -9999, "label": "Forced", "success_pct": pct }]
+	combat_cfg["retreat_chance"] = { "base_pct": pct, "per_speed": 0, "per_agility": 0, "min_pct": pct, "max_pct": pct }
 	for a_v in flow_ctx.encounter_ctx.actors:
 		var a: Dictionary = a_v
 		a["speed"] = 100.0 if str(a.get("faction", "")) == "echo" else 1.0

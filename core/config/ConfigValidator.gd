@@ -366,6 +366,43 @@ static func validate_realm_growth(block: Variant, logger: StructuredLogger = nul
 	return out
 
 
+## data.replay and threads.replay_as_it_was_count. Takes the whole data block of balance.json.
+static func validate_replay(data: Dictionary, logger: StructuredLogger = null, t: int = -1) -> Array:
+	var out: Array = []
+	var block: Variant = data.get("replay", null)
+	if not block is Dictionary:
+		out.append("replay is not a Dictionary")
+	else:
+		for key: String in ["harder_positions", "as_it_was_threads"]:
+			if not _is_whole(block.get(key, null)) or float(block[key]) < 1.0:
+				out.append("replay.%s is missing or not a whole number of 1 or more" % key)
+		for key: String in ["harder_factor", "storyweight_factor", "place_above_standings", "place_above_share"]:
+			if not _is_finite_num(block.get(key, null)) or float(block[key]) < 0.0:
+				out.append("replay.%s is missing or not a number of 0 or more" % key)
+		for key: String in ["harder_factor", "storyweight_factor", "place_above_share"]:
+			if _is_finite_num(block.get(key, null)) and float(block[key]) > 1.0:
+				out.append("replay.%s is above 1" % key)
+	for p in out:
+		_fail(logger, t, "balance.replay", p)
+	return out
+
+
+## data.combat.retreat_chance.
+static func validate_retreat_chance(block: Variant, logger: StructuredLogger = null, t: int = -1) -> Array:
+	var out: Array = []
+	if not block is Dictionary:
+		out.append("combat.retreat_chance is not a Dictionary")
+	else:
+		for key: String in ["base_pct", "per_speed", "per_agility", "min_pct", "max_pct"]:
+			if not _is_whole(block.get(key, null)) or float(block[key]) < 0.0 or float(block[key]) > 100.0:
+				out.append("retreat_chance.%s is missing or not a whole number from 0 to 100" % key)
+		if out.is_empty() and int(block["min_pct"]) > int(block["max_pct"]):
+			out.append("retreat_chance.min_pct is above max_pct")
+	for p in out:
+		_fail(logger, t, "balance.combat.retreat_chance", p)
+	return out
+
+
 # One whole number of `lowest` or more per Realm position, none smaller than the one before.
 static func _check_rising_row(name: String, row: Variant, lowest: int, out: Array) -> void:
 	if not (row is Array) or (row as Array).size() != GROWTH_POSITIONS \

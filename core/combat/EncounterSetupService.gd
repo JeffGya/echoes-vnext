@@ -924,16 +924,29 @@ func _enemy_actor_cfg() -> Dictionary:
 	return cfg
 
 
-## The weight of this fight in the number formula. Until step B gives each fight its own weight:
-## the last fight of the last stage is "last", every other one "normal".
+## The weight of this fight in the number formula. A situation that was made with a "weight" name
+## (light, normal, hard, last) keeps it. Without one: the last fight of the last stage is "last", every
+## other one "normal".
 func _fight_weight(growth: Dictionary) -> float:
 	var weights: Dictionary = (growth["cfg"].get("party_enemy_ratio", {}) as Dictionary).get("weights", {})
+	var saved := situation_weight(RealmService.selected_stage(flow_ctx), flow_ctx.encounter_id)
+	if weights.has(saved):
+		return float(weights[saved])
 	var model: Dictionary = RealmService.get_active(flow_ctx)
 	var stage_count: int = int(model.get("stage_count", 1))
 	var boss: int = EnemyForceService.boss_objective_index(model.get("stages", []), stage_count)
 	var is_last: bool = boss >= 0 and int(growth["stage_index"]) == stage_count - 1 \
 		and flow_ctx.active_encounter_objective_index == boss and not is_ambush_fight(flow_ctx)
 	return float(weights.get("last" if is_last else "normal", 1.0))
+
+
+## The saved weight name of the situation that this fight belongs to, or "".
+static func situation_weight(stage: Dictionary, encounter_id: String) -> String:
+	for s_v in (stage.get("explore_map", {}) as Dictionary).get("situations", []):
+		var situation: Dictionary = s_v
+		if encounter_id.ends_with("." + str(situation.get("id", ""))):
+			return str(situation.get("weight", ""))
+	return ""
 
 
 ## Writes ectx.pace_cfg for a pace mode (PaceService.compute_par); leaves it {} otherwise.

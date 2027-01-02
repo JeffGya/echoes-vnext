@@ -23,7 +23,9 @@ const StageExploreModelScript := preload("res://core/realms/StageExploreModel.gd
 # Its one production user is OpeningRealmService, which passes `{"virtue": <starter virtue>}` so
 # the prologue Realm is generated around the fragment the player actually chose — a value that
 # cannot live in realms.json because it differs per campaign.
-static func get_or_create(realm_id: String, ctx: FlowContext, t: int, cfg_overrides: Dictionary = {}) -> Dictionary:
+## `replay_choice` counts only for a completed Realm: REPLAY_HARDER, otherwise it is played as it was.
+static func get_or_create(realm_id: String, ctx: FlowContext, t: int, cfg_overrides: Dictionary = {},
+		replay_choice: String = "") -> Dictionary:
 	# Ensure realms dict exists
 	if not ctx.save_data.has("realms") or typeof(ctx.save_data["realms"]) != TYPE_DICTIONARY:
 		ctx.save_data["realms"] = {}
@@ -93,11 +95,21 @@ static func get_or_create(realm_id: String, ctx: FlowContext, t: int, cfg_overri
 	# Determine run_count (0 for new, old+1 for re-run)
 	var run_count := 0
 	var old_position := -1
+	var first_position := -1
+	var top_position := -1
+	var mode := ""
 	if save_realms.has(realm_id):
 		var old_v: Variant = save_realms[realm_id]
 		var old: Dictionary = old_v if old_v is Dictionary else {}
 		run_count = int(old.get("run_count", 0)) + 1
 		old_position = int(old.get("difficulty_position", -1))
+		if old_position < 0:
+			old_position = compute_position(save_realms, realm_id)
+		first_position = int(old.get("first_position", -1))
+		if first_position < 0:
+			first_position = old_position
+		top_position = maxi(int(old.get("top_position", -1)), old_position)
+		mode = REPLAY_HARDER if replay_choice == REPLAY_HARDER else REPLAY_AS_IT_WAS
 
 	# Derive deterministic realm seed (unique per run_count)
 	var seed_path := seed_namespace + ".run." + str(run_count)
@@ -122,8 +134,16 @@ static func get_or_create(realm_id: String, ctx: FlowContext, t: int, cfg_overri
 		run_count
 	)
 	# Before the model is stored, and never again: the position of a Realm in progress must not move.
-	# A replay keeps the position of the first entry.
-	model["difficulty_position"] = old_position if old_position >= 0 else compute_position(save_realms, realm_id)
+	# As it was: the position of the first visit. Harder: above the hardest version completed here.
+	var position := compute_position(save_realms, realm_id)
+	if mode == REPLAY_AS_IT_WAS:
+		position = first_position
+	elif mode == REPLAY_HARDER:
+		position = mini(MAX_DIFFICULTY_POSITION, top_position + int(_replay_cfg(ctx).get("harder_positions", 0)))
+	model["difficulty_position"] = position
+	model["replay_mode"] = mode
+	model["first_position"] = first_position if first_position >= 0 else position
+	model["top_position"] = top_position
 
 	# Generate deterministic stages and wire them into the model
 	# V2-STAGE-001/002: pass explore_cfg + stages_cfg for map and objective pool config
@@ -424,6 +444,32 @@ static func _count_completed_realms(save_realms: Dictionary, exclude_id: String 
 
 
 const MAX_DIFFICULTY_POSITION := 10
+const REPLAY_AS_IT_WAS := "as_it_was"
+const REPLAY_HARDER := "harder"
+
+
+## "" on a first run. A replay without a saved choice is as it was.
+static func replay_mode(model: Dictionary) -> String:
+	if int(model.get("run_count", 0)) <= 0:
+		return ""
+	return REPLAY_HARDER if str(model.get("replay_mode", "")) == REPLAY_HARDER else REPLAY_AS_IT_WAS
+
+
+## The position of the Realm that the party plays; 0 for the opening Realm and without a Realm.
+static func played_position(realm_id: String, save_data: Dictionary) -> int:
+	var realms_v: Variant = save_data.get("realms", {})
+	if not realms_v is Dictionary:
+		return 0
+	var model_v: Variant = (realms_v as Dictionary).get(realm_id, {})
+	if not model_v is Dictionary or (model_v as Dictionary).is_empty() or is_prologue_run(realm_id):
+		return 0
+	return difficulty_position(model_v, realms_v)
+
+
+static func _replay_cfg(ctx: FlowContext) -> Dictionary:
+	if ctx.config_service == null:
+		return {}
+	return ctx.config_service.get_balance().get("data", {}).get("replay", {})
 
 
 ## The difficulty position of a Realm: 1 to 10 = "your nth Realm", 0 = the opening Realm. It counts the OTHER

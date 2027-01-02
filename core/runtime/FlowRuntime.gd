@@ -1341,7 +1341,8 @@ func _handle_encounter_retreat(_action: Dictionary, t: int) -> void:
 
 	# The price comes from config, never from the action dict: a UI-built action must not set its own price.
 	var ase_cost:    int = RetreatService.get_ase_cost(config_service)
-	var success_pct: int = int(RetreatService.chance_tier(flow_ctx.encounter_ctx.actors, config_service).get("success_pct", 0))
+	var success_pct: int = int(RetreatService.chance_tier(flow_ctx.encounter_ctx.actors, config_service,
+		flow_ctx.realm_id).get("success_pct", 0))
 	var encounter_id: String = flow_ctx.encounter_ctx.encounter_id
 
 	# D-79: a short balance refuses the retreat. Nothing changes; the fight stays at pre-combat.
