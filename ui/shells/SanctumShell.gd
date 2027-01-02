@@ -136,6 +136,7 @@ var _modal_scene_by_id: Dictionary = {
 	&"institution_detail": preload("res://ui/overlays/sanctum/InstitutionDetailModal.tscn"),
 	&"calling_info": preload("res://ui/overlays/sanctum/CallingInfoModal.tscn"),
 	&"inventory.discard": preload("res://ui/overlays/ItemDiscardModal.tscn"),
+	&"realm.replay": preload("res://ui/overlays/realm/EngagementModal.tscn"),
 }
 
 func _ready() -> void:

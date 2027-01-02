@@ -37,6 +37,37 @@ func setup(primary_text: String, secondary_text: String, ids: Array = ["primary"
 		_secondary_id = str(ids[1])
 
 
+## Puts a smaller second line under both titles, in the style of the Echo detail's party action row.
+## Call after setup(). The button text moves into the two labels; the button keeps it as its accessible name.
+func set_subtitles(primary_subtitle: String, secondary_subtitle: String) -> void:
+	_add_two_lines(_primary, primary_subtitle)
+	_add_two_lines(_secondary, secondary_subtitle)
+
+
+func _add_two_lines(button: Button, subtitle: String) -> void:
+	var column := button.get_node_or_null("TwoLines") as VBoxContainer
+	if column == null:
+		column = VBoxContainer.new()
+		column.name = "TwoLines"
+		column.alignment = BoxContainer.ALIGNMENT_CENTER
+		column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_theme_constant_override("separation", 2)
+		button.add_child(column)
+		column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		for variation in [&"SanctumRouteTitle", &"SanctumRouteSubtitle"]:
+			var label := Label.new()
+			label.name = "Title" if variation == &"SanctumRouteTitle" else "Subtitle"
+			label.theme_type_variation = variation
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			column.add_child(label)
+		button.accessibility_name = button.text
+		button.text = ""
+	(column.get_node("Title") as Label).text = button.accessibility_name
+	(column.get_node("Subtitle") as Label).text = subtitle
+	button.accessibility_description = subtitle
+
+
 func set_enabled(enabled: bool) -> void:
 	_primary.disabled = not enabled
 	_secondary.disabled = not enabled

@@ -17,6 +17,20 @@ signal dismiss_requested
 var _enter_action: Dictionary = {}
 var _pass_action: Dictionary = {}
 var _choice_actions: Array = []
+## True while the card asks how to replay a finished Realm. Only then does a press outside or Escape close it.
+var _replay := false
+
+# Balance core B, approved words (approved-texts.md, "Replay panel").
+const REPLAY_AS_IT_WAS_TITLE := "As it was"
+const REPLAY_AS_IT_WAS_SUBTITLE := "1 Thread · Fewer rewards"
+const REPLAY_HARDER_TITLE := "Harder"
+const REPLAY_HARDER_SUBTITLE := "Up to 3 Threads"
+# Two lines need more room than Enter and Pass: shares of the logical screen height.
+const REPLAY_BUTTON_SIZES := {
+	"height_share": 0.1139, "height_floor_px": 72.0, "height_cap_px": 96.0,
+	"primary_width_share": 0.2917, "primary_width_floor_px": 190.0, "primary_width_cap_px": 230.0,
+	"secondary_width_share": 0.2917, "secondary_width_floor_px": 190.0, "secondary_width_cap_px": 230.0,
+}
 
 func _ready() -> void:
 	_buttons.setup("Enter", "Pass", ["enter", "pass"])
@@ -25,6 +39,9 @@ func _ready() -> void:
 	_choice_1.pressed.connect(_on_choice_pressed.bind(1))
 
 func present(payload: Dictionary) -> void:
+	if payload.has("replay_realm_id"):
+		_present_replay(payload)
+		return
 	_apply_layout(payload)
 	var pending: Dictionary = payload.get("pending", {})
 	var engage_action: Dictionary = payload.get("engage_action", {})
@@ -46,6 +63,42 @@ func present(payload: Dictionary) -> void:
 	_populate_choices(pending)
 	_buttons.set_primary_visible(_choice_actions.is_empty())
 	_buttons.set_secondary_visible(not _pass_action.is_empty())
+
+## The same card for a finished Realm: its name and two equal choices, neither chosen at the start.
+func _present_replay(payload: Dictionary) -> void:
+	_replay = true
+	var realm_id := str(payload.get("replay_realm_id", ""))
+	_enter_action = { "type": "flow.select_realm", "realm_id": realm_id, "replay_mode": "harder" }
+	_pass_action = { "type": "flow.select_realm", "realm_id": realm_id, "replay_mode": "as_it_was" }
+	_choice_actions.clear()
+	_title.text = str(payload.get("realm_name", ""))
+	_title.remove_theme_color_override("font_color")
+	for hidden in [_subtitle, _body, _detail, _choice_column]:
+		hidden.visible = false
+	_buttons.setup(REPLAY_HARDER_TITLE, REPLAY_AS_IT_WAS_TITLE, ["enter", "pass"])
+	_buttons.set_subtitles(REPLAY_HARDER_SUBTITLE, REPLAY_AS_IT_WAS_SUBTITLE)
+	_buttons.primary_button().theme_type_variation = &"RealmModalSecondaryButton"
+	_buttons.presentation = REPLAY_BUTTON_SIZES
+	_apply_layout(payload)
+	# The card itself holds the focus at the start, so no choice looks chosen. Tab goes to the choices.
+	focus_mode = Control.FOCUS_ALL
+	add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+func _input(event: InputEvent) -> void:
+	if _replay and is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		dismiss_requested.emit()
+
+func _gui_input(event: InputEvent) -> void:
+	# The card stops its own presses, so a press that arrives here was outside it.
+	if _replay and event is InputEventMouseButton and (event as InputEventMouseButton).pressed \
+			and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		accept_event()
+		dismiss_requested.emit()
+
+func handle_go_back() -> void:
+	if _replay:
+		dismiss_requested.emit()
 
 func _populate_choices(pending: Dictionary) -> void:
 	var choices_v: Variant = pending.get("choices", [])

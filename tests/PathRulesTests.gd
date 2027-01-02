@@ -9,7 +9,8 @@ class_name PathRulesTests
 static func register(runner: CoreTestRunner) -> void:
 	for name in ["replay_positions", "storyweight_follows_position", "place_limit",
 			"fixed_fight_pays_once", "replay_pays_less_than_new", "replay_thread_count",
-			"retreat_chance", "fight_weight_saved", "finds_keep_list_place", "config_checked"]:
+			"retreat_chance", "fight_weight_saved", "finds_keep_list_place", "config_checked",
+			"finished_card_asks", "replay_panel"]:
 		runner.register_test("path_rules/" + name, Callable(PathRulesTests, "_t_" + name))
 
 
@@ -213,4 +214,82 @@ static func _t_config_checked() -> Dictionary:
 	bad_retreat["min_pct"] = 99
 	if ConfigValidator.validate_retreat_chance(bad_retreat).is_empty():
 		m.append("min_pct above max_pct passed")
+	return _result(m)
+
+
+const RealmScreenScene := preload("res://ui/screens/realm/RealmSelectScreen.tscn")
+const PanelScene := preload("res://ui/overlays/realm/EngagementModal.tscn")
+
+
+## A finished Realm card opens the panel, by mouse or keyboard. Other cards enter at once and take no focus.
+static func _t_finished_card_asks() -> Dictionary:
+	var mounted := StageStopUITests._mount(RealmScreenScene)
+	var screen: Control = mounted[1]
+	var sent: Array = []
+	var asked: Array = []
+	screen.connect("action_requested", func(a: Dictionary) -> void: sent.append(a))
+	screen.connect("modal_requested", func(id: StringName, payload: Dictionary) -> void:
+		asked.append([id, payload]))
+	screen.call("set_snapshot", { "data": { "realms": [
+		{ "id": "realm.01", "name": "One", "virtue": "courage", "status": "completed", "locked": false },
+		{ "id": "realm.02", "name": "Two", "virtue": "wisdom", "status": "not_started", "locked": false },
+	] }, "actions": {} })
+	# The scene's placeholder card is still in the list, queued for deletion.
+	var cards: Array = screen.find_child("RealmList", true, false).get_children().filter(
+		func(c: Node) -> bool: return not c.is_queued_for_deletion())
+	var m: Array = []
+	if (cards[0] as Control).focus_mode != Control.FOCUS_ALL or (cards[1] as Control).focus_mode != Control.FOCUS_NONE:
+		m.append("only the finished card takes the keyboard focus")
+	var key := InputEventAction.new()
+	key.action = "ui_accept"
+	key.pressed = true
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	(cards[0] as Control).gui_input.emit(key)
+	(cards[0] as Control).gui_input.emit(click)
+	(cards[1] as Control).gui_input.emit(click)
+	if asked.size() != 2 or asked[0][0] != &"realm.replay" or str(asked[0][1].get("replay_realm_id", "")) != "realm.01":
+		m.append("panel requests: %s" % str(asked))
+	if sent != [{ "type": "flow.select_realm", "realm_id": "realm.02" }]:
+		m.append("actions: %s" % str(sent))
+	mounted[0].free()
+	return _result(m)
+
+
+## The approved words, no choice focused at the start, each button's own choice, and Escape changes nothing.
+static func _t_replay_panel() -> Dictionary:
+	var mounted := StageStopUITests._mount(PanelScene)
+	var panel := mounted[1] as EngagementModal
+	var sent: Array = []
+	var closed: Array = []
+	panel.action_requested.connect(func(a: Dictionary) -> void: sent.append(a))
+	panel.dismiss_requested.connect(func() -> void: closed.append(true))
+	panel.present({ "replay_realm_id": "realm.01", "realm_name": "One",
+		"layout": { "logical_size": Vector2(1280, 720) } })
+	StageStopUITests._settle_layout(panel)
+	var m: Array = []
+	var row := panel.find_child("ButtonRow", true, false) as TwoChoiceButtons
+	var words: Array = []
+	for button in [row.secondary_button(), row.primary_button()]:
+		words.append((button.find_child("Title", true, false) as Label).text)
+		words.append((button.find_child("Subtitle", true, false) as Label).text)
+	if words != ["As it was", "1 Thread · Fewer rewards", "Harder", "Up to 3 Threads"]:
+		m.append("words: %s" % str(words))
+	if row.primary_button().theme_type_variation != row.secondary_button().theme_type_variation:
+		m.append("one choice has its own look")
+	if panel.focus_mode != Control.FOCUS_ALL:
+		m.append("the card must hold the first focus")
+	var escape := InputEventAction.new()
+	escape.action = "ui_cancel"
+	escape.pressed = true
+	panel._input(escape)
+	if closed.size() != 1 or not sent.is_empty():
+		m.append("Escape must close and send nothing")
+	row.secondary_button().pressed.emit()
+	row.primary_button().pressed.emit()
+	var modes: Array = sent.map(func(a: Dictionary) -> String: return str(a.get("replay_mode", "")))
+	if modes != ["as_it_was", "harder"]:
+		m.append("modes: %s" % str(modes))
+	mounted[0].free()
 	return _result(m)

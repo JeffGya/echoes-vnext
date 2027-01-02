@@ -93,8 +93,13 @@ func _rebuild_realm_grid(data: Dictionary) -> void:
 		var card: RealmCardItem = RealmCardScene.instantiate()
 		realm_list.add_child(card)
 		card.setup(r_v)
+		var finished := str(r_v.get("status", "")) == RealmModel.STATUS_COMPLETED
+		var realm_name := str(r_v.get("name", ""))
 		card.card_pressed.connect(func(rid: String) -> void:
-			action_requested.emit({ "type": "flow.select_realm", "realm_id": rid })
+			if finished:
+				modal_requested.emit(&"realm.replay", { "replay_realm_id": rid, "realm_name": realm_name })
+			else:
+				action_requested.emit({ "type": "flow.select_realm", "realm_id": rid })
 		)
 
 func _on_back_pressed() -> void:
