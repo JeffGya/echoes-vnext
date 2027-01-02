@@ -804,10 +804,11 @@ static func _t_config_validator() -> Dictionary:
 
 ## Own copies of the hashes that fingerprint_combat held before the growth: a later re-record of that
 ## suite must not change what "growth off" means.
+## Balance core A: recorded again. The idle-fighter repair and step A change the fight also with growth off.
 static func _t_block_absent_keeps_recorded_fight() -> Dictionary:
 	var r: Dictionary = FlowFingerprintTests._run_mode_fingerprint(
 		EncounterResolutionModes.COMBAT, "fp_combat", "", "", 30, "", true)
 	return FlowFingerprintTests._assert_hashes("COMBAT, growth off", r,
-		"17d356176d5380b180317e41024a47db56e1606e396f506129ceceb745b0d699",
-		"b151b90145a1f2f859423e5d6e51990316377a792fdd9c63a59b0f10205fe774",
-		"8a8db4a7ff94c93fb23ce44c3a7e20f3e1af2c7a984ec64a08aa82be136aba39")
+		"f249e4a1a46ad7fbd83b145d4f072ebc948c34f92df5674684771692e8f1b229",
+		"b92ae41305084949d8ad5a607db8413961525cab62502a391ee54118273f6681",
+		"626515149e1b204ff3734ca31108fed67d196c9a7c75f20036e0fc59a5f1c410")

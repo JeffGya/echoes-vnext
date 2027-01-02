@@ -592,9 +592,10 @@ static func _t_off_has_no_rite() -> Dictionary:
 
 ## Position 0 has no rite. Own copies of the hashes that fingerprint_purify_shrine held before the growth: a
 ## later re-record of that suite must not change what "no rite" means.
+## Balance core A: recorded again. The idle-fighter repair and step A change the fight also with no rite.
 static func _t_opening_realm_keeps_recorded_fight() -> Dictionary:
 	var r: Dictionary = FlowFingerprintTests._run_mode_fingerprint(PURIFY, "fp_purify_shrine", "", "", 30, "", true)
 	return FlowFingerprintTests._assert_hashes("PURIFY_SHRINE, growth off", r,
-		"81cce3aa4411763701748d553c2947c173790ff7495b412f996fd61c2555cfa9",
-		"6093f5c01a19ec82acaf81b0b0d090b0512ed906f30873e18fb569102e879ddd",
-		"28bbceb1388c0580f17d9d9455d0487bb5e73ea17cb75ba87fe04112ac0ec219")
+		"0bc958738f523dfc685201044461620d6431892a83a06a9518fa5bc0f1902af2",
+		"f99aa300006ccf93d0d0ddf254f76e140b92264fe4f4fc9910020c5da51638fd",
+		"93d003fa5ccdf5e33f87973206dff18f869124a9b71161c5b50a7a0a5841de6a")

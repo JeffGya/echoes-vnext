@@ -677,9 +677,10 @@ static func _run_mode_fingerprint(
 # Re-recorded: Directive stop cause. COMBAT_ROUNDS_HASH and COMBAT_SAVE_HASH moved; COMBAT_FINAL_HASH held.
 # RE-RECORDED, balance step 1 (Echoes keep acting): new idle and afraid points, damage share and hit-fear rule.
 # RECOVER and PURSUE did not move.
-const COMBAT_ROUNDS_HASH := "17d356176d5380b180317e41024a47db56e1606e396f506129ceceb745b0d699"
-const COMBAT_FINAL_HASH  := "b151b90145a1f2f859423e5d6e51990316377a792fdd9c63a59b0f10205fe774"
-const COMBAT_SAVE_HASH   := "8a8db4a7ff94c93fb23ce44c3a7e20f3e1af2c7a984ec64a08aa82be136aba39"
+# Balance core A: all seven modes recorded again (approved part A fight rules, then step A). Table: core-A-report.md.
+const COMBAT_ROUNDS_HASH := "5b8d43fda82717c60791736dd04ef2a15b48c9bcd38d57c4bee92781c94eb4b9"
+const COMBAT_FINAL_HASH  := "82628108b371174cc1a9d3c722c4a2f3ed2d0c824191e8c2303b246806f86ef5"
+const COMBAT_SAVE_HASH   := "244edeae55213e91c57f460ae6b78303666bb9b7bdedc926e6842845231e647f"
 
 
 ## Shared expected-vs-actual assertion for the three hashes of one mode.
@@ -760,9 +761,9 @@ static func test_combat() -> Dictionary:
 # Re-recorded: emotional-state pull and state steps in route scoring. PURIFY_SHRINE_ROUNDS_HASH moved; PURIFY_SHRINE_FINAL_HASH and PURIFY_SHRINE_SAVE_HASH held.
 # Re-recorded: group A, status reading in action layer and style (curved afraid value), composure computed before the movement profile, and initiative and bark triggers on the status. PURIFY_SHRINE_ROUNDS_HASH moved; PURIFY_SHRINE_FINAL_HASH and PURIFY_SHRINE_SAVE_HASH held.
 # Re-recorded: the three fixed hazard cells are off in live fights (until V2-COMBAT-004 draws hazards). PURIFY_SHRINE_ROUNDS_HASH, PURIFY_SHRINE_SAVE_HASH moved.
-const PURIFY_SHRINE_ROUNDS_HASH := "b9470509658c2c9b059b819f3fd13c3bb72e10d700a0e6e80ec8834785a8f49b"
-const PURIFY_SHRINE_FINAL_HASH  := "6093f5c01a19ec82acaf81b0b0d090b0512ed906f30873e18fb569102e879ddd"
-const PURIFY_SHRINE_SAVE_HASH   := "99e54983fee7e2fe8db9ac3f37752a081458e12ae0083cda771f1f43a5062da2"
+const PURIFY_SHRINE_ROUNDS_HASH := "c1af58d3d5a60be38c0ecf8d2124f48d332a9f7a29f9345ca443b9b22b61fa0f"
+const PURIFY_SHRINE_FINAL_HASH  := "a089f1649c363f5ddc1d5b738fc434ce1eab1b5bdc9c25faf4a4b2008b522217"
+const PURIFY_SHRINE_SAVE_HASH   := "92bc1c28a000f520066697843f31f10638eae8e9df8c6a2293306f04d53e69bb"
 
 static func test_purify_shrine() -> Dictionary:
 	var r: Dictionary = _run_mode_fingerprint(EncounterResolutionModes.PURIFY_SHRINE, "fp_purify_shrine")
@@ -783,9 +784,9 @@ static func test_purify_shrine() -> Dictionary:
 # Re-recorded: Directive stop cause. RECOVER_ROUNDS_HASH moved; RECOVER_FINAL_HASH and RECOVER_SAVE_HASH held.
 # Re-recorded: emotional-state pull and state steps in route scoring. RECOVER_ROUNDS_HASH and RECOVER_FINAL_HASH moved; RECOVER_SAVE_HASH held.
 # Re-recorded: group A, status reading in action layer and style (curved afraid value), composure computed before the movement profile, and initiative and bark triggers on the status. RECOVER_ROUNDS_HASH moved; RECOVER_FINAL_HASH and RECOVER_SAVE_HASH held.
-const RECOVER_ROUNDS_HASH := "3b2cc514b1eb2aac8f9a5925971a2e00a0ad4cc81a419d8a2f28ab0582bb3c40"
-const RECOVER_FINAL_HASH  := "867e08760b02b2b4fd67a76651e653c3351f2f004c08b539f303dac73f7c7a15"
-const RECOVER_SAVE_HASH   := "9fe055bb97376feb37db422eb595527dec0aa5e90751d08b509a440cc7456d51"
+const RECOVER_ROUNDS_HASH := "4e217d3a7b1212ed7e54d05f6b4bcf597f0a57c6f206d42d342e0e0d0720ea86"
+const RECOVER_FINAL_HASH  := "15bf90d6ace82ee73b996a5eb57a230424a8c05f7368ba0716e918e15c130195"
+const RECOVER_SAVE_HASH   := "e6d3ac54f5ccb26d0567f4e56d4abf21ee0febcacdf2a43d70b24760549a543d"
 
 static func test_recover() -> Dictionary:
 	var r: Dictionary = _run_mode_fingerprint(EncounterResolutionModes.RECOVER, "fp_recover")
@@ -807,9 +808,9 @@ static func test_recover() -> Dictionary:
 # Re-recorded: stop_short.enabled true. ROUNDS moved.
 # Re-recorded: emotional-state pull and state steps in route scoring. PROTECT_ROUNDS_HASH moved; PROTECT_FINAL_HASH and PROTECT_SAVE_HASH held.
 # Re-recorded: the three fixed hazard cells are off in live fights (until V2-COMBAT-004 draws hazards). PROTECT_ROUNDS_HASH, PROTECT_FINAL_HASH moved.
-const PROTECT_ROUNDS_HASH := "8e205c1297c6e786a9106284df095b6ec539c26910c6f4283b898642ac9d3e39"
-const PROTECT_FINAL_HASH  := "4f63321e3e5ffe09ccdee417986b5c051edbdf25d77baa446280bb9720455d43"
-const PROTECT_SAVE_HASH   := "9fe055bb97376feb37db422eb595527dec0aa5e90751d08b509a440cc7456d51"
+const PROTECT_ROUNDS_HASH := "99f69a04af40708e7d7ade0806024d18f8ddee61b180b768a853692bb787030a"
+const PROTECT_FINAL_HASH  := "f791cf2a7ec1a9d5a61e96def3de0b22eeac2c24689de14cb52b4433ccb00e4e"
+const PROTECT_SAVE_HASH   := "c63cd2961a15d7622f19a3b071c4638341643d73ae162fb0e7e34141cac09aa9"
 
 static func test_protect() -> Dictionary:
 	var r: Dictionary = _run_mode_fingerprint(EncounterResolutionModes.PROTECT, "fp_protect")
@@ -835,9 +836,9 @@ static func test_protect() -> Dictionary:
 # Re-recorded: emotional-state pull and state steps in route scoring. ENDURE_ROUNDS_HASH, ENDURE_FINAL_HASH and ENDURE_SAVE_HASH moved; none held.
 # Re-recorded: group A, status reading in action layer and style (curved afraid value), composure computed before the movement profile, and initiative and bark triggers on the status. ENDURE_ROUNDS_HASH moved; ENDURE_FINAL_HASH and ENDURE_SAVE_HASH held.
 # Re-recorded: the three fixed hazard cells are off in live fights (until V2-COMBAT-004 draws hazards). ENDURE_ROUNDS_HASH moved.
-const ENDURE_ROUNDS_HASH := "695da0f6879ef4833f296592271cb3f1aef565b6968aadda498097acc87d2a47"
-const ENDURE_FINAL_HASH  := "a0d7eaabed1e0f9c73bcd0765e557dd79d585ad3446f0517179a20431b2055f6"
-const ENDURE_SAVE_HASH   := "28bbceb1388c0580f17d9d9455d0487bb5e73ea17cb75ba87fe04112ac0ec219"
+const ENDURE_ROUNDS_HASH := "5827be411e82e4e34b18fb3287fa80fa354eb65e4a67b48f1bfbe1fc7e36f5dd"
+const ENDURE_FINAL_HASH  := "3761e90ed10e8cc7b580e993e14ea25a975ba8a30326aeb0a3a6b8bf9bf456fc"
+const ENDURE_SAVE_HASH   := "89ad9ad93e0e0cf3d69277a892125c416a8c9425abbfde5616f8ca2ae61d1de3"
 
 static func test_endure() -> Dictionary:
 	var r: Dictionary = _run_mode_fingerprint(EncounterResolutionModes.ENDURE, "fp_endure")
@@ -873,9 +874,9 @@ static func test_endure() -> Dictionary:
 # A reachable extraction area changes the chase. The quarry dies in round 6,
 # one Echo holds it for a round, and echo_0002 earns the kill XP.
 # Re-recorded: the three fixed hazard cells are off in live fights (until V2-COMBAT-004 draws hazards). PURSUE_ROUNDS_HASH, PURSUE_FINAL_HASH, PURSUE_SAVE_HASH moved.
-const PURSUE_ROUNDS_HASH := "aca1cf979c295bc7eb18e30b7495e7111f90489f56960428d9bd5c768f3f598f"
-const PURSUE_FINAL_HASH  := "00825a545aade534e350c704d8ab23272abbaedfef687ebe61dca65546764723"
-const PURSUE_SAVE_HASH   := "0a0072b7887cb8548be5ab709705febdc45ae6132597d50ab3b4d07caccf4221"
+const PURSUE_ROUNDS_HASH := "ba9e27efabac612b761069dd4fb29f28613d3090608c449246c06c51d3a91018"
+const PURSUE_FINAL_HASH  := "38f93ca2aacdf9c352a791097d6d8f7aca2c440e80cca6f819fc90846389c8c5"
+const PURSUE_SAVE_HASH   := "93d003fa5ccdf5e33f87973206dff18f869124a9b71161c5b50a7a0a5841de6a"
 
 static func test_pursue() -> Dictionary:
 	var r: Dictionary = _run_mode_fingerprint(EncounterResolutionModes.PURSUE, "fp_pursue")
@@ -960,8 +961,8 @@ static func test_pursue() -> Dictionary:
 # Re-recorded: Directive stop cause. GUIDE_SPIRIT_ROUNDS_HASH and GUIDE_SPIRIT_FINAL_HASH moved; GUIDE_SPIRIT_SAVE_HASH held.
 # Re-recorded: emotional-state pull and state steps in route scoring. GUIDE_SPIRIT_ROUNDS_HASH and GUIDE_SPIRIT_FINAL_HASH moved; GUIDE_SPIRIT_SAVE_HASH held.
 # Re-recorded: group A, status reading in action layer and style (curved afraid value), composure computed before the movement profile, and initiative and bark triggers on the status. GUIDE_SPIRIT_ROUNDS_HASH and GUIDE_SPIRIT_FINAL_HASH moved; GUIDE_SPIRIT_SAVE_HASH held.
-const GUIDE_SPIRIT_ROUNDS_HASH := "561906e9172dbada90190cb2e55314f100a05773f4ba74235da66fbb06e84de6"
-const GUIDE_SPIRIT_FINAL_HASH  := "e13a7f86276071f2ae48988670413495d8743719d0ad2ace2ea70b5721641d46"
+const GUIDE_SPIRIT_ROUNDS_HASH := "a35ad673e3a8ba5d4c2194e0e17700d3639901e8588a00daa22b53b8507588fc"
+const GUIDE_SPIRIT_FINAL_HASH  := "bdd09f6fc5cb1aac9bff62b082e2e90774fa2475b71c204e3dc3b32a6b74a825"
 const GUIDE_SPIRIT_SAVE_HASH   := "9fe055bb97376feb37db422eb595527dec0aa5e90751d08b509a440cc7456d51"
 
 static func test_guide_spirit() -> Dictionary:

@@ -147,10 +147,11 @@ static func _t_read_echo() -> Dictionary:
 	if str(keys) != str(["best_style", "family", "fear", "fear_base", "id", "lean", "morale", "status", "style_score", "width"]):
 		m.append("read_echo keys %s" % str(keys))
 	# [id, best_style, family, fear, fear_base, lean, morale, status, style_score, width]
+	# Balance core A: widths of Standing 5 and 9 moved (Judgment no longer falls at a new Standing).
 	var want := [
 		["echo_0001", "careful", "", 0, 13, -0.25, 32, "hesitant", 1.8, 0.0175],
-		["echo_0002", "lateral", "", 0, 17, -0.25, 29, "hesitant", 2.025, 0.1525],
-		["echo_0003", "low_exposure", "edge", 0, 15, 0.0, 40, "grounded", 1.8, 0.34],
+		["echo_0002", "lateral", "", 0, 17, -0.25, 29, "hesitant", 2.025, 0.2525],
+		["echo_0003", "low_exposure", "edge", 0, 15, 0.0, 40, "grounded", 1.8, 0.54],
 	]
 	for i in 3:
 		var e: Dictionary = party[i]
@@ -403,8 +404,9 @@ static func _t_win_no_finds_pinned() -> Dictionary:
 	# V2-PROG-017 step 2: "stage" moved f38a594b3913407a -> 4e1b26ea4d1fd66d. Cause: burns lower the stored health, so the key
 	# `stage_damage` is gone from explore_map. Proof: with the empty key put back, the old hash returned (11 of 11 passed).
 	# Balance step 1: snapshot_data and pending_result moved, because the won fight itself changed. Stage and inventory did not.
-	var want := { "snapshot_data": "b55720e9f46a3f68", "snapshot_meta_t": 63, "stage": "4e1b26ea4d1fd66d",
-		"inventory": "3d73c8662138083f", "pending_result": "1858eb4f5230eec1" }
+	# Balance core A: snapshot_data, snapshot_meta_t and pending_result moved (part A growth and fight rules).
+	var want := { "snapshot_data": "e68efb9f122023b4", "snapshot_meta_t": 41, "stage": "4e1b26ea4d1fd66d",
+		"inventory": "3d73c8662138083f", "pending_result": "2f359069c02f3bef" }
 	if str(got) != str(want):
 		m.append("hashes %s, expected %s" % [str(got), str(want)])
 	# The economy block holds wall-clock stamps (`*_unix`), so only its balances are pinned.
