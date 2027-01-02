@@ -233,9 +233,12 @@ func prepare_live_movement_context(
 		if bool(goals_result.get("may_wait", false)) and options.all(func(option: Dictionary) -> bool:
 				return str(option["purpose"]) == "withdraw"):
 			for waiting: Dictionary in CombatPressureServiceScript.build_waiting_goals(movement_context, goals):
-				var extra: Array = _movement_live_options(movement_context, profile, [waiting], t, stop_search)
+				var trial: Variant = _trial_stop_search(stop_search)
+				var extra: Array = _movement_live_options(movement_context, profile, [waiting], t, trial)
 				if extra.is_empty():
 					continue
+				_take_stop_entries(stop_search, goals.filter(func(goal: Dictionary) -> bool: return str(goal["purpose"]) != "withdraw")
+					.map(func(goal: Dictionary) -> String: return str(goal["goal_id"])), trial)
 				goals = goals.filter(func(goal: Dictionary) -> bool: return str(goal["purpose"]) == "withdraw")
 				goals.append(waiting)
 				goals.sort_custom(Callable(CombatPressureServiceScript, "_final_goal_before"))
@@ -246,7 +249,8 @@ func prepare_live_movement_context(
 			# Each bucket holds one enemy, so an enemy that the mover can attack in this activation can be missing.
 			# It takes the place of the enemies that the mover cannot attack yet.
 			for near: Dictionary in CombatPressureServiceScript.build_waiting_goals(movement_context, goals, int(profile["capacity"])):
-				var near_options: Array = _movement_live_options(movement_context, profile, [near], t, stop_search)
+				var trial: Variant = _trial_stop_search(stop_search)
+				var near_options: Array = _movement_live_options(movement_context, profile, [near], t, trial)
 				far_ids = CombatPressureServiceScript.far_engage_goal_ids(
 					movement_context, goals + [near], options + near_options)
 				var kept: Array = goals.filter(func(goal: Dictionary) -> bool: return not far_ids.has(str(goal["goal_id"])))
@@ -254,11 +258,8 @@ func prepare_live_movement_context(
 					continue
 				goals = kept + [near]
 				goals.sort_custom(Callable(CombatPressureServiceScript, "_final_goal_before"))
-				var all_options: Array = options + near_options
-				options = []
-				for goal: Dictionary in goals:
-					options.append_array(all_options.filter(func(option: Dictionary) -> bool:
-						return str(option["goal_id"]) == str(goal["goal_id"])))
+				options = CombatPressureServiceScript.options_with_near(goals, options, far_ids, near_options)
+				_take_stop_entries(stop_search, far_ids, trial)
 				break
 	# Move up behind the front (data.actor.move_up). BehaviorArbiter decides who takes the walk.
 	if not is_quarry and bool((bdata.get("actor", {}) as Dictionary).get("move_up", false)) \
@@ -435,6 +436,26 @@ func _movement_live_options(
 			options.append((option_value as Dictionary).duplicate(true))
 	_log_perception_narrowing(movement_context, t)
 	return options
+
+
+## A goal that is only tried writes its side data here. A goal id names a cell and not an enemy, so a tried goal
+## can have the id of another goal, and its side data must not take that goal's place before it is accepted.
+static func _trial_stop_search(stop_search: Variant) -> Variant:
+	if not stop_search is Dictionary:
+		return null
+	var trial: Dictionary = (stop_search as Dictionary).duplicate()
+	trial["entries"] = {}
+	return trial
+
+
+## A tried goal is accepted: the side data of the goals in `dropped_ids` leaves, then the trial's data enters.
+static func _take_stop_entries(stop_search: Variant, dropped_ids: Array, trial: Variant) -> void:
+	if not stop_search is Dictionary:
+		return
+	var entries: Dictionary = (stop_search as Dictionary)["entries"] as Dictionary
+	for goal_id: Variant in dropped_ids:
+		entries.erase(str(goal_id))
+	entries.merge((trial as Dictionary)["entries"] as Dictionary, true)
 
 
 ## Request for prefix-cell side data, or null. Only an Echo, with the effective stop-short flag

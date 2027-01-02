@@ -286,6 +286,19 @@ static func far_engage_goal_ids(context: Dictionary, goals: Array, options: Arra
 	).map(func(goal: Dictionary) -> String: return str(goal["goal_id"]))
 
 
+## The options of `goals`, in goal order, after a near goal takes the place of the goals in `far_ids`. A goal
+## id names a cell and not an enemy, so the near goal can have the id of a far goal. The options of the far
+## goals leave first: an option that plans another enemy than its goal makes the arbiter refuse the board.
+static func options_with_near(goals: Array, options: Array, far_ids: Array, near_options: Array) -> Array:
+	var pool: Array = options.filter(func(option: Dictionary) -> bool:
+		return not far_ids.has(str(option["goal_id"]))) + near_options
+	var out: Array = []
+	for goal: Dictionary in goals:
+		out.append_array(pool.filter(func(option: Dictionary) -> bool:
+			return str(option["goal_id"]) == str(goal["goal_id"])))
+	return out
+
+
 ## The cell that a party mover defends, or {}: a stolen or destroyed objective is not defended.
 static func _duty_anchor(context: Dictionary, pressure: Dictionary) -> Dictionary:
 	if str(pressure["mover_alignment"]) != "party" or bool(pressure["totem_stolen"]):

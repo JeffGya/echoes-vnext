@@ -43,6 +43,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("movement/pressure/guide_escort_company_leash", Callable(CombatPressureTests, "_t_guide_escort_company_leash"))
 	runner.register_test("movement/pressure/unreachable_enemy_takes_no_bucket", Callable(CombatPressureTests, "_t_unreachable_enemy_takes_no_bucket"))
 	runner.register_test("movement/pressure/attack_now_leaves_only_for_duty", Callable(CombatPressureTests, "_t_attack_now_leaves_only_for_duty"))
+	runner.register_test("movement/pressure/near_goal_takes_no_old_options", Callable(CombatPressureTests, "_t_near_goal_takes_no_old_options"))
+	runner.register_test("movement/pressure/tried_goal_keeps_side_data_apart", Callable(CombatPressureTests, "_t_tried_goal_keeps_side_data_apart"))
 	runner.register_test("movement/pressure/protect_line_goals", Callable(CombatPressureTests, "_t_protect_line_goals"))
 	runner.register_test("movement/pressure/protect_enemy_strikes_object", Callable(CombatPressureTests, "_t_protect_enemy_strikes_object"))
 	runner.register_test("movement/pressure/move_up", Callable(CombatPressureTests, "_t_move_up"))
@@ -929,6 +931,26 @@ static func _t_attack_now_leaves_only_for_duty() -> Dictionary:
 		if Service.far_engage_goal_ids(context, goals, options.slice(1)) != []:
 			return _fail("no enemy can be attacked now, but a goal was dropped")
 	return _pass()
+
+
+## A near goal can have the id of the far goal that it replaces, because the id names a cell.
+static func _t_near_goal_takes_no_old_options() -> Dictionary:
+	var goals: Array = [{"goal_id": "goal.a"}, {"goal_id": "goal.b"}]
+	var options: Array = [{"goal_id": "goal.a", "target": "far"}, {"goal_id": "goal.b", "target": "kept"}]
+	var out: Array = Service.options_with_near(goals, options, ["goal.a"], [{"goal_id": "goal.a", "target": "near"}])
+	var targets: Array = out.map(func(option: Dictionary) -> String: return str(option["target"]))
+	return _pass() if targets == ["near", "kept"] else _fail("options after the near goal: %s" % str(targets))
+
+
+## A goal that is tried and not accepted must not leave its stop-short data under the id of another goal.
+static func _t_tried_goal_keeps_side_data_apart() -> Dictionary:
+	var live: Dictionary = {"entries": {"goal.a": "own", "goal.b": "other"}}
+	var trial: Dictionary = LiveMovementContextService._trial_stop_search(live)
+	(trial["entries"] as Dictionary)["goal.a"] = "tried"
+	if live["entries"]["goal.a"] != "own":
+		return _fail("a tried goal changed the data: %s" % str(live["entries"]))
+	LiveMovementContextService._take_stop_entries(live, ["goal.a", "goal.b"], trial)
+	return _pass() if live["entries"] == {"goal.a": "tried"} else _fail("after accept: %s" % str(live["entries"]))
 
 
 static func _t_recover_holder_no_way_no_leash() -> Dictionary:
