@@ -1,0 +1,1214 @@
+{
+	"campaign": {
+		"root_seed": 12346.0,
+		"seed_root": "legacy:12346",
+		"seed_source": "imported",
+		"tick": 0
+	},
+	"economy": {
+		"ase": 300.0,
+		"ekwan": 0.0,
+		"faith": 0.0,
+		"favor": 0.0,
+		"harmony": 0.0,
+		"last_emotion_settle_unix": 1798852495.0,
+		"last_offline_unix": 1798852495.0,
+		"last_settle_unix": 1798852495.0,
+		"relics": 0.0
+	},
+	"first_boot": false,
+	"flow": {
+		"pending_result": {
+
+		}
+	},
+	"inventory": {
+		"items": [],
+		"next_seq": 1,
+		"pack": [],
+		"pack_stacks": [],
+		"stacks": [],
+		"version": 1
+	},
+	"meta": {
+		"app_version": "vNext-dev",
+		"created_at_unix": 1798852495.0,
+		"last_saved_at_unix": 1798852495,
+		"save_generation": 3
+	},
+	"onboarding": {
+		"awakening_choice": "",
+		"chapter_one_complete": true,
+		"chapter_one_step": "complete",
+		"first_thread_id": "",
+		"first_trial_rewards_granted": false,
+		"fragment_options": [
+			{
+				"bark": "I remember the shape of what could not be changed.",
+				"label": "The Accepting One",
+				"vector": "pillar",
+				"virtue": "acceptance"
+			},
+			{
+				"bark": "I remember the feeling beneath another name.",
+				"label": "The Empathic One",
+				"vector": "nurturer",
+				"virtue": "empathy"
+			},
+			{
+				"bark": "I remember giving before I knew my own hunger.",
+				"label": "The Generous One",
+				"vector": "opportunist",
+				"virtue": "generosity"
+			}
+		],
+		"heard_fragments": [],
+		"keeper_intro_complete": true,
+		"keeper_intro_step": "complete",
+		"keeper_trial_phase": "ready",
+		"keeper_trial_rewind_used": false,
+		"name_options": [
+			{
+				"meaning": "Placeholder meaning",
+				"name": "Incense Court",
+				"omen": "Placeholder omen for Incense Court."
+			},
+			{
+				"meaning": "Placeholder meaning",
+				"name": "Scroll Chamber",
+				"omen": "Placeholder omen for Scroll Chamber."
+			},
+			{
+				"meaning": "Placeholder meaning",
+				"name": "Drum Keep",
+				"omen": "Placeholder omen for Drum Keep."
+			}
+		],
+		"opening_realm_id": "realm.prologue",
+		"opening_realm_status": "complete",
+		"selected_fragment": ""
+	},
+	"realms": {
+		"realm.90": {
+			"id": "realm.90",
+			"is_completed": true,
+			"realm_recovery_segments": [],
+			"run_count": 1.0,
+			"stage_count": 5.0,
+			"status": "completed",
+			"virtue": "truth"
+		},
+		"realm.91": {
+			"id": "realm.91",
+			"is_completed": true,
+			"realm_recovery_segments": [],
+			"run_count": 1.0,
+			"stage_count": 5.0,
+			"status": "completed",
+			"virtue": "truth"
+		},
+		"realm.92": {
+			"id": "realm.92",
+			"is_completed": true,
+			"realm_recovery_segments": [],
+			"run_count": 1.0,
+			"stage_count": 5.0,
+			"status": "completed",
+			"virtue": "truth"
+		},
+		"realm.93": {
+			"id": "realm.93",
+			"is_completed": true,
+			"realm_recovery_segments": [],
+			"run_count": 1.0,
+			"stage_count": 5.0,
+			"status": "completed",
+			"virtue": "truth"
+		},
+		"realm.prologue": {
+			"id": "realm.prologue",
+			"is_completed": true,
+			"realm_recovery_segments": [],
+			"run_count": 1.0,
+			"status": "completed",
+			"virtue": "courage"
+		}
+	},
+	"sanctum": {
+		"active_party_ids": [
+			"echo_0001",
+			"echo_0002",
+			"echo_0003",
+			"echo_0004"
+		],
+		"active_vow": {
+
+		},
+		"ase": 0.0,
+		"ase_flame": {
+			"awakened": false,
+			"boost_per_bank_tick": 0,
+			"boost_remaining_seconds": 0
+		},
+		"bonds": [],
+		"cap_high_water": 4,
+		"companion_invite": {
+
+		},
+		"continuity": 0.0,
+		"defer_skip_run": 0,
+		"first_loose_used": false,
+		"institutions": {
+			"hearth": {
+				"condition": "neglected",
+				"last_activated_unix": 0,
+				"occupant_ids": [],
+				"position": {
+					"x": 0.0,
+					"y": 0.0
+				},
+				"tier": 0.0,
+				"unlocked": false
+			},
+			"training_grounds": {
+				"condition": "neglected",
+				"last_activated_unix": 0,
+				"occupant_ids": [],
+				"position": {
+					"x": 0.0,
+					"y": 0.0
+				},
+				"tier": 0.0,
+				"unlocked": false
+			}
+		},
+		"last_loose_token": "",
+		"layout": {
+			"origin": {
+				"x": 0.0,
+				"y": 0.0
+			},
+			"tiles": [
+				{
+					"kind": "floor",
+					"x": -2,
+					"y": -2
+				},
+				{
+					"kind": "floor",
+					"x": -1,
+					"y": -2
+				},
+				{
+					"kind": "floor",
+					"x": 0,
+					"y": -2
+				},
+				{
+					"kind": "floor",
+					"x": 1,
+					"y": -2
+				},
+				{
+					"kind": "floor",
+					"x": 2,
+					"y": -2
+				},
+				{
+					"kind": "floor",
+					"x": -2,
+					"y": -1
+				},
+				{
+					"kind": "floor",
+					"x": -1,
+					"y": -1
+				},
+				{
+					"kind": "floor",
+					"x": 0,
+					"y": -1
+				},
+				{
+					"kind": "floor",
+					"x": 1,
+					"y": -1
+				},
+				{
+					"kind": "floor",
+					"x": 2,
+					"y": -1
+				},
+				{
+					"kind": "floor",
+					"x": -2,
+					"y": 0
+				},
+				{
+					"kind": "floor",
+					"x": -1,
+					"y": 0
+				},
+				{
+					"kind": "floor",
+					"x": 0,
+					"y": 0
+				},
+				{
+					"kind": "floor",
+					"x": 1,
+					"y": 0
+				},
+				{
+					"kind": "floor",
+					"x": 2,
+					"y": 0
+				},
+				{
+					"kind": "floor",
+					"x": -2,
+					"y": 1
+				},
+				{
+					"kind": "floor",
+					"x": -1,
+					"y": 1
+				},
+				{
+					"kind": "floor",
+					"x": 0,
+					"y": 1
+				},
+				{
+					"kind": "floor",
+					"x": 1,
+					"y": 1
+				},
+				{
+					"kind": "floor",
+					"x": 2,
+					"y": 1
+				},
+				{
+					"kind": "floor",
+					"x": -2,
+					"y": 2
+				},
+				{
+					"kind": "floor",
+					"x": -1,
+					"y": 2
+				},
+				{
+					"kind": "floor",
+					"x": 0,
+					"y": 2
+				},
+				{
+					"kind": "floor",
+					"x": 1,
+					"y": 2
+				},
+				{
+					"kind": "floor",
+					"x": 2,
+					"y": 2
+				},
+				{
+					"kind": "floor",
+					"x": -1,
+					"y": 3
+				},
+				{
+					"kind": "floor",
+					"x": 0,
+					"y": 3
+				},
+				{
+					"kind": "floor",
+					"x": 1,
+					"y": 3
+				},
+				{
+					"kind": "floor",
+					"x": -1,
+					"y": 4
+				},
+				{
+					"kind": "floor",
+					"x": 0,
+					"y": 4
+				},
+				{
+					"kind": "floor",
+					"x": 1,
+					"y": 4
+				},
+				{
+					"kind": "floor",
+					"x": -1,
+					"y": 5
+				},
+				{
+					"kind": "floor",
+					"x": 0,
+					"y": 5
+				},
+				{
+					"kind": "floor",
+					"x": 1,
+					"y": 5
+				},
+				{
+					"kind": "ase_flame",
+					"x": 0,
+					"y": 0
+				}
+			],
+			"version": 5
+		},
+		"name": "Playtest 5",
+		"name_roll_index": 0,
+		"occupants": [
+			{
+				"id": "ase_flame",
+				"kind": "ase_flame",
+				"name": "Ase Flame",
+				"x": 0,
+				"y": 0
+			},
+			{
+				"emotional_status": "grounded",
+				"id": "echo_0001",
+				"kind": "echo",
+				"name": "Alhassan Aidoo",
+				"x": -1,
+				"y": -1
+			},
+			{
+				"emotional_status": "uncertain",
+				"id": "echo_0002",
+				"kind": "echo",
+				"name": "Patrick Boakye",
+				"x": 0,
+				"y": -1
+			},
+			{
+				"emotional_status": "grounded",
+				"id": "echo_0003",
+				"kind": "echo",
+				"name": "Yaw Amponsah",
+				"x": 1,
+				"y": -1
+			},
+			{
+				"emotional_status": "radiant",
+				"id": "echo_0004",
+				"kind": "echo",
+				"name": "Abenaa Gyasi",
+				"x": -1,
+				"y": -2
+			},
+			{
+				"emotional_status": "whole",
+				"id": "echo_0005",
+				"kind": "echo",
+				"name": "Efua Konadu",
+				"x": 0,
+				"y": -2
+			},
+			{
+				"emotional_status": "hesitant",
+				"id": "echo_0006",
+				"kind": "echo",
+				"name": "Paul Osei",
+				"x": 1,
+				"y": -2
+			},
+			{
+				"emotional_status": "whole",
+				"id": "echo_0007",
+				"kind": "echo",
+				"name": "Antwiwaa Opoku",
+				"x": -1,
+				"y": -3
+			},
+			{
+				"emotional_status": "grounded",
+				"id": "echo_0008",
+				"kind": "echo",
+				"name": "Akwasi Yeboah",
+				"x": 0,
+				"y": -3
+			}
+		],
+		"pending_broken_vow_effect": {
+
+		},
+		"pledge_cooldown_stages_remaining": 0,
+		"rejection_counts": {
+
+		},
+		"rival_incidents": [],
+		"roster": [
+			{
+				"archetype_birth": "canny",
+				"birth_traits": {
+					"courage": 44.0,
+					"faith": 45.0,
+					"wisdom": 70.0
+				},
+				"calling": "aduro",
+				"calling_eligible": true,
+				"calling_fit": "preferred",
+				"calling_origin": "uncalled",
+				"calling_step": 10.0,
+				"class_origin": "vanguard",
+				"dominant_vector": "vanguard",
+				"emotion": {
+					"faith": 45.0,
+					"fear_base": 15.0,
+					"fear_current": 0.0,
+					"loss_streak": 0.0,
+					"morale_base": 42.0,
+					"morale_current": 52.0,
+					"win_streak": 0.0
+				},
+				"equipped_skills": {
+					"0": "blade_resolve"
+				},
+				"gender": "male",
+				"generation_context": {
+					"modifiers": {
+
+					},
+					"rarity_raw": "uncalled",
+					"rng_draw_order_version": "v2",
+					"seed_path": "echo.0",
+					"seed_root": "playtest_5",
+					"version": 1.0
+				},
+				"id": "echo_0001",
+				"leadership_traits": [
+					"calm_fear"
+				],
+				"level": 1.0,
+				"name": "Alhassan Aidoo",
+				"origin": "summon",
+				"rank": 3,
+				"rarity": "uncalled",
+				"recovery_modifiers": {
+					"fear_multiplier": 1.0,
+					"morale_multiplier": 1.0,
+					"ticks_remaining": 0
+				},
+				"resilience_traits": [
+					"ignore_broken_allies"
+				],
+				"seed_path": "echo.0",
+				"skill_slots": [
+					""
+				],
+				"standing": 3.0,
+				"stats": {
+					"agi": 15,
+					"atk": 31,
+					"cha": 12,
+					"def": 12,
+					"int": 31,
+					"max_hp": 126,
+					"speed": 13.0
+				},
+				"step": 1,
+				"storyweight": 0,
+				"summon_index": 0,
+				"traits": {
+					"courage": 44,
+					"faith": 46,
+					"wisdom": 69
+				},
+				"unlocked_skills": [
+					"blade_resolve"
+				],
+				"vector_scores": {
+					"devoted": 0.0,
+					"mediator": 0.0,
+					"nurturer": 0.0,
+					"opportunist": 0.0,
+					"pillar": 10.0,
+					"protector": 10.0,
+					"seeker": 20.0,
+					"skeptic": 0.0,
+					"strategist": 0.0,
+					"vanguard": 60.0
+				},
+				"weave_memory_marks": [],
+				"woven_threads": [],
+				"xp_total": 0
+			},
+			{
+				"archetype_birth": "reflective",
+				"birth_traits": {
+					"courage": 36.0,
+					"faith": 43.0,
+					"wisdom": 46.0
+				},
+				"calling": "okofor",
+				"calling_eligible": true,
+				"calling_fit": "preferred",
+				"calling_origin": "uncalled",
+				"calling_step": 10.0,
+				"class_origin": "protector",
+				"dominant_vector": "protector",
+				"emotion": {
+					"faith": 43.0,
+					"fear_base": 18.0,
+					"fear_current": 0.0,
+					"loss_streak": 0.0,
+					"morale_base": 27.0,
+					"morale_current": 37.0,
+					"win_streak": 0.0
+				},
+				"equipped_skills": {
+					"0": "warders_vigil"
+				},
+				"gender": "male",
+				"generation_context": {
+					"modifiers": {
+
+					},
+					"rarity_raw": "uncalled",
+					"rng_draw_order_version": "v2",
+					"seed_path": "echo.1",
+					"seed_root": "playtest_5",
+					"version": 1.0
+				},
+				"id": "echo_0002",
+				"leadership_traits": [
+					"directive_amplify"
+				],
+				"level": 1.0,
+				"name": "Patrick Boakye",
+				"origin": "summon",
+				"rank": 3,
+				"rarity": "uncalled",
+				"recovery_modifiers": {
+					"fear_multiplier": 1.0,
+					"morale_multiplier": 1.0,
+					"ticks_remaining": 0
+				},
+				"resilience_traits": [
+					"ignore_broken_allies"
+				],
+				"seed_path": "echo.1",
+				"skill_slots": [
+					""
+				],
+				"standing": 3.0,
+				"stats": {
+					"agi": 13,
+					"atk": 20,
+					"cha": 14,
+					"def": 14,
+					"int": 26,
+					"max_hp": 138,
+					"speed": 8.0
+				},
+				"step": 1,
+				"storyweight": 0,
+				"summon_index": 1,
+				"traits": {
+					"courage": 38,
+					"faith": 43,
+					"wisdom": 46
+				},
+				"unlocked_skills": [
+					"warders_vigil"
+				],
+				"vector_scores": {
+					"devoted": 0.0,
+					"mediator": 0.0,
+					"nurturer": 0.0,
+					"opportunist": 0.0,
+					"pillar": 10.0,
+					"protector": 60.0,
+					"seeker": 10.0,
+					"skeptic": 0.0,
+					"strategist": 0.0,
+					"vanguard": 20.0
+				},
+				"weave_memory_marks": [],
+				"woven_threads": [],
+				"xp_total": 0
+			},
+			{
+				"archetype_birth": "reflective",
+				"birth_traits": {
+					"courage": 49.0,
+					"faith": 41.0,
+					"wisdom": 41.0
+				},
+				"calling": "onyamesu",
+				"calling_eligible": true,
+				"calling_fit": "preferred",
+				"calling_origin": "onyamesu",
+				"calling_step": 10.0,
+				"class_origin": "nurturer",
+				"dominant_vector": "nurturer",
+				"emotion": {
+					"faith": 41.0,
+					"fear_base": 13.0,
+					"fear_current": 0.0,
+					"loss_streak": 0.0,
+					"morale_base": 43.0,
+					"morale_current": 53.0,
+					"win_streak": 0.0
+				},
+				"equipped_skills": {
+					"0": "stewards_call"
+				},
+				"gender": "male",
+				"generation_context": {
+					"modifiers": {
+
+					},
+					"rarity_raw": "uncalled",
+					"rng_draw_order_version": "v2",
+					"seed_path": "echo.2",
+					"seed_root": "playtest_5",
+					"version": 1.0
+				},
+				"id": "echo_0003",
+				"leadership_traits": [
+					"morale_anchor",
+					"steady_presence"
+				],
+				"level": 1.0,
+				"name": "Yaw Amponsah",
+				"origin": "summon",
+				"rank": 3,
+				"rarity": "uncalled",
+				"recovery_modifiers": {
+					"fear_multiplier": 1.0,
+					"morale_multiplier": 1.0,
+					"ticks_remaining": 0
+				},
+				"resilience_traits": [
+					"suppress_panic_spiral",
+					"self_regulate"
+				],
+				"seed_path": "echo.2",
+				"skill_slots": [
+					""
+				],
+				"standing": 3.0,
+				"stats": {
+					"agi": 11,
+					"atk": 21,
+					"cha": 16,
+					"def": 11,
+					"int": 25,
+					"max_hp": 171,
+					"speed": 9.0
+				},
+				"step": 1,
+				"storyweight": 0,
+				"summon_index": 2,
+				"traits": {
+					"courage": 49,
+					"faith": 41,
+					"wisdom": 41
+				},
+				"unlocked_skills": [
+					"stewards_call"
+				],
+				"vector_scores": {
+					"devoted": 15.0,
+					"mediator": 15.0,
+					"nurturer": 60.0,
+					"opportunist": 0.0,
+					"pillar": 5.0,
+					"protector": 5.0,
+					"seeker": 0.0,
+					"skeptic": 0.0,
+					"strategist": 0.0,
+					"vanguard": 0.0
+				},
+				"weave_memory_marks": [],
+				"woven_threads": [],
+				"xp_total": 0
+			},
+			{
+				"archetype_birth": "reflective",
+				"birth_traits": {
+					"courage": 69.0,
+					"faith": 60.0,
+					"wisdom": 67.0
+				},
+				"calling": "okomfo",
+				"calling_eligible": true,
+				"calling_fit": "preferred",
+				"calling_origin": "uncalled",
+				"calling_step": 10.0,
+				"class_origin": "seeker",
+				"dominant_vector": "seeker",
+				"emotion": {
+					"faith": 60.0,
+					"fear_base": 5.0,
+					"fear_current": 0.0,
+					"loss_streak": 0.0,
+					"morale_base": 68.0,
+					"morale_current": 78.0,
+					"win_streak": 0.0
+				},
+				"equipped_skills": {
+					"0": "seers_sight"
+				},
+				"gender": "female",
+				"generation_context": {
+					"modifiers": {
+
+					},
+					"rarity_raw": "uncalled",
+					"rng_draw_order_version": "v2",
+					"seed_path": "echo.3",
+					"seed_root": "playtest_5",
+					"version": 1.0
+				},
+				"id": "echo_0004",
+				"leadership_traits": [
+					"calm_fear",
+					"anchor_presence"
+				],
+				"level": 1.0,
+				"name": "Abenaa Gyasi",
+				"origin": "summon",
+				"rank": 3,
+				"rarity": "uncalled",
+				"recovery_modifiers": {
+					"fear_multiplier": 1.0,
+					"morale_multiplier": 1.0,
+					"ticks_remaining": 0
+				},
+				"resilience_traits": [
+					"suppress_panic_spiral",
+					"self_regulate"
+				],
+				"seed_path": "echo.3",
+				"skill_slots": [
+					""
+				],
+				"standing": 3.0,
+				"stats": {
+					"agi": 15,
+					"atk": 31,
+					"cha": 17,
+					"def": 17,
+					"int": 34,
+					"max_hp": 164,
+					"speed": 11.0
+				},
+				"step": 1,
+				"storyweight": 0,
+				"summon_index": 3,
+				"traits": {
+					"courage": 69,
+					"faith": 60,
+					"wisdom": 69
+				},
+				"unlocked_skills": [
+					"seers_sight"
+				],
+				"vector_scores": {
+					"devoted": 0.0,
+					"mediator": 0.0,
+					"nurturer": 0.0,
+					"opportunist": 0.0,
+					"pillar": 10.0,
+					"protector": 10.0,
+					"seeker": 60.0,
+					"skeptic": 0.0,
+					"strategist": 0.0,
+					"vanguard": 20.0
+				},
+				"weave_memory_marks": [],
+				"woven_threads": [],
+				"xp_total": 0
+			},
+			{
+				"archetype_birth": "ambitious",
+				"birth_traits": {
+					"courage": 52.0,
+					"faith": 45.0,
+					"wisdom": 58.0
+				},
+				"calling": "onyamesu",
+				"calling_eligible": true,
+				"calling_fit": "preferred",
+				"calling_origin": "uncalled",
+				"calling_step": 10.0,
+				"class_origin": "devoted",
+				"dominant_vector": "devoted",
+				"emotion": {
+					"faith": 45.0,
+					"fear_base": 14.0,
+					"fear_current": 0.0,
+					"loss_streak": 0.0,
+					"morale_base": 55.0,
+					"morale_current": 65.0,
+					"win_streak": 0.0
+				},
+				"equipped_skills": {
+					"0": "stewards_call"
+				},
+				"gender": "female",
+				"generation_context": {
+					"modifiers": {
+
+					},
+					"rarity_raw": "uncalled",
+					"rng_draw_order_version": "v2",
+					"seed_path": "echo.4",
+					"seed_root": "playtest_5",
+					"version": 1.0
+				},
+				"id": "echo_0005",
+				"leadership_traits": [
+					"calm_fear"
+				],
+				"level": 5.0,
+				"name": "Efua Konadu",
+				"origin": "summon",
+				"rank": 3,
+				"rarity": "uncalled",
+				"recovery_modifiers": {
+					"fear_multiplier": 1.0,
+					"morale_multiplier": 1.0,
+					"ticks_remaining": 0
+				},
+				"resilience_traits": [
+					"suppress_panic_spiral"
+				],
+				"seed_path": "echo.4",
+				"skill_slots": [
+					""
+				],
+				"standing": 3.0,
+				"stats": {
+					"agi": 13,
+					"atk": 25,
+					"cha": 18,
+					"def": 15,
+					"int": 33,
+					"max_hp": 199,
+					"speed": 9.0
+				},
+				"step": 5,
+				"storyweight": 1400,
+				"summon_index": 4,
+				"traits": {
+					"courage": 52,
+					"faith": 43,
+					"wisdom": 58
+				},
+				"unlocked_skills": [
+					"stewards_call"
+				],
+				"vector_scores": {
+					"devoted": 60.0,
+					"mediator": 5.0,
+					"nurturer": 15.0,
+					"opportunist": 0.0,
+					"pillar": 15.0,
+					"protector": 5.0,
+					"seeker": 0.0,
+					"skeptic": 0.0,
+					"strategist": 0.0,
+					"vanguard": 0.0
+				},
+				"weave_memory_marks": [],
+				"woven_threads": [],
+				"xp_total": 1400
+			},
+			{
+				"archetype_birth": "canny",
+				"calling": "",
+				"calling_origin": "uncalled",
+				"class_origin": "strategist",
+				"dominant_vector": "strategist",
+				"emotion": {
+					"faith": 34.0,
+					"fear_base": 19.0,
+					"fear_current": 0.0,
+					"loss_streak": 0.0,
+					"morale_base": 29.0,
+					"morale_current": 29.0,
+					"win_streak": 0.0
+				},
+				"gender": "male",
+				"generation_context": {
+					"modifiers": {
+
+					},
+					"rarity_raw": "uncalled",
+					"rng_draw_order_version": "v2",
+					"seed_path": "echo.5",
+					"seed_root": "playtest_5",
+					"version": 1.0
+				},
+				"id": "echo_0006",
+				"leadership_traits": [
+					"rally_call",
+					"calm_fear"
+				],
+				"level": 1.0,
+				"name": "Paul Osei",
+				"origin": "summon",
+				"rank": 1,
+				"rarity": "uncalled",
+				"recovery_modifiers": {
+					"fear_multiplier": 1.0,
+					"morale_multiplier": 1.0,
+					"ticks_remaining": 0
+				},
+				"resilience_traits": [
+					"resist_fear"
+				],
+				"seed_path": "echo.5",
+				"skill_slots": [
+					""
+				],
+				"standing": 1,
+				"stats": {
+					"agi": 10,
+					"atk": 14,
+					"cha": 9,
+					"def": 9,
+					"int": 20,
+					"max_hp": 93,
+					"speed": 7.0
+				},
+				"step": 1,
+				"storyweight": 0,
+				"summon_index": 5,
+				"traits": {
+					"courage": 33,
+					"faith": 34,
+					"wisdom": 65
+				},
+				"unlocked_skills": [],
+				"vector_scores": {
+					"devoted": 0.0,
+					"mediator": 0.0,
+					"nurturer": 0.0,
+					"opportunist": 10.0,
+					"pillar": 0.0,
+					"protector": 0.0,
+					"seeker": 15.0,
+					"skeptic": 10.0,
+					"strategist": 60.0,
+					"vanguard": 5.0
+				},
+				"weave_memory_marks": [],
+				"woven_threads": [],
+				"xp_total": 0
+			},
+			{
+				"archetype_birth": "devout",
+				"calling": "",
+				"calling_origin": "uncalled",
+				"class_origin": "mediator",
+				"dominant_vector": "mediator",
+				"emotion": {
+					"faith": 63.0,
+					"fear_base": 9.0,
+					"fear_current": 0.0,
+					"loss_streak": 0.0,
+					"morale_base": 56.0,
+					"morale_current": 56.0,
+					"win_streak": 0.0
+				},
+				"gender": "female",
+				"generation_context": {
+					"modifiers": {
+
+					},
+					"rarity_raw": "uncalled",
+					"rng_draw_order_version": "v2",
+					"seed_path": "echo.6",
+					"seed_root": "playtest_5",
+					"version": 1.0
+				},
+				"id": "echo_0007",
+				"leadership_traits": [
+					"anchor_presence",
+					"calm_fear"
+				],
+				"level": 1.0,
+				"name": "Antwiwaa Opoku",
+				"origin": "summon",
+				"rank": 1,
+				"rarity": "uncalled",
+				"recovery_modifiers": {
+					"fear_multiplier": 1.0,
+					"morale_multiplier": 1.0,
+					"ticks_remaining": 0
+				},
+				"resilience_traits": [
+					"suppress_panic_spiral",
+					"self_regulate"
+				],
+				"seed_path": "echo.6",
+				"skill_slots": [
+					""
+				],
+				"standing": 1,
+				"stats": {
+					"agi": 9,
+					"atk": 21,
+					"cha": 9,
+					"def": 8,
+					"int": 14,
+					"max_hp": 103,
+					"speed": 7.0
+				},
+				"step": 1,
+				"storyweight": 0,
+				"summon_index": 6,
+				"traits": {
+					"courage": 54,
+					"faith": 63,
+					"wisdom": 37
+				},
+				"unlocked_skills": [],
+				"vector_scores": {
+					"devoted": 10.0,
+					"mediator": 60.0,
+					"nurturer": 10.0,
+					"opportunist": 0.0,
+					"pillar": 5.0,
+					"protector": 15.0,
+					"seeker": 0.0,
+					"skeptic": 0.0,
+					"strategist": 0.0,
+					"vanguard": 0.0
+				},
+				"weave_memory_marks": [],
+				"woven_threads": [],
+				"xp_total": 0
+			},
+			{
+				"archetype_birth": "empathic",
+				"calling": "",
+				"calling_origin": "uncalled",
+				"class_origin": "vanguard",
+				"dominant_vector": "vanguard",
+				"emotion": {
+					"faith": 58.0,
+					"fear_base": 15.0,
+					"fear_current": 0.0,
+					"loss_streak": 0.0,
+					"morale_base": 45.0,
+					"morale_current": 45.0,
+					"win_streak": 0.0
+				},
+				"gender": "male",
+				"generation_context": {
+					"modifiers": {
+
+					},
+					"rarity_raw": "uncalled",
+					"rng_draw_order_version": "v2",
+					"seed_path": "echo.7",
+					"seed_root": "playtest_5",
+					"version": 1.0
+				},
+				"id": "echo_0008",
+				"leadership_traits": [
+					"calm_fear",
+					"anchor_presence"
+				],
+				"level": 1.0,
+				"name": "Akwasi Yeboah",
+				"origin": "summon",
+				"rank": 1,
+				"rarity": "uncalled",
+				"recovery_modifiers": {
+					"fear_multiplier": 1.0,
+					"morale_multiplier": 1.0,
+					"ticks_remaining": 0
+				},
+				"resilience_traits": [
+					"ignore_broken_allies"
+				],
+				"seed_path": "echo.7",
+				"skill_slots": [
+					""
+				],
+				"standing": 1,
+				"stats": {
+					"agi": 9,
+					"atk": 19,
+					"cha": 9,
+					"def": 9,
+					"int": 16,
+					"max_hp": 100,
+					"speed": 7.0
+				},
+				"step": 1,
+				"storyweight": 0,
+				"summon_index": 7,
+				"traits": {
+					"courage": 45,
+					"faith": 58,
+					"wisdom": 48
+				},
+				"unlocked_skills": [],
+				"vector_scores": {
+					"devoted": 0.0,
+					"mediator": 0.0,
+					"nurturer": 0.0,
+					"opportunist": 0.0,
+					"pillar": 10.0,
+					"protector": 10.0,
+					"seeker": 20.0,
+					"skeptic": 0.0,
+					"strategist": 0.0,
+					"vanguard": 60.0
+				},
+				"weave_memory_marks": [],
+				"woven_threads": [],
+				"xp_total": 0
+			}
+		],
+		"starter_granted": true,
+		"summon_count": 8,
+		"thread_events_seen": 0,
+		"thread_seq_next": 0,
+		"threads": {
+
+		},
+		"unravel_ledger": [],
+		"vow_stats": {
+			"breaks": 0.0,
+			"honors": 0.0
+		},
+		"vows": {
+
+		},
+		"weave_since_tick": false
+	},
+	"schema_version": 1.0,
+	"stage_context": {
+		"active_directive_id": "directive.scout_carefully",
+		"encounter_approach": {
+
+		},
+		"intel": {
+
+		}
+	},
+	"ui_flags": {
+		"result_ledger_seen": false
+	}
+}

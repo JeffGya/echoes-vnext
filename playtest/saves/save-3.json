@@ -1,0 +1,6152 @@
+{
+	"campaign": {
+		"root_seed": 12346.0,
+		"seed_root": "legacy:12346",
+		"seed_source": "imported",
+		"tick": 0
+	},
+	"economy": {
+		"ase": 300.0,
+		"ekwan": 0.0,
+		"faith": 0.0,
+		"favor": 0.0,
+		"harmony": 0.0,
+		"last_emotion_settle_unix": 1798852828.0,
+		"last_offline_unix": 1798852828.0,
+		"last_settle_unix": 1798852828.0,
+		"relics": 0.0
+	},
+	"first_boot": false,
+	"flow": {
+		"pending_result": {
+
+		}
+	},
+	"inventory": {
+		"items": [],
+		"next_seq": 1,
+		"pack": [],
+		"pack_stacks": [],
+		"stacks": [],
+		"version": 1
+	},
+	"meta": {
+		"app_version": "vNext-dev",
+		"created_at_unix": 1798852828.0,
+		"last_saved_at_unix": 1798852829,
+		"save_generation": 3
+	},
+	"onboarding": {
+		"awakening_choice": "",
+		"chapter_one_complete": true,
+		"chapter_one_step": "complete",
+		"first_thread_id": "",
+		"first_trial_rewards_granted": false,
+		"fragment_options": [
+			{
+				"bark": "I remember the shape of what could not be changed.",
+				"label": "The Accepting One",
+				"vector": "pillar",
+				"virtue": "acceptance"
+			},
+			{
+				"bark": "I remember the feeling beneath another name.",
+				"label": "The Empathic One",
+				"vector": "nurturer",
+				"virtue": "empathy"
+			},
+			{
+				"bark": "I remember giving before I knew my own hunger.",
+				"label": "The Generous One",
+				"vector": "opportunist",
+				"virtue": "generosity"
+			}
+		],
+		"heard_fragments": [],
+		"keeper_intro_complete": true,
+		"keeper_intro_step": "complete",
+		"keeper_trial_phase": "ready",
+		"keeper_trial_rewind_used": false,
+		"name_options": [
+			{
+				"meaning": "Placeholder meaning",
+				"name": "Incense Court",
+				"omen": "Placeholder omen for Incense Court."
+			},
+			{
+				"meaning": "Placeholder meaning",
+				"name": "Scroll Chamber",
+				"omen": "Placeholder omen for Scroll Chamber."
+			},
+			{
+				"meaning": "Placeholder meaning",
+				"name": "Drum Keep",
+				"omen": "Placeholder omen for Drum Keep."
+			}
+		],
+		"opening_realm_id": "realm.prologue",
+		"opening_realm_status": "complete",
+		"selected_fragment": ""
+	},
+	"realms": {
+		"realm.01": {
+			"current_stage_index": 3.0,
+			"description": "A forgotten stretch of bleached earth where corrupted waymarkers still call out to passing spirits. The first proving ground for any Keeper.",
+			"difficulty_position": 10.0,
+			"id": "realm.01",
+			"is_completed": false,
+			"name": "Vale of Dust",
+			"realm_recovery_segments": [
+				{
+					"quality_tier": "compromised",
+					"stage_index": 0.0
+				},
+				{
+					"quality_tier": "compromised",
+					"stage_index": 1.0
+				},
+				{
+					"quality_tier": "compromised",
+					"stage_index": 2.0
+				}
+			],
+			"run_count": 0.0,
+			"run_index": 9.0,
+			"seed": 7708172774416513024.0,
+			"stage_count": 4.0,
+			"stages": [
+				{
+					"earnings": [],
+					"explore_map": {
+						"ally_consumed_in_encounter": false,
+						"ally_contact": {
+
+						},
+						"ally_contact_id": "",
+						"ally_recruit_rolled_encounter_id": "",
+						"combat_intro_reason": "",
+						"contact_fail_count": 0,
+						"contact_responses": [],
+						"contact_result": {
+
+						},
+						"explored_cells": {
+
+						},
+						"height": 35.0,
+						"hidden_hazards": [
+							{
+								"col": 19.0,
+								"id": "haz.0",
+								"row": 12.0,
+								"type": "burning"
+							},
+							{
+								"col": 24.0,
+								"id": "haz.1",
+								"row": 6.0,
+								"type": "burning"
+							},
+							{
+								"col": 17.0,
+								"id": "haz.2",
+								"row": 8.0,
+								"type": "burning"
+							},
+							{
+								"col": 27.0,
+								"id": "haz.3",
+								"row": 11.0,
+								"type": "burning"
+							},
+							{
+								"col": 29.0,
+								"id": "haz.4",
+								"row": 6.0,
+								"type": "burning"
+							},
+							{
+								"col": 19.0,
+								"id": "haz.5",
+								"row": 10.0,
+								"trapped": true,
+								"type": "unstable"
+							},
+							{
+								"col": 19.0,
+								"id": "haz.6",
+								"row": 7.0,
+								"type": "burning"
+							},
+							{
+								"col": 12.0,
+								"id": "haz.7",
+								"row": 11.0,
+								"type": "burning"
+							},
+							{
+								"col": 27.0,
+								"id": "haz.8",
+								"row": 7.0,
+								"trapped": false,
+								"type": "unstable"
+							}
+						],
+						"hostile_charge_sit_id": "",
+						"in_transit": false,
+						"known_hazards": [],
+						"last_situation_id": "",
+						"last_stop": {
+
+						},
+						"last_traveled_origin": {
+
+						},
+						"last_traveled_path": [],
+						"leg_start_length": -1,
+						"locked": false,
+						"loot_results": [],
+						"objectives_found": 0.0,
+						"objectives_total": 1.0,
+						"party_pos": {
+							"col": 8.0,
+							"row": 13.0
+						},
+						"party_state": "exploring",
+						"pending_contact": {
+
+						},
+						"situations": [
+							{
+								"contact": {
+
+								},
+								"id": "sit.0",
+								"intel_clues": [],
+								"is_objective": true,
+								"objective_index": 0.0,
+								"pos": {
+									"col": 12.0,
+									"row": 13.0
+								},
+								"resolved": false,
+								"revealed": false,
+								"role": "",
+								"seed": 2141394306.0,
+								"type": "guide_spirit"
+							},
+							{
+								"contact": {
+
+								},
+								"id": "sit.1",
+								"intel_clues": [],
+								"is_objective": false,
+								"objective_index": -1.0,
+								"pos": {
+									"col": 30.0,
+									"row": 8.0
+								},
+								"resolved": false,
+								"revealed": false,
+								"role": "",
+								"seed": 675252128.0,
+								"type": "loot"
+							},
+							{
+								"contact": {
+
+								},
+								"id": "sit.2",
+								"intel_clues": [],
+								"is_objective": false,
+								"objective_index": -1.0,
+								"pos": {
+									"col": 21.0,
+									"row": 10.0
+								},
+								"resolved": false,
+								"revealed": false,
+								"role": "",
+								"seed": 1845947890.0,
+								"type": "combat"
+							},
+							{
+								"contact": {
+									"burden_variant": "hiding_fear",
+									"consulted_echo_ids": [],
+									"consulted_ids_this_turn": [],
+									"disposition": "grieving",
+									"fear": 61.0,
+									"id": "sit.3",
+									"ignored_bid_counts": {
+
+									},
+									"morale": 25.0,
+									"name": "A Frightened Shade",
+									"npc_line": "I have already crossed the part they said would break me. I am still here. But there is more ahead and I do not want to be the only one who keeps moving.",
+									"npc_reaction_word": "",
+									"outcome": "",
+									"role": "charge",
+									"speaking_echo_ids": [],
+									"state": "pending",
+									"turn_count": 3.0,
+									"turn_current": 0.0,
+									"virtue_primary": "courage",
+									"virtue_secondary": "leadership"
+								},
+								"id": "sit.3",
+								"intel_clues": [],
+								"is_objective": false,
+								"objective_index": -1.0,
+								"pos": {
+									"col": 19.0,
+									"row": 5.0
+								},
+								"resolved": false,
+								"revealed": false,
+								"role": "charge",
+								"seed": 1968203378.0,
+								"type": "npc"
+							},
+							{
+								"contact": {
+
+								},
+								"id": "sit.4",
+								"intel_clues": [],
+								"is_objective": false,
+								"objective_index": -1.0,
+								"pos": {
+									"col": 9.0,
+									"row": 9.0
+								},
+								"resolved": false,
+								"revealed": false,
+								"role": "",
+								"seed": 1835351960.0,
+								"type": "money"
+							}
+						],
+						"stop_events_seen": {
+
+						},
+						"target_situation_id": "",
+						"terrain": {
+							"bounds": {
+								"h": 35.0,
+								"w": 43.0
+							},
+							"bridges": [],
+							"islands": [
+								{
+									"cells": [
+										[
+											40.0,
+											12.0
+										],
+										[
+											40.0,
+											13.0
+										],
+										[
+											41.0,
+											12.0
+										],
+										[
+											41.0,
+											13.0
+										]
+									],
+									"col": 40.0,
+									"h": 2.0,
+									"row": 12.0,
+									"w": 2.0
+								},
+								{
+									"cells": [
+										[
+											16.0,
+											30.0
+										],
+										[
+											16.0,
+											31.0
+										],
+										[
+											17.0,
+											30.0
+										],
+										[
+											17.0,
+											31.0
+										]
+									],
+									"col": 16.0,
+									"h": 2.0,
+									"row": 30.0,
+									"w": 2.0
+								}
+							],
+							"plateaus": [
+								{
+									"cells": [
+										[
+											17.0,
+											5.0
+										],
+										[
+											17.0,
+											6.0
+										],
+										[
+											17.0,
+											8.0
+										],
+										[
+											17.0,
+											9.0
+										],
+										[
+											17.0,
+											10.0
+										],
+										[
+											17.0,
+											11.0
+										],
+										[
+											17.0,
+											12.0
+										],
+										[
+											18.0,
+											5.0
+										],
+										[
+											18.0,
+											6.0
+										],
+										[
+											18.0,
+											7.0
+										],
+										[
+											18.0,
+											8.0
+										],
+										[
+											18.0,
+											9.0
+										],
+										[
+											18.0,
+											10.0
+										],
+										[
+											18.0,
+											11.0
+										],
+										[
+											19.0,
+											5.0
+										],
+										[
+											19.0,
+											6.0
+										],
+										[
+											19.0,
+											7.0
+										],
+										[
+											19.0,
+											8.0
+										],
+										[
+											19.0,
+											9.0
+										],
+										[
+											19.0,
+											10.0
+										],
+										[
+											19.0,
+											11.0
+										],
+										[
+											19.0,
+											12.0
+										],
+										[
+											20.0,
+											5.0
+										],
+										[
+											20.0,
+											6.0
+										],
+										[
+											20.0,
+											7.0
+										],
+										[
+											20.0,
+											8.0
+										],
+										[
+											20.0,
+											9.0
+										],
+										[
+											20.0,
+											10.0
+										],
+										[
+											20.0,
+											11.0
+										],
+										[
+											21.0,
+											6.0
+										],
+										[
+											21.0,
+											7.0
+										],
+										[
+											21.0,
+											8.0
+										],
+										[
+											21.0,
+											9.0
+										],
+										[
+											21.0,
+											10.0
+										],
+										[
+											21.0,
+											11.0
+										],
+										[
+											21.0,
+											12.0
+										],
+										[
+											22.0,
+											5.0
+										],
+										[
+											22.0,
+											6.0
+										],
+										[
+											22.0,
+											7.0
+										],
+										[
+											22.0,
+											8.0
+										],
+										[
+											22.0,
+											9.0
+										],
+										[
+											22.0,
+											10.0
+										],
+										[
+											22.0,
+											11.0
+										],
+										[
+											23.0,
+											5.0
+										],
+										[
+											23.0,
+											6.0
+										],
+										[
+											23.0,
+											7.0
+										],
+										[
+											23.0,
+											8.0
+										],
+										[
+											23.0,
+											9.0
+										],
+										[
+											23.0,
+											10.0
+										],
+										[
+											23.0,
+											11.0
+										],
+										[
+											24.0,
+											5.0
+										],
+										[
+											24.0,
+											6.0
+										],
+										[
+											24.0,
+											7.0
+										],
+										[
+											24.0,
+											8.0
+										],
+										[
+											24.0,
+											9.0
+										],
+										[
+											24.0,
+											10.0
+										],
+										[
+											24.0,
+											11.0
+										],
+										[
+											25.0,
+											5.0
+										],
+										[
+											25.0,
+											6.0
+										],
+										[
+											25.0,
+											7.0
+										],
+										[
+											25.0,
+											8.0
+										],
+										[
+											25.0,
+											9.0
+										],
+										[
+											25.0,
+											10.0
+										],
+										[
+											25.0,
+											11.0
+										],
+										[
+											25.0,
+											12.0
+										],
+										[
+											26.0,
+											5.0
+										],
+										[
+											26.0,
+											6.0
+										],
+										[
+											26.0,
+											7.0
+										],
+										[
+											26.0,
+											8.0
+										],
+										[
+											26.0,
+											9.0
+										],
+										[
+											26.0,
+											10.0
+										],
+										[
+											26.0,
+											11.0
+										],
+										[
+											26.0,
+											12.0
+										],
+										[
+											27.0,
+											5.0
+										],
+										[
+											27.0,
+											6.0
+										],
+										[
+											27.0,
+											7.0
+										],
+										[
+											27.0,
+											8.0
+										],
+										[
+											27.0,
+											9.0
+										],
+										[
+											27.0,
+											10.0
+										],
+										[
+											27.0,
+											11.0
+										],
+										[
+											28.0,
+											5.0
+										],
+										[
+											28.0,
+											6.0
+										],
+										[
+											28.0,
+											7.0
+										],
+										[
+											28.0,
+											8.0
+										],
+										[
+											28.0,
+											9.0
+										],
+										[
+											28.0,
+											10.0
+										],
+										[
+											28.0,
+											11.0
+										],
+										[
+											28.0,
+											12.0
+										],
+										[
+											29.0,
+											5.0
+										],
+										[
+											29.0,
+											6.0
+										],
+										[
+											29.0,
+											7.0
+										],
+										[
+											29.0,
+											8.0
+										],
+										[
+											29.0,
+											9.0
+										],
+										[
+											29.0,
+											10.0
+										],
+										[
+											29.0,
+											11.0
+										],
+										[
+											30.0,
+											5.0
+										],
+										[
+											30.0,
+											6.0
+										],
+										[
+											30.0,
+											7.0
+										],
+										[
+											30.0,
+											8.0
+										],
+										[
+											30.0,
+											10.0
+										],
+										[
+											30.0,
+											11.0
+										],
+										[
+											30.0,
+											12.0
+										]
+									],
+									"col": 17.0,
+									"h": 8.0,
+									"row": 5.0,
+									"w": 14.0
+								},
+								{
+									"cells": [
+										[
+											8.0,
+											10.0
+										],
+										[
+											8.0,
+											12.0
+										],
+										[
+											8.0,
+											13.0
+										],
+										[
+											9.0,
+											8.0
+										],
+										[
+											9.0,
+											9.0
+										],
+										[
+											9.0,
+											10.0
+										],
+										[
+											9.0,
+											11.0
+										],
+										[
+											9.0,
+											12.0
+										],
+										[
+											9.0,
+											13.0
+										],
+										[
+											9.0,
+											14.0
+										],
+										[
+											9.0,
+											15.0
+										],
+										[
+											10.0,
+											8.0
+										],
+										[
+											10.0,
+											9.0
+										],
+										[
+											10.0,
+											10.0
+										],
+										[
+											10.0,
+											11.0
+										],
+										[
+											10.0,
+											12.0
+										],
+										[
+											10.0,
+											13.0
+										],
+										[
+											10.0,
+											14.0
+										],
+										[
+											11.0,
+											9.0
+										],
+										[
+											11.0,
+											10.0
+										],
+										[
+											11.0,
+											11.0
+										],
+										[
+											11.0,
+											12.0
+										],
+										[
+											11.0,
+											13.0
+										],
+										[
+											11.0,
+											14.0
+										],
+										[
+											11.0,
+											15.0
+										],
+										[
+											12.0,
+											8.0
+										],
+										[
+											12.0,
+											9.0
+										],
+										[
+											12.0,
+											10.0
+										],
+										[
+											12.0,
+											11.0
+										],
+										[
+											12.0,
+											12.0
+										],
+										[
+											12.0,
+											13.0
+										],
+										[
+											12.0,
+											14.0
+										],
+										[
+											12.0,
+											15.0
+										],
+										[
+											13.0,
+											9.0
+										],
+										[
+											13.0,
+											10.0
+										],
+										[
+											13.0,
+											11.0
+										],
+										[
+											13.0,
+											12.0
+										],
+										[
+											13.0,
+											13.0
+										],
+										[
+											13.0,
+											14.0
+										],
+										[
+											14.0,
+											9.0
+										],
+										[
+											14.0,
+											10.0
+										],
+										[
+											14.0,
+											11.0
+										],
+										[
+											14.0,
+											12.0
+										],
+										[
+											14.0,
+											13.0
+										],
+										[
+											14.0,
+											14.0
+										],
+										[
+											14.0,
+											15.0
+										],
+										[
+											15.0,
+											9.0
+										],
+										[
+											15.0,
+											10.0
+										],
+										[
+											15.0,
+											11.0
+										],
+										[
+											15.0,
+											12.0
+										],
+										[
+											15.0,
+											13.0
+										],
+										[
+											15.0,
+											14.0
+										],
+										[
+											15.0,
+											15.0
+										],
+										[
+											16.0,
+											9.0
+										],
+										[
+											16.0,
+											10.0
+										],
+										[
+											16.0,
+											11.0
+										],
+										[
+											16.0,
+											12.0
+										],
+										[
+											16.0,
+											13.0
+										],
+										[
+											16.0,
+											14.0
+										],
+										[
+											17.0,
+											8.0
+										],
+										[
+											17.0,
+											9.0
+										],
+										[
+											17.0,
+											10.0
+										],
+										[
+											17.0,
+											11.0
+										],
+										[
+											17.0,
+											12.0
+										],
+										[
+											17.0,
+											13.0
+										],
+										[
+											17.0,
+											14.0
+										],
+										[
+											17.0,
+											15.0
+										],
+										[
+											18.0,
+											9.0
+										],
+										[
+											18.0,
+											10.0
+										],
+										[
+											18.0,
+											11.0
+										],
+										[
+											18.0,
+											12.0
+										],
+										[
+											18.0,
+											13.0
+										],
+										[
+											18.0,
+											14.0
+										],
+										[
+											18.0,
+											15.0
+										],
+										[
+											19.0,
+											9.0
+										],
+										[
+											19.0,
+											10.0
+										],
+										[
+											19.0,
+											11.0
+										],
+										[
+											19.0,
+											12.0
+										],
+										[
+											19.0,
+											13.0
+										],
+										[
+											19.0,
+											14.0
+										],
+										[
+											19.0,
+											15.0
+										],
+										[
+											20.0,
+											8.0
+										],
+										[
+											20.0,
+											9.0
+										],
+										[
+											20.0,
+											10.0
+										],
+										[
+											20.0,
+											11.0
+										],
+										[
+											20.0,
+											12.0
+										],
+										[
+											20.0,
+											13.0
+										],
+										[
+											20.0,
+											14.0
+										],
+										[
+											21.0,
+											8.0
+										],
+										[
+											21.0,
+											9.0
+										],
+										[
+											21.0,
+											10.0
+										],
+										[
+											21.0,
+											11.0
+										],
+										[
+											21.0,
+											12.0
+										],
+										[
+											21.0,
+											13.0
+										],
+										[
+											21.0,
+											14.0
+										],
+										[
+											21.0,
+											15.0
+										],
+										[
+											22.0,
+											8.0
+										],
+										[
+											22.0,
+											9.0
+										],
+										[
+											22.0,
+											10.0
+										],
+										[
+											22.0,
+											11.0
+										],
+										[
+											22.0,
+											12.0
+										],
+										[
+											22.0,
+											13.0
+										],
+										[
+											22.0,
+											14.0
+										],
+										[
+											23.0,
+											8.0
+										],
+										[
+											23.0,
+											10.0
+										],
+										[
+											23.0,
+											11.0
+										],
+										[
+											23.0,
+											12.0
+										],
+										[
+											23.0,
+											13.0
+										],
+										[
+											23.0,
+											14.0
+										]
+									],
+									"col": 8.0,
+									"h": 8.0,
+									"row": 8.0,
+									"w": 16.0
+								}
+							]
+						},
+						"travel_why": {
+
+						},
+						"turn_count": 0.0,
+						"width": 43.0
+					},
+					"held_fates": [],
+					"index": 0.0,
+					"is_completed": true,
+					"objectives": [
+						{
+							"completed": false,
+							"index": 0.0,
+							"is_completed": true,
+							"params": {
+
+							},
+							"required": true,
+							"seed": 2580154077.0,
+							"type": "guide_spirit"
+						},
+						{
+							"completed": false,
+							"index": 1.0,
+							"is_completed": true,
+							"params": {
+
+							},
+							"required": false,
+							"seed": 299136914.0,
+							"type": "boss"
+						}
+					],
+					"seed": 3660511933.0,
+					"settlement_receipt": {
+
+					},
+					"type": "combat"
+				},
+				{
+					"earnings": [],
+					"explore_map": {
+						"ally_consumed_in_encounter": false,
+						"ally_contact": {
+
+						},
+						"ally_contact_id": "",
+						"ally_recruit_rolled_encounter_id": "",
+						"combat_intro_reason": "",
+						"contact_fail_count": 0,
+						"contact_responses": [],
+						"contact_result": {
+
+						},
+						"explored_cells": {
+
+						},
+						"height": 41.0,
+						"hidden_hazards": [
+							{
+								"col": 25.0,
+								"id": "haz.0",
+								"row": 15.0,
+								"type": "burning"
+							},
+							{
+								"col": 12.0,
+								"id": "haz.1",
+								"row": 9.0,
+								"type": "binding"
+							},
+							{
+								"col": 9.0,
+								"id": "haz.2",
+								"row": 10.0,
+								"trapped": false,
+								"type": "unstable"
+							},
+							{
+								"col": 17.0,
+								"id": "haz.3",
+								"row": 37.0,
+								"type": "binding"
+							},
+							{
+								"col": 21.0,
+								"id": "haz.4",
+								"row": 34.0,
+								"trapped": false,
+								"type": "unstable"
+							},
+							{
+								"col": 19.0,
+								"id": "haz.5",
+								"row": 18.0,
+								"type": "burning"
+							},
+							{
+								"col": 21.0,
+								"id": "haz.6",
+								"row": 38.0,
+								"type": "burning"
+							},
+							{
+								"col": 12.0,
+								"id": "haz.7",
+								"row": 11.0,
+								"trapped": true,
+								"type": "unstable"
+							},
+							{
+								"col": 11.0,
+								"id": "haz.8",
+								"row": 11.0,
+								"trapped": true,
+								"type": "unstable"
+							},
+							{
+								"col": 21.0,
+								"id": "haz.9",
+								"row": 13.0,
+								"type": "burning"
+							}
+						],
+						"hostile_charge_sit_id": "",
+						"in_transit": false,
+						"known_hazards": [],
+						"last_situation_id": "",
+						"last_stop": {
+
+						},
+						"last_traveled_origin": {
+
+						},
+						"last_traveled_path": [],
+						"leg_start_length": -1,
+						"locked": false,
+						"loot_results": [],
+						"objectives_found": 0.0,
+						"objectives_total": 1.0,
+						"party_pos": {
+							"col": 3.0,
+							"row": 13.0
+						},
+						"party_state": "exploring",
+						"pending_contact": {
+
+						},
+						"situations": [
+							{
+								"contact": {
+
+								},
+								"id": "sit.0",
+								"intel_clues": [],
+								"is_objective": true,
+								"objective_index": 0.0,
+								"pos": {
+									"col": 14.0,
+									"row": 31.0
+								},
+								"resolved": false,
+								"revealed": false,
+								"role": "",
+								"seed": 1498614331.0,
+								"type": "protect"
+							},
+							{
+								"contact": {
+
+								},
+								"id": "sit.1",
+								"intel_clues": [],
+								"is_objective": false,
+								"objective_index": -1.0,
+								"pos": {
+									"col": 20.0,
+									"row": 34.0
+								},
+								"resolved": false,
+								"revealed": false,
+								"role": "",
+								"seed": 825472212.0,
+								"type": "combat"
+							},
+							{
+								"contact": {
+
+								},
+								"id": "sit.2",
+								"intel_clues": [],
+								"is_objective": false,
+								"objective_index": -1.0,
+								"pos": {
+									"col": 10.0,
+									"row": 11.0
+								},
+								"resolved": false,
+								"revealed": false,
+								"role": "",
+								"seed": 272057523.0,
+								"type": "omen"
+							},
+							{
+								"contact": {
+
+								},
+								"id": "sit.3",
+								"intel_clues": [],
+								"is_objective": false,
+								"objective_index": -1.0,
+								"pos": {
+									"col": 14.0,
+									"row": 12.0
+								},
+								"resolved": false,
+								"revealed": false,
+								"role": "",
+								"seed": 1450937699.0,
+								"type": "structure"
+							}
+						],
+						"stop_events_seen": {
+
+						},
+						"target_situation_id": "",
+						"terrain": {
+							"bounds": {
+								"h": 41.0,
+								"w": 34.0
+							},
+							"bridges": [
+								{
+									"col": 12.0,
+									"h": 5.0,
+									"kind": "connect",
+									"row": 8.0,
+									"w": 2.0
+								},
+								{
+									"col": 13.0,
+									"h": 2.0,
+									"kind": "connect",
+									"row": 11.0,
+									"w": 5.0
+								},
+								{
+									"col": 18.0,
+									"h": 13.0,
+									"kind": "connect",
+									"row": 19.0,
+									"w": 2.0
+								},
+								{
+									"col": 13.0,
+									"h": 2.0,
+									"kind": "connect",
+									"row": 30.0,
+									"w": 7.0
+								}
+							],
+							"islands": [
+								{
+									"cells": [
+										[
+											10.0,
+											21.0
+										],
+										[
+											10.0,
+											22.0
+										],
+										[
+											10.0,
+											23.0
+										],
+										[
+											11.0,
+											21.0
+										],
+										[
+											11.0,
+											22.0
+										],
+										[
+											11.0,
+											23.0
+										],
+										[
+											12.0,
+											22.0
+										]
+									],
+									"col": 10.0,
+									"h": 3.0,
+									"row": 21.0,
+									"w": 3.0
+								}
+							],
+							"plateaus": [
+								{
+									"cells": [
+										[
+											3.0,
+											8.0
+										],
+										[
+											3.0,
+											12.0
+										],
+										[
+											3.0,
+											13.0
+										],
+										[
+											4.0,
+											6.0
+										],
+										[
+											4.0,
+											7.0
+										],
+										[
+											4.0,
+											8.0
+										],
+										[
+											4.0,
+											9.0
+										],
+										[
+											4.0,
+											10.0
+										],
+										[
+											4.0,
+											11.0
+										],
+										[
+											4.0,
+											12.0
+										],
+										[
+											4.0,
+											13.0
+										],
+										[
+											5.0,
+											6.0
+										],
+										[
+											5.0,
+											7.0
+										],
+										[
+											5.0,
+											8.0
+										],
+										[
+											5.0,
+											9.0
+										],
+										[
+											5.0,
+											10.0
+										],
+										[
+											5.0,
+											11.0
+										],
+										[
+											5.0,
+											12.0
+										],
+										[
+											5.0,
+											13.0
+										],
+										[
+											6.0,
+											6.0
+										],
+										[
+											6.0,
+											7.0
+										],
+										[
+											6.0,
+											8.0
+										],
+										[
+											6.0,
+											9.0
+										],
+										[
+											6.0,
+											10.0
+										],
+										[
+											6.0,
+											11.0
+										],
+										[
+											6.0,
+											12.0
+										],
+										[
+											6.0,
+											13.0
+										],
+										[
+											7.0,
+											6.0
+										],
+										[
+											7.0,
+											7.0
+										],
+										[
+											7.0,
+											8.0
+										],
+										[
+											7.0,
+											9.0
+										],
+										[
+											7.0,
+											10.0
+										],
+										[
+											7.0,
+											11.0
+										],
+										[
+											7.0,
+											12.0
+										],
+										[
+											7.0,
+											13.0
+										],
+										[
+											8.0,
+											6.0
+										],
+										[
+											8.0,
+											7.0
+										],
+										[
+											8.0,
+											8.0
+										],
+										[
+											8.0,
+											9.0
+										],
+										[
+											8.0,
+											10.0
+										],
+										[
+											8.0,
+											11.0
+										],
+										[
+											8.0,
+											12.0
+										],
+										[
+											9.0,
+											6.0
+										],
+										[
+											9.0,
+											7.0
+										],
+										[
+											9.0,
+											8.0
+										],
+										[
+											9.0,
+											9.0
+										],
+										[
+											9.0,
+											10.0
+										],
+										[
+											9.0,
+											11.0
+										],
+										[
+											9.0,
+											12.0
+										],
+										[
+											9.0,
+											13.0
+										],
+										[
+											10.0,
+											7.0
+										],
+										[
+											10.0,
+											8.0
+										],
+										[
+											10.0,
+											9.0
+										],
+										[
+											10.0,
+											10.0
+										],
+										[
+											10.0,
+											11.0
+										],
+										[
+											10.0,
+											12.0
+										],
+										[
+											10.0,
+											13.0
+										],
+										[
+											11.0,
+											6.0
+										],
+										[
+											11.0,
+											7.0
+										],
+										[
+											11.0,
+											8.0
+										],
+										[
+											11.0,
+											9.0
+										],
+										[
+											11.0,
+											10.0
+										],
+										[
+											11.0,
+											11.0
+										],
+										[
+											11.0,
+											12.0
+										],
+										[
+											12.0,
+											6.0
+										],
+										[
+											12.0,
+											7.0
+										],
+										[
+											12.0,
+											8.0
+										],
+										[
+											12.0,
+											9.0
+										],
+										[
+											12.0,
+											10.0
+										],
+										[
+											12.0,
+											11.0
+										],
+										[
+											12.0,
+											12.0
+										],
+										[
+											12.0,
+											13.0
+										],
+										[
+											13.0,
+											6.0
+										],
+										[
+											13.0,
+											7.0
+										],
+										[
+											13.0,
+											8.0
+										],
+										[
+											13.0,
+											9.0
+										],
+										[
+											13.0,
+											10.0
+										],
+										[
+											13.0,
+											11.0
+										],
+										[
+											13.0,
+											12.0
+										]
+									],
+									"col": 3.0,
+									"h": 8.0,
+									"row": 6.0,
+									"w": 11.0
+								},
+								{
+									"cells": [
+										[
+											13.0,
+											31.0
+										],
+										[
+											13.0,
+											32.0
+										],
+										[
+											13.0,
+											34.0
+										],
+										[
+											13.0,
+											36.0
+										],
+										[
+											13.0,
+											38.0
+										],
+										[
+											14.0,
+											31.0
+										],
+										[
+											14.0,
+											32.0
+										],
+										[
+											14.0,
+											33.0
+										],
+										[
+											14.0,
+											34.0
+										],
+										[
+											14.0,
+											35.0
+										],
+										[
+											14.0,
+											36.0
+										],
+										[
+											14.0,
+											37.0
+										],
+										[
+											14.0,
+											38.0
+										],
+										[
+											15.0,
+											31.0
+										],
+										[
+											15.0,
+											32.0
+										],
+										[
+											15.0,
+											33.0
+										],
+										[
+											15.0,
+											34.0
+										],
+										[
+											15.0,
+											35.0
+										],
+										[
+											15.0,
+											36.0
+										],
+										[
+											15.0,
+											37.0
+										],
+										[
+											15.0,
+											38.0
+										],
+										[
+											16.0,
+											32.0
+										],
+										[
+											16.0,
+											33.0
+										],
+										[
+											16.0,
+											34.0
+										],
+										[
+											16.0,
+											35.0
+										],
+										[
+											16.0,
+											36.0
+										],
+										[
+											16.0,
+											37.0
+										],
+										[
+											16.0,
+											38.0
+										],
+										[
+											17.0,
+											31.0
+										],
+										[
+											17.0,
+											32.0
+										],
+										[
+											17.0,
+											33.0
+										],
+										[
+											17.0,
+											34.0
+										],
+										[
+											17.0,
+											35.0
+										],
+										[
+											17.0,
+											36.0
+										],
+										[
+											17.0,
+											37.0
+										],
+										[
+											17.0,
+											38.0
+										],
+										[
+											18.0,
+											31.0
+										],
+										[
+											18.0,
+											32.0
+										],
+										[
+											18.0,
+											33.0
+										],
+										[
+											18.0,
+											34.0
+										],
+										[
+											18.0,
+											35.0
+										],
+										[
+											18.0,
+											36.0
+										],
+										[
+											18.0,
+											37.0
+										],
+										[
+											19.0,
+											31.0
+										],
+										[
+											19.0,
+											32.0
+										],
+										[
+											19.0,
+											33.0
+										],
+										[
+											19.0,
+											34.0
+										],
+										[
+											19.0,
+											35.0
+										],
+										[
+											19.0,
+											36.0
+										],
+										[
+											19.0,
+											37.0
+										],
+										[
+											19.0,
+											38.0
+										],
+										[
+											20.0,
+											32.0
+										],
+										[
+											20.0,
+											33.0
+										],
+										[
+											20.0,
+											34.0
+										],
+										[
+											20.0,
+											35.0
+										],
+										[
+											20.0,
+											36.0
+										],
+										[
+											20.0,
+											37.0
+										],
+										[
+											21.0,
+											31.0
+										],
+										[
+											21.0,
+											32.0
+										],
+										[
+											21.0,
+											33.0
+										],
+										[
+											21.0,
+											34.0
+										],
+										[
+											21.0,
+											35.0
+										],
+										[
+											21.0,
+											36.0
+										],
+										[
+											21.0,
+											37.0
+										],
+										[
+											21.0,
+											38.0
+										],
+										[
+											22.0,
+											31.0
+										],
+										[
+											22.0,
+											32.0
+										],
+										[
+											22.0,
+											33.0
+										],
+										[
+											22.0,
+											35.0
+										],
+										[
+											22.0,
+											36.0
+										],
+										[
+											22.0,
+											37.0
+										],
+										[
+											22.0,
+											38.0
+										]
+									],
+									"col": 13.0,
+									"h": 8.0,
+									"row": 31.0,
+									"w": 10.0
+								},
+								{
+									"cells": [
+										[
+											17.0,
+											12.0
+										],
+										[
+											17.0,
+											14.0
+										],
+										[
+											17.0,
+											15.0
+										],
+										[
+											17.0,
+											16.0
+										],
+										[
+											17.0,
+											17.0
+										],
+										[
+											17.0,
+											18.0
+										],
+										[
+											18.0,
+											12.0
+										],
+										[
+											18.0,
+											13.0
+										],
+										[
+											18.0,
+											14.0
+										],
+										[
+											18.0,
+											15.0
+										],
+										[
+											18.0,
+											16.0
+										],
+										[
+											18.0,
+											17.0
+										],
+										[
+											18.0,
+											18.0
+										],
+										[
+											19.0,
+											13.0
+										],
+										[
+											19.0,
+											14.0
+										],
+										[
+											19.0,
+											15.0
+										],
+										[
+											19.0,
+											16.0
+										],
+										[
+											19.0,
+											17.0
+										],
+										[
+											19.0,
+											18.0
+										],
+										[
+											19.0,
+											19.0
+										],
+										[
+											20.0,
+											13.0
+										],
+										[
+											20.0,
+											14.0
+										],
+										[
+											20.0,
+											15.0
+										],
+										[
+											20.0,
+											16.0
+										],
+										[
+											20.0,
+											17.0
+										],
+										[
+											20.0,
+											18.0
+										],
+										[
+											20.0,
+											19.0
+										],
+										[
+											21.0,
+											12.0
+										],
+										[
+											21.0,
+											13.0
+										],
+										[
+											21.0,
+											14.0
+										],
+										[
+											21.0,
+											15.0
+										],
+										[
+											21.0,
+											16.0
+										],
+										[
+											21.0,
+											17.0
+										],
+										[
+											21.0,
+											18.0
+										],
+										[
+											21.0,
+											19.0
+										],
+										[
+											22.0,
+											12.0
+										],
+										[
+											22.0,
+											13.0
+										],
+										[
+											22.0,
+											14.0
+										],
+										[
+											22.0,
+											15.0
+										],
+										[
+											22.0,
+											16.0
+										],
+										[
+											22.0,
+											17.0
+										],
+										[
+											22.0,
+											18.0
+										],
+										[
+											22.0,
+											19.0
+										],
+										[
+											23.0,
+											12.0
+										],
+										[
+											23.0,
+											13.0
+										],
+										[
+											23.0,
+											14.0
+										],
+										[
+											23.0,
+											15.0
+										],
+										[
+											23.0,
+											16.0
+										],
+										[
+											23.0,
+											17.0
+										],
+										[
+											23.0,
+											18.0
+										],
+										[
+											24.0,
+											13.0
+										],
+										[
+											24.0,
+											14.0
+										],
+										[
+											24.0,
+											15.0
+										],
+										[
+											24.0,
+											16.0
+										],
+										[
+											24.0,
+											17.0
+										],
+										[
+											24.0,
+											18.0
+										],
+										[
+											24.0,
+											19.0
+										],
+										[
+											25.0,
+											13.0
+										],
+										[
+											25.0,
+											14.0
+										],
+										[
+											25.0,
+											15.0
+										],
+										[
+											25.0,
+											16.0
+										],
+										[
+											25.0,
+											17.0
+										],
+										[
+											25.0,
+											18.0
+										],
+										[
+											25.0,
+											19.0
+										],
+										[
+											26.0,
+											13.0
+										],
+										[
+											26.0,
+											14.0
+										],
+										[
+											26.0,
+											15.0
+										],
+										[
+											26.0,
+											16.0
+										],
+										[
+											26.0,
+											17.0
+										],
+										[
+											26.0,
+											18.0
+										],
+										[
+											26.0,
+											19.0
+										]
+									],
+									"col": 17.0,
+									"h": 8.0,
+									"row": 12.0,
+									"w": 10.0
+								}
+							]
+						},
+						"travel_why": {
+
+						},
+						"turn_count": 0.0,
+						"width": 34.0
+					},
+					"held_fates": [],
+					"index": 1.0,
+					"is_completed": true,
+					"objectives": [
+						{
+							"completed": false,
+							"index": 0.0,
+							"is_completed": true,
+							"params": {
+
+							},
+							"required": true,
+							"seed": 4290385692.0,
+							"type": "protect"
+						},
+						{
+							"completed": false,
+							"index": 1.0,
+							"is_completed": true,
+							"params": {
+
+							},
+							"required": false,
+							"seed": 496154893.0,
+							"type": "boss"
+						}
+					],
+					"seed": 1172558232.0,
+					"settlement_receipt": {
+
+					},
+					"type": "protection"
+				},
+				{
+					"earnings": [],
+					"explore_map": {
+						"ally_consumed_in_encounter": false,
+						"ally_contact": {
+
+						},
+						"ally_contact_id": "",
+						"ally_recruit_rolled_encounter_id": "",
+						"combat_intro_reason": "",
+						"contact_fail_count": 0,
+						"contact_responses": [],
+						"contact_result": {
+
+						},
+						"explored_cells": {
+
+						},
+						"height": 44.0,
+						"hidden_hazards": [
+							{
+								"col": 13.0,
+								"id": "haz.0",
+								"row": 7.0,
+								"trapped": false,
+								"type": "unstable"
+							},
+							{
+								"col": 16.0,
+								"id": "haz.1",
+								"row": 6.0,
+								"type": "burning"
+							},
+							{
+								"col": 15.0,
+								"id": "haz.2",
+								"row": 9.0,
+								"type": "burning"
+							},
+							{
+								"col": 19.0,
+								"id": "haz.3",
+								"row": 4.0,
+								"type": "burning"
+							},
+							{
+								"col": 13.0,
+								"id": "haz.4",
+								"row": 37.0,
+								"type": "burning"
+							},
+							{
+								"col": 13.0,
+								"id": "haz.5",
+								"row": 38.0,
+								"type": "burning"
+							},
+							{
+								"col": 12.0,
+								"id": "haz.6",
+								"row": 37.0,
+								"type": "burning"
+							},
+							{
+								"col": 12.0,
+								"id": "haz.7",
+								"row": 33.0,
+								"trapped": false,
+								"type": "unstable"
+							},
+							{
+								"col": 18.0,
+								"id": "haz.8",
+								"row": 4.0,
+								"type": "burning"
+							},
+							{
+								"col": 16.0,
+								"id": "haz.9",
+								"row": 9.0,
+								"type": "burning"
+							},
+							{
+								"col": 16.0,
+								"id": "haz.10",
+								"row": 2.0,
+								"trapped": false,
+								"type": "unstable"
+							}
+						],
+						"hostile_charge_sit_id": "",
+						"in_transit": false,
+						"known_hazards": [],
+						"last_situation_id": "",
+						"last_stop": {
+
+						},
+						"last_traveled_origin": {
+
+						},
+						"last_traveled_path": [],
+						"leg_start_length": -1,
+						"locked": false,
+						"loot_results": [],
+						"objectives_found": 0.0,
+						"objectives_total": 1.0,
+						"party_pos": {
+							"col": 5.0,
+							"row": 32.0
+						},
+						"party_state": "exploring",
+						"pending_contact": {
+
+						},
+						"situations": [
+							{
+								"contact": {
+
+								},
+								"id": "sit.0",
+								"intel_clues": [],
+								"is_objective": true,
+								"objective_index": 0.0,
+								"pos": {
+									"col": 12.0,
+									"row": 35.0
+								},
+								"resolved": false,
+								"revealed": false,
+								"role": "",
+								"seed": 2118803702.0,
+								"type": "combat"
+							},
+							{
+								"contact": {
+
+								},
+								"id": "sit.1",
+								"intel_clues": [],
+								"is_objective": false,
+								"objective_index": -1.0,
+								"pos": {
+									"col": 11.0,
+									"row": 26.0
+								},
+								"resolved": false,
+								"revealed": false,
+								"role": "",
+								"seed": 184278409.0,
+								"type": "loot"
+							},
+							{
+								"contact": {
+
+								},
+								"id": "sit.2",
+								"intel_clues": [],
+								"is_objective": false,
+								"objective_index": -1.0,
+								"pos": {
+									"col": 6.0,
+									"row": 36.0
+								},
+								"resolved": false,
+								"revealed": false,
+								"role": "",
+								"seed": 4236773537.0,
+								"type": "omen"
+							},
+							{
+								"contact": {
+
+								},
+								"id": "sit.3",
+								"intel_clues": [],
+								"is_objective": false,
+								"objective_index": -1.0,
+								"pos": {
+									"col": 20.0,
+									"row": 7.0
+								},
+								"resolved": false,
+								"revealed": false,
+								"role": "",
+								"seed": 1447235466.0,
+								"type": "obstacle"
+							},
+							{
+								"contact": {
+									"burden_variant": "knows_too_much",
+									"consulted_echo_ids": [],
+									"consulted_ids_this_turn": [],
+									"disposition": "protective",
+									"fear": 32.0,
+									"id": "sit.4",
+									"ignored_bid_counts": {
+
+									},
+									"morale": 63.0,
+									"name": "The Wanderer",
+									"npc_line": "There is a stretch ahead where the ground shifts and some people stop moving. I know because I froze there myself the first time. The second time I kept walking. I will walk it with you now if you need me to.",
+									"npc_reaction_word": "",
+									"outcome": "",
+									"role": "guide",
+									"speaking_echo_ids": [],
+									"state": "pending",
+									"turn_count": 2.0,
+									"turn_current": 0.0,
+									"virtue_primary": "courage",
+									"virtue_secondary": "generosity"
+								},
+								"id": "sit.4",
+								"intel_clues": [],
+								"is_objective": false,
+								"objective_index": -1.0,
+								"pos": {
+									"col": 11.0,
+									"row": 16.0
+								},
+								"resolved": false,
+								"revealed": false,
+								"role": "guide",
+								"seed": 65594468.0,
+								"type": "npc"
+							}
+						],
+						"stop_events_seen": {
+
+						},
+						"target_situation_id": "",
+						"terrain": {
+							"bounds": {
+								"h": 44.0,
+								"w": 39.0
+							},
+							"bridges": [
+								{
+									"col": 10.0,
+									"h": 25.0,
+									"kind": "connect",
+									"row": 9.0,
+									"w": 2.0
+								},
+								{
+									"col": 5.0,
+									"h": 2.0,
+									"kind": "connect",
+									"row": 32.0,
+									"w": 7.0
+								}
+							],
+							"islands": [
+								{
+									"cells": [
+										[
+											29.0,
+											7.0
+										],
+										[
+											29.0,
+											8.0
+										],
+										[
+											30.0,
+											7.0
+										],
+										[
+											30.0,
+											8.0
+										],
+										[
+											31.0,
+											7.0
+										]
+									],
+									"col": 29.0,
+									"h": 2.0,
+									"row": 7.0,
+									"w": 3.0
+								},
+								{
+									"cells": [
+										[
+											13.0,
+											12.0
+										],
+										[
+											13.0,
+											13.0
+										],
+										[
+											13.0,
+											14.0
+										],
+										[
+											14.0,
+											12.0
+										],
+										[
+											14.0,
+											13.0
+										],
+										[
+											14.0,
+											14.0
+										],
+										[
+											15.0,
+											12.0
+										],
+										[
+											15.0,
+											13.0
+										]
+									],
+									"col": 13.0,
+									"h": 3.0,
+									"row": 12.0,
+									"w": 3.0
+								}
+							],
+							"plateaus": [
+								{
+									"cells": [
+										[
+											11.0,
+											2.0
+										],
+										[
+											11.0,
+											3.0
+										],
+										[
+											11.0,
+											5.0
+										],
+										[
+											11.0,
+											7.0
+										],
+										[
+											11.0,
+											8.0
+										],
+										[
+											11.0,
+											9.0
+										],
+										[
+											12.0,
+											2.0
+										],
+										[
+											12.0,
+											3.0
+										],
+										[
+											12.0,
+											4.0
+										],
+										[
+											12.0,
+											5.0
+										],
+										[
+											12.0,
+											6.0
+										],
+										[
+											12.0,
+											7.0
+										],
+										[
+											12.0,
+											8.0
+										],
+										[
+											12.0,
+											9.0
+										],
+										[
+											13.0,
+											2.0
+										],
+										[
+											13.0,
+											3.0
+										],
+										[
+											13.0,
+											4.0
+										],
+										[
+											13.0,
+											5.0
+										],
+										[
+											13.0,
+											6.0
+										],
+										[
+											13.0,
+											7.0
+										],
+										[
+											13.0,
+											8.0
+										],
+										[
+											14.0,
+											3.0
+										],
+										[
+											14.0,
+											4.0
+										],
+										[
+											14.0,
+											5.0
+										],
+										[
+											14.0,
+											6.0
+										],
+										[
+											14.0,
+											7.0
+										],
+										[
+											14.0,
+											8.0
+										],
+										[
+											14.0,
+											9.0
+										],
+										[
+											15.0,
+											3.0
+										],
+										[
+											15.0,
+											4.0
+										],
+										[
+											15.0,
+											5.0
+										],
+										[
+											15.0,
+											6.0
+										],
+										[
+											15.0,
+											7.0
+										],
+										[
+											15.0,
+											8.0
+										],
+										[
+											15.0,
+											9.0
+										],
+										[
+											16.0,
+											2.0
+										],
+										[
+											16.0,
+											3.0
+										],
+										[
+											16.0,
+											4.0
+										],
+										[
+											16.0,
+											5.0
+										],
+										[
+											16.0,
+											6.0
+										],
+										[
+											16.0,
+											7.0
+										],
+										[
+											16.0,
+											8.0
+										],
+										[
+											16.0,
+											9.0
+										],
+										[
+											17.0,
+											2.0
+										],
+										[
+											17.0,
+											3.0
+										],
+										[
+											17.0,
+											4.0
+										],
+										[
+											17.0,
+											5.0
+										],
+										[
+											17.0,
+											6.0
+										],
+										[
+											17.0,
+											7.0
+										],
+										[
+											17.0,
+											8.0
+										],
+										[
+											17.0,
+											9.0
+										],
+										[
+											18.0,
+											2.0
+										],
+										[
+											18.0,
+											3.0
+										],
+										[
+											18.0,
+											4.0
+										],
+										[
+											18.0,
+											5.0
+										],
+										[
+											18.0,
+											6.0
+										],
+										[
+											18.0,
+											7.0
+										],
+										[
+											18.0,
+											8.0
+										],
+										[
+											19.0,
+											2.0
+										],
+										[
+											19.0,
+											3.0
+										],
+										[
+											19.0,
+											4.0
+										],
+										[
+											19.0,
+											5.0
+										],
+										[
+											19.0,
+											6.0
+										],
+										[
+											19.0,
+											7.0
+										],
+										[
+											19.0,
+											8.0
+										],
+										[
+											20.0,
+											2.0
+										],
+										[
+											20.0,
+											3.0
+										],
+										[
+											20.0,
+											4.0
+										],
+										[
+											20.0,
+											5.0
+										],
+										[
+											20.0,
+											6.0
+										],
+										[
+											20.0,
+											7.0
+										],
+										[
+											20.0,
+											8.0
+										],
+										[
+											20.0,
+											9.0
+										],
+										[
+											21.0,
+											3.0
+										],
+										[
+											21.0,
+											4.0
+										],
+										[
+											21.0,
+											5.0
+										],
+										[
+											21.0,
+											6.0
+										],
+										[
+											21.0,
+											9.0
+										]
+									],
+									"col": 11.0,
+									"h": 8.0,
+									"row": 2.0,
+									"w": 11.0
+								},
+								{
+									"cells": [
+										[
+											5.0,
+											33.0
+										],
+										[
+											5.0,
+											34.0
+										],
+										[
+											5.0,
+											35.0
+										],
+										[
+											5.0,
+											36.0
+										],
+										[
+											5.0,
+											38.0
+										],
+										[
+											5.0,
+											39.0
+										],
+										[
+											5.0,
+											40.0
+										],
+										[
+											6.0,
+											33.0
+										],
+										[
+											6.0,
+											34.0
+										],
+										[
+											6.0,
+											35.0
+										],
+										[
+											6.0,
+											36.0
+										],
+										[
+											6.0,
+											37.0
+										],
+										[
+											6.0,
+											38.0
+										],
+										[
+											6.0,
+											39.0
+										],
+										[
+											6.0,
+											40.0
+										],
+										[
+											7.0,
+											33.0
+										],
+										[
+											7.0,
+											34.0
+										],
+										[
+											7.0,
+											35.0
+										],
+										[
+											7.0,
+											36.0
+										],
+										[
+											7.0,
+											37.0
+										],
+										[
+											7.0,
+											38.0
+										],
+										[
+											7.0,
+											39.0
+										],
+										[
+											7.0,
+											40.0
+										],
+										[
+											8.0,
+											33.0
+										],
+										[
+											8.0,
+											34.0
+										],
+										[
+											8.0,
+											35.0
+										],
+										[
+											8.0,
+											36.0
+										],
+										[
+											8.0,
+											37.0
+										],
+										[
+											8.0,
+											38.0
+										],
+										[
+											8.0,
+											39.0
+										],
+										[
+											9.0,
+											34.0
+										],
+										[
+											9.0,
+											35.0
+										],
+										[
+											9.0,
+											36.0
+										],
+										[
+											9.0,
+											37.0
+										],
+										[
+											9.0,
+											38.0
+										],
+										[
+											9.0,
+											39.0
+										],
+										[
+											9.0,
+											40.0
+										],
+										[
+											10.0,
+											34.0
+										],
+										[
+											10.0,
+											35.0
+										],
+										[
+											10.0,
+											36.0
+										],
+										[
+											10.0,
+											37.0
+										],
+										[
+											10.0,
+											38.0
+										],
+										[
+											10.0,
+											39.0
+										],
+										[
+											11.0,
+											34.0
+										],
+										[
+											11.0,
+											35.0
+										],
+										[
+											11.0,
+											36.0
+										],
+										[
+											11.0,
+											37.0
+										],
+										[
+											11.0,
+											38.0
+										],
+										[
+											11.0,
+											39.0
+										],
+										[
+											12.0,
+											33.0
+										],
+										[
+											12.0,
+											34.0
+										],
+										[
+											12.0,
+											35.0
+										],
+										[
+											12.0,
+											36.0
+										],
+										[
+											12.0,
+											37.0
+										],
+										[
+											12.0,
+											38.0
+										],
+										[
+											12.0,
+											39.0
+										],
+										[
+											12.0,
+											40.0
+										],
+										[
+											13.0,
+											33.0
+										],
+										[
+											13.0,
+											34.0
+										],
+										[
+											13.0,
+											35.0
+										],
+										[
+											13.0,
+											36.0
+										],
+										[
+											13.0,
+											37.0
+										],
+										[
+											13.0,
+											38.0
+										],
+										[
+											13.0,
+											39.0
+										],
+										[
+											13.0,
+											40.0
+										],
+										[
+											14.0,
+											33.0
+										],
+										[
+											14.0,
+											37.0
+										],
+										[
+											14.0,
+											39.0
+										]
+									],
+									"col": 5.0,
+									"h": 8.0,
+									"row": 33.0,
+									"w": 10.0
+								}
+							]
+						},
+						"travel_why": {
+
+						},
+						"turn_count": 0.0,
+						"width": 39.0
+					},
+					"held_fates": [],
+					"index": 2.0,
+					"is_completed": true,
+					"objectives": [
+						{
+							"completed": false,
+							"index": 0.0,
+							"is_completed": true,
+							"params": {
+
+							},
+							"required": true,
+							"seed": 1006290583.0,
+							"type": "combat"
+						},
+						{
+							"completed": false,
+							"index": 1.0,
+							"is_completed": true,
+							"params": {
+
+							},
+							"required": false,
+							"seed": 3643301089.0,
+							"type": "boss"
+						}
+					],
+					"seed": 641124169.0,
+					"settlement_receipt": {
+
+					},
+					"type": "combat"
+				},
+				{
+					"earnings": [],
+					"explore_map": {
+						"ally_consumed_in_encounter": false,
+						"ally_contact": {
+
+						},
+						"ally_contact_id": "",
+						"ally_recruit_rolled_encounter_id": "",
+						"combat_intro_reason": "",
+						"contact_fail_count": 0,
+						"contact_responses": [],
+						"contact_result": {
+
+						},
+						"explored_cells": {
+
+						},
+						"height": 42.0,
+						"hidden_hazards": [
+							{
+								"col": 8.0,
+								"id": "haz.0",
+								"row": 25.0,
+								"type": "burning"
+							},
+							{
+								"col": 9.0,
+								"id": "haz.1",
+								"row": 21.0,
+								"type": "burning"
+							},
+							{
+								"col": 11.0,
+								"id": "haz.2",
+								"row": 23.0,
+								"trapped": false,
+								"type": "unstable"
+							},
+							{
+								"col": 13.0,
+								"id": "haz.3",
+								"row": 21.0,
+								"type": "burning"
+							},
+							{
+								"col": 15.0,
+								"id": "haz.4",
+								"row": 37.0,
+								"type": "burning"
+							},
+							{
+								"col": 15.0,
+								"id": "haz.5",
+								"row": 36.0,
+								"type": "burning"
+							},
+							{
+								"col": 25.0,
+								"id": "haz.6",
+								"row": 35.0,
+								"trapped": false,
+								"type": "unstable"
+							},
+							{
+								"col": 18.0,
+								"id": "haz.7",
+								"row": 22.0,
+								"trapped": false,
+								"type": "unstable"
+							},
+							{
+								"col": 19.0,
+								"id": "haz.8",
+								"row": 36.0,
+								"type": "binding"
+							},
+							{
+								"col": 15.0,
+								"id": "haz.9",
+								"row": 23.0,
+								"trapped": true,
+								"type": "unstable"
+							},
+							{
+								"col": 23.0,
+								"id": "haz.10",
+								"row": 36.0,
+								"type": "burning"
+							},
+							{
+								"col": 14.0,
+								"id": "haz.11",
+								"row": 21.0,
+								"type": "burning"
+							},
+							{
+								"col": 10.0,
+								"id": "haz.12",
+								"row": 26.0,
+								"trapped": false,
+								"type": "unstable"
+							}
+						],
+						"hostile_charge_sit_id": "",
+						"in_transit": false,
+						"known_hazards": [],
+						"last_situation_id": "",
+						"last_stop": {
+
+						},
+						"last_traveled_origin": {
+
+						},
+						"last_traveled_path": [],
+						"leg_start_length": -1,
+						"locked": false,
+						"loot_results": [],
+						"objectives_found": 0.0,
+						"objectives_total": 1.0,
+						"party_pos": {
+							"col": 3.0,
+							"row": 21.0
+						},
+						"party_state": "exploring",
+						"pending_contact": {
+
+						},
+						"situations": [
+							{
+								"contact": {
+
+								},
+								"id": "sit.0",
+								"intel_clues": [],
+								"is_objective": true,
+								"objective_index": 0.0,
+								"pos": {
+									"col": 11.0,
+									"row": 24.0
+								},
+								"resolved": false,
+								"revealed": false,
+								"role": "",
+								"seed": 878571760.0,
+								"type": "combat"
+							},
+							{
+								"contact": {
+									"burden_variant": "reluctant_helper",
+									"consulted_echo_ids": [],
+									"consulted_ids_this_turn": [],
+									"disposition": "bold",
+									"fear": 29.0,
+									"id": "sit.1",
+									"ignored_bid_counts": {
+
+									},
+									"morale": 55.0,
+									"name": "An Elder's Echo",
+									"npc_line": "Something in this place has been waiting for a long time. I felt it the first time I came. I came back to feel it again, because I needed to know whether it still had the same pull on me. It does. I am still here.",
+									"npc_reaction_word": "",
+									"outcome": "",
+									"role": "guide",
+									"speaking_echo_ids": [],
+									"state": "pending",
+									"turn_count": 2.0,
+									"turn_current": 0.0,
+									"virtue_primary": "courage",
+									"virtue_secondary": "leadership"
+								},
+								"id": "sit.1",
+								"intel_clues": [],
+								"is_objective": false,
+								"objective_index": -1.0,
+								"pos": {
+									"col": 34.0,
+									"row": 18.0
+								},
+								"resolved": false,
+								"revealed": false,
+								"role": "guide",
+								"seed": 326362466.0,
+								"type": "npc"
+							},
+							{
+								"contact": {
+
+								},
+								"id": "sit.2",
+								"intel_clues": [],
+								"is_objective": false,
+								"objective_index": -1.0,
+								"pos": {
+									"col": 25.0,
+									"row": 36.0
+								},
+								"resolved": false,
+								"revealed": false,
+								"role": "",
+								"seed": 2596340126.0,
+								"type": "obstacle"
+							},
+							{
+								"contact": {
+
+								},
+								"id": "sit.3",
+								"intel_clues": [],
+								"is_objective": false,
+								"objective_index": -1.0,
+								"pos": {
+									"col": 30.0,
+									"row": 21.0
+								},
+								"resolved": false,
+								"revealed": false,
+								"role": "",
+								"seed": 2007990228.0,
+								"type": "structure"
+							},
+							{
+								"contact": {
+									"burden_variant": "grateful_to_be_found",
+									"consulted_echo_ids": [],
+									"consulted_ids_this_turn": [],
+									"disposition": "reflective",
+									"fear": 23.0,
+									"id": "sit.4",
+									"ignored_bid_counts": {
+
+									},
+									"morale": 70.0,
+									"name": "A Frightened Shade",
+									"npc_line": "They all left when the third one fell. I stayed. Not because I was not afraid — because I needed to see where it ended. I still do not know where it ends.",
+									"npc_reaction_word": "",
+									"outcome": "",
+									"role": "witness",
+									"speaking_echo_ids": [],
+									"state": "pending",
+									"turn_count": 2.0,
+									"turn_current": 0.0,
+									"virtue_primary": "courage",
+									"virtue_secondary": "leadership"
+								},
+								"id": "sit.4",
+								"intel_clues": [],
+								"is_objective": false,
+								"objective_index": -1.0,
+								"pos": {
+									"col": 15.0,
+									"row": 33.0
+								},
+								"resolved": false,
+								"revealed": false,
+								"role": "witness",
+								"seed": 3414214446.0,
+								"type": "npc"
+							}
+						],
+						"stop_events_seen": {
+
+						},
+						"target_situation_id": "",
+						"terrain": {
+							"bounds": {
+								"h": 42.0,
+								"w": 47.0
+							},
+							"bridges": [
+								{
+									"col": 9.0,
+									"h": 2.0,
+									"kind": "connect",
+									"row": 26.0,
+									"w": 6.0
+								},
+								{
+									"col": 13.0,
+									"h": 6.0,
+									"kind": "connect",
+									"row": 27.0,
+									"w": 2.0
+								},
+								{
+									"col": 18.0,
+									"h": 2.0,
+									"kind": "connect",
+									"row": 19.0,
+									"w": 8.0
+								},
+								{
+									"col": 24.0,
+									"h": 3.0,
+									"kind": "connect",
+									"row": 18.0,
+									"w": 2.0
+								}
+							],
+							"islands": [
+								{
+									"cells": [
+										[
+											20.0,
+											11.0
+										],
+										[
+											21.0,
+											10.0
+										],
+										[
+											21.0,
+											11.0
+										],
+										[
+											22.0,
+											10.0
+										],
+										[
+											22.0,
+											11.0
+										]
+									],
+									"col": 20.0,
+									"h": 2.0,
+									"row": 10.0,
+									"w": 3.0
+								}
+							],
+							"plateaus": [
+								{
+									"cells": [
+										[
+											3.0,
+											20.0
+										],
+										[
+											3.0,
+											21.0
+										],
+										[
+											3.0,
+											22.0
+										],
+										[
+											3.0,
+											24.0
+										],
+										[
+											3.0,
+											25.0
+										],
+										[
+											3.0,
+											27.0
+										],
+										[
+											4.0,
+											21.0
+										],
+										[
+											4.0,
+											22.0
+										],
+										[
+											4.0,
+											23.0
+										],
+										[
+											4.0,
+											24.0
+										],
+										[
+											4.0,
+											25.0
+										],
+										[
+											4.0,
+											26.0
+										],
+										[
+											4.0,
+											27.0
+										],
+										[
+											5.0,
+											20.0
+										],
+										[
+											5.0,
+											21.0
+										],
+										[
+											5.0,
+											22.0
+										],
+										[
+											5.0,
+											23.0
+										],
+										[
+											5.0,
+											24.0
+										],
+										[
+											5.0,
+											25.0
+										],
+										[
+											5.0,
+											26.0
+										],
+										[
+											5.0,
+											27.0
+										],
+										[
+											6.0,
+											21.0
+										],
+										[
+											6.0,
+											22.0
+										],
+										[
+											6.0,
+											23.0
+										],
+										[
+											6.0,
+											24.0
+										],
+										[
+											6.0,
+											25.0
+										],
+										[
+											6.0,
+											26.0
+										],
+										[
+											6.0,
+											27.0
+										],
+										[
+											7.0,
+											20.0
+										],
+										[
+											7.0,
+											21.0
+										],
+										[
+											7.0,
+											22.0
+										],
+										[
+											7.0,
+											23.0
+										],
+										[
+											7.0,
+											24.0
+										],
+										[
+											7.0,
+											25.0
+										],
+										[
+											7.0,
+											26.0
+										],
+										[
+											7.0,
+											27.0
+										],
+										[
+											8.0,
+											20.0
+										],
+										[
+											8.0,
+											21.0
+										],
+										[
+											8.0,
+											22.0
+										],
+										[
+											8.0,
+											23.0
+										],
+										[
+											8.0,
+											24.0
+										],
+										[
+											8.0,
+											25.0
+										],
+										[
+											8.0,
+											26.0
+										],
+										[
+											8.0,
+											27.0
+										],
+										[
+											9.0,
+											20.0
+										],
+										[
+											9.0,
+											21.0
+										],
+										[
+											9.0,
+											22.0
+										],
+										[
+											9.0,
+											23.0
+										],
+										[
+											9.0,
+											24.0
+										],
+										[
+											9.0,
+											25.0
+										],
+										[
+											9.0,
+											26.0
+										],
+										[
+											9.0,
+											27.0
+										],
+										[
+											10.0,
+											20.0
+										],
+										[
+											10.0,
+											21.0
+										],
+										[
+											10.0,
+											22.0
+										],
+										[
+											10.0,
+											23.0
+										],
+										[
+											10.0,
+											24.0
+										],
+										[
+											10.0,
+											25.0
+										],
+										[
+											10.0,
+											26.0
+										],
+										[
+											10.0,
+											27.0
+										],
+										[
+											11.0,
+											21.0
+										],
+										[
+											11.0,
+											22.0
+										],
+										[
+											11.0,
+											23.0
+										],
+										[
+											11.0,
+											24.0
+										],
+										[
+											11.0,
+											25.0
+										],
+										[
+											11.0,
+											26.0
+										],
+										[
+											11.0,
+											27.0
+										],
+										[
+											12.0,
+											20.0
+										],
+										[
+											12.0,
+											21.0
+										],
+										[
+											12.0,
+											22.0
+										],
+										[
+											12.0,
+											23.0
+										],
+										[
+											12.0,
+											24.0
+										],
+										[
+											12.0,
+											25.0
+										],
+										[
+											12.0,
+											26.0
+										],
+										[
+											12.0,
+											27.0
+										],
+										[
+											13.0,
+											20.0
+										],
+										[
+											13.0,
+											21.0
+										],
+										[
+											13.0,
+											22.0
+										],
+										[
+											13.0,
+											23.0
+										],
+										[
+											13.0,
+											24.0
+										],
+										[
+											13.0,
+											25.0
+										],
+										[
+											13.0,
+											26.0
+										],
+										[
+											14.0,
+											20.0
+										],
+										[
+											14.0,
+											21.0
+										],
+										[
+											14.0,
+											22.0
+										],
+										[
+											14.0,
+											23.0
+										],
+										[
+											14.0,
+											24.0
+										],
+										[
+											14.0,
+											25.0
+										],
+										[
+											14.0,
+											26.0
+										],
+										[
+											15.0,
+											21.0
+										],
+										[
+											15.0,
+											22.0
+										],
+										[
+											15.0,
+											23.0
+										],
+										[
+											15.0,
+											24.0
+										],
+										[
+											15.0,
+											25.0
+										],
+										[
+											15.0,
+											26.0
+										],
+										[
+											15.0,
+											27.0
+										],
+										[
+											16.0,
+											21.0
+										],
+										[
+											16.0,
+											22.0
+										],
+										[
+											16.0,
+											23.0
+										],
+										[
+											16.0,
+											24.0
+										],
+										[
+											16.0,
+											25.0
+										],
+										[
+											16.0,
+											26.0
+										],
+										[
+											16.0,
+											27.0
+										],
+										[
+											17.0,
+											20.0
+										],
+										[
+											17.0,
+											21.0
+										],
+										[
+											17.0,
+											22.0
+										],
+										[
+											17.0,
+											23.0
+										],
+										[
+											17.0,
+											24.0
+										],
+										[
+											17.0,
+											25.0
+										],
+										[
+											17.0,
+											26.0
+										],
+										[
+											17.0,
+											27.0
+										],
+										[
+											18.0,
+											20.0
+										],
+										[
+											18.0,
+											21.0
+										],
+										[
+											18.0,
+											22.0
+										],
+										[
+											18.0,
+											23.0
+										],
+										[
+											18.0,
+											24.0
+										],
+										[
+											18.0,
+											25.0
+										]
+									],
+									"col": 3.0,
+									"h": 8.0,
+									"row": 20.0,
+									"w": 16.0
+								},
+								{
+									"cells": [
+										[
+											25.0,
+											18.0
+										],
+										[
+											25.0,
+											19.0
+										],
+										[
+											25.0,
+											20.0
+										],
+										[
+											25.0,
+											21.0
+										],
+										[
+											25.0,
+											22.0
+										],
+										[
+											25.0,
+											23.0
+										],
+										[
+											26.0,
+											16.0
+										],
+										[
+											26.0,
+											17.0
+										],
+										[
+											26.0,
+											18.0
+										],
+										[
+											26.0,
+											19.0
+										],
+										[
+											26.0,
+											20.0
+										],
+										[
+											26.0,
+											21.0
+										],
+										[
+											26.0,
+											22.0
+										],
+										[
+											26.0,
+											23.0
+										],
+										[
+											27.0,
+											16.0
+										],
+										[
+											27.0,
+											17.0
+										],
+										[
+											27.0,
+											18.0
+										],
+										[
+											27.0,
+											19.0
+										],
+										[
+											27.0,
+											20.0
+										],
+										[
+											27.0,
+											21.0
+										],
+										[
+											27.0,
+											22.0
+										],
+										[
+											27.0,
+											23.0
+										],
+										[
+											28.0,
+											17.0
+										],
+										[
+											28.0,
+											18.0
+										],
+										[
+											28.0,
+											19.0
+										],
+										[
+											28.0,
+											20.0
+										],
+										[
+											28.0,
+											21.0
+										],
+										[
+											28.0,
+											22.0
+										],
+										[
+											28.0,
+											23.0
+										],
+										[
+											29.0,
+											17.0
+										],
+										[
+											29.0,
+											18.0
+										],
+										[
+											29.0,
+											19.0
+										],
+										[
+											29.0,
+											20.0
+										],
+										[
+											29.0,
+											21.0
+										],
+										[
+											29.0,
+											22.0
+										],
+										[
+											29.0,
+											23.0
+										],
+										[
+											30.0,
+											16.0
+										],
+										[
+											30.0,
+											17.0
+										],
+										[
+											30.0,
+											18.0
+										],
+										[
+											30.0,
+											19.0
+										],
+										[
+											30.0,
+											20.0
+										],
+										[
+											30.0,
+											21.0
+										],
+										[
+											30.0,
+											22.0
+										],
+										[
+											30.0,
+											23.0
+										],
+										[
+											31.0,
+											16.0
+										],
+										[
+											31.0,
+											17.0
+										],
+										[
+											31.0,
+											18.0
+										],
+										[
+											31.0,
+											19.0
+										],
+										[
+											31.0,
+											20.0
+										],
+										[
+											31.0,
+											21.0
+										],
+										[
+											31.0,
+											22.0
+										],
+										[
+											31.0,
+											23.0
+										],
+										[
+											32.0,
+											16.0
+										],
+										[
+											32.0,
+											17.0
+										],
+										[
+											32.0,
+											18.0
+										],
+										[
+											32.0,
+											19.0
+										],
+										[
+											32.0,
+											20.0
+										],
+										[
+											32.0,
+											21.0
+										],
+										[
+											32.0,
+											22.0
+										],
+										[
+											32.0,
+											23.0
+										],
+										[
+											33.0,
+											17.0
+										],
+										[
+											33.0,
+											18.0
+										],
+										[
+											33.0,
+											19.0
+										],
+										[
+											33.0,
+											20.0
+										],
+										[
+											33.0,
+											21.0
+										],
+										[
+											33.0,
+											22.0
+										],
+										[
+											33.0,
+											23.0
+										],
+										[
+											34.0,
+											16.0
+										],
+										[
+											34.0,
+											17.0
+										],
+										[
+											34.0,
+											18.0
+										],
+										[
+											34.0,
+											19.0
+										],
+										[
+											34.0,
+											20.0
+										],
+										[
+											34.0,
+											22.0
+										],
+										[
+											34.0,
+											23.0
+										]
+									],
+									"col": 25.0,
+									"h": 8.0,
+									"row": 16.0,
+									"w": 10.0
+								},
+								{
+									"cells": [
+										[
+											14.0,
+											32.0
+										],
+										[
+											14.0,
+											34.0
+										],
+										[
+											14.0,
+											36.0
+										],
+										[
+											14.0,
+											37.0
+										],
+										[
+											14.0,
+											39.0
+										],
+										[
+											15.0,
+											32.0
+										],
+										[
+											15.0,
+											33.0
+										],
+										[
+											15.0,
+											34.0
+										],
+										[
+											15.0,
+											35.0
+										],
+										[
+											15.0,
+											36.0
+										],
+										[
+											15.0,
+											37.0
+										],
+										[
+											15.0,
+											38.0
+										],
+										[
+											15.0,
+											39.0
+										],
+										[
+											16.0,
+											32.0
+										],
+										[
+											16.0,
+											33.0
+										],
+										[
+											16.0,
+											34.0
+										],
+										[
+											16.0,
+											35.0
+										],
+										[
+											16.0,
+											36.0
+										],
+										[
+											16.0,
+											37.0
+										],
+										[
+											16.0,
+											38.0
+										],
+										[
+											16.0,
+											39.0
+										],
+										[
+											17.0,
+											33.0
+										],
+										[
+											17.0,
+											34.0
+										],
+										[
+											17.0,
+											35.0
+										],
+										[
+											17.0,
+											36.0
+										],
+										[
+											17.0,
+											37.0
+										],
+										[
+											17.0,
+											38.0
+										],
+										[
+											17.0,
+											39.0
+										],
+										[
+											18.0,
+											32.0
+										],
+										[
+											18.0,
+											33.0
+										],
+										[
+											18.0,
+											34.0
+										],
+										[
+											18.0,
+											35.0
+										],
+										[
+											18.0,
+											36.0
+										],
+										[
+											18.0,
+											37.0
+										],
+										[
+											18.0,
+											38.0
+										],
+										[
+											19.0,
+											32.0
+										],
+										[
+											19.0,
+											33.0
+										],
+										[
+											19.0,
+											34.0
+										],
+										[
+											19.0,
+											35.0
+										],
+										[
+											19.0,
+											36.0
+										],
+										[
+											19.0,
+											37.0
+										],
+										[
+											19.0,
+											38.0
+										],
+										[
+											19.0,
+											39.0
+										],
+										[
+											20.0,
+											32.0
+										],
+										[
+											20.0,
+											33.0
+										],
+										[
+											20.0,
+											34.0
+										],
+										[
+											20.0,
+											35.0
+										],
+										[
+											20.0,
+											36.0
+										],
+										[
+											20.0,
+											37.0
+										],
+										[
+											20.0,
+											38.0
+										],
+										[
+											20.0,
+											39.0
+										],
+										[
+											21.0,
+											32.0
+										],
+										[
+											21.0,
+											33.0
+										],
+										[
+											21.0,
+											34.0
+										],
+										[
+											21.0,
+											35.0
+										],
+										[
+											21.0,
+											36.0
+										],
+										[
+											21.0,
+											37.0
+										],
+										[
+											21.0,
+											38.0
+										],
+										[
+											21.0,
+											39.0
+										],
+										[
+											22.0,
+											32.0
+										],
+										[
+											22.0,
+											33.0
+										],
+										[
+											22.0,
+											34.0
+										],
+										[
+											22.0,
+											35.0
+										],
+										[
+											22.0,
+											36.0
+										],
+										[
+											22.0,
+											37.0
+										],
+										[
+											22.0,
+											38.0
+										],
+										[
+											22.0,
+											39.0
+										],
+										[
+											23.0,
+											33.0
+										],
+										[
+											23.0,
+											34.0
+										],
+										[
+											23.0,
+											35.0
+										],
+										[
+											23.0,
+											36.0
+										],
+										[
+											23.0,
+											37.0
+										],
+										[
+											23.0,
+											38.0
+										],
+										[
+											23.0,
+											39.0
+										],
+										[
+											24.0,
+											32.0
+										],
+										[
+											24.0,
+											33.0
+										],
+										[
+											24.0,
+											34.0
+										],
+										[
+											24.0,
+											35.0
+										],
+										[
+											24.0,
+											36.0
+										],
+										[
+											24.0,
+											37.0
+										],
+										[
+											24.0,
+											38.0
+										],
+										[
+											24.0,
+											39.0
+										],
+										[
+											25.0,
+											32.0
+										],
+										[
+											25.0,
+											33.0
+										],
+										[
+											25.0,
+											34.0
+										],
+										[
+											25.0,
+											35.0
+										],
+										[
+											25.0,
+											36.0
+										],
+										[
+											25.0,
+											37.0
+										],
+										[
+											25.0,
+											38.0
+										]
+									],
+									"col": 14.0,
+									"h": 8.0,
+									"row": 32.0,
+									"w": 12.0
+								}
+							]
+						},
+						"travel_why": {
+
+						},
+						"turn_count": 0.0,
+						"width": 47.0
+					},
+					"held_fates": [],
+					"index": 3.0,
+					"objectives": [
+						{
+							"completed": false,
+							"index": 0.0,
+							"params": {
+
+							},
+							"required": true,
+							"seed": 3749448758.0,
+							"type": "combat"
+						},
+						{
+							"completed": false,
+							"index": 1.0,
+							"params": {
+
+							},
+							"required": false,
+							"seed": 1431891402.0,
+							"type": "boss"
+						}
+					],
+					"seed": 3658551036.0,
+					"settlement_receipt": {
+
+					},
+					"type": "combat"
+				}
+			],
+			"status": "active",
+			"virtue": "courage"
+		},
+		"realm.90": {
+			"id": "realm.90",
+			"is_completed": true,
+			"realm_recovery_segments": [],
+			"run_count": 1.0,
+			"stage_count": 5.0,
+			"status": "completed",
+			"virtue": "truth"
+		},
+		"realm.91": {
+			"id": "realm.91",
+			"is_completed": true,
+			"realm_recovery_segments": [],
+			"run_count": 1.0,
+			"stage_count": 5.0,
+			"status": "completed",
+			"virtue": "truth"
+		},
+		"realm.92": {
+			"id": "realm.92",
+			"is_completed": true,
+			"realm_recovery_segments": [],
+			"run_count": 1.0,
+			"stage_count": 5.0,
+			"status": "completed",
+			"virtue": "truth"
+		},
+		"realm.93": {
+			"id": "realm.93",
+			"is_completed": true,
+			"realm_recovery_segments": [],
+			"run_count": 1.0,
+			"stage_count": 5.0,
+			"status": "completed",
+			"virtue": "truth"
+		},
+		"realm.94": {
+			"id": "realm.94",
+			"is_completed": true,
+			"realm_recovery_segments": [],
+			"run_count": 1.0,
+			"stage_count": 5.0,
+			"status": "completed",
+			"virtue": "truth"
+		},
+		"realm.95": {
+			"id": "realm.95",
+			"is_completed": true,
+			"realm_recovery_segments": [],
+			"run_count": 1.0,
+			"stage_count": 5.0,
+			"status": "completed",
+			"virtue": "truth"
+		},
+		"realm.96": {
+			"id": "realm.96",
+			"is_completed": true,
+			"realm_recovery_segments": [],
+			"run_count": 1.0,
+			"stage_count": 5.0,
+			"status": "completed",
+			"virtue": "truth"
+		},
+		"realm.97": {
+			"id": "realm.97",
+			"is_completed": true,
+			"realm_recovery_segments": [],
+			"run_count": 1.0,
+			"stage_count": 5.0,
+			"status": "completed",
+			"virtue": "truth"
+		},
+		"realm.98": {
+			"id": "realm.98",
+			"is_completed": true,
+			"realm_recovery_segments": [],
+			"run_count": 1.0,
+			"stage_count": 5.0,
+			"status": "completed",
+			"virtue": "truth"
+		},
+		"realm.prologue": {
+			"id": "realm.prologue",
+			"is_completed": true,
+			"realm_recovery_segments": [],
+			"run_count": 1.0,
+			"status": "completed",
+			"virtue": "courage"
+		}
+	},
+	"sanctum": {
+		"active_party_ids": [
+			"echo_0001",
+			"echo_0002",
+			"echo_0003",
+			"echo_0004"
+		],
+		"active_vow": {
+
+		},
+		"ase": 0.0,
+		"ase_flame": {
+			"awakened": false,
+			"boost_per_bank_tick": 0,
+			"boost_remaining_seconds": 0
+		},
+		"bonds": [],
+		"cap_high_water": 4,
+		"companion_invite": {
+
+		},
+		"continuity": 0.0,
+		"defer_skip_run": 0,
+		"first_loose_used": false,
+		"institutions": {
+			"hearth": {
+				"condition": "neglected",
+				"last_activated_unix": 0,
+				"occupant_ids": [],
+				"position": {
+					"x": 0.0,
+					"y": 0.0
+				},
+				"tier": 0.0,
+				"unlocked": false
+			},
+			"training_grounds": {
+				"condition": "neglected",
+				"last_activated_unix": 0,
+				"occupant_ids": [],
+				"position": {
+					"x": 0.0,
+					"y": 0.0
+				},
+				"tier": 0.0,
+				"unlocked": false
+			}
+		},
+		"last_loose_token": "",
+		"layout": {
+			"origin": {
+				"x": 0.0,
+				"y": 0.0
+			},
+			"tiles": [
+				{
+					"kind": "floor",
+					"x": -2,
+					"y": -2
+				},
+				{
+					"kind": "floor",
+					"x": -1,
+					"y": -2
+				},
+				{
+					"kind": "floor",
+					"x": 0,
+					"y": -2
+				},
+				{
+					"kind": "floor",
+					"x": 1,
+					"y": -2
+				},
+				{
+					"kind": "floor",
+					"x": 2,
+					"y": -2
+				},
+				{
+					"kind": "floor",
+					"x": -2,
+					"y": -1
+				},
+				{
+					"kind": "floor",
+					"x": -1,
+					"y": -1
+				},
+				{
+					"kind": "floor",
+					"x": 0,
+					"y": -1
+				},
+				{
+					"kind": "floor",
+					"x": 1,
+					"y": -1
+				},
+				{
+					"kind": "floor",
+					"x": 2,
+					"y": -1
+				},
+				{
+					"kind": "floor",
+					"x": -2,
+					"y": 0
+				},
+				{
+					"kind": "floor",
+					"x": -1,
+					"y": 0
+				},
+				{
+					"kind": "floor",
+					"x": 0,
+					"y": 0
+				},
+				{
+					"kind": "floor",
+					"x": 1,
+					"y": 0
+				},
+				{
+					"kind": "floor",
+					"x": 2,
+					"y": 0
+				},
+				{
+					"kind": "floor",
+					"x": -2,
+					"y": 1
+				},
+				{
+					"kind": "floor",
+					"x": -1,
+					"y": 1
+				},
+				{
+					"kind": "floor",
+					"x": 0,
+					"y": 1
+				},
+				{
+					"kind": "floor",
+					"x": 1,
+					"y": 1
+				},
+				{
+					"kind": "floor",
+					"x": 2,
+					"y": 1
+				},
+				{
+					"kind": "floor",
+					"x": -2,
+					"y": 2
+				},
+				{
+					"kind": "floor",
+					"x": -1,
+					"y": 2
+				},
+				{
+					"kind": "floor",
+					"x": 0,
+					"y": 2
+				},
+				{
+					"kind": "floor",
+					"x": 1,
+					"y": 2
+				},
+				{
+					"kind": "floor",
+					"x": 2,
+					"y": 2
+				},
+				{
+					"kind": "floor",
+					"x": -1,
+					"y": 3
+				},
+				{
+					"kind": "floor",
+					"x": 0,
+					"y": 3
+				},
+				{
+					"kind": "floor",
+					"x": 1,
+					"y": 3
+				},
+				{
+					"kind": "floor",
+					"x": -1,
+					"y": 4
+				},
+				{
+					"kind": "floor",
+					"x": 0,
+					"y": 4
+				},
+				{
+					"kind": "floor",
+					"x": 1,
+					"y": 4
+				},
+				{
+					"kind": "floor",
+					"x": -1,
+					"y": 5
+				},
+				{
+					"kind": "floor",
+					"x": 0,
+					"y": 5
+				},
+				{
+					"kind": "floor",
+					"x": 1,
+					"y": 5
+				},
+				{
+					"kind": "ase_flame",
+					"x": 0,
+					"y": 0
+				}
+			],
+			"version": 5
+		},
+		"name": "Playtest 10",
+		"name_roll_index": 0,
+		"occupants": [
+			{
+				"id": "ase_flame",
+				"kind": "ase_flame",
+				"name": "Ase Flame",
+				"x": 0,
+				"y": 0
+			},
+			{
+				"emotional_status": "whole",
+				"id": "echo_0001",
+				"kind": "echo",
+				"name": "Enam Boakye",
+				"x": -1,
+				"y": -1
+			},
+			{
+				"emotional_status": "uncertain",
+				"id": "echo_0002",
+				"kind": "echo",
+				"name": "Joshua Osei",
+				"x": 0,
+				"y": -1
+			},
+			{
+				"emotional_status": "whole",
+				"id": "echo_0003",
+				"kind": "echo",
+				"name": "Rebecca Kwarteng",
+				"x": 1,
+				"y": -1
+			},
+			{
+				"emotional_status": "whole",
+				"id": "echo_0004",
+				"kind": "echo",
+				"name": "Charity Gyimah",
+				"x": -1,
+				"y": -2
+			},
+			{
+				"emotional_status": "grounded",
+				"id": "echo_0005",
+				"kind": "echo",
+				"name": "Naomi Amponsah",
+				"x": 0,
+				"y": -2
+			},
+			{
+				"emotional_status": "radiant",
+				"id": "echo_0006",
+				"kind": "echo",
+				"name": "Yao Addo",
+				"x": 1,
+				"y": -2
+			},
+			{
+				"emotional_status": "whole",
+				"id": "echo_0007",
+				"kind": "echo",
+				"name": "Nhyira Acheampong",
+				"x": -1,
+				"y": -3
+			},
+			{
+				"emotional_status": "hesitant",
+				"id": "echo_0008",
+				"kind": "echo",
+				"name": "Ishmael Ansah",
+				"x": 0,
+				"y": -3
+			}
+		],
+		"pending_broken_vow_effect": {
+
+		},
+		"pledge_cooldown_stages_remaining": 0,
+		"rejection_counts": {
+
+		},
+		"rival_incidents": [],
+		"roster": [
+			{
+				"archetype_birth": "stoic",
+				"birth_traits": {
+					"courage": 46.0,
+					"faith": 63.0,
+					"wisdom": 62.0
+				},
+				"calling": "onyamesu",
+				"calling_eligible": true,
+				"calling_fit": "preferred",
+				"calling_origin": "uncalled",
+				"calling_step": 10.0,
+				"class_origin": "pillar",
+				"dominant_vector": "pillar",
+				"emotion": {
+					"faith": 63.0,
+					"fear_base": 9.0,
+					"fear_current": 0.0,
+					"loss_streak": 0.0,
+					"morale_base": 45.0,
+					"morale_current": 55.0,
+					"win_streak": 0.0
+				},
+				"equipped_skills": {
+					"0": "stewards_call"
+				},
+				"gender": "female",
+				"generation_context": {
+					"modifiers": {
+
+					},
+					"rarity_raw": "uncalled",
+					"rng_draw_order_version": "v2",
+					"seed_path": "echo.0",
+					"seed_root": "playtest_10",
+					"version": 1.0
+				},
+				"id": "echo_0001",
+				"leadership_traits": [
+					"calm_fear",
+					"anchor_presence"
+				],
+				"level": 1.0,
+				"name": "Enam Boakye",
+				"origin": "summon",
+				"rank": 6,
+				"rarity": "uncalled",
+				"recovery_modifiers": {
+					"fear_multiplier": 1.0,
+					"morale_multiplier": 1.0,
+					"ticks_remaining": 0
+				},
+				"resilience_traits": [
+					"ignore_broken_allies",
+					"suppress_panic_spiral"
+				],
+				"seed_path": "echo.0",
+				"skill_slots": [
+					""
+				],
+				"standing": 6.0,
+				"stats": {
+					"agi": 16,
+					"atk": 38,
+					"cha": 25,
+					"def": 26,
+					"int": 44,
+					"max_hp": 335,
+					"speed": 12.0
+				},
+				"step": 1,
+				"storyweight": 0,
+				"summon_index": 0,
+				"traits": {
+					"courage": 46,
+					"faith": 65,
+					"wisdom": 63
+				},
+				"unlocked_skills": [
+					"stewards_call"
+				],
+				"vector_scores": {
+					"devoted": 0.0,
+					"mediator": 0.0,
+					"nurturer": 0.0,
+					"opportunist": 0.0,
+					"pillar": 60.0,
+					"protector": 10.0,
+					"seeker": 10.0,
+					"skeptic": 0.0,
+					"strategist": 0.0,
+					"vanguard": 20.0
+				},
+				"weave_memory_marks": [],
+				"woven_threads": [],
+				"xp_total": 0
+			},
+			{
+				"archetype_birth": "canny",
+				"birth_traits": {
+					"courage": 31.0,
+					"faith": 38.0,
+					"wisdom": 66.0
+				},
+				"calling": "aduro",
+				"calling_eligible": true,
+				"calling_fit": "preferred",
+				"calling_origin": "uncalled",
+				"calling_step": 10.0,
+				"class_origin": "vanguard",
+				"dominant_vector": "vanguard",
+				"emotion": {
+					"faith": 38.0,
+					"fear_base": 20.0,
+					"fear_current": 0.0,
+					"loss_streak": 0.0,
+					"morale_base": 26.0,
+					"morale_current": 36.0,
+					"win_streak": 0.0
+				},
+				"equipped_skills": {
+					"0": "blade_resolve"
+				},
+				"gender": "male",
+				"generation_context": {
+					"modifiers": {
+
+					},
+					"rarity_raw": "uncalled",
+					"rng_draw_order_version": "v2",
+					"seed_path": "echo.1",
+					"seed_root": "playtest_10",
+					"version": 1.0
+				},
+				"id": "echo_0002",
+				"leadership_traits": [
+					"anchor_presence",
+					"calm_fear"
+				],
+				"level": 1.0,
+				"name": "Joshua Osei",
+				"origin": "summon",
+				"rank": 6,
+				"rarity": "uncalled",
+				"recovery_modifiers": {
+					"fear_multiplier": 1.0,
+					"morale_multiplier": 1.0,
+					"ticks_remaining": 0
+				},
+				"resilience_traits": [
+					"suppress_panic_spiral"
+				],
+				"seed_path": "echo.1",
+				"skill_slots": [
+					""
+				],
+				"standing": 6.0,
+				"stats": {
+					"agi": 18,
+					"atk": 48,
+					"cha": 14,
+					"def": 17,
+					"int": 45,
+					"max_hp": 198,
+					"speed": 18.0
+				},
+				"step": 1,
+				"storyweight": 0,
+				"summon_index": 1,
+				"traits": {
+					"courage": 33,
+					"faith": 38,
+					"wisdom": 67
+				},
+				"unlocked_skills": [
+					"blade_resolve"
+				],
+				"vector_scores": {
+					"devoted": 0.0,
+					"mediator": 0.0,
+					"nurturer": 0.0,
+					"opportunist": 0.0,
+					"pillar": 10.0,
+					"protector": 10.0,
+					"seeker": 20.0,
+					"skeptic": 0.0,
+					"strategist": 0.0,
+					"vanguard": 60.0
+				},
+				"weave_memory_marks": [],
+				"woven_threads": [],
+				"xp_total": 0
+			},
+			{
+				"archetype_birth": "devout",
+				"birth_traits": {
+					"courage": 52.0,
+					"faith": 68.0,
+					"wisdom": 37.0
+				},
+				"calling": "onyamesu",
+				"calling_eligible": true,
+				"calling_fit": "preferred",
+				"calling_origin": "uncalled",
+				"calling_step": 10.0,
+				"class_origin": "devoted",
+				"dominant_vector": "devoted",
+				"emotion": {
+					"faith": 68.0,
+					"fear_base": 10.0,
+					"fear_current": 0.0,
+					"loss_streak": 0.0,
+					"morale_base": 54.0,
+					"morale_current": 64.0,
+					"win_streak": 0.0
+				},
+				"equipped_skills": {
+					"0": "stewards_call"
+				},
+				"gender": "female",
+				"generation_context": {
+					"modifiers": {
+
+					},
+					"rarity_raw": "called",
+					"rng_draw_order_version": "v2",
+					"seed_path": "echo.2",
+					"seed_root": "playtest_10",
+					"version": 1.0
+				},
+				"id": "echo_0003",
+				"leadership_traits": [
+					"anchor_presence"
+				],
+				"level": 1.0,
+				"name": "Rebecca Kwarteng",
+				"origin": "summon",
+				"rank": 6,
+				"rarity": "uncalled",
+				"recovery_modifiers": {
+					"fear_multiplier": 1.0,
+					"morale_multiplier": 1.0,
+					"ticks_remaining": 0
+				},
+				"resilience_traits": [
+					"suppress_panic_spiral"
+				],
+				"seed_path": "echo.2",
+				"skill_slots": [
+					""
+				],
+				"standing": 6.0,
+				"stats": {
+					"agi": 14,
+					"atk": 42,
+					"cha": 23,
+					"def": 22,
+					"int": 39,
+					"max_hp": 342,
+					"speed": 12.0
+				},
+				"step": 1,
+				"storyweight": 0,
+				"summon_index": 2,
+				"traits": {
+					"courage": 53,
+					"faith": 67,
+					"wisdom": 36
+				},
+				"unlocked_skills": [
+					"stewards_call"
+				],
+				"vector_scores": {
+					"devoted": 60.0,
+					"mediator": 5.0,
+					"nurturer": 15.0,
+					"opportunist": 0.0,
+					"pillar": 15.0,
+					"protector": 5.0,
+					"seeker": 0.0,
+					"skeptic": 0.0,
+					"strategist": 0.0,
+					"vanguard": 0.0
+				},
+				"weave_memory_marks": [],
+				"woven_threads": [],
+				"xp_total": 0
+			},
+			{
+				"archetype_birth": "reflective",
+				"birth_traits": {
+					"courage": 51.0,
+					"faith": 56.0,
+					"wisdom": 39.0
+				},
+				"calling": "kra_soro",
+				"calling_eligible": true,
+				"calling_fit": "preferred",
+				"calling_origin": "uncalled",
+				"calling_step": 10.0,
+				"class_origin": "skeptic",
+				"dominant_vector": "skeptic",
+				"emotion": {
+					"faith": 56.0,
+					"fear_base": 12.0,
+					"fear_current": 0.0,
+					"loss_streak": 0.0,
+					"morale_base": 46.0,
+					"morale_current": 56.0,
+					"win_streak": 0.0
+				},
+				"equipped_skills": {
+					"0": "rangers_mark"
+				},
+				"gender": "female",
+				"generation_context": {
+					"modifiers": {
+
+					},
+					"rarity_raw": "uncalled",
+					"rng_draw_order_version": "v2",
+					"seed_path": "echo.3",
+					"seed_root": "playtest_10",
+					"version": 1.0
+				},
+				"id": "echo_0004",
+				"leadership_traits": [
+					"rally_call",
+					"anchor_presence"
+				],
+				"level": 1.0,
+				"name": "Charity Gyimah",
+				"origin": "summon",
+				"rank": 6,
+				"rarity": "uncalled",
+				"recovery_modifiers": {
+					"fear_multiplier": 1.0,
+					"morale_multiplier": 1.0,
+					"ticks_remaining": 0
+				},
+				"resilience_traits": [
+					"self_regulate"
+				],
+				"seed_path": "echo.3",
+				"skill_slots": [
+					""
+				],
+				"standing": 6.0,
+				"stats": {
+					"agi": 20,
+					"atk": 60,
+					"cha": 14,
+					"def": 18,
+					"int": 43,
+					"max_hp": 224,
+					"speed": 12.0
+				},
+				"step": 1,
+				"storyweight": 0,
+				"summon_index": 3,
+				"traits": {
+					"courage": 51,
+					"faith": 55,
+					"wisdom": 43
+				},
+				"unlocked_skills": [
+					"rangers_mark"
+				],
+				"vector_scores": {
+					"devoted": 0.0,
+					"mediator": 5.0,
+					"nurturer": 0.0,
+					"opportunist": 0.0,
+					"pillar": 10.0,
+					"protector": 0.0,
+					"seeker": 10.0,
+					"skeptic": 60.0,
+					"strategist": 15.0,
+					"vanguard": 0.0
+				},
+				"weave_memory_marks": [],
+				"woven_threads": [],
+				"xp_total": 0
+			},
+			{
+				"archetype_birth": "devout",
+				"birth_traits": {
+					"courage": 42.0,
+					"faith": 67.0,
+					"wisdom": 39.0
+				},
+				"calling": "sum_okwanfo",
+				"calling_eligible": true,
+				"calling_fit": "preferred",
+				"calling_origin": "uncalled",
+				"calling_step": 10.0,
+				"class_origin": "opportunist",
+				"dominant_vector": "opportunist",
+				"emotion": {
+					"faith": 67.0,
+					"fear_base": 13.0,
+					"fear_current": 0.0,
+					"loss_streak": 0.0,
+					"morale_base": 42.0,
+					"morale_current": 52.0,
+					"win_streak": 0.0
+				},
+				"equipped_skills": {
+					"0": "rangers_withdraw"
+				},
+				"gender": "female",
+				"generation_context": {
+					"modifiers": {
+
+					},
+					"rarity_raw": "uncalled",
+					"rng_draw_order_version": "v2",
+					"seed_path": "echo.4",
+					"seed_root": "playtest_10",
+					"version": 1.0
+				},
+				"id": "echo_0005",
+				"leadership_traits": [
+					"calm_fear"
+				],
+				"level": 5.0,
+				"name": "Naomi Amponsah",
+				"origin": "summon",
+				"rank": 6,
+				"rarity": "uncalled",
+				"recovery_modifiers": {
+					"fear_multiplier": 1.0,
+					"morale_multiplier": 1.0,
+					"ticks_remaining": 0
+				},
+				"resilience_traits": [
+					"self_regulate",
+					"ignore_broken_allies"
+				],
+				"seed_path": "echo.4",
+				"skill_slots": [
+					""
+				],
+				"standing": 6.0,
+				"stats": {
+					"agi": 23,
+					"atk": 64,
+					"cha": 14,
+					"def": 19,
+					"int": 43,
+					"max_hp": 273,
+					"speed": 11.0
+				},
+				"step": 5,
+				"storyweight": 2000,
+				"summon_index": 4,
+				"traits": {
+					"courage": 42,
+					"faith": 66,
+					"wisdom": 39
+				},
+				"unlocked_skills": [
+					"rangers_withdraw"
+				],
+				"vector_scores": {
+					"devoted": 0.0,
+					"mediator": 0.0,
+					"nurturer": 0.0,
+					"opportunist": 60.0,
+					"pillar": 0.0,
+					"protector": 0.0,
+					"seeker": 15.0,
+					"skeptic": 5.0,
+					"strategist": 5.0,
+					"vanguard": 15.0
+				},
+				"weave_memory_marks": [],
+				"woven_threads": [],
+				"xp_total": 2000
+			},
+			{
+				"archetype_birth": "valiant",
+				"calling": "",
+				"calling_origin": "uncalled",
+				"class_origin": "devoted",
+				"dominant_vector": "devoted",
+				"emotion": {
+					"faith": 61.0,
+					"fear_base": 3.0,
+					"fear_current": 0.0,
+					"loss_streak": 0.0,
+					"morale_base": 74.0,
+					"morale_current": 74.0,
+					"win_streak": 0.0
+				},
+				"gender": "male",
+				"generation_context": {
+					"modifiers": {
+
+					},
+					"rarity_raw": "uncalled",
+					"rng_draw_order_version": "v2",
+					"seed_path": "echo.5",
+					"seed_root": "playtest_10",
+					"version": 1.0
+				},
+				"id": "echo_0006",
+				"leadership_traits": [
+					"anchor_presence",
+					"rally_call"
+				],
+				"level": 1.0,
+				"name": "Yao Addo",
+				"origin": "summon",
+				"rank": 1,
+				"rarity": "uncalled",
+				"recovery_modifiers": {
+					"fear_multiplier": 1.0,
+					"morale_multiplier": 1.0,
+					"ticks_remaining": 0
+				},
+				"resilience_traits": [
+					"ignore_broken_allies",
+					"self_regulate"
+				],
+				"seed_path": "echo.5",
+				"skill_slots": [
+					""
+				],
+				"standing": 1,
+				"stats": {
+					"agi": 11,
+					"atk": 24,
+					"cha": 9,
+					"def": 8,
+					"int": 15,
+					"max_hp": 106,
+					"speed": 8.0
+				},
+				"step": 1,
+				"storyweight": 0,
+				"summon_index": 5,
+				"traits": {
+					"courage": 68,
+					"faith": 61,
+					"wisdom": 39
+				},
+				"unlocked_skills": [],
+				"vector_scores": {
+					"devoted": 60.0,
+					"mediator": 5.0,
+					"nurturer": 15.0,
+					"opportunist": 0.0,
+					"pillar": 15.0,
+					"protector": 5.0,
+					"seeker": 0.0,
+					"skeptic": 0.0,
+					"strategist": 0.0,
+					"vanguard": 0.0
+				},
+				"weave_memory_marks": [],
+				"woven_threads": [],
+				"xp_total": 0
+			},
+			{
+				"archetype_birth": "valiant",
+				"calling": "",
+				"calling_origin": "uncalled",
+				"class_origin": "devoted",
+				"dominant_vector": "devoted",
+				"emotion": {
+					"faith": 44.0,
+					"fear_base": 5.0,
+					"fear_current": 0.0,
+					"loss_streak": 0.0,
+					"morale_base": 69.0,
+					"morale_current": 69.0,
+					"win_streak": 0.0
+				},
+				"gender": "female",
+				"generation_context": {
+					"modifiers": {
+
+					},
+					"rarity_raw": "called",
+					"rng_draw_order_version": "v2",
+					"seed_path": "echo.6",
+					"seed_root": "playtest_10",
+					"version": 1.0
+				},
+				"id": "echo_0007",
+				"leadership_traits": [
+					"directive_amplify"
+				],
+				"level": 1.0,
+				"name": "Nhyira Acheampong",
+				"origin": "summon",
+				"rank": 1,
+				"rarity": "uncalled",
+				"recovery_modifiers": {
+					"fear_multiplier": 1.0,
+					"morale_multiplier": 1.0,
+					"ticks_remaining": 0
+				},
+				"resilience_traits": [
+					"resist_fear"
+				],
+				"seed_path": "echo.6",
+				"skill_slots": [
+					""
+				],
+				"standing": 1,
+				"stats": {
+					"agi": 11,
+					"atk": 21,
+					"cha": 8,
+					"def": 8,
+					"int": 16,
+					"max_hp": 102,
+					"speed": 8.0
+				},
+				"step": 1,
+				"storyweight": 0,
+				"summon_index": 6,
+				"traits": {
+					"courage": 62,
+					"faith": 44,
+					"wisdom": 45
+				},
+				"unlocked_skills": [],
+				"vector_scores": {
+					"devoted": 60.0,
+					"mediator": 5.0,
+					"nurturer": 15.0,
+					"opportunist": 0.0,
+					"pillar": 15.0,
+					"protector": 5.0,
+					"seeker": 0.0,
+					"skeptic": 0.0,
+					"strategist": 0.0,
+					"vanguard": 0.0
+				},
+				"weave_memory_marks": [],
+				"woven_threads": [],
+				"xp_total": 0
+			},
+			{
+				"archetype_birth": "canny",
+				"calling": "",
+				"calling_origin": "uncalled",
+				"class_origin": "nurturer",
+				"dominant_vector": "nurturer",
+				"emotion": {
+					"faith": 43.0,
+					"fear_base": 18.0,
+					"fear_current": 0.0,
+					"loss_streak": 0.0,
+					"morale_base": 31.0,
+					"morale_current": 31.0,
+					"win_streak": 0.0
+				},
+				"gender": "male",
+				"generation_context": {
+					"modifiers": {
+
+					},
+					"rarity_raw": "uncalled",
+					"rng_draw_order_version": "v2",
+					"seed_path": "echo.7",
+					"seed_root": "playtest_10",
+					"version": 1.0
+				},
+				"id": "echo_0008",
+				"leadership_traits": [
+					"directive_amplify"
+				],
+				"level": 1.0,
+				"name": "Ishmael Ansah",
+				"origin": "summon",
+				"rank": 1,
+				"rarity": "uncalled",
+				"recovery_modifiers": {
+					"fear_multiplier": 1.0,
+					"morale_multiplier": 1.0,
+					"ticks_remaining": 0
+				},
+				"resilience_traits": [
+					"self_regulate"
+				],
+				"seed_path": "echo.7",
+				"skill_slots": [
+					""
+				],
+				"standing": 1,
+				"stats": {
+					"agi": 9,
+					"atk": 15,
+					"cha": 9,
+					"def": 8,
+					"int": 17,
+					"max_hp": 95,
+					"speed": 6.0
+				},
+				"step": 1,
+				"storyweight": 0,
+				"summon_index": 7,
+				"traits": {
+					"courage": 35,
+					"faith": 43,
+					"wisdom": 52
+				},
+				"unlocked_skills": [],
+				"vector_scores": {
+					"devoted": 15.0,
+					"mediator": 15.0,
+					"nurturer": 60.0,
+					"opportunist": 0.0,
+					"pillar": 5.0,
+					"protector": 5.0,
+					"seeker": 0.0,
+					"skeptic": 0.0,
+					"strategist": 0.0,
+					"vanguard": 0.0
+				},
+				"weave_memory_marks": [],
+				"woven_threads": [],
+				"xp_total": 0
+			}
+		],
+		"starter_granted": true,
+		"summon_count": 8,
+		"thread_events_seen": 0,
+		"thread_seq_next": 0,
+		"threads": {
+
+		},
+		"unravel_ledger": [],
+		"vow_stats": {
+			"breaks": 0.0,
+			"honors": 0.0
+		},
+		"vows": {
+
+		},
+		"weave_since_tick": false
+	},
+	"schema_version": 1.0,
+	"stage_context": {
+		"active_directive_id": "directive.scout_carefully",
+		"encounter_approach": {
+
+		},
+		"intel": {
+
+		}
+	},
+	"ui_flags": {
+		"result_ledger_seen": false
+	}
+}
