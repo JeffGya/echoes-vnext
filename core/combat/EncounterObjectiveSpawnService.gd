@@ -472,10 +472,12 @@ func spawn_objective_actor(
 				# Row reference: board vertical centre.
 				var _gs_board_h: int = int(_gs_terrain.get("bounds", {}).get("h", 12))
 				var _gs_mid_row: float = float(_gs_board_h - 1) * 0.5
-				var _gs_cell: Dictionary = GridService.place_on_terrain(
-					_gs_candidates, float(_gs_target_col), _gs_mid_row,
-					GridService.PLACE_METRIC_AXIS,
-					{ "walkable": _gs_walkable, "occupied": _gs_occupied })
+				var _gs_cell: Dictionary = flow_ctx.encounter_ctx.start_areas.get("spirit", {})
+				if _gs_cell.is_empty():
+					_gs_cell = GridService.place_on_terrain(
+						_gs_candidates, float(_gs_target_col), _gs_mid_row,
+						GridService.PLACE_METRIC_AXIS,
+						{ "walkable": _gs_walkable, "occupied": _gs_occupied })
 				if not _gs_cell.is_empty():
 					objective_actor["grid_pos"] = _gs_cell
 

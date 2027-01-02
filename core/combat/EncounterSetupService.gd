@@ -837,9 +837,8 @@ func setup(t: int) -> void:
 			encounter.pursue_exit = placement.get("exit", {})
 			encounter.terrain = placement.get("terrain", encounter.terrain)
 
-		# PURSUE and GUIDE_SPIRIT keep their own placement; their areas lie around the actors.
-		if flow_ctx.encounter_ctx.resolution_mode == EncounterResolutionModes.PURSUE \
-				or flow_ctx.encounter_ctx.resolution_mode == EncounterResolutionModes.GUIDE_SPIRIT:
+		# PURSUE keeps its own placement (the quarry and the exit set it); its areas lie around the actors.
+		if flow_ctx.encounter_ctx.resolution_mode == EncounterResolutionModes.PURSUE:
 			_areas_around(echo_actors, enemy_actors, grid_cfg_for_placement)
 
 		if _obj_mode_key == EncounterResolutionModes.ENDURE:
@@ -910,13 +909,13 @@ func _announce_first_arrivals() -> void:
 ## The start edges of both sides (StartAreaRules). A board without room is generated again with the
 ## next seed, at most terrain_tries times; then the areas get thinner on the first board, the enemy
 ## side first. Returns { party, enemy: [areas], object } and writes the terrain used, or {} when
-## even that fails and the placement of GridService.place_actors stays. PURSUE and GUIDE_SPIRIT: {}.
+## even that fails and the placement of GridService.place_actors stays. PURSUE: {}.
 ## `rite`: a shrine with a rite. Only it, PROTECT and RECOVER plan a cell for the object.
 func _plan_start(echoes: Array, enemies: Array, grid_cfg: Dictionary, place_cfg: Dictionary,
 		cfg: Dictionary, make_terrain: Callable, rite: bool, t: int) -> Dictionary:
 	var ectx: EncounterContext = flow_ctx.encounter_ctx
 	var mode: String = ectx.resolution_mode
-	if mode == EncounterResolutionModes.PURSUE or mode == EncounterResolutionModes.GUIDE_SPIRIT:
+	if mode == EncounterResolutionModes.PURSUE:
 		return {}
 	var first: Dictionary = ectx.terrain
 	var wants_object: bool = rite or mode == EncounterResolutionModes.PROTECT \
@@ -950,6 +949,9 @@ func _plan_start(echoes: Array, enemies: Array, grid_cfg: Dictionary, place_cfg:
 				terrain.get("bounds", {}), cfg)
 			if object.is_empty():
 				continue
+		var spirit: Dictionary = {}
+		if mode == EncounterResolutionModes.GUIDE_SPIRIT:
+			spirit = StartAreaRules.spirit_cell(echoes, enemies, walkable, region)
 		ectx.terrain = terrain
 		grid_cfg["walkable"] = walkable
 		if i > 0 and logger != null:
@@ -957,6 +959,8 @@ func _plan_start(echoes: Array, enemies: Array, grid_cfg: Dictionary, place_cfg:
 				"encounter_id": ectx.encounter_id, "attempt": i, "seed_suffix": suffix,
 				"rules": rules,
 			})
+		# EncounterObjectiveSpawnService reads the cell of the spirit from here.
+		ectx.start_areas = {} if spirit.is_empty() else { "spirit": spirit }
 		return { "party": plan["party"], "enemy": plan["enemy"], "object": object }
 	if logger != null:
 		logger.warn(t, "combat.start_areas.none", "No start edges on this board",

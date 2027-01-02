@@ -254,7 +254,7 @@ static func register(runner: CoreTestRunner) -> void:
 	for name: String in ["contact_matching", "anchor_choice", "held_and_free_enemy", "anchor_guards_object",
 			"anchor_stays_and_line_goes", "carrier_is_not_held", "line_facts_in_snapshot", "line_config"]:
 		runner.register_test("objective_combat/protect_" + name, Callable(ObjectiveCombatTests, "_t_protect_" + name))
-	for name: String in ["walk_clock", "arrivals_in_areas", "enemy_choice", "parting_strike", "guard_reach"]:
+	for name: String in ["walk_clock", "fit_anchor", "arrivals_in_areas", "enemy_choice", "parting_strike", "guard_reach"]:
 		runner.register_test("objective_combat/start_" + name, Callable(ObjectiveCombatTests, "_t_start_" + name))
 	runner.register_test("objective_combat/arrival_no_free_cell", Callable(ObjectiveCombatTests, "_t_arrival_no_free_cell"))
 	runner.register_test("objective_combat/endure_phase_relief_logged", Callable(ObjectiveCombatTests, "_t_endure_phase_relief_logged"))
@@ -1698,6 +1698,18 @@ static func _t_start_walk_clock() -> Dictionary:
 	error += _differs("counted from the round of reach", [ObjectiveClock.at(ectx.combat_state, 3),
 		ObjectiveClock.at(ectx.combat_state, 5)], [1, 3])
 	error += _differs("without the walk", ObjectiveClock.at({ "objective_params": {} }, 5), 5)
+	return _verdict(error)
+
+
+## A badly hurt Echo leaves the object to a healthier one at most 2 cells farther.
+static func _t_start_fit_anchor() -> Dictionary:
+	var stats := { "stats": { "max_hp": 100 } }
+	var hurt: Dictionary = _at(_echo("e1"), 7, 5).merged(stats.merged({ "current_hp": 40 }), true)
+	var whole: Dictionary = _at(_echo("e2"), 5, 5).merged(stats)
+	var ectx := _fight("protect", { "hold_line": true, "walk_gate": true }, [hurt, whole, _at(_structure("s"), 8, 5)])
+	var error := _differs("2 farther", ProtectLineRules.anchor_id(ectx), "e2")
+	_at(whole, 4, 5)
+	error += _differs("3 farther", ProtectLineRules.anchor_id(ectx), "e1")
 	return _verdict(error)
 
 

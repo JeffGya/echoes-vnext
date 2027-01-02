@@ -318,10 +318,9 @@ static func _t_every_fight_has_legal_cells() -> Dictionary:
 					var cols := { "echo": [], "enemy": [] }
 					for actor: Dictionary in ectx.actors:
 						if cols.has(str(actor["faction"])) and not bool(actor.get("is_spirit", false)) \
-								and not bool(actor.get("is_quarry", false)) and not bool(actor.get("is_ally", false)):
+								and not bool(actor.get("is_ally", false)):
 							cols[str(actor["faction"])].append(int(actor["grid_pos"]["col"]))
-					if not cols["enemy"].is_empty() and cols["echo"].max() >= cols["enemy"].min() \
-							and not str(modes[m]) in [EncounterResolutionModes.PURSUE, EncounterResolutionModes.GUIDE_SPIRIT]:
+					if not cols["enemy"].is_empty() and cols["echo"].max() >= cols["enemy"].min():
 						errors.append("%s: the sides mix %s" % [tag, str(cols)])
 				if int(ectx.objective_params.get("arrival_distance", 0)) == 6:
 					_check_arrival(errors, tag, ctx, ectx, region)

@@ -90,6 +90,26 @@ static func object_cell(echoes: Array, enemies: Array, walkable: Dictionary, reg
 		GridService.PLACE_METRIC_AXIS, { "walkable": walkable, "occupied": occupied })
 
 
+## GUIDE_SPIRIT: the spirit starts with the party, on the free cell nearest to the middle of the party
+## and not in front of it. {} when the board has none.
+static func spirit_cell(echoes: Array, enemies: Array, walkable: Dictionary, region: Dictionary) -> Dictionary:
+	if echoes.is_empty():
+		return {}
+	var spots: Array = echoes.map(_pos)
+	var front: int = _max_of(spots, "col")
+	var middle := { "col": (_min_of(spots, "col") + front) / 2,
+		"row": (_min_of(spots, "row") + _max_of(spots, "row")) / 2 }
+	var best: Array = []
+	for cell: Dictionary in GridService.collect_unoccupied_cells(
+			walkable, GridService.occupied_cells([echoes, enemies]), region):
+		if int(cell["col"]) > front:
+			continue
+		var key: Array = _key(cell, middle)
+		if best.is_empty() or key < best[0]:
+			best = [key, cell]
+	return {} if best.is_empty() else (best[1] as Dictionary).duplicate()
+
+
 ## The enemy areas of an object fight: every cell at least `arrival_min_distance` from the object,
 ## and up to `count` areas. The second one is a north or south edge, apart from the first.
 static func object_areas(enemy_areas: Array, region: Dictionary, object: Dictionary, party: Array,

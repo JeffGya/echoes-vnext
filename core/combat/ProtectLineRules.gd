@@ -10,6 +10,8 @@ extends RefCounted
 ## anchor_guards_object (see turn_facts).
 
 const ANCHOR_KEY := "protect_anchor_id"
+## How much farther from the object a healthier Echo may be than a badly hurt nearer one.
+const HURT_EXTRA_STEPS := 2
 
 
 ## Writes the anchor of this moment. Called at the start of each activation.
@@ -24,7 +26,8 @@ static func refresh_anchor(ectx: EncounterContext) -> void:
 
 
 ## The party Echo that stays at the object, or "". The current anchor keeps the role while it can.
-## Else the Echo nearest to the object, tie by id. An Echo in the refusal cycle is only chosen when
+## Else the Echo nearest to the object, tie by id; with a walk not a badly hurt one when a healthier
+## one is at most HURT_EXTRA_STEPS farther. An Echo in the refusal cycle is only chosen when
 ## every party Echo is in it. "" with a dead or stolen object. A Temporary Ally or a spirit is never it.
 static func anchor_id(ectx: EncounterContext) -> String:
 	if not _params(ectx).get("hold_line", false) or bool(ectx.combat_state.get("totem_stolen", false)):
@@ -47,18 +50,39 @@ static func anchor_id(ectx: EncounterContext) -> String:
 	var walking: bool = bool(_params(ectx).get("walk_gate", false))
 	var first: String = "" if walking else str(ectx.purifier_id)
 	var current: String = str(ectx.combat_state.get(ANCHOR_KEY, first))
-	var best: String = ""
-	var best_distance: int = 0
-	for echo: Dictionary in (refusing if willing.is_empty() else willing):
+	var pool: Array = refusing if willing.is_empty() else willing
+	if pool.any(func(echo: Dictionary) -> bool: return str(echo["id"]) == current):
+		return current
+	var best: Dictionary = _nearest(pool, object, ectx.purifier_id)
+	# With a walk: a badly hurt Echo leaves the role to a healthier one that is not much farther.
+	if walking and not best.is_empty() and _badly_hurt(best):
+		var reach: int = GridService.chebyshev_distance(best["grid_pos"], object["grid_pos"]) + HURT_EXTRA_STEPS
+		var healthier: Dictionary = _nearest(pool.filter(func(echo: Dictionary) -> bool:
+			return not _badly_hurt(echo) \
+				and GridService.chebyshev_distance(echo["grid_pos"], object["grid_pos"]) <= reach),
+			object, ectx.purifier_id)
+		if not healthier.is_empty():
+			best = healthier
+	return str(best.get("id", ""))
+
+
+## The Echo nearest to the object; a tie goes to the purifier, else to the lowest id. {} for none.
+static func _nearest(pool: Array, object: Dictionary, purifier_id: String) -> Dictionary:
+	var best: Dictionary = {}
+	var best_key: Array = []
+	for echo: Dictionary in pool:
 		var id: String = str(echo["id"])
-		if id == current:
-			return id
-		var distance: int = GridService.chebyshev_distance(echo["grid_pos"], object["grid_pos"])
-		var wins_tie: bool = id == ectx.purifier_id or (id < best and best != ectx.purifier_id)
-		if best.is_empty() or distance < best_distance or (distance == best_distance and wins_tie):
-			best = id
-			best_distance = distance
+		var key: Array = [GridService.chebyshev_distance(echo["grid_pos"], object["grid_pos"]),
+			0 if id == purifier_id else 1, id]
+		if best.is_empty() or key < best_key:
+			best = echo
+			best_key = key
 	return best
+
+
+## At or below the health at which a fighter is offered a retreat.
+static func _badly_hurt(echo: Dictionary) -> bool:
+	return ActorService.health_ratio(echo) <= CombatPressureService.COLLAPSE_HEALTH
 
 
 ## The contact rule: { enemy id: id of the Echo that holds it }. An Echo holds up to
