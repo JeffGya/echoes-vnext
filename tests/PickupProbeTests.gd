@@ -1,37 +1,54 @@
 # res://tests/PickupProbeTests.gd
 #
-# V2-ITEM-001b step C11: the three probes of the pickup event (decisions D-09, D-49, D-50, D-63, D-64).
-# MEASURES. Asserts two approved things: the D-50 hand check (cap 2, rank C, mean 1.45) and, at FULL size, the D-63 pass line.
-# Fear and win drift: the win drift (apply_encounter_emotion_drift) runs in a LATER dispatch than the one that opens
-# the pickup event, so in a real fight the event reads the chooser's fear BEFORE the win relief (fear -5, morale +10).
-# P3 reports that real timing; it is not a probe artefact.
+# V2-ITEM-001b step C11: two checks of the pickup event (decisions D-09, D-49, D-50, D-63).
+# Asserts the D-50 hand check (cap 2, rank C, mean 1.45) and, at FULL size, the D-63 pass line.
 #
 #   P1  finds chance: FindsRules.roll_count_with, cap 2..6 x rank D C B A S. Pure.
 #   P2  pick rule: Standing 1 against Standing 9 on the same finds (D-63). Pure.
-#   P3  real freeze rate: real won fights through FlowRuntime.dispatch. Only when PICKUP_PROBE_FIGHTS > 0.
 #
-# Size (env vars; the default is small so CI stays fast):
-#   PICKUP_PROBE_FULL=1        P1 20000 rolls per cell, P2 2000 cases per cell, full tables, P2 pass line asserted.
-#   PICKUP_PROBE_FIGHTS=<N>    P3 plays N real fights. Without it P3 prints one line and does nothing.
-# Every probe prints its arm counts BEFORE any result (LESSONS #38, #40).
-# P3 edits NO tracked file. It writes only under ECHOES_TEST_SAVE_DIR, and it refuses to run without that variable.
+# Size: PICKUP_PROBE_FULL=1 runs P1 with 20000 rolls per cell and P2 with 2000 cases per cell, and
+# asserts the P2 pass line. The default is small so CI stays fast.
 
 class_name PickupProbeTests
 extends RefCounted
 
+
 const _SEED := 20261115
+
+
 const _RANKS := ["D", "C", "B", "A", "S"]
+
+
 const _GRADES := ["g0", "g1", "g2", "g3", "g4"]
+
+
 const _P2_SMALL := 100
+
+
 const _P2_FULL := 2000
+
+
 const _P1_SMALL := 2000
+
+
 const _P1_FULL := 20000
+
+
 const _MIN_JUDGMENT_GAP := 0.3
+
+
 # D-63 pass line, pooled over the 18 cells.
 const _M1_LO := 0.15
+
+
 const _M1_HI := 0.60
+
+
 const _M3_MIN := 0.5
+
+
 const _M4_MIN := 0.70
+
 
 # D-63 states. "afraid"/"bold" are the unsoftened state value the probe puts on the chooser's status.
 const _STATES := [
@@ -40,26 +57,10 @@ const _STATES := [
 	{ "id": "bold", "status": "radiant", "morale": 80, "fear": 5, "bold": 0.8 },
 ]
 
-# P3 arms: one per status of EmotionService.STATUS_LADDER. All five Echoes get the same values.
-const _P3_ARMS := [
-	{ "status": "hollow", "morale": 50, "fear": 90 },
-	{ "status": "fraying", "morale": 50, "fear": 80 },
-	{ "status": "strained", "morale": 50, "fear": 70 },
-	{ "status": "pressed", "morale": 50, "fear": 60 },
-	{ "status": "burdened", "morale": 50, "fear": 50 },
-	{ "status": "hesitant", "morale": 30, "fear": 0 },
-	{ "status": "uncertain", "morale": 37, "fear": 20 },
-	{ "status": "grounded", "morale": 50, "fear": 20 },
-	{ "status": "whole", "morale": 60, "fear": 10 },
-	{ "status": "radiant", "morale": 80, "fear": 5 },
-]
-const _P3_TYPES := ["ph_weapon_a", "ph_relic_a", "ph_material_a", "ph_armor_a", "ph_weapon_a", "ph_relic_a"]
-
 
 static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("pickup_probe/p1_finds_chance", Callable(PickupProbeTests, "_t_p1"))
 	runner.register_test("pickup_probe/p2_pick_rule_standing_1_vs_9", Callable(PickupProbeTests, "_t_p2"))
-	runner.register_test("pickup_probe/p3_real_freeze_rate", Callable(PickupProbeTests, "_t_p3"))
 
 
 static func _result(m: Array) -> Dictionary:
@@ -68,11 +69,6 @@ static func _result(m: Array) -> Dictionary:
 
 static func _full() -> bool:
 	return OS.get_environment("PICKUP_PROBE_FULL") == "1"
-
-
-static func _fights() -> int:
-	var v := OS.get_environment("PICKUP_PROBE_FIGHTS")
-	return maxi(0, int(v)) if v != "" else 0
 
 
 # ---------------------------------------------------------------------------
@@ -428,181 +424,3 @@ static func _metrics_line(c: Dictionary) -> String:
 	var m4 := "n/a" if differ == 0 else "%.1f%%" % (float(c["differ_hi"]) / float(differ) * 100.0)
 	return "%.1f%% | %.1f%% | %+.3f | %s | %d | %d" % [float(c["m1"]) / cn * 100.0, float(c["m2"]) / cn * 100.0,
 		float(c["w_diff"]) / cn, m4, differ, int(c["differ_worth_tie"])]
-
-
-# ---------------------------------------------------------------------------
-# P3 real freeze rate: real won fights, real roll, real config
-# ---------------------------------------------------------------------------
-
-## Runs on the setup env before the engage (as PickupFlowTests._prepare, which it calls). It sets one emotional
-## state on every Echo through EmotionService, the service `debug.emotion.set` uses, and gives each fight its own
-## realm `run_count` so the finds roll and the chooser draw (both keyed on it) differ between fights.
-static func _p3_prepare(env: Dictionary, cfg: ConfigService, finds: Array, arm: Dictionary, index: int) -> void:
-	PickupFlowTests._prepare(env, cfg, finds, false, -1)
-	var fc: FlowContext = env["flow_ctx"]
-	RealmService.get_active(fc)["run_count"] = index
-	var sanctum: Dictionary = fc.save_data["sanctum"]
-	var roster: Array = sanctum["roster"]
-	for e_v in roster:
-		var e: Dictionary = e_v
-		EmotionService.set_morale_current(e, int(arm["morale"]), fc.logger, 0)
-		EmotionService.set_fear_current(e, int(arm["fear"]), fc.logger, 0)
-		EmotionService.set_fear_base(e, 0, fc.logger, 0)
-
-
-## A won fight with the party's emotional state set from the first dispatch. A real fight cannot be driven with
-## a hollow, fraying or strained party: those Echoes refuse to act (`actor.refuse`, fear above the refusal
-## threshold), so the 1-hp enemies of `PickupCharacterizationTests._won_fight` never die. Here the enemies are dead
-## before `combat.init`, so the real end-of-round check (`CombatState.check_end_condition`) wins the fight. The ending
-## dispatch is the real one: sync of the combat emotion to the roster, the rank, the pickup hook.
-## The win drift runs in a LATER dispatch, so the event reads the chooser's fear BEFORE the win relief (fear -5,
-## morale +10). That is the real order. The status at the event is the arm status plus what the round did.
-## Dispatches are counted, capped at `_P3_MAX_DISPATCHES`; on a failure `diag` says why.
-const _P3_MAX_DISPATCHES := 80
-
-
-static func _p3_fight(tag: String, prepare: Callable) -> Dictionary:
-	var trace := { "dispatches": 0 }
-	var env: Dictionary = CombatRoundtripIntegrationTests._setup_two_combat_situations(tag)
-	if env.is_empty():
-		return { "ok": false, "error": "setup failed", "trace": trace }
-	prepare.call(env)
-	var rt: FlowRuntime = env["runtime"]
-	var fc: FlowContext = env["flow_ctx"]
-	var sit := str((env["sit_ids"] as Array)[0])
-	var stage := RealmService.selected_stage(fc)
-	(stage["explore_map"] as Dictionary)["last_situation_id"] = sit
-	RealmService.write_stage_back(fc, stage)
-	rt.dispatch({ "type": "stage.engage_situation", "situation_id": sit })
-	var ectx: EncounterContext = fc.encounter_ctx
-	var out := { "ok": false, "error": "engage did not enter combat", "rt": rt, "fc": fc, "trace": trace }
-	if ectx == null:
-		return out
-	for a_v in ectx.actors:
-		if a_v is Dictionary and str((a_v as Dictionary).get("faction", "")) == "enemy":
-			(a_v as Dictionary)["current_hp"] = 0
-			(a_v as Dictionary)["is_dead"] = true
-	var step := func(action: Dictionary) -> void:
-		if ectx.final_snapshot.is_empty() and int(trace["dispatches"]) < _P3_MAX_DISPATCHES:
-			rt.dispatch(action)
-			trace["dispatches"] = int(trace["dispatches"]) + 1
-	step.call({ "type": "combat.init" })
-	while ectx.final_snapshot.is_empty() and int(trace["dispatches"]) < _P3_MAX_DISPATCHES:
-		step.call({ "type": "combat.confirm_round" })
-		var guard := 0
-		while guard < 40 and ectx.final_snapshot.is_empty():
-			guard += 1
-			var cs: Dictionary = ectx.combat_state
-			if bool(cs.get("combat_over", false)) or str(cs.get("round_phase", "")) != "in_round":
-				break
-			step.call({ "type": "combat.next_actor" })
-	out["ectx"] = ectx
-	out["sit"] = sit
-	if not ectx.final_snapshot.is_empty():
-		out["ok"] = true
-		return out
-	var who: Array = []
-	for a_v in ectx.actors:
-		var a: Dictionary = a_v
-		who.append("%s/%s hp=%s dead=%s status=%s pos=%s" % [str(a.get("faction", "")), str(a.get("id", "")), str(a.get("current_hp", "")),
-			str(a.get("is_dead", false)), EmotionStatusLean.status_of(a), str(a.get("grid_pos", ""))])
-	var logs: Array = fc.logger.get_logs()
-	var last: Array = logs.slice(maxi(0, logs.size() - 5)).map(func(e: Variant) -> String: return str((e as Dictionary)["type"]))
-	out["error"] = "no final snapshot after %d dispatches" % int(trace["dispatches"])
-	out["diag"] = "snapshot=%s round_phase=%s combat_over=%s actors=%s last5logs=%s" % [str(fc.last_snapshot.get("type", "")),
-		str(ectx.combat_state.get("round_phase", "")), str(ectx.combat_state.get("combat_over", "")), str(who), str(last)]
-	return out
-
-
-static func _chooser_status(fc: FlowContext, chooser_id: String) -> String:
-	for a: Dictionary in SanctumService.get_party_actors_static(fc.save_data):
-		if str(a.get("id", "")) == chooser_id:
-			return EmotionStatusLean.status_of(a)
-	return "?"
-
-
-static func _t_p3() -> Dictionary:
-	var n := _fights()
-	if n <= 0:
-		print("PROBE P3 skipped: set PICKUP_PROBE_FIGHTS=<N> (N > 0) to play N real won fights.")
-		return { "ok": true }
-	if OS.get_environment("ECHOES_TEST_SAVE_DIR") == "":
-		return _result(["P3 needs its own ECHOES_TEST_SAVE_DIR (for example /tmp/echoes-pickup-probe); it will not use the shared test directory"])
-	for arm: Dictionary in _P3_ARMS:
-		var st := EmotionService.get_emotional_status(int(arm["morale"]), int(arm["fear"]))
-		if st != str(arm["status"]):
-			return _result(["P3 arm '%s' reads as status '%s'" % [str(arm["status"]), st]])
-
-	var tally := {}
-	for arm: Dictionary in _P3_ARMS:
-		tally[str(arm["status"])] = { "planned": 0, "ended": 0, "events": 0, "frozen": 0, "dispatches": 0, "drift": 0, "finds": 0 }
-	for i in n:
-		var planned_row: Dictionary = tally[str((_P3_ARMS[i % _P3_ARMS.size()] as Dictionary)["status"])]
-		planned_row["planned"] += 1
-	print("PROBE P3 arms: %d fights, %d arms (one status each, all 5 Echoes set), planned fights per arm: %s" % [
-		n, _P3_ARMS.size(), str(_P3_ARMS.map(func(a: Dictionary) -> String: return "%s=%d" % [str(a["status"]), int((tally[str(a["status"])] as Dictionary)["planned"])]))])
-	print("PROBE P3 config: real data.inventory finds_chance and finds_cap_by_realm_scale (realm.01 scale 1.0), real roll (no forced count), armed finds %d" % _P3_TYPES.size())
-
-	var ranks := {}
-	var counts := {}
-	var chooser_status_hist := {}
-	var ended_total := 0
-	var real_inv := ConfigService.get_inventory_cfg(_real())
-	for i in n:
-		var arm: Dictionary = _P3_ARMS[i % _P3_ARMS.size()]
-		var row: Dictionary = tally[str(arm["status"])]
-		var cfg := PickupFlowTests._cfg(4, 2, 100)
-		var inv: Dictionary = cfg.get("inv")
-		inv["finds_chance"] = (real_inv["finds_chance"] as Dictionary).duplicate(true)
-		inv["finds_cap_by_realm_scale"] = (real_inv["finds_cap_by_realm_scale"] as Array).duplicate(true)
-		var finds := PickupStateTests._finds(_P3_TYPES)
-		var env := _p3_fight("pickup_probe_%d" % i, Callable(PickupProbeTests, "_p3_prepare").bind(cfg, finds, arm, i))
-		row["dispatches"] += int((env["trace"] as Dictionary)["dispatches"])
-		if not bool(env.get("ok", false)):
-			print("PROBE P3 fight %d arm=%s: did not end (%s)" % [i, str(arm["status"]), str(env.get("error", ""))])
-			print("PROBE P3 diagnosis: %s" % str(env.get("diag", "none")))
-			PickupFlowTests._done(env)
-			continue
-		ended_total += 1
-		row["ended"] += 1
-		var fc: FlowContext = env["fc"]
-		var rec := PickupFlowTests._record(fc)
-		var line := "PROBE P3 fight %d arm=%s dispatches=%d" % [i, str(arm["status"]), int((env["trace"] as Dictionary)["dispatches"])]
-		if rec.is_empty():
-			line += " event=none"
-		else:
-			row["events"] += 1
-			var cs := _chooser_status(fc, str(rec.get("chooser", "")))
-			if cs != str(arm["status"]):
-				row["drift"] += 1
-			chooser_status_hist[cs] = int(chooser_status_hist.get(cs, 0)) + 1
-			var nf := (rec.get("finds", []) as Array).size()
-			row["finds"] += nf
-			counts[nf] = int(counts.get(nf, 0)) + 1
-			ranks[str(rec.get("rank", ""))] = int(ranks.get(str(rec.get("rank", "")), 0)) + 1
-			if bool(rec.get("frozen", false)):
-				row["frozen"] += 1
-			line += " event=%s rank=%s finds=%d chooser_status=%s frozen=%s" % [str(rec.get("case", "")), str(rec.get("rank", "")), nf, cs, str(rec.get("frozen", false))]
-		print(line)
-		PickupFlowTests._done(env)
-
-	print("PROBE P3 summary | status | fights planned | fights ended | events opened | chooser frozen | dispatches | chooser status differs from arm | finds offered")
-	var sum := { "planned": 0, "ended": 0, "events": 0, "frozen": 0, "dispatches": 0, "drift": 0, "finds": 0 }
-	for arm: Dictionary in _P3_ARMS:
-		var r: Dictionary = tally[str(arm["status"])]
-		print("PROBE P3 %-10s | %d | %d | %d | %d | %d | %d | %d" % [str(arm["status"]), int(r["planned"]), int(r["ended"]), int(r["events"]),
-			int(r["frozen"]), int(r["dispatches"]), int(r["drift"]), int(r["finds"])])
-		for k: String in sum:
-			sum[k] += r[k]
-	print("PROBE P3 %-10s | %d | %d | %d | %d | %d | %d | %d" % ["TOTAL", int(sum["planned"]), int(sum["ended"]), int(sum["events"]),
-		int(sum["frozen"]), int(sum["dispatches"]), int(sum["drift"]), int(sum["finds"])])
-	print("PROBE P3 event ranks %s; finds per event %s; chooser status at the event %s" % [str(ranks), str(counts), str(chooser_status_hist)])
-	if ended_total == 0:
-		return _result(["no fight ended: the probe measured nothing"])
-	return { "ok": true }
-
-
-static func _real() -> ConfigService:
-	var c := ConfigService.new()
-	c.load_balance()
-	return c

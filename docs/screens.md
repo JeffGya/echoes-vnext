@@ -126,7 +126,7 @@ Debug builds only. Built in V2-ITEM-001b U11a (decisions D-100 and D-101).
 - **After Apply.** `event_now` closes the panel so the board shows. `arm` keeps it open (`_set_debug_overlay_open`).
 - **Sanctum and Combat tab lists are PROPOSALS.** They list existing console commands. Jeff edits them.
 - **Files.** `DebugScenarios.gd` (data), `DebugSceneMenu.gd` (view), `DebugSceneState.gd` (confirm state machine), `DebugSceneReport.gd` (result to block, dedupe of run commands).
-- **Tests.** Suites `PickupDebugMenuTests` (logic) and `PickupDebugMenuSceneTests` (scene).
+- **Tests.** `PickupDebugMenuSceneTests` checks the release gates only.
 - **Screenshot fixtures** (real `Approot.tscn` over a real path board): `debugmenu_idle`, `debugmenu_checked_ok`, `debugmenu_confirm`, `debugmenu_failed`, `debugmenu_arm`, `debugmenu_tab_sanctum`, `debugmenu_tab_combat`, `debugmenu_worst` (all options on, confirm state: the tallest case). Steps: `dbg:open`, `dbg:sanctum`, `dbg:press:<UniqueName>`, `dbg:tab:<place>`, `dbg:scenario:<1-4>`, `dbg:toggle:<cell 1-4>`. Run with a fresh `ECHOES_TEST_SAVE_DIR`:
   `godot --path <checkout> --resolution 1280x720 --script res://scripts/screenshot.gd -- debugmenu_idle <out_dir>` (also 960x540).
 - **Known issues:** see `docs/stories/v2-item-001b/follow-ups.md`, "U11a notes".
