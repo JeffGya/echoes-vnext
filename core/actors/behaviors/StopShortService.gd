@@ -57,6 +57,11 @@ static func evaluate(ctx: Dictionary, cfg: Dictionary) -> Dictionary:
 	var plans: Dictionary = {}
 	for benefit_id: String in BENEFITS:
 		var cause: Dictionary = best_cause(benefit_id, ctx, cfg)
+		# Out of every enemy's reach an Echo only stays with a friend for who it is, not from fear
+		# or from an order.
+		if benefit_id == "hold" and not bool(ctx.get("stop_threatened", true)) \
+				and str(cause.get("cause_id", "identity")) != "identity":
+			cause = {}
 		if not cause.is_empty():
 			causes[benefit_id] = cause
 		var plan: Dictionary = benefit_plan(benefit_id, ctx, cfg)
@@ -136,9 +141,10 @@ static func fear_strength(ctx: Dictionary, cfg: Dictionary) -> float:
 
 static func benefit_plan(benefit_id: String, ctx: Dictionary, cfg: Dictionary) -> Dictionary:
 	var target_id: String = ""
+	var threatened: bool = bool(ctx.get("stop_threatened", true))
 	match benefit_id:
 		"guard":
-			if not _guard_ok(ctx, cfg):
+			if not threatened or not _guard_ok(ctx, cfg):
 				return {}
 		"observe":
 			target_id = _observe_target(ctx, cfg)
@@ -151,7 +157,9 @@ static func benefit_plan(benefit_id: String, ctx: Dictionary, cfg: Dictionary) -
 			return {}
 	return {
 		"benefit_id": benefit_id,
-		"action_type": str(_ACTION_BY_BENEFIT[benefit_id]),
+		# Holding with a friend is a guard only within an enemy's reach.
+		"action_type": "actor.idle" if benefit_id == "hold" and not threatened \
+			else str(_ACTION_BY_BENEFIT[benefit_id]),
 		"target_id": target_id,
 	}
 

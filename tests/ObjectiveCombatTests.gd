@@ -251,9 +251,11 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("objective_combat/arrival_warning_matches_spawn", Callable(ObjectiveCombatTests, "_t_arrival_warning_matches_spawn"))
 	runner.register_test("objective_combat/arrival_warning_in_snapshot", Callable(ObjectiveCombatTests, "_t_arrival_warning_in_snapshot"))
 	runner.register_test("objective_combat/recover_holder_again_when_dead", Callable(ObjectiveCombatTests, "_t_recover_holder_again_when_dead"))
-	for name: String in ["start_distance", "contact_matching", "anchor_choice", "held_and_free_enemy", "line_start_live", "line_start_cells", "anchor_guards_object",
+	for name: String in ["contact_matching", "anchor_choice", "held_and_free_enemy", "anchor_guards_object",
 			"anchor_stays_and_line_goes", "carrier_is_not_held", "line_facts_in_snapshot", "line_config"]:
 		runner.register_test("objective_combat/protect_" + name, Callable(ObjectiveCombatTests, "_t_protect_" + name))
+	for name: String in ["walk_clock", "arrivals_in_areas", "enemy_choice", "parting_strike", "guard_reach"]:
+		runner.register_test("objective_combat/start_" + name, Callable(ObjectiveCombatTests, "_t_start_" + name))
 	runner.register_test("objective_combat/arrival_no_free_cell", Callable(ObjectiveCombatTests, "_t_arrival_no_free_cell"))
 	runner.register_test("objective_combat/endure_phase_relief_logged", Callable(ObjectiveCombatTests, "_t_endure_phase_relief_logged"))
 	# RECOVER
@@ -1679,6 +1681,113 @@ static func _spawn_service() -> CombatRoundSpawnService:
 	return CombatRoundSpawnService.new(flow_ctx, flow_ctx.config_service, logger)
 
 
+# ─── Start places, the walk, enemy choice ───────────────────────────────────
+
+static func _t_start_walk_clock() -> Dictionary:
+	var echo: Dictionary = _at(_echo("e1"), 1, 5)
+	var ectx := _fight("protect", { "walk_gate": true, "reinforce_interval": 2, "reinforce_size": 1,
+		"reinforce_max_total": 4 }, [echo, _at(_structure("s"), 8, 5), _at(_enemy("n1"), 15, 5)])
+	ectx.combat_state["round_counter"] = 3
+	ObjectiveClock.note(ectx)
+	var error := _differs("no Echo at the object", [ObjectiveClock.at(ectx.combat_state, 4),
+		CombatRoundSpawnService.arrival_count("protect", ectx.combat_state["objective_params"], ectx.combat_state, 4, 0)], [0, 0])
+	_at(echo, 7, 5)
+	ObjectiveClock.note(ectx)
+	ectx.combat_state["round_counter"] = 5
+	ObjectiveClock.note(ectx)
+	error += _differs("counted from the round of reach", [ObjectiveClock.at(ectx.combat_state, 3),
+		ObjectiveClock.at(ectx.combat_state, 5)], [1, 3])
+	error += _differs("without the walk", ObjectiveClock.at({ "objective_params": {} }, 5), 5)
+	return _verdict(error)
+
+
+## Arrivals stand in an area, away from the Echoes and the object, on the cells shown a round before.
+static func _t_start_arrivals_in_areas() -> Dictionary:
+	var env: Dictionary = FlowFingerprintTests._setup_encounter(EncounterResolutionModes.PROTECT, "start_areas")
+	var ctx: FlowContext = env["flow_ctx"]
+	RealmService.get_active(ctx)["difficulty_position"] = 5
+	ctx.encounter_ctx = null
+	ctx.encounter_machine = null
+	FlowEncounterState.new().enter(ctx, 0)
+	var ectx: EncounterContext = ctx.encounter_ctx
+	var areas: Array = ectx.start_areas.get("enemy", [])
+	if areas.is_empty():
+		return _verdict("no enemy area")
+	var object: Dictionary = ectx.start_areas["object"]
+	var params: Dictionary = ectx.objective_params
+	ectx.combat_state = { "objective_params": params, "round_counter": 1, "object_reached_round": 1,
+		"initiative_order": [] }
+	var service := CombatRoundSpawnService.new(ctx, ctx.config_service, ctx.logger)
+	var due: int = int(params["reinforce_interval"])
+	ectx.combat_state["round_counter"] = due - 1
+	service.announce_arrivals(ectx)
+	var shown: Array = (ectx.combat_state["arrival_cells"].get("cells", []) as Array).map(
+		func(c: Dictionary) -> Array: return [c["col"], c["row"]])
+	var before: int = ectx.actors.size()
+	ectx.combat_state["round_counter"] = due
+	service.apply_reinforcement_round(ectx, 0)
+	var got: Array = ectx.actors.slice(before)
+	var error := _differs("arrivals on the shown cells", got.map(
+		func(a: Dictionary) -> Array: return [a["grid_pos"]["col"], a["grid_pos"]["row"]]), shown)
+	if got.is_empty():
+		error += "no arrival. "
+	for actor: Dictionary in got:
+		if GridService.chebyshev_distance(actor["grid_pos"], object) < 6:
+			error += "arrival near the object. "
+	return _verdict(error)
+
+
+static func _t_start_enemy_choice() -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	var error := _differs("one choice", EnemyChoiceRules.pick({ "stay": 0, "walk_past": 5 }, rng), "walk_past")
+	var enemy: Dictionary = _at(_enemy("n1"), 10, 10).merged({ "_object_choice": "walk_past" })
+	var echo: Dictionary = _at(_echo("e1"), 9, 10)
+	var params := { "enemy_choice": { "detour_max": 4 }, "hold_line": true, "enemies_held_per_echo": 1 }
+	var ectx := _fight("protect", params, [enemy, echo, _at(_structure("s"), 4, 10)])
+	error += _differs("open board", EnemyChoiceRules.walks_past(enemy, ectx), true)
+	error += _differs("not held", ProtectLineRules.held_enemies(ectx), {})
+	# A corridor one cell wide: the Echo closes the only way.
+	ectx.terrain["plateaus"][0]["cells"] = (ectx.terrain["plateaus"][0]["cells"] as Array).filter(
+		func(c: Array) -> bool: return c[1] == 10)
+	error += _differs("blocked", EnemyChoiceRules.walks_past(enemy, ectx), false)
+	error += _differs("blocked, held", ProtectLineRules.held_enemies(ectx), { "n1": "e1" })
+	return _verdict(error)
+
+
+static func _t_start_parting_strike() -> Dictionary:
+	var enemy: Dictionary = _at(_enemy("n1"), 5, 5)
+	var echo: Dictionary = _at(_echo("e1"), 6, 6)
+	var walk := { "origin": { "col": 6, "row": 5 }, "actual_traversed_cells": [
+		{ "col": 5, "row": 5 }, { "col": 4, "row": 5 }] }
+	var state: Dictionary = {}
+	var hits: Array = CombatPartingStrike.hits(enemy, walk, [enemy, echo], state, 2)
+	var error := _differs("one hit at the edge of the reach", hits.map(
+		func(h: Dictionary) -> int: return h["cells_walked"]), [1])
+	error += _differs("once a round", CombatPartingStrike.hits(enemy, walk, [enemy, echo], state, 2).size(), 0)
+	echo["_refusal_cycle"] = 1
+	error += _differs("an Echo that cannot act", CombatPartingStrike.hits(enemy, walk, [enemy, echo], {}, 2).size(), 0)
+	return _verdict(error)
+
+
+## An Echo guards only where an enemy can strike it next round.
+static func _t_start_guard_reach() -> Dictionary:
+	var echo: Dictionary = _at(_echo("e1"), 2, 5)
+	var ectx := _fight("combat", {}, [echo, _at(_enemy("n1"), 15, 5)])
+	var capacity: Dictionary = _live_config().get_balance()["data"]["combat"]["movement"]["capacity"]
+	var threat: Dictionary = GuardReachRules.threat_cells(echo, ectx.actors, ectx.terrain, capacity)
+	var error := _differs("far cell and near cell", [threat.has("2,5"), threat.has("14,5")], [false, true])
+	var ctx := { "def": 10, "capacity": 20, "cohesion_stop": 1.0, "cohesion_full": 0.0,
+		"hostiles": [{ "id": "n1", "dist": 3, "marked": false }] }
+	var cfg := { "guard": { "min_def": 1 }, "hold": { "min_cohesion": 0.5 } }
+	for case: Array in [[true, "actor.guard", "actor.guard"], [false, "", "actor.idle"]]:
+		ctx["stop_threatened"] = case[0]
+		error += _differs("guard, threatened %s" % case[0],
+			str(StopShortService.benefit_plan("guard", ctx, cfg).get("action_type", "")), case[1])
+		error += _differs("hold, threatened %s" % case[0],
+			str(StopShortService.benefit_plan("hold", ctx, cfg).get("action_type", "")), case[2])
+	return _verdict(error)
+
+
 static func _at(actor: Dictionary, col: int, row: int) -> Dictionary:
 	actor["grid_pos"] = { "col": col, "row": row }
 	return actor
@@ -2028,8 +2137,7 @@ static func _t_arrival_warning_in_snapshot() -> Dictionary:
 # ─── PROTECT: hold the line (ProtectLineRules) ──────────────────────────────
 
 const LINE_PARAMS := { "hold_line": true, "enemies_held_per_echo": 1, "engage_radius": 6 }
-const START_AND_STRIKE_KEYS: Array = ["anchor_starts_at_object", "line_start_distance", "anchor_guards_object",
-	"chase_carrier", "enemy_strikes_object"]
+const STRIKE_KEYS: Array = ["anchor_guards_object", "chase_carrier", "enemy_strikes_object"]
 
 
 ## "" when equal, else a message.
@@ -2077,33 +2185,6 @@ static func _act(env: Dictionary, name: String) -> Array:
 	(env["runtime"] as FlowRuntime)._resolve_next_actor(1)
 	var result: Dictionary = ectx.last_round_results.back()
 	return [str(result.get("action_type", "")), str(result.get("target_id", ""))]
-
-
-static func _t_protect_start_distance() -> Dictionary:
-	var starts: Array = []
-	for distance: int in [5, 5, 0]:
-		var env: Dictionary = FlowFingerprintTests._setup_encounter(EncounterResolutionModes.PROTECT, "protect_start")
-		var ctx: FlowContext = env["flow_ctx"]
-		if distance == 0:
-			ctx.config_service._balance["data"]["combat"]["objective_modes"]["protect"].erase("start_distance")
-		ctx.encounter_ctx = null
-		ctx.encounter_machine = null
-		FlowEncounterState.new().enter(ctx, 0)
-		var object: Dictionary = {}
-		var cells: Array = []
-		var others: Array = []
-		for actor: Dictionary in ctx.encounter_ctx.actors:
-			if bool(actor.get("is_structure", false)):
-				object = actor["grid_pos"]
-			(cells if str(actor["faction"]) == "enemy" else others).append(actor["grid_pos"])
-		starts.append([cells, others, cells.map(func(c: Dictionary) -> int: return GridService.chebyshev_distance(c, object))])
-	var on: Array = starts[0][2]
-	var error := "" if not on.is_empty() and on.all(func(d: int) -> bool: return d == 5) else "distances %s. " % str(on)
-	error += _differs("second run", starts[1], starts[0])
-	error += _differs("Echoes and object without the key", starts[2][1], starts[0][1])
-	if starts[2][0] == starts[0][0]:
-		error += "the key moved no enemy. "
-	return _verdict(error)
 
 
 static func _t_protect_contact_matching() -> Dictionary:
@@ -2169,7 +2250,7 @@ static func _t_protect_anchor_choice() -> Dictionary:
 static func _t_protect_held_and_free_enemy() -> Dictionary:
 	var error := ""
 	for case: String in ["on", "off", "echo_dead"]:
-		var env := _line_fight({ "e0": [4, 5], "e1": [0, 9], "n0": [4, 4], "n1": [4, 6] }, LINE_PARAMS.keys() + START_AND_STRIKE_KEYS if case == "off" else [])
+		var env := _line_fight({ "e0": [4, 5], "e1": [0, 9], "n0": [4, 4], "n1": [4, 6] }, LINE_PARAMS.keys() + STRIKE_KEYS if case == "off" else [])
 		env["e0"]["is_dead"] = case == "echo_dead"
 		var held: String = "n0" if str(env["n0"]["id"]) < str(env["n1"]["id"]) else "n1"
 		for name: String in ["n0", "n1"]:
@@ -2180,97 +2261,6 @@ static func _t_protect_held_and_free_enemy() -> Dictionary:
 			error += _differs("%s %s target" % [case, name], action[1], env[target]["id"])
 			error += _differs("%s %s action" % [case, name], action[0], "melee_attack")
 			error += _differs("%s %s cell" % [case, name], env[name]["grid_pos"], cell)
-	return _verdict(error)
-
-
-## A real setup: [party cells, other cells, party distances, problems]. `off` = the absent keys.
-static func _line_start(party: int, off: Array) -> Array:
-	var env: Dictionary = FlowFingerprintTests._setup_encounter(EncounterResolutionModes.PROTECT, "protect_line_start")
-	var ctx: FlowContext = env["flow_ctx"]
-	for key: String in off:
-		ctx.config_service._balance["data"]["combat"]["objective_modes"]["protect"].erase(key)
-	# The board of a 5th Realm: on a smaller one every Echo starts within 5 cells of the object anyway.
-	RealmService.get_active(ctx)["difficulty_position"] = 5
-	ctx.save_data["sanctum"]["active_party_ids"] = (env["party_ids"] as Array).slice(0, party)
-	ctx.encounter_ctx = null
-	ctx.encounter_machine = null
-	FlowEncounterState.new().enter(ctx, 0)
-	var ectx: EncounterContext = ctx.encounter_ctx
-	var object: Dictionary = {}
-	var out: Array = [[], [], [], ""]
-	var walkable: Dictionary = StageTerrain.walkable_set(ectx.terrain)
-	var seen: Dictionary = {}
-	for actor: Dictionary in ectx.actors:
-		if bool(actor.get("is_structure", false)):
-			object = actor
-		var key := "%d,%d" % [actor["grid_pos"]["col"], actor["grid_pos"]["row"]]
-		if seen.has(key) or not walkable.has(key):
-			out[3] += "%s on a bad cell %s. " % [actor["id"], key]
-		seen[key] = true
-		out[0 if str(actor["faction"]) == "echo" else 1].append(actor["grid_pos"])
-	out[2] = out[0].map(func(cell: Dictionary) -> int: return GridService.chebyshev_distance(cell, object["grid_pos"]))
-	out[2].sort()
-	return out
-
-
-static func _t_protect_line_start_live() -> Dictionary:
-	var error := ""
-	for party: int in [5, 1]:
-		var on: Array = _line_start(party, [])
-		error += _differs("%d: second run" % party, _line_start(party, []), on)
-		var off: Array = _line_start(party, ["anchor_starts_at_object"])
-		error += _differs("%d: all keys absent" % party, off, _line_start(party, START_AND_STRIKE_KEYS))
-		error += on[3] + off[3] + _differs("%d: enemies and object" % party, on[1], off[1])
-		error += _differs("%d: Echoes, nearest" % party, [on[2].size(), on[2][0]], [party, 1])
-		if on[2][-1] > 5 or off[2][0] <= 1 or (party > 1 and off[2][-1] <= 5):
-			error += "%d: distances %s, without the key %s. " % [party, str(on[2]), str(off[2])]
-	var anchor_only: Array = _line_start(5, ["line_start_distance"])
-	var before: Array = _line_start(5, ["anchor_starts_at_object"])
-	error += _differs("moved with the anchor rule alone",
-		anchor_only[0].filter(func(cell: Dictionary) -> bool: return not before[0].has(cell)).size(), 1)
-	return _verdict(error)
-
-
-## Open 20x20 board, object at (10,10). `closed` = cells that are not ground.
-static func _t_protect_line_start_cells() -> Dictionary:
-	var place := func(actors: Array, closed: Array) -> void:
-		var ectx := _fight("protect", {}, actors + [_at(_structure("s"), 10, 10)])
-		ectx.objective_params = { "anchor_starts_at_object": true, "line_start_distance": 5 }
-		var ground: Array = ectx.terrain["plateaus"][0]["cells"]
-		ectx.terrain["plateaus"][0]["cells"] = ground.filter(func(c: Array) -> bool: return not closed.has(c))
-		ProtectLineRules.place_line(ectx)
-	var at := func(actor: Dictionary) -> Array: return [actor["grid_pos"]["col"], actor["grid_pos"]["row"]]
-	var ally: Dictionary = _at(_echo("a0"), 10, 2)
-	ally["is_ally"] = true
-	var e1: Dictionary = _at(_echo("e1"), 0, 10)
-	var e2: Dictionary = _at(_echo("e2"), 1, 10)
-	var e3: Dictionary = _at(_echo("e3"), 10, 13)
-	var error := ""
-	# e3 is the nearest. The enemy keeps (5,10); e2 is nearer than e1 and takes its cell first.
-	place.call([ally, e1, e2, e3, _at(_enemy("n1"), 5, 10)], [])
-	error += _differs("cells", [ally, e1, e2, e3].map(at), [[10, 2], [5, 11], [5, 9], [10, 11]])
-	# No cell next to the object: the nearest legal cell.
-	var ring: Array = []
-	for c in [9, 10, 11]:
-		for r in [9, 10, 11]:
-			if [c, r] != [10, 10]:
-				ring.append([c, r])
-	_at(e1, 0, 10)
-	place.call([e1], ring)
-	error += _differs("ring is not ground", at.call(e1), [8, 10])
-	# Enemies on all the cells next to the object.
-	_at(e1, 0, 10)
-	place.call([e1] + ring.map(func(c: Array) -> Dictionary: return _at(_enemy("n%d%d" % c), c[0], c[1])), [])
-	error += _differs("ring is full", at.call(e1), [8, 10])
-	# A cell next to the object that has no way to the rest of the ground is not legal.
-	_at(e1, 0, 10)
-	var moat: Array = ring.duplicate()
-	moat.erase([9, 10])
-	for r in range(8, 13):
-		moat.append([8, r])
-	place.call([e1], moat)
-	if at.call(e1) == [9, 10]:
-		error += "the anchor starts on ground that is cut off. "
 	return _verdict(error)
 
 
@@ -2344,20 +2334,20 @@ static func _t_protect_line_facts_in_snapshot() -> Dictionary:
 
 static func _t_protect_line_config() -> Dictionary:
 	var block: Dictionary = ConfigService.get_objective_modes_cfg(_live_config())["protect"]
-	var keys: Array = ["start_distance", "hold_line", "enemies_held_per_echo", "engage_radius"] + START_AND_STRIKE_KEYS
+	var keys: Array = ["hold_line", "enemies_held_per_echo", "engage_radius"] + STRIKE_KEYS
 	var values := func(cfg: Dictionary) -> Array:
 		var params := EncounterSetupService.resolve_objective_params("protect", cfg, 1, {})
 		return keys.map(func(key: String) -> Variant: return params[key])
-	var error := _differs("shipped", values.call(block), [5, true, 1, 6, true, 5, true, true, true])
+	var error := _differs("shipped", values.call(block), [true, 1, 6, true, true, true])
 	error += _differs("shipped problems", ConfigValidator.validate_protect(block), [])
 	var absent: Dictionary = block.duplicate()
 	for key: String in keys:
 		absent.erase(key)
-	error += _differs("absent", values.call(absent), [0, false, 0, 0, false, 0, false, false, false])
+	error += _differs("absent", values.call(absent), [false, 0, 0, false, false, false])
 	error += _differs("absent problems", ConfigValidator.validate_protect(absent), [])
-	var broken: Dictionary = block.merged({ "start_distance": -1, "hold_line": 1, "enemies_held_per_echo": 0.5, "engage_radius": "6",
-		"anchor_starts_at_object": 1, "line_start_distance": 2.5, "anchor_guards_object": "yes", "chase_carrier": null, "enemy_strikes_object": 0 }, true)
-	error += _differs("broken problems", ConfigValidator.validate_protect(broken).size(), 9)
+	var broken: Dictionary = block.merged({ "hold_line": 1, "enemies_held_per_echo": 0.5, "engage_radius": "6",
+		"anchor_guards_object": "yes", "chase_carrier": null, "enemy_strikes_object": 0 }, true)
+	error += _differs("broken problems", ConfigValidator.validate_protect(broken).size(), 6)
 	# The radius of the fight goes into the goals of PROTECT only; the shared value stays 2.
 	var shared := { "objective_engage_radius": 2 }
 	error += _differs("PROTECT radius", LiveMovementContextService._protect_pressure_cfg(shared,

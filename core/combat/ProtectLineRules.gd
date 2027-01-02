@@ -1,22 +1,26 @@
 class_name ProtectLineRules
 extends RefCounted
 
-## PROTECT "hold the line": the one owner of the anchor choice, of the contact rule and of the start
-## cells of the Echoes. A shrine rite (PURIFY_SHRINE) uses the same rules; its first anchor is the
-## purifier. Pure rules on the live actors, no RNG. refresh_anchor() writes only
-## combat_state[ANCHOR_KEY]; place_line() writes only the grid_pos of party Echoes, at setup.
+## PROTECT "hold the line": the one owner of the anchor choice and of the contact rule. A shrine rite (PURIFY_SHRINE) and RECOVER use the same rules. Without a walk to the object
+## (objective_params.walk_gate) the first anchor of a rite is the purifier. Pure rules on the live actors, no RNG. refresh_anchor() writes only
+## combat_state[ANCHOR_KEY] (and recover_holder_id in RECOVER).
 ##
 ## objective_params keys (from balance.json objective_modes; 0, false or absent = the rule is off):
 ## hold_line (one anchor stays at the object), enemies_held_per_echo (contact rule),
-## anchor_starts_at_object, line_start_distance (start cells), anchor_guards_object (see turn_facts).
+## anchor_guards_object (see turn_facts).
 
 const ANCHOR_KEY := "protect_anchor_id"
 
 
 ## Writes the anchor of this moment. Called at the start of each activation.
 static func refresh_anchor(ectx: EncounterContext) -> void:
-	if _params(ectx).get("hold_line", false):
-		ectx.combat_state[ANCHOR_KEY] = anchor_id(ectx)
+	if not _params(ectx).get("hold_line", false):
+		return
+	var anchor: String = anchor_id(ectx)
+	ectx.combat_state[ANCHOR_KEY] = anchor
+	# RECOVER: the Echo that stays at the relic is also its holder.
+	if ectx.resolution_mode == EncounterResolutionModes.RECOVER and not anchor.is_empty():
+		ectx.combat_state["recover_holder_id"] = anchor
 
 
 ## The party Echo that stays at the object, or "". The current anchor keeps the role while it can.
@@ -38,8 +42,11 @@ static func anchor_id(ectx: EncounterContext) -> String:
 			(refusing if actor.has("_refusal_cycle") else willing).append(actor)
 	if object.is_empty():
 		return ""
-	# purifier_id is "" in PROTECT.
-	var current: String = str(ectx.combat_state.get(ANCHOR_KEY, ectx.purifier_id))
+	# purifier_id is "" in PROTECT. With a walk to the object the nearest Echo takes the role,
+	# and the purifier wins only a tie.
+	var walking: bool = bool(_params(ectx).get("walk_gate", false))
+	var first: String = "" if walking else str(ectx.purifier_id)
+	var current: String = str(ectx.combat_state.get(ANCHOR_KEY, first))
 	var best: String = ""
 	var best_distance: int = 0
 	for echo: Dictionary in (refusing if willing.is_empty() else willing):
@@ -47,50 +54,11 @@ static func anchor_id(ectx: EncounterContext) -> String:
 		if id == current:
 			return id
 		var distance: int = GridService.chebyshev_distance(echo["grid_pos"], object["grid_pos"])
-		if best.is_empty() or distance < best_distance or (distance == best_distance and id < best):
+		var wins_tie: bool = id == ectx.purifier_id or (id < best and best != ectx.purifier_id)
+		if best.is_empty() or distance < best_distance or (distance == best_distance and wins_tie):
 			best = id
 			best_distance = distance
 	return best
-
-
-## Fight start, with anchor_starts_at_object: the Echo nearest to the object (tie by id, as anchor_id
-## chooses), or the purifier of a shrine rite, goes next to it. With line_start_distance > 0 each other
-## party Echo that is farther away goes to that distance. Each takes the free cell of the host region
-## closest to its distance, then closest to its old cell. Call it after every other actor has its cell.
-static func place_line(ectx: EncounterContext) -> void:
-	var params: Dictionary = ectx.objective_params
-	if not bool(params.get("anchor_starts_at_object", false)) or ectx.terrain.is_empty():
-		return
-	var object: Dictionary = {}
-	var echoes: Array = []
-	for actor: Dictionary in ectx.actors:
-		if bool(actor.get("is_structure", false)):
-			object = actor
-		elif _is_party_echo(actor) and _is_active(actor):
-			echoes.append(actor)
-	if object.is_empty():
-		return
-	var walkable: Dictionary = StageTerrain.walkable_set(ectx.terrain)
-	var region: Dictionary = GridService.largest_walkable_region(walkable, ectx.terrain.get("bounds", {}))
-	var away := func(cell: Dictionary) -> int: return GridService.chebyshev_distance(cell, object["grid_pos"])
-	echoes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return [int(str(a["id"]) != ectx.purifier_id), away.call(a["grid_pos"]), str(a["id"])] \
-			< [int(str(b["id"]) != ectx.purifier_id), away.call(b["grid_pos"]), str(b["id"])])
-	for n in range(echoes.size()):
-		var distance: int = 1 if n == 0 else int(params.get("line_start_distance", 0))
-		var from: Dictionary = echoes[n]["grid_pos"]
-		if distance <= 0 or away.call(from) <= distance:
-			continue
-		var best: Array = []
-		for cell: Dictionary in GridService.collect_unoccupied_cells(
-				walkable, GridService.occupied_cells([ectx.actors]), region):
-			var key: Array = [absi(away.call(cell) - distance),
-				absi(int(cell["col"]) - int(from["col"])) + absi(int(cell["row"]) - int(from["row"])),
-				int(cell["col"]), int(cell["row"])]
-			if best.is_empty() or key < best:
-				best = key
-		if not best.is_empty():
-			GridService.assign_grid_pos(echoes[n], best[2], best[3])
 
 
 ## The contact rule: { enemy id: id of the Echo that holds it }. An Echo holds up to
@@ -99,7 +67,8 @@ static func place_line(ectx: EncounterContext) -> void:
 ## a spirit does not. The carrier of the stolen object is never held.
 static func held_enemies(ectx: EncounterContext) -> Dictionary:
 	var limit: int = int(_params(ectx).get("enemies_held_per_echo", 0))
-	if limit <= 0:
+	# The contact rule is not a rule of RECOVER: only the anchor is.
+	if limit <= 0 or ectx.resolution_mode == EncounterResolutionModes.RECOVER:
 		return {}
 	var carrier: String = str(ectx.combat_state.get("totem_carrier_id", "")) \
 		if bool(ectx.combat_state.get("totem_stolen", false)) else ""
@@ -110,7 +79,8 @@ static func held_enemies(ectx: EncounterContext) -> Dictionary:
 			continue
 		if str(actor.get("faction", "")) == "echo":
 			echoes.append(actor)
-		elif str(actor.get("faction", "")) == "enemy" and str(actor["id"]) != carrier:
+		elif str(actor.get("faction", "")) == "enemy" and str(actor["id"]) != carrier \
+				and not EnemyChoiceRules.walks_past(actor, ectx):
 			enemies.append(actor)
 	var by_id := func(a: Dictionary, b: Dictionary) -> bool: return str(a["id"]) < str(b["id"])
 	echoes.sort_custom(by_id)
@@ -137,6 +107,8 @@ static func held_enemies(ectx: EncounterContext) -> Dictionary:
 static func turn_facts(actor: Dictionary, ectx: EncounterContext) -> Dictionary:
 	var id: String = str(actor.get("id", ""))
 	if str(actor.get("faction", "")) == "enemy":
+		if EnemyChoiceRules.walks_past(actor, ectx):
+			return { "walks_past": true }
 		var echo_id: String = str(held_enemies(ectx).get(id, ""))
 		return {} if echo_id.is_empty() else { "held_by_echo_id": echo_id }
 	if not is_anchor(id, ectx.combat_state):
@@ -179,7 +151,8 @@ static func _assign(enemy_id: String, contacts: Dictionary, held_by: Dictionary,
 
 ## True in the modes that can have an anchor. Without the rite a shrine fight has no line keys.
 static func is_line_mode(mode: String) -> bool:
-	return mode == EncounterResolutionModes.PROTECT or mode == EncounterResolutionModes.PURIFY_SHRINE
+	return mode == EncounterResolutionModes.PROTECT or mode == EncounterResolutionModes.PURIFY_SHRINE \
+		or mode == EncounterResolutionModes.RECOVER
 
 
 ## The live objective_params in a line mode, {} in every other mode.

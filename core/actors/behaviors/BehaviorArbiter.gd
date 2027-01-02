@@ -376,6 +376,13 @@ func select_intent(context: Dictionary) -> Dictionary:
 
 	# Score each candidate, then sort by the same four-key order used by the
 	# movement-aware selector: score, action type, target id, target cell.
+	# The same rule as _guard_only_in_reach, for a turn without movement goals.
+	var own_cell: Dictionary = actor.get("grid_pos", {})
+	if context.has("threat_cells") and not own_cell.is_empty() \
+			and not (context["threat_cells"] as Dictionary).has("%d,%d" % [int(own_cell["col"]), int(own_cell["row"])]):
+		candidates.assign(candidates.filter(
+			func(c: Dictionary) -> bool: return str(c.get("action_type", "")) != "actor.guard"))
+
 	for c: Dictionary in candidates:
 		# The per-term breakdown is kept on the candidate instead of being discarded:
 		# DecisionTrace needs the RUNNER-UP's terms as well as the winner's to answer
@@ -683,6 +690,26 @@ static func _keeps_its_cell(goals: Array, origin: Dictionary) -> bool:
 			and (goal["destination_region"] as Array).has(origin))
 
 
+## context.threat_cells (GuardReachRules): a guard outside every enemy's reach is not offered. A walk
+## that would end in a guard stays, and ends without it.
+func _guard_only_in_reach(context: Dictionary, candidates: Array, origin: Dictionary) -> void:
+	if not context.has("threat_cells"):
+		return
+	var threat: Dictionary = context["threat_cells"]
+	var kept: Array = []
+	for candidate: Dictionary in candidates:
+		var plan: Dictionary = candidate["_movement_plan"] as Dictionary
+		var path: Array = candidate.get("_movement_path", []) as Array
+		var end: Dictionary = origin if path.is_empty() else path.back()
+		if str(plan["type"]) != "actor.guard" or threat.has("%d,%d" % [int(end["col"]), int(end["row"])]):
+			kept.append(candidate)
+		elif not path.is_empty():
+			candidate["_movement_plan"] = MovementActionPlanContract.build("actor.idle")
+			candidate["action_type"] = "actor.idle"
+			kept.append(candidate)
+	candidates.assign(kept)
+
+
 ## True when `actor` must not choose to guard (data.actor.guard_reason): it can strike this turn,
 ## fewer enemies than its Calling's number can be struck from its cell, and its health is not below
 ## its Calling's limit. A careful Directive raises that limit.
@@ -907,6 +934,14 @@ func select_movement_intent(
 		var melee: Dictionary = { "action_type": "melee_attack", "target_id": held_by, "distance": 1, "priority": 1.0 }
 		ActionCandidateGeneratorScript.add_perceived_target_health(melee, movement_context)
 		candidates.assign([ActionCandidateGeneratorScript.stationary_candidate(melee, movement_context, profile)])
+	elif bool(context.get("walks_past", false)):
+		# An enemy that walks past strikes the object only, never an Echo.
+		var onward: Array = candidates.filter(func(candidate: Dictionary) -> bool:
+			var plan: Dictionary = candidate["_movement_plan"] as Dictionary
+			return str(plan["type"]) != "melee_attack" \
+				or str(plan.get("target_id", "")) == str((movement_context.get("objective_pressure", {}) as Dictionary).get("objective_id", "")))
+		if not onward.is_empty():
+			candidates.assign(onward)
 	elif bool(context.get("anchor_attacks", false)):
 		var attacks: Array = candidates.filter(func(candidate: Dictionary) -> bool:
 			return str((candidate["_movement_plan"] as Dictionary)["type"]) in ["melee_attack", "actor.press"])
@@ -949,6 +984,7 @@ func select_movement_intent(
 		candidates, actor, all_actors, context, movement_context, options,
 		int(profile["capacity"]), Callable(self, "_route_style_of"),
 		StopShortContextService.with_judgment_scale(_cfg.get("stop_short", {}) as Dictionary, _movement_cfg))
+	_guard_only_in_reach(context, candidates, movement_context["origin"] as Dictionary)
 	# A healthy, unafraid Echo with a walk to an enemy does not choose to stand.
 	if _walks_before_standing(actor, context, board_summary, goals, candidates, movement_context["origin"] as Dictionary):
 		candidates.assign(candidates.filter(func(candidate: Dictionary) -> bool:

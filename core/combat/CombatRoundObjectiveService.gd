@@ -246,6 +246,9 @@ func apply_protect_guard_round(ectx: EncounterContext, round: int, t: int) -> vo
 	if ectx.resolution_mode != EncounterResolutionModes.PROTECT:
 		return
 	var combat_state: Dictionary = ectx.combat_state
+	# No guard rounds before an Echo first stood next to the object.
+	if ObjectiveClock.at(combat_state, round) <= 0:
+		return
 
 	var _pg_entity: Dictionary = {}
 	for _pg_a in ectx.actors:

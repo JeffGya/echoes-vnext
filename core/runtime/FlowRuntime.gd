@@ -1593,6 +1593,7 @@ func _resolve_next_actor(t: int) -> void:
 	# pure builder — it writes nothing — so this call is a straight substitution for the 124
 	# lines that were here.
 	ProtectLineRules.refresh_anchor(ectx)
+	EnemyChoiceRules.refresh(ectx, flow_ctx.campaign_seed)
 	var _turn_ctx_built: Dictionary = _combat_turn_context_service().build_turn_context(
 		actor, ectx, balance, bdata, round, t)
 	var ctx: Dictionary = _turn_ctx_built["ctx"]
@@ -1621,8 +1622,29 @@ func _resolve_next_actor(t: int) -> void:
 		behavior_module = behavior_module_factory.call(actor_cfg, movement_cfg_for_asm)
 	var asm := ActorStateMachine.new(actor, behavior_module, actor_cfg, movement_cfg_for_asm)
 	var intent: Dictionary = asm.advance_turn(ctx, logger, t)
+	var walked_past: bool = bool(ctx.get("walks_past", false))
 	var _movement_result: Dictionary = _live_movement.apply_live_activation(actor, intent, movement_prepared, asm, ctx, t)
-	var action_type: String = intent.get("action_type", "actor.idle")
+	# An enemy that walks past is struck once by each Echo whose reach it leaves.
+	var parting_hits: Array = []
+	if walked_past:
+		var _strike_service := _combat_turn_action_service()
+		for hit: Dictionary in CombatPartingStrike.hits(actor, intent.get("movement_result", {}), ectx.actors, combat_state, round):
+			var striker: Dictionary = hit["echo"]
+			var struck: Dictionary = _strike_service.strike(striker, actor, ectx, bdata, leadership_expr_cfg, round, t)
+			if struck.is_empty():
+				continue
+			PaceService.record_kill(struck, ectx.actors, combat_state)
+			_contribution_ledger_service().accumulate_turn(striker, ectx, prog_cfg_block, birth_stats_block, t)
+			parting_hits.append({ "source_id": str(striker["id"]), "target_id": str(actor["id"]),
+				"damage": int(struck.get("damage", 0)), "is_kill": bool(struck.get("is_kill", false)) })
+			if bool(actor.get("is_dead", false)):
+				# It falls at the edge of that reach: its walk and its action end there.
+				CombatPartingStrike.stop_at(actor, intent, hit["cells_walked"])
+				break
+	var action_type: String = "actor.idle" if bool(actor.get("is_dead", false)) \
+		else str(intent.get("action_type", "actor.idle"))
+	# The first Echo next to the object starts the rite, the guard count, the hold and the arrivals.
+	ObjectiveClock.note(ectx)
 
 	# V2-INFRA-003 Phase 6 Slice 6H: the activation bark append, the combat.actor_turn log and
 	# the five-arm action match (with every melee consequence inside it) moved to
@@ -1680,6 +1702,7 @@ func _resolve_next_actor(t: int) -> void:
 		if str(ectx.last_actor_action.get("source_id", "")) == str(actor.get("id", "")):
 			_stop_short_report = (intent.get("_stop_short_report", {}) as Dictionary).duplicate(true)
 		ectx.last_actor_action["stop_short"] = _stop_short_report
+		ectx.last_actor_action["parting_hits"] = parting_hits
 
 	# V2-INFRA-003 Phase 6 Slice 6H: the PROG-003 accumulator and the S14b support fold moved to
 	# ContributionLedgerService, which now owns EncounterContext.echo_action_logs outright.
@@ -1743,11 +1766,14 @@ func _end_round(t: int) -> void:
 
 	# RECOVER (hold counter, one-time holder designation), the RECOVER/PROTECT interval
 	# reinforcement spawn, then the ENDURE wave spawn and the shrine rite wave spawn.
+	ObjectiveClock.note(ectx)
 	var _spawn_service := _combat_round_spawn_service()
 	_spawn_service.apply_recover_round(ectx, round, t)
 	_spawn_service.apply_reinforcement_round(ectx, t)
 	_spawn_service.apply_endure_wave_spawn(ectx, t)
 	_spawn_service.apply_shrine_wave_spawn(ectx, t)
+	# The cells of the next round's arrivals, so that they show one round before.
+	_spawn_service.announce_arrivals(ectx)
 
 	# The GUIDE_SPIRIT escort/skittish phase (barks, escort-started and destination-reached
 	# latches, the skittish should-move decision, the protect-hold counter, and the two

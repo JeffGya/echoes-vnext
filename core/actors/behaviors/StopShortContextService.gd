@@ -364,7 +364,10 @@ static func _build_ctx(
 		})
 		if ReachAuthority.in_reach(stop_cell, pos, "melee_attack"):
 			in_reach = true
+	var threat: Variant = context.get("threat_cells")
 	var ctx: Dictionary = {
+		"stop_threatened": not (threat is Dictionary) \
+			or (threat as Dictionary).has("%d,%d" % [int(stop_cell["col"]), int(stop_cell["row"])]),
 		"actor_type": str(actor.get("actor_type", "")),
 		"purpose": str(goal.get("purpose", "")),
 		"urgency": float(goal.get("urgency", 0.0)),

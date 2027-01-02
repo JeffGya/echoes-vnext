@@ -58,6 +58,10 @@ const CFG_INTERCEPT_LANE_RADIUS := "intercept_lane_radius"
 const CFG_OBJECTIVE_ENGAGE_RADIUS := "objective_engage_radius"
 ## Not `pressure` keys: LiveMovementContextService copies them from the objective_params of PROTECT and of a shrine rite.
 const CFG_HOLD_LINE := "hold_line"
+## The mover is an enemy that walks past the Echoes to the object (EnemyChoiceRules).
+const CFG_WALK_PAST := "walk_past"
+## The party walks to the object: its fighters take the cells that close a way to it.
+const CFG_WALK_GATE := "walk_gate"
 const CFG_CHASE_CARRIER := "chase_carrier"
 const CFG_ENEMY_STRIKES_OBJECT := "enemy_strikes_object"
 ## Not a balance key: LiveMovementContextService sets it from combat_state["last_stand"].
@@ -587,7 +591,8 @@ static func _add_purify(
 			_add_line_fighter(candidates, context, pressure, pressure_cfg, open_cache)
 		else:
 			_add_object_attacker(candidates, context, pressure, pressure_cfg, "breaker")
-			_add_truthful_engage(candidates, context, pressure)
+			if not bool(pressure_cfg.get(CFG_WALK_PAST, false)):
+				_add_truthful_engage(candidates, context, pressure)
 		return
 	if not bool(pressure["objective_known"]):
 		_add_goal(candidates, BUCKET_DIRECT, context, pressure, "read", "baseline", pressure["search_region"] as Array, LOW, [])
@@ -653,6 +658,10 @@ static func _add_recover(
 ) -> void:
 	var alignment: String = str(pressure["mover_alignment"])
 	var role: String = str(pressure["factual_role"])
+	# One Echo stays at the relic; the others stop the enemies.
+	if alignment == "party" and _holds_line(pressure, pressure_cfg) and not _keeps_relic(context, pressure):
+		_add_line_fighter(candidates, context, pressure, pressure_cfg, open_cache)
+		return
 	if alignment == "party" and _keeps_relic(context, pressure):
 		if _is_adjacent(context["origin"] as Dictionary, pressure["objective_position"] as Dictionary):
 			_add_goal(candidates, BUCKET_DIRECT, context, pressure, "hold", "holder", [context["origin"]], CRITICAL, [str(pressure["objective_id"])])
@@ -682,8 +691,7 @@ static func _add_protect(
 	if not leash.is_empty():
 		_add_line_anchor(candidates, context, pressure, leash, open_cache)
 		return
-	if alignment == "party" and _holds_line(pressure, pressure_cfg) \
-			and _hostile_near_objective(context, pressure, pressure_cfg):
+	if alignment == "party" and _holds_line(pressure, pressure_cfg):
 		_add_line_fighter(candidates, context, pressure, pressure_cfg, open_cache)
 		return
 	if alignment == "party" and role == "holder" and not _holds_line(pressure, pressure_cfg):
@@ -710,6 +718,8 @@ static func _add_protect(
 		_add_goal(candidates, BUCKET_TACTICAL, context, pressure, "intercept", "blocker", _lane_or_authored(context, pressure, pressure["objective_position"] as Dictionary, pressure_cfg), HIGH, [str(pressure["objective_id"])])
 	elif alignment == "hostile":
 		_add_object_attacker(candidates, context, pressure, pressure_cfg, "custody_threat")
+		if bool(pressure_cfg.get(CFG_WALK_PAST, false)):
+			return
 	_add_defence_engage(candidates, context, pressure, pressure_cfg, {}, open_cache)
 
 
@@ -744,13 +754,6 @@ static func _strikes_object(context: Dictionary, pressure: Dictionary, pressure_
 
 static func _holds_line(pressure: Dictionary, pressure_cfg: Dictionary) -> bool:
 	return bool(pressure_cfg.get(CFG_HOLD_LINE, false)) and not bool(pressure["totem_stolen"])
-
-
-static func _hostile_near_objective(context: Dictionary, pressure: Dictionary, pressure_cfg: Dictionary) -> bool:
-	var objective: Dictionary = pressure["objective_position"] as Dictionary
-	return not objective.is_empty() and _hostiles(context).any(func(hostile: Variant) -> bool:
-		return _chebyshev((hostile as Dictionary)["position"] as Dictionary, objective) \
-			<= _objective_engage_radius(pressure_cfg))
 
 
 ## The anchor uses only the cells next to the object: it attacks from one, else it holds or
@@ -1229,6 +1232,9 @@ static func _add_defence_engage(
 					continue
 				var region: Array = _leashed(
 					_adjacent_region(context, hostile["position"] as Dictionary, true), leash)
+				if bool(pressure_cfg.get(CFG_WALK_GATE, false)) and leash.is_empty():
+					region = _gap_region(context, region, hostile, anchor,
+						open as Dictionary if open is Dictionary else {})
 				if open is Dictionary and not _reaches(region, open as Dictionary):
 					continue
 				_add_goal(near, near_bucket, context, pressure, "engage", "breaker", region, CRITICAL, [str(hostile["id"])])
@@ -1240,6 +1246,35 @@ static func _add_defence_engage(
 		candidates.append(chosen)
 		taken = (chosen["goal"] as Dictionary)["relevant_actors"] as Array
 	_add_truthful_engage(candidates, context, pressure, taken, leash, open)
+
+
+## Of the cells next to a hostile: those nearer to the object than the hostile that also touch a wall,
+## the edge or another fighter (they close a way); else those nearer to the object; else all of them.
+## Only cells the mover can reach count.
+static func _gap_region(context: Dictionary, region: Array, hostile: Dictionary, object: Dictionary,
+		open: Dictionary) -> Array:
+	var position: Dictionary = hostile["position"] as Dictionary
+	var walkable: Dictionary = context["authoritative_walkable"] as Dictionary
+	var taken: Dictionary = {}
+	for other: Variant in context["perceived_actors"] as Array:
+		var actor: Dictionary = other as Dictionary
+		if _is_living_actor(actor) and str(actor["id"]) != str(context["mover_id"]) \
+				and str(actor["id"]) != str(hostile["id"]):
+			taken[V.canonical_cell_key(actor["position"] as Dictionary)] = true
+	var nearer: Array = region.filter(func(cell: Variant) -> bool:
+		return _chebyshev(cell as Dictionary, object) < _chebyshev(position, object) \
+			and (open.is_empty() or open.has(V.canonical_cell_key(cell as Dictionary))))
+	var closing: Array = nearer.filter(func(cell: Variant) -> bool:
+		for dc: int in range(-1, 2):
+			for dr: int in range(-1, 2):
+				var beside := {"col": int(cell["col"]) + dc, "row": int(cell["row"]) + dr}
+				var key: String = V.canonical_cell_key(beside)
+				if (dc != 0 or dr != 0) and (not walkable.has(key) or taken.has(key)):
+					return true
+		return false)
+	if not closing.is_empty():
+		return closing
+	return nearer if not nearer.is_empty() else region
 
 
 static func _add_objective_engage(

@@ -101,6 +101,9 @@ var round_bark_events: Array = []
 # still reads the old key so persisted terrain cannot silently lose ground.
 var terrain: Dictionary = {}
 # The four PURSUE extraction cells and their board edge, fixed during placement.
+## Start edges of the fight (StartAreaRules): { party: [cells], enemy: [{ side, cells, post }],
+## object: cell or {} }. {} on a board without terrain.
+var start_areas: Dictionary = {}
 var pursue_exit: Dictionary = {}
 
 # V2-STAGE-004 P3: scaled objective parameters — transient, never persisted.

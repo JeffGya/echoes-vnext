@@ -104,6 +104,196 @@ func _init(_logger: StructuredLogger) -> void:
 	logger = _logger
 
 
+## One melee strike with every consequence of it: damage, ledger, fear, kill relief, guard absorb and
+## near death. Appends one entry to last_round_results and returns it ({} when nothing resolved).
+## Also the strike of an Echo on an enemy that walks past it (CombatPartingStrike).
+func strike(
+	actor: Dictionary,
+	target: Dictionary,
+	ectx: EncounterContext,
+	bdata: Dictionary,
+	leadership_expr_cfg: Dictionary,
+	round: int,
+	t: int
+) -> Dictionary:
+	var result: Dictionary = CombatService.resolve_action("melee_attack", actor, target, round,
+		bdata.get("combat", {}).get("melee_damage", {}))
+	if result.is_empty():
+		return {}
+	# source_id is the shared lookup key across last_round_results consumers
+	# (initiative-panel action text, T9 no-damage streak, current_actor_id) —
+	# CombatService returns attacker_id only, so enrich here like source_name.
+	result["source_id"]   = str(actor.get("id", ""))
+	result["source_name"] = str(actor.get("name", ""))
+	result["target_name"] = str(target.get("name", ""))
+	ectx.last_round_results.append(result)
+	# S14a: offensive contribution ledger — damage_dealt/damage_taken/kills across
+	# ALL factions (echo/enemy/spirit/ally). Widens the existing echo_action_logs
+	# accumulator (PROG-003, ~line 1944 below) in place — same field name, kept for
+	# ProgressionService compatibility. Read-only bookkeeping; never influences a
+	# decision. Kill signal comes from result.is_kill, set by
+	# CombatService._resolve_melee — the single source of truth (same condition
+	# that sets defender.is_dead). All result.get("is_kill", ...) checks below
+	# read the same key.
+	var _s14a_dmg: int = int(result.get("damage", 0))
+	var _s14a_attacker_id: String = str(actor.get("id", ""))
+	var _s14a_defender_id: String = str(target.get("id", ""))
+	var _s14a_is_kill: bool = bool(result.get("is_kill", false))
+	if not ectx.echo_action_logs.has(_s14a_attacker_id):
+		ectx.echo_action_logs[_s14a_attacker_id] = ContributionLedgerScript.new_entry()
+	if not ectx.echo_action_logs.has(_s14a_defender_id):
+		ectx.echo_action_logs[_s14a_defender_id] = ContributionLedgerScript.new_entry()
+	var _s14a_atk_log: Dictionary = ectx.echo_action_logs[_s14a_attacker_id]
+	var _s14a_def_log: Dictionary = ectx.echo_action_logs[_s14a_defender_id]
+	_s14a_atk_log["damage_dealt"] = int(_s14a_atk_log.get("damage_dealt", 0)) + _s14a_dmg
+	_s14a_def_log["damage_taken"] = int(_s14a_def_log.get("damage_taken", 0)) + _s14a_dmg
+	if _s14a_is_kill:
+		_s14a_atk_log["kills"] = int(_s14a_atk_log.get("kills", 0)) + 1
+	var kill_str: String = " (kills)" if result.get("is_kill", false) else ""
+	logger.info(t, "combat.action_resolved",
+	"%s attacks %s for %d%s" % [actor.get("name", "?"), target.get("name", "?"), int(result.get("damage", 0)), kill_str], result)
+	# In-combat fear accumulation: each hit that gets through armour adds fear (runtime dict only).
+	var combat_emo_cfg: Dictionary = bdata.get("combat", {}).get("emotion", {})
+	var fear_per_hit: int = 0 if bool(result.get("glancing", false)) \
+		else int(combat_emo_cfg.get("fear_per_hit", 2))
+	var hit_fear_applied := _resist_fear(target, LeadershipEmotionServiceScript.apply_fear_gain(
+		target, fear_per_hit, ectx.actors, leadership_expr_cfg), leadership_expr_cfg)
+	var _fear_before: int = int(target.get("fear", 0))
+	target["fear"] = mini(100, _fear_before + hit_fear_applied)
+	# S14b Tier 2 (offensive): credit the attacker the EFFECTIVE post-clamp fear
+	# increase on whoever they hit — a target already at/near the 100 cap accrues less
+	# than the nominal dampened amount. Consistent with the support fields'
+	# effective-delta accounting. Credited only across factions — frightening
+	# your own side is not a contribution. No same-faction melee exists today.
+	if str(actor.get("faction", "")) != str(target.get("faction", "")):
+		_s14a_atk_log["fear_inflicted"] = int(_s14a_atk_log.get("fear_inflicted", 0)) + (int(target["fear"]) - _fear_before)
+	# A3: remember who last struck this actor, so the kill relief can tell
+	# "the thing that was hurting ME is gone" from "a thing died somewhere".
+	# Transient runtime state on the actor dict; never persisted.
+	target["_last_attacker_id"] = str(actor.get("id", ""))
+	logger.debug(t, "combat.fear.hit", "%s gains fear from hit" % target.get("name", "?"), {
+		"actor_id": str(target.get("id", "")),
+		"delta":    hit_fear_applied,
+		"new_fear": int(target.get("fear", 0)),
+	})
+	# Kill bonus: killer gets morale + fear reduction; living Echo allies get a ripple.
+	# GATED to echo killers: this is a player-side feedback mechanic (the ripple
+	# hardcodes echo recipients, and kill_momentum boosts nearby echo allies). An
+	# ENEMY landing a lethal blow also sets is_kill=true, so without this gate an
+	# enemy kill would boost the enemy AND wrongly hand the surviving party morale
+	# for losing a member. The all-faction kill signal (ledger kills, "(kills)" log,
+	# combat_ko bark) stays live; only these positive party effects are echo-only.
+	if result.get("is_kill", false) and str(actor.get("faction", "")) == "echo":
+		_apply_kill_momentum(actor, ectx.actors, leadership_expr_cfg, t)
+		var morale_per_kill: int      = int(combat_emo_cfg.get("morale_per_kill",       25))
+		var fear_reduce_per_kill: int = int(combat_emo_cfg.get("fear_reduce_per_kill",  15))
+		var morale_ripple: int         = int(combat_emo_cfg.get("morale_ripple_per_kill", 10))
+		var fear_ripple: int           = int(combat_emo_cfg.get("fear_ripple_per_kill",    5))
+		# A3: an important kill relieves more fear than a routine one.
+		#
+		# Relief used to be flat: -15 to the killer and -5 to EVERY living ally,
+		# so -35 party-wide, for any kill in any situation. Measured, that was
+		# the largest recovery term in a shipped fight. Killing 1 of 8 calmed the
+		# party exactly as much as killing the last enemy on the board.
+		#
+		# Importance has two parts:
+		#   1. SHARE OF THREAT REMOVED. share = 1 / enemies_alive_before_kill.
+		#      One of four -> 0.25. The last enemy -> 1.0, so the blow that ends
+		#      a fight is the big exhale. Scales the killer bonus and the ripple.
+		#   2. PERSONAL THREAT REMOVED. Any Echo this enemy was last hitting gets
+		#      a flat extra relief, NOT scaled by share — your attacker is gone
+		#      regardless of how many others remain.
+		var _k_alive_before: int = 0
+		for _k_a in ectx.actors:
+			if _k_a is Dictionary and str((_k_a as Dictionary).get("faction", "")) == "enemy" \
+					and not bool((_k_a as Dictionary).get("is_structure", false)) \
+					and (not bool((_k_a as Dictionary).get("is_dead", false)) \
+						or str((_k_a as Dictionary).get("id", "")) == str(target.get("id", ""))):
+				_k_alive_before += 1
+		var _k_share: float = 1.0 / float(maxi(1, _k_alive_before))
+		var _k_killer_relief: int = int(round(float(fear_reduce_per_kill) * _k_share))
+		var _k_ripple_relief: int = int(round(float(fear_ripple) * _k_share))
+		var _k_personal: int = int(combat_emo_cfg.get("fear_relief_personal_threat", 5))
+		var _k_dead_id: String = str(target.get("id", ""))
+		# The killer is skipped by the ally loop below, so award its personal
+		# bonus here — killing the enemy that was hitting you is the clearest
+		# case of "the threat to me is gone".
+		if str(actor.get("_last_attacker_id", "")) == _k_dead_id:
+			_k_killer_relief += _k_personal
+			actor["_last_attacker_id"] = ""
+		actor["morale"] = mini(100, int(actor.get("morale", 50)) + morale_per_kill)
+		_k_killer_relief = LeadershipEmotionServiceScript.apply_fear_relief(
+			actor, _k_killer_relief, combat_emo_cfg)
+		actor["fear"]   = maxi(0,   int(actor.get("fear",   0)) - _k_killer_relief)
+		logger.info(t, "combat.kill_boost", "%s gains morale from kill" % actor.get("name", "?"), {
+			"actor_id":     str(actor.get("id", "")),
+			"morale_delta": morale_per_kill,
+			"fear_delta":   -_k_killer_relief,
+			"enemies_before": _k_alive_before,
+			"threat_share": _k_share,
+		})
+		for ally_v in ectx.actors:
+			var ally: Dictionary = ally_v if ally_v is Dictionary else {}
+			if str(ally.get("id", "")) == str(actor.get("id", "")): continue
+			if ally.get("is_dead", false): continue
+			if str(ally.get("faction", "")) != "echo": continue
+			var _kr_m_before: int = int(ally.get("morale", 50))
+			var _kr_f_before: int = int(ally.get("fear",   0))
+			# Threat-share relief, plus the personal bonus if this dead enemy
+			# was the one last striking this ally.
+			var _kr_relief: int = _k_ripple_relief
+			if str(ally.get("_last_attacker_id", "")) == _k_dead_id:
+				_kr_relief += _k_personal
+				ally["_last_attacker_id"] = ""
+			_kr_relief = LeadershipEmotionServiceScript.apply_fear_relief(
+				ally, _kr_relief, combat_emo_cfg)
+			ally["morale"] = mini(100, _kr_m_before + morale_ripple)
+			ally["fear"]   = maxi(0,   _kr_f_before - _kr_relief)
+			# S14b Tier 2 (support): credit the killer the effective morale gained
+			# and fear relieved on each living echo ally (post-clamp deltas).
+			ContributionLedgerScript.credit_support_tally(actor, "morale_given",  int(ally["morale"]) - _kr_m_before)
+			ContributionLedgerScript.credit_support_tally(actor, "fear_relieved", _kr_f_before - int(ally["fear"]))
+			logger.info(t, "combat.kill_ripple",
+				"%s ripple from %s kill" % [ally.get("name", "?"), actor.get("name", "?")], {
+				"ally_id":      str(ally.get("id", "")),
+				"morale_delta": morale_ripple,
+				"fear_delta":   -_kr_relief,
+			})
+	# Trigger 5b: guard absorb — guarding Echo absorbs a hit and gains morale.
+	var guard_absorb_morale: int = int(combat_emo_cfg.get("morale_on_guard_absorb", 4))
+	if result.get("damage", 0) > 0 \
+			and target.get("guard_state", false) \
+			and not result.get("is_kill", false):
+		target["morale"] = mini(100, int(target.get("morale", 50)) + guard_absorb_morale)
+		logger.info(t, "actor.guard_absorb_morale", "Guard absorbed hit — morale tick", {
+			"actor_id": str(target.get("id", "")),
+			"morale":   target["morale"],
+			"delta":    guard_absorb_morale,
+		})
+	# Triggers 2+6: near-death — first HP drop to ≤ 25% fires morale+fear once per actor.
+	# max_hp lives at actor["stats"]["max_hp"]; the top-level fallback is for
+	# definition-shaped dicts that carry it flat (LiveMovementContextService:824).
+	var nd_max_hp: int = int((target.get("stats", {}) as Dictionary).get("max_hp", target.get("max_hp", 1)))
+	if nd_max_hp > 0 \
+			and not target.get("_near_death_morale_fired", false) \
+			and int(target.get("current_hp", 1)) * 4 <= nd_max_hp \
+			and int(target.get("current_hp", 1)) > 0:
+		target["_near_death_morale_fired"] = true
+		var nd_morale: int = int(combat_emo_cfg.get("morale_on_near_death", 7))
+		var nd_fear:   int = int(combat_emo_cfg.get("fear_on_near_death", 8))
+		target["morale"] = mini(100, int(target.get("morale", 50)) + nd_morale)
+		var nd_fear_applied := _resist_fear(target, LeadershipEmotionServiceScript.apply_fear_gain(
+			target, nd_fear, ectx.actors, leadership_expr_cfg), leadership_expr_cfg)
+		target["fear"]   = mini(100, int(target.get("fear", 0)) + nd_fear_applied)
+		logger.info(t, "actor.near_death", "Near-death trigger — morale+fear tick", {
+			"actor_id": str(target.get("id", "")),
+			"morale":   target["morale"],
+			"fear":     target["fear"],
+			"fear_delta": nd_fear_applied,
+		})
+	return result
+
+
 ## Resolves one activation into exactly one ectx.last_round_results entry and applies every
 ## combat consequence of it. Run once per activation from FlowRuntime._resolve_next_actor,
 ## immediately AFTER LiveMovementContextService.apply_live_activation() and BEFORE the
@@ -152,180 +342,8 @@ func resolve_activation(
 			var target_id: String = str(intent.get("target_id", ""))
 			var target: Dictionary = EncounterContext.find_actor_by_id(ectx.actors, target_id)
 			if not target.is_empty() and not target.get("is_dead", false):
-				var result: Dictionary = CombatService.resolve_action("melee_attack", actor, target, round,
-					bdata.get("combat", {}).get("melee_damage", {}))
+				var result: Dictionary = strike(actor, target, ectx, bdata, leadership_expr_cfg, round, t)
 				if not result.is_empty():
-					# source_id is the shared lookup key across last_round_results consumers
-					# (initiative-panel action text, T9 no-damage streak, current_actor_id) —
-					# CombatService returns attacker_id only, so enrich here like source_name.
-					result["source_id"]   = str(actor.get("id", ""))
-					result["source_name"] = str(actor.get("name", ""))
-					result["target_name"] = str(target.get("name", ""))
-					ectx.last_round_results.append(result)
-					# S14a: offensive contribution ledger — damage_dealt/damage_taken/kills across
-					# ALL factions (echo/enemy/spirit/ally). Widens the existing echo_action_logs
-					# accumulator (PROG-003, ~line 1944 below) in place — same field name, kept for
-					# ProgressionService compatibility. Read-only bookkeeping; never influences a
-					# decision. Kill signal comes from result.is_kill, set by
-					# CombatService._resolve_melee — the single source of truth (same condition
-					# that sets defender.is_dead). All result.get("is_kill", ...) checks below
-					# read the same key.
-					var _s14a_dmg: int = int(result.get("damage", 0))
-					var _s14a_attacker_id: String = str(actor.get("id", ""))
-					var _s14a_defender_id: String = str(target.get("id", ""))
-					var _s14a_is_kill: bool = bool(result.get("is_kill", false))
-					if not ectx.echo_action_logs.has(_s14a_attacker_id):
-						ectx.echo_action_logs[_s14a_attacker_id] = ContributionLedgerScript.new_entry()
-					if not ectx.echo_action_logs.has(_s14a_defender_id):
-						ectx.echo_action_logs[_s14a_defender_id] = ContributionLedgerScript.new_entry()
-					var _s14a_atk_log: Dictionary = ectx.echo_action_logs[_s14a_attacker_id]
-					var _s14a_def_log: Dictionary = ectx.echo_action_logs[_s14a_defender_id]
-					_s14a_atk_log["damage_dealt"] = int(_s14a_atk_log.get("damage_dealt", 0)) + _s14a_dmg
-					_s14a_def_log["damage_taken"] = int(_s14a_def_log.get("damage_taken", 0)) + _s14a_dmg
-					if _s14a_is_kill:
-						_s14a_atk_log["kills"] = int(_s14a_atk_log.get("kills", 0)) + 1
-					var kill_str: String = " (kills)" if result.get("is_kill", false) else ""
-					logger.info(t, "combat.action_resolved",
-					"%s attacks %s for %d%s" % [actor.get("name", "?"), target.get("name", "?"), int(result.get("damage", 0)), kill_str], result)
-					# In-combat fear accumulation: each hit that gets through armour adds fear (runtime dict only).
-					var combat_emo_cfg: Dictionary = bdata.get("combat", {}).get("emotion", {})
-					var fear_per_hit: int = 0 if bool(result.get("glancing", false)) \
-						else int(combat_emo_cfg.get("fear_per_hit", 2))
-					var hit_fear_applied := _resist_fear(target, LeadershipEmotionServiceScript.apply_fear_gain(
-						target, fear_per_hit, ectx.actors, leadership_expr_cfg), leadership_expr_cfg)
-					var _fear_before: int = int(target.get("fear", 0))
-					target["fear"] = mini(100, _fear_before + hit_fear_applied)
-					# S14b Tier 2 (offensive): credit the attacker the EFFECTIVE post-clamp fear
-					# increase on whoever they hit — a target already at/near the 100 cap accrues less
-					# than the nominal dampened amount. Consistent with the support fields'
-					# effective-delta accounting. Credited only across factions — frightening
-					# your own side is not a contribution. No same-faction melee exists today.
-					if str(actor.get("faction", "")) != str(target.get("faction", "")):
-						_s14a_atk_log["fear_inflicted"] = int(_s14a_atk_log.get("fear_inflicted", 0)) + (int(target["fear"]) - _fear_before)
-					# A3: remember who last struck this actor, so the kill relief can tell
-					# "the thing that was hurting ME is gone" from "a thing died somewhere".
-					# Transient runtime state on the actor dict; never persisted.
-					target["_last_attacker_id"] = str(actor.get("id", ""))
-					logger.debug(t, "combat.fear.hit", "%s gains fear from hit" % target.get("name", "?"), {
-						"actor_id": str(target.get("id", "")),
-						"delta":    hit_fear_applied,
-						"new_fear": int(target.get("fear", 0)),
-					})
-					# Kill bonus: killer gets morale + fear reduction; living Echo allies get a ripple.
-					# GATED to echo killers: this is a player-side feedback mechanic (the ripple
-					# hardcodes echo recipients, and kill_momentum boosts nearby echo allies). An
-					# ENEMY landing a lethal blow also sets is_kill=true, so without this gate an
-					# enemy kill would boost the enemy AND wrongly hand the surviving party morale
-					# for losing a member. The all-faction kill signal (ledger kills, "(kills)" log,
-					# combat_ko bark) stays live; only these positive party effects are echo-only.
-					if result.get("is_kill", false) and str(actor.get("faction", "")) == "echo":
-						_apply_kill_momentum(actor, ectx.actors, leadership_expr_cfg, t)
-						var morale_per_kill: int      = int(combat_emo_cfg.get("morale_per_kill",       25))
-						var fear_reduce_per_kill: int = int(combat_emo_cfg.get("fear_reduce_per_kill",  15))
-						var morale_ripple: int         = int(combat_emo_cfg.get("morale_ripple_per_kill", 10))
-						var fear_ripple: int           = int(combat_emo_cfg.get("fear_ripple_per_kill",    5))
-						# A3: an important kill relieves more fear than a routine one.
-						#
-						# Relief used to be flat: -15 to the killer and -5 to EVERY living ally,
-						# so -35 party-wide, for any kill in any situation. Measured, that was
-						# the largest recovery term in a shipped fight. Killing 1 of 8 calmed the
-						# party exactly as much as killing the last enemy on the board.
-						#
-						# Importance has two parts:
-						#   1. SHARE OF THREAT REMOVED. share = 1 / enemies_alive_before_kill.
-						#      One of four -> 0.25. The last enemy -> 1.0, so the blow that ends
-						#      a fight is the big exhale. Scales the killer bonus and the ripple.
-						#   2. PERSONAL THREAT REMOVED. Any Echo this enemy was last hitting gets
-						#      a flat extra relief, NOT scaled by share — your attacker is gone
-						#      regardless of how many others remain.
-						var _k_alive_before: int = 0
-						for _k_a in ectx.actors:
-							if _k_a is Dictionary and str((_k_a as Dictionary).get("faction", "")) == "enemy" \
-									and not bool((_k_a as Dictionary).get("is_structure", false)) \
-									and (not bool((_k_a as Dictionary).get("is_dead", false)) \
-										or str((_k_a as Dictionary).get("id", "")) == str(target.get("id", ""))):
-								_k_alive_before += 1
-						var _k_share: float = 1.0 / float(maxi(1, _k_alive_before))
-						var _k_killer_relief: int = int(round(float(fear_reduce_per_kill) * _k_share))
-						var _k_ripple_relief: int = int(round(float(fear_ripple) * _k_share))
-						var _k_personal: int = int(combat_emo_cfg.get("fear_relief_personal_threat", 5))
-						var _k_dead_id: String = str(target.get("id", ""))
-						# The killer is skipped by the ally loop below, so award its personal
-						# bonus here — killing the enemy that was hitting you is the clearest
-						# case of "the threat to me is gone".
-						if str(actor.get("_last_attacker_id", "")) == _k_dead_id:
-							_k_killer_relief += _k_personal
-							actor["_last_attacker_id"] = ""
-						actor["morale"] = mini(100, int(actor.get("morale", 50)) + morale_per_kill)
-						_k_killer_relief = LeadershipEmotionServiceScript.apply_fear_relief(
-							actor, _k_killer_relief, combat_emo_cfg)
-						actor["fear"]   = maxi(0,   int(actor.get("fear",   0)) - _k_killer_relief)
-						logger.info(t, "combat.kill_boost", "%s gains morale from kill" % actor.get("name", "?"), {
-							"actor_id":     str(actor.get("id", "")),
-							"morale_delta": morale_per_kill,
-							"fear_delta":   -_k_killer_relief,
-							"enemies_before": _k_alive_before,
-							"threat_share": _k_share,
-						})
-						for ally_v in ectx.actors:
-							var ally: Dictionary = ally_v if ally_v is Dictionary else {}
-							if str(ally.get("id", "")) == str(actor.get("id", "")): continue
-							if ally.get("is_dead", false): continue
-							if str(ally.get("faction", "")) != "echo": continue
-							var _kr_m_before: int = int(ally.get("morale", 50))
-							var _kr_f_before: int = int(ally.get("fear",   0))
-							# Threat-share relief, plus the personal bonus if this dead enemy
-							# was the one last striking this ally.
-							var _kr_relief: int = _k_ripple_relief
-							if str(ally.get("_last_attacker_id", "")) == _k_dead_id:
-								_kr_relief += _k_personal
-								ally["_last_attacker_id"] = ""
-							_kr_relief = LeadershipEmotionServiceScript.apply_fear_relief(
-								ally, _kr_relief, combat_emo_cfg)
-							ally["morale"] = mini(100, _kr_m_before + morale_ripple)
-							ally["fear"]   = maxi(0,   _kr_f_before - _kr_relief)
-							# S14b Tier 2 (support): credit the killer the effective morale gained
-							# and fear relieved on each living echo ally (post-clamp deltas).
-							ContributionLedgerScript.credit_support_tally(actor, "morale_given",  int(ally["morale"]) - _kr_m_before)
-							ContributionLedgerScript.credit_support_tally(actor, "fear_relieved", _kr_f_before - int(ally["fear"]))
-							logger.info(t, "combat.kill_ripple",
-								"%s ripple from %s kill" % [ally.get("name", "?"), actor.get("name", "?")], {
-								"ally_id":      str(ally.get("id", "")),
-								"morale_delta": morale_ripple,
-								"fear_delta":   -_kr_relief,
-							})
-					# Trigger 5b: guard absorb — guarding Echo absorbs a hit and gains morale.
-					var guard_absorb_morale: int = int(combat_emo_cfg.get("morale_on_guard_absorb", 4))
-					if result.get("damage", 0) > 0 \
-							and target.get("guard_state", false) \
-							and not result.get("is_kill", false):
-						target["morale"] = mini(100, int(target.get("morale", 50)) + guard_absorb_morale)
-						logger.info(t, "actor.guard_absorb_morale", "Guard absorbed hit — morale tick", {
-							"actor_id": str(target.get("id", "")),
-							"morale":   target["morale"],
-							"delta":    guard_absorb_morale,
-						})
-					# Triggers 2+6: near-death — first HP drop to ≤ 25% fires morale+fear once per actor.
-					# max_hp lives at actor["stats"]["max_hp"]; the top-level fallback is for
-					# definition-shaped dicts that carry it flat (LiveMovementContextService:824).
-					var nd_max_hp: int = int((target.get("stats", {}) as Dictionary).get("max_hp", target.get("max_hp", 1)))
-					if nd_max_hp > 0 \
-							and not target.get("_near_death_morale_fired", false) \
-							and int(target.get("current_hp", 1)) * 4 <= nd_max_hp \
-							and int(target.get("current_hp", 1)) > 0:
-						target["_near_death_morale_fired"] = true
-						var nd_morale: int = int(combat_emo_cfg.get("morale_on_near_death", 7))
-						var nd_fear:   int = int(combat_emo_cfg.get("fear_on_near_death", 8))
-						target["morale"] = mini(100, int(target.get("morale", 50)) + nd_morale)
-						var nd_fear_applied := _resist_fear(target, LeadershipEmotionServiceScript.apply_fear_gain(
-							target, nd_fear, ectx.actors, leadership_expr_cfg), leadership_expr_cfg)
-						target["fear"]   = mini(100, int(target.get("fear", 0)) + nd_fear_applied)
-						logger.info(t, "actor.near_death", "Near-death trigger — morale+fear tick", {
-							"actor_id": str(target.get("id", "")),
-							"morale":   target["morale"],
-							"fear":     target["fear"],
-							"fear_delta": nd_fear_applied,
-						})
 					# V2-VOICE-001: kill is now confirmed — upgrade bark to combat_ko if eligible.
 					var _ko_vk: int = (t + str(actor.get("id", "")).hash()) % 997
 					asm.finalize_combat_bark(result.get("is_kill", false), _ko_vk)

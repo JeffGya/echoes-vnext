@@ -293,7 +293,8 @@ static func _build_objective_state(ectx: EncounterContext, combat_state: Diction
 	# PROTECT and the shrine rite only, each with its rule on: the Echo that stays at the object ("" = none), and
 	# { enemy id: id of the Echo that holds it }.
 	if ProtectLineRules.is_line_mode(obj_type) and ectx != null:
-		if bool(_obj_params.get("hold_line", false)):
+		# RECOVER has an anchor too; the screen shows no mark for it.
+		if bool(_obj_params.get("hold_line", false)) and obj_type != EncounterResolutionModes.RECOVER:
 			out["anchor_id"] = ProtectLineRules.anchor_id(ectx)
 		if int(_obj_params.get("enemies_held_per_echo", 0)) > 0:
 			out["held_enemies"] = ProtectLineRules.held_enemies(ectx)

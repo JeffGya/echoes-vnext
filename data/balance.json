@@ -1868,6 +1868,8 @@
 				"max_rows": 28.0,
 				"_comment_sides": "Fight boards by Realm position (1 to 10 = the player's nth Realm, in any order; position 0 uses the first entry). side_by_position replaces base, growth_per_completion and max above; without it they apply again. Read by CombatBoardRules. Land pieces shrink by side / piece_reference_side below that side, never under piece_min_side; above it they grow by the same ratio to the power piece_growth. Below it the main land also leaves island_strip rows or columns free on a board that asks for islands, and islands have at most small_island_max cells. On a side below min_land_below_side, pieces are added (at most min_land_extra_pieces) until they cover min_land_per_side * side cells. shape_by_virtue: w and h multiply the side of an ordinary board; long boards ignore them.",
 				"side_by_position": [13, 15, 16, 18, 20, 21, 23, 25, 26, 28],
+				"_comment_side_normal": "Normal fights (no objective) use this row; every other fight uses side_by_position.",
+				"side_by_position_normal": [10, 12, 14, 17, 20, 21, 23, 25, 26, 28],
 				"piece_reference_side": 18,
 				"piece_min_side": 4,
 				"island_strip": 3,
@@ -1968,6 +1970,31 @@
 					"floor": 2,
 					"fraction": 0.25
 				}
+			},
+			"start_areas": {
+				"_comment": "StartAreaRules: both sides start along opposite edges, depth cells deep (edge_wobble = how far a notch of the land may reach inward), front lines front_gap apart. terrain_tries: a board without room is made again that often, then the areas are 1 deep, enemies first. object_share / object_max_from_party: the cell of the shrine, relic or Charge between the two fronts. arrival_min_distance: later enemies and their areas keep this far from Echoes and the object. A second area (object fights) needs second_area_from_position and second_area_min_echoes; areas are area_apart from each other; an area needs min_area_cells. endure_max_areas: edges that enemies come from in ENDURE.",
+				"depth": 2,
+				"edge_wobble": 2,
+				"front_gap": 6,
+				"terrain_tries": 8,
+				"object_share": 0.4,
+				"object_max_from_party": 8,
+				"arrival_min_distance": 6,
+				"second_area_from_position": 4,
+				"second_area_min_echoes": 3,
+				"area_apart": 5,
+				"min_area_cells": 3,
+				"endure_max_areas": 3
+			},
+			"enemy_choice": {
+				"_comment": "EnemyChoiceRules (shrine rite and PROTECT): an enemy chooses to stay with the Echo that stops it (stay) or to walk past to the object (walk_past). Rows by Realm position (up to max_position); the weights are shares, and a third choice can be added later. notice_distance: an enemy this near to the object chooses, as one next to an Echo does. detour_max: a walker takes a way around blockers this many steps longer at most.",
+				"notice_distance": 4,
+				"detour_max": 4,
+				"by_position": [
+					{ "max_position": 3, "weights": { "stay": 80, "walk_past": 20 } },
+					{ "max_position": 6, "weights": { "stay": 45, "walk_past": 55 } },
+					{ "max_position": 10, "weights": { "stay": 35, "walk_past": 65 } }
+				]
 			},
 			"objective_placement": {
 				"_comment": "V2-STAGE-004 P3a: depth-scaled objective-actor placement (shrine now; relic/entity/quarry/npc in P3/3b/3c). f = clamp(completion_index / completion_full_at, depth_min_frac, depth_max_frac). target_col = round(min_walkable_col + f * (max_walkable_col - min_walkable_col)). depth_min_frac=0.35 → first realm places shrine roughly central; depth_max_frac=1.0 → after completion_full_at completions shrine is at max-col (enemy deep). No RNG; deterministic by terrain + completion_index.",
@@ -2188,13 +2215,10 @@
 					"theft_chance": 0.5,
 					"double_damage_mult": 2.0,
 					"protect_guard_radius": 2,
-					"_line_comment": "Hold the line (ProtectLineRules). start_distance: cells from the object to each start enemy. hold_line: one Echo stays at the object, the others go to the enemies. enemies_held_per_echo: an enemy next to an Echo must attack that Echo; each Echo holds this many. engage_radius: replaces combat.movement.pressure.objective_engage_radius in PROTECT. anchor_starts_at_object: the anchor starts next to the object. line_start_distance: the other Echoes start at most this many cells from the object; needs anchor_starts_at_object. anchor_guards_object: the anchor also attacks an enemy that is next to the object only. chase_carrier: Echoes attack the carrier of the stolen object, no cut-off guard. enemy_strikes_object: an enemy next to the object attacks it from its cell. 0, false or absent = that rule is off.",
-					"start_distance": 5,
+					"_line_comment": "Hold the line (ProtectLineRules). hold_line: one Echo stays at the object, the others go to the enemies. enemies_held_per_echo: an enemy next to an Echo must attack that Echo; each Echo holds this many. engage_radius: replaces combat.movement.pressure.objective_engage_radius in PROTECT. anchor_guards_object: the anchor also attacks an enemy that is next to the object only. chase_carrier: Echoes attack the carrier of the stolen object, no cut-off guard. enemy_strikes_object: an enemy next to the object attacks it from its cell. 0, false or absent = that rule is off.",
 					"hold_line": true,
 					"enemies_held_per_echo": 1,
 					"engage_radius": 6,
-					"anchor_starts_at_object": true,
-					"line_start_distance": 5,
 					"anchor_guards_object": true,
 					"chase_carrier": true,
 					"enemy_strikes_object": true,
@@ -2218,7 +2242,7 @@
 					"arrival_spread_penalty": 2
 				},
 				"purify_shrine": {
-					"_rite_comment": "The rite, for Realm positions 1 to 10. rite_enabled false or absent = the old rule: fixed drain, win by kills only. A round with a party Echo next to the shrine adds 1 to the rite; the length is realm_growth.objectives.shrine_rite_*. Contested = at least as many enemies as Echoes next to the shrine: contest_rounds_per_point such rounds add 1, and each Echo loses contested_morale_loss. purify_clears_contest: a purify action makes a contested round count in full. A wave comes at the end of every wave_interval rounds before the rite length: party x wave_pct, 1 to wave_max. The last wave comes last_wave_delay rounds after the rite length, with at least last_wave_extra_min enemies more than a normal wave. start_keeps_strong_units true: the start group has the strong enemies of the Realm, as in every other mode, and the last wave has its own; a last_stage unit (Golem) stands only in the start group. false: the start group is plain and the last wave alone has them. All enemies dead wins only after it. drain_per_round and morale_loss_per_round replace shrine.base_drain_per_round and shrine.morale_drain_per_wave. start_distance, enemies_held_per_echo, line_start_distance and anchor_guards_object: see protect._line_comment. The shrine health is realm_growth.objectives.shrine_hp_by_position.",
+					"_rite_comment": "The rite, for Realm positions 1 to 10. rite_enabled false or absent = the old rule: fixed drain, win by kills only. A round with a party Echo next to the shrine adds 1 to the rite; the length is realm_growth.objectives.shrine_rite_*. Contested = at least as many enemies as Echoes next to the shrine: contest_rounds_per_point such rounds add 1, and each Echo loses contested_morale_loss. purify_clears_contest: a purify action makes a contested round count in full. A wave comes at the end of every wave_interval rounds before the rite length: party x wave_pct, 1 to wave_max. The last wave comes last_wave_delay rounds after the rite length, with at least last_wave_extra_min enemies more than a normal wave. start_keeps_strong_units true: the start group has the strong enemies of the Realm, as in every other mode, and the last wave has its own; a last_stage unit (Golem) stands only in the start group. false: the start group is plain and the last wave alone has them. All enemies dead wins only after it. drain_per_round and morale_loss_per_round replace shrine.base_drain_per_round and shrine.morale_drain_per_wave. enemies_held_per_echo and anchor_guards_object: see protect._line_comment. The shrine health is realm_growth.objectives.shrine_hp_by_position.",
 					"rite_enabled": true,
 					"contest_rounds_per_point": 2,
 					"wave_interval": 4,
@@ -2231,10 +2255,7 @@
 					"last_wave_delay": 2,
 					"last_wave_extra_min": 1,
 					"start_keeps_strong_units": true,
-					"start_distance": 5,
 					"enemies_held_per_echo": 1,
-					"anchor_starts_at_shrine": true,
-					"line_start_distance": 5,
 					"anchor_guards_object": true,
 					"contested_morale_loss": 2,
 					"purify_clears_contest": true,

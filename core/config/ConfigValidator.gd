@@ -120,10 +120,10 @@ static func validate_protect(block: Variant, logger: StructuredLogger = null, t:
 		out.append("combat.objective_modes.protect is not a Dictionary")
 	else:
 		var cfg: Dictionary = block
-		for key: String in ["start_distance", "enemies_held_per_echo", "engage_radius", "line_start_distance"]:
+		for key: String in ["enemies_held_per_echo", "engage_radius"]:
 			if cfg.has(key) and (not _is_whole(cfg[key]) or float(cfg[key]) < 0.0):
 				out.append("protect.%s is not a whole number of 0 or more" % key)
-		for key: String in ["hold_line", "anchor_starts_at_object", "anchor_guards_object", "chase_carrier", "enemy_strikes_object"]:
+		for key: String in ["hold_line", "anchor_guards_object", "chase_carrier", "enemy_strikes_object"]:
 			if cfg.has(key) and not cfg[key] is bool:
 				out.append("protect.%s is not true or false" % key)
 	for p in out:
@@ -146,18 +146,67 @@ static func validate_purify_shrine(block: Variant, logger: StructuredLogger = nu
 		for rule: Array in [["contest_rounds_per_point", 1], ["wave_interval", 1], ["wave_pct", 0], ["wave_max", 1],
 				["last_wave_delay", 0], ["last_wave_extra_min", 0], ["contested_morale_loss", 0],
 				["drain_per_round", 0], ["morale_loss_per_round", 0],
-				["start_distance", 0], ["enemies_held_per_echo", 0], ["line_start_distance", 0],
+				["enemies_held_per_echo", 0],
 				["arrival_distance", 0], ["arrival_spread_distance", 0], ["arrival_spread_penalty", 0]]:
 			var value: Variant = cfg.get(rule[0], null)
 			if (required or cfg.has(rule[0])) and (not _is_whole(value) or float(value) < float(rule[1])):
 				out.append("purify_shrine.%s is missing or not a whole number of %d or more" % rule)
-		for key: String in ["anchor_starts_at_shrine", "anchor_guards_object", "purify_clears_contest", "start_keeps_strong_units"]:
+		for key: String in ["anchor_guards_object", "purify_clears_contest", "start_keeps_strong_units"]:
 			if (required or cfg.has(key)) and not cfg.get(key, null) is bool:
 				out.append("purify_shrine.%s is missing or not true or false" % key)
 		if required and str(cfg.get("wave_group", "")).is_empty():
 			out.append("purify_shrine.wave_group is missing")
 	for p in out:
 		_fail(logger, t, "balance.combat.objective_modes.purify_shrine", p)
+	return out
+
+# data.combat.start_areas (StartAreaRules) and data.combat.enemy_choice (EnemyChoiceRules).
+static func validate_start_areas(block: Variant, logger: StructuredLogger = null, t: int = -1) -> Array:
+	var out: Array = []
+	if not block is Dictionary:
+		out.append("combat.start_areas is not a Dictionary")
+	else:
+		# [key, lowest]
+		for rule: Array in [["depth", 1], ["edge_wobble", 0], ["front_gap", 1], ["terrain_tries", 0],
+				["object_max_from_party", 2], ["arrival_min_distance", 1], ["second_area_from_position", 1],
+				["second_area_min_echoes", 1], ["area_apart", 1], ["min_area_cells", 1], ["endure_max_areas", 1]]:
+			var value: Variant = (block as Dictionary).get(rule[0], null)
+			if not _is_whole(value) or float(value) < float(rule[1]):
+				out.append("start_areas.%s is missing or not a whole number of %d or more" % rule)
+		var share: Variant = (block as Dictionary).get("object_share", null)
+		if not _is_finite_num(share) or float(share) <= 0.0 or float(share) >= 1.0:
+			out.append("start_areas.object_share is missing or not a number between 0 and 1")
+	for p in out:
+		_fail(logger, t, "balance.combat.start_areas", p)
+	return out
+
+static func validate_enemy_choice(block: Variant, logger: StructuredLogger = null, t: int = -1) -> Array:
+	var out: Array = []
+	var cfg: Dictionary = block if block is Dictionary else {}
+	for key: String in ["notice_distance", "detour_max"]:
+		if not _is_whole(cfg.get(key, null)) or float(cfg[key]) < 0.0:
+			out.append("enemy_choice.%s is missing or not a whole number of 0 or more" % key)
+	var rows: Variant = cfg.get("by_position", null)
+	if not rows is Array or (rows as Array).is_empty():
+		out.append("enemy_choice.by_position is missing or empty")
+	else:
+		var last: int = -1
+		for row: Variant in rows:
+			var weights: Variant = (row as Dictionary).get("weights", null) if row is Dictionary else null
+			if not weights is Dictionary or not _is_whole((row as Dictionary).get("max_position", null)) \
+					or int(row["max_position"]) <= last:
+				out.append("enemy_choice.by_position rows need weights and a rising max_position")
+				break
+			last = int(row["max_position"])
+			var total: float = 0.0
+			for name: String in weights:
+				if not name in ["stay", "walk_past"] or not _is_whole(weights[name]) or float(weights[name]) < 0.0:
+					out.append("enemy_choice weights must be stay or walk_past, whole numbers of 0 or more")
+				total += float(weights[name])
+			if total <= 0.0:
+				out.append("enemy_choice weights of a row must not all be 0")
+	for p in out:
+		_fail(logger, t, "balance.combat.enemy_choice", p)
 	return out
 
 # data.combat.stalemate.last_stand_streak (optional: 0 or absent = no last stand).
@@ -180,6 +229,8 @@ static func validate_board(block: Variant, logger: StructuredLogger = null, t: i
 	else:
 		var cfg: Dictionary = block
 		_check_rising_row("board.side_by_position", cfg.get("side_by_position", null), 10, out)
+		if cfg.has("side_by_position_normal"):
+			_check_rising_row("board.side_by_position_normal", cfg["side_by_position_normal"], 10, out)
 		# [key, lowest]
 		for rule: Array in [["piece_reference_side", 1], ["piece_min_side", 2], ["island_strip", 0], ["small_island_max", 4],
 				["min_land_per_side", 0], ["min_land_extra_pieces", 0], ["min_land_below_side", 0]]:

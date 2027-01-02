@@ -436,7 +436,8 @@ static func get_progress_watch(actors: Array, objective: String, combat_state: D
 	# Shrine rite: the countdown to the last wave. Kills cannot end the fight before it.
 	if ShrineService.rite_enabled(objective, obj_params):
 		watch["objective_countdown"] = maxi(0,
-			int((obj_params.get("arrivals", []) as Array).back()["round"]) - round_counter)
+			int((obj_params.get("arrivals", []) as Array).back()["round"])
+			- ObjectiveClock.at(combat_state, round_counter))
 	if objective == EncounterResolutionModes.PURIFY_SHRINE:
 		var shrine: Dictionary = _find_shrine(actors)
 		if not shrine.is_empty():

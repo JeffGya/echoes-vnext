@@ -261,24 +261,22 @@ static func _t_live_start_cells() -> Dictionary:
 	for party in range(1, 6):
 		var env: Dictionary = G._enter(PURIFY, 1 if party % 2 == 1 else 10, 0, "rite_start", {}, "", party)
 		var ectx: EncounterContext = env["ectx"]
-		var walkable: Dictionary = StageTerrain.walkable_set(ectx.terrain)
-		var cells: Dictionary = {}
-		var echoes := 0
-		var purifier: Dictionary = EncounterContext.find_actor_by_id(ectx.actors, ectx.purifier_id)
 		var shrine: Dictionary = ectx.actors.filter(func(a: Dictionary) -> bool: return a.get("is_structure", false))[0]
+		var walkable: Dictionary = StageTerrain.walkable_set(ectx.terrain)
+		var cols := { "echo": [], "enemy": [] }
 		for actor: Dictionary in ectx.actors:
 			var cell := "%d,%d" % [actor["grid_pos"]["col"], actor["grid_pos"]["row"]]
-			if cells.has(cell) or not walkable.has(cell):
+			if not walkable.has(cell):
 				error += "party %d: %s on a bad cell %s. " % [party, actor["id"], cell]
-			cells[cell] = true
-			echoes += int(actor["faction"] == "echo")
+			if actor == shrine:
+				continue
+			cols[actor["faction"]].append(int(actor["grid_pos"]["col"]))
 			var distance: int = GridService.chebyshev_distance(actor["grid_pos"], shrine["grid_pos"])
-			if actor["faction"] == "enemy":
-				error += T._differs("party %d: %s to shrine" % [party, actor["id"]], distance, 5)
-			elif distance > 5:
+			if distance < (6 if actor["faction"] == "enemy" else 2):
 				error += "party %d: %s starts %d cells from the shrine. " % [party, actor["id"], distance]
-		error += T._differs("party %d: purifier to shrine" % party, GridService.chebyshev_distance(shrine["grid_pos"], purifier["grid_pos"]), 1)
-		error += T._differs("party", echoes, party)
+		if cols["echo"].max() >= cols["enemy"].min():
+			error += "party %d: the sides mix, %s against %s. " % [party, str(cols["echo"]), str(cols["enemy"])]
+		error += T._differs("party", cols["echo"].size(), party)
 	return T._verdict(error)
 
 
@@ -300,7 +298,8 @@ static func _t_strong_units() -> Dictionary:
 		error += T._differs("start is the COMBAT force, key %s" % keeps, enemies.call(ectx) == combat, keeps)
 		error += T._differs("Brutes at the start, key %s" % keeps, not G._strong_ids(ectx.actors, "enemy.vale_brute").is_empty(), keeps)
 		var params: Dictionary = ectx.objective_params
-		ectx.combat_state = { "objective": PURIFY, "objective_params": params, "round_counter": 4, "initiative_order": [] }
+		ectx.combat_state = { "objective": PURIFY, "objective_params": params, "round_counter": 4, "initiative_order": [],
+			"object_reached_round": 1 }
 		var service := CombatRoundSpawnService.new(ctx, ctx.config_service, ctx.logger)
 		var before := ectx.actors.size()
 		service.apply_shrine_wave_spawn(ectx, 0)
@@ -539,16 +538,15 @@ static func _t_config() -> Dictionary:
 		"wave_group": "group.vale_patrol_sm", "arrival_distance": 6, "arrival_spread_distance": 5, "arrival_spread_penalty": 2,
 		"last_wave_delay": 2, "last_wave_extra_min": 1, "start_keeps_strong_units": true, "contested_morale_loss": 2,
 		"purify_clears_contest": true, "drain_per_round": 0, "morale_loss_per_round": 0,
-		"start_distance": 5, "enemies_held_per_echo": 1, "line_start_distance": 5, "anchor_guards_object": true }
+		"enemies_held_per_echo": 1, "anchor_guards_object": true }
 	var params: Dictionary = G._params("purify_shrine", 1, 0.0)
 	var error := ""
 	for key: String in shipped:
 		error += T._differs(key, params.get(key), shipped[key])
-	error += T._differs("start cell", params["anchor_starts_at_object"], true)
 	error += T._differs("shipped problems", ConfigValidator.validate_purify_shrine(block), [])
 	error += T._differs("without the rite", ConfigValidator.validate_purify_shrine({ "directive_intent_weights": {} }), [])
 	error += T._differs("rite switched off", ConfigValidator.validate_purify_shrine({ "rite_enabled": false }), [])
-	for key: String in shipped.keys() + ["anchor_starts_at_shrine"]:
+	for key: String in shipped.keys():
 		var bad: Dictionary = block.duplicate()
 		if key != "rite_enabled":
 			bad.erase(key)

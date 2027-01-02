@@ -11,8 +11,11 @@ extends RefCounted
 
 
 ## Position 1 to 10 reads its entry. Position 0 (opening Realm) uses the first entry.
-static func side_at(cfg: Dictionary, position: int) -> int:
-	return int(RealmGrowthRules.value_at(cfg["side_by_position"], position - 1))
+## `normal` = a fight with no objective; it has its own row (side_by_position_normal).
+static func side_at(cfg: Dictionary, position: int, normal: bool = false) -> int:
+	var row: Array = cfg.get("side_by_position_normal", cfg["side_by_position"]) if normal \
+		else cfg["side_by_position"]
+	return int(RealmGrowthRules.value_at(row, position - 1))
 
 
 ## Width (x) and height (y) of an ordinary board. A virtue without an entry gets a square.

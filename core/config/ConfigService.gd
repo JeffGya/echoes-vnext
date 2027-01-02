@@ -74,6 +74,12 @@ func load_balance(logger: StructuredLogger= null, t: int = -1, path: String = PA
 	if board_v is Dictionary and (board_v as Dictionary).has("side_by_position") \
 			and not ConfigValidator.validate_board(board_v, logger, t).is_empty():
 		return false
+	var areas_v: Variant = (combat_v as Dictionary).get("start_areas", null) if combat_v is Dictionary else null
+	if areas_v != null and not ConfigValidator.validate_start_areas(areas_v, logger, t).is_empty():
+		return false
+	var choice_v: Variant = (combat_v as Dictionary).get("enemy_choice", null) if combat_v is Dictionary else null
+	if choice_v != null and not ConfigValidator.validate_enemy_choice(choice_v, logger, t).is_empty():
+		return false
 	var stalemate_v: Variant = (combat_v as Dictionary).get("stalemate", null) if combat_v is Dictionary else null
 	if stalemate_v != null and not ConfigValidator.validate_stalemate(stalemate_v, logger, t).is_empty():
 		return false

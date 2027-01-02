@@ -209,6 +209,10 @@ func build_turn_context(
 	}
 
 	ctx.merge(ProtectLineRules.turn_facts(actor, ectx))
+	# An Echo guards only where an enemy can strike it next round.
+	if str(actor.get("faction", "")) == "echo" and not ectx.terrain.is_empty():
+		ctx["threat_cells"] = GuardReachRules.threat_cells(actor, ectx.actors, ectx.terrain,
+			bdata.get("combat", {}).get("movement", {}).get("capacity", {}))
 
 	# V2-STAGE-004 Distinctiveness §4-C: mode directive injection.
 	# Merge mode-specific directive_intent_weights into a COPY of the player directive —

@@ -162,6 +162,9 @@ func prepare_live_movement_context(
 	var pressure: Dictionary = _movement_pressure_snapshot(actor, ectx, combat_state, bounds, walkable)
 	if ProtectLineRules.is_line_mode(ectx.resolution_mode):
 		pressure_cfg = _protect_pressure_cfg(pressure_cfg, combat_state.get("objective_params", {}) as Dictionary)
+	if str(actor.get("faction", "")) == "enemy" and EnemyChoiceRules.walks_past(actor, ectx):
+		pressure_cfg = pressure_cfg.duplicate()
+		pressure_cfg[CombatPressureServiceScript.CFG_WALK_PAST] = true
 	if bool(combat_state.get("last_stand", false)):
 		pressure_cfg = pressure_cfg.duplicate()
 		pressure_cfg[CombatPressureServiceScript.CFG_LAST_STAND] = true
@@ -318,7 +321,7 @@ static func _protect_pressure_cfg(pressure_cfg: Dictionary, params: Dictionary) 
 	if int(params.get("engage_radius", 0)) > 0:
 		out[CombatPressureServiceScript.CFG_OBJECTIVE_ENGAGE_RADIUS] = int(params["engage_radius"])
 	for key: String in [CombatPressureServiceScript.CFG_HOLD_LINE, CombatPressureServiceScript.CFG_CHASE_CARRIER,
-			CombatPressureServiceScript.CFG_ENEMY_STRIKES_OBJECT]:
+			CombatPressureServiceScript.CFG_ENEMY_STRIKES_OBJECT, CombatPressureServiceScript.CFG_WALK_GATE]:
 		if bool(params.get(key, false)):
 			out[key] = true
 	return out

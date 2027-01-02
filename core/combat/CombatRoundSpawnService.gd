@@ -242,7 +242,7 @@ func apply_reinforcement_round(ectx: EncounterContext, t: int) -> void:
 	var _reinf_group: String   = str(_rec_obj2.get("reinforce_group", "group.vale_patrol_sm"))
 	var _rec_round: int        = int(combat_state.get("round_counter", 0))
 	var _rec_reinf_count: int  = int(combat_state.get("recover_reinforce_count", 0))
-	if reinforcement_due(_rec_round, _rec_obj2, _rec_reinf_count):
+	if reinforcement_due(ObjectiveClock.at(combat_state, _rec_round), _rec_obj2, _rec_reinf_count):
 		# actor_cfg matching FlowEncounterState.enter() shape — now via the single owner,
 		# ConfigService.get_enemy_actor_cfg(). Same two keys; {} when config_service is null.
 		var _ri_actor_cfg: Dictionary = _enemy_actor_cfg(ectx)
@@ -359,7 +359,7 @@ func apply_shrine_wave_spawn(ectx: EncounterContext, t: int) -> void:
 	var params: Dictionary = combat_state["objective_params"]
 	var round_no: int = int(combat_state.get("round_counter", 0))
 	for arrival: Dictionary in params.get("arrivals", []):
-		if int(arrival["round"]) != round_no:
+		if int(arrival["round"]) != ObjectiveClock.at(combat_state, round_no):
 			continue
 		var last: bool = bool(arrival["last"])
 		var placed: Array = spawn_endure_arrival(ectx, params, round_no, int(arrival["count"]), t,
@@ -587,32 +587,100 @@ static func _has_reinforcements(mode: String) -> bool:
 ## count, so the count is advanced first.
 static func arrivals_next_round(mode: String, params: Dictionary, combat_state: Dictionary) -> bool:
 	var round_no: int = int(combat_state.get("round_counter", 0))
-	if mode == EncounterResolutionModes.ENDURE or ShrineService.rite_enabled(mode, params):
-		return (params.get("arrivals", []) as Array).any(func(a: Dictionary) -> bool:
-			return int(a["round"]) == round_no + 1 and int(a["count"]) > 0)
-	if not _has_reinforcements(mode) or int(params.get("reinforce_size", 1)) <= 0:
-		return false
 	var spawned: int = int(combat_state.get("recover_reinforce_count", 0))
-	if str(combat_state.get("round_phase", "")) == "in_round" \
-			and reinforcement_due(round_no, params, spawned):
+	if str(combat_state.get("round_phase", "")) == "in_round" and _has_reinforcements(mode) \
+			and reinforcement_due(ObjectiveClock.at(combat_state, round_no), params, spawned):
 		spawned += int(params.get("reinforce_size", 1))
-	return reinforcement_due(round_no + 1, params, spawned)
+	return arrival_count(mode, params, combat_state, round_no + 1, spawned) > 0
+
+
+## The number of enemies that arrive at the end of fight round `round_no`. `spawned` = the
+## reinforcements so far (RECOVER, PROTECT).
+static func arrival_count(mode: String, params: Dictionary, combat_state: Dictionary, round_no: int,
+		spawned: int) -> int:
+	if mode == EncounterResolutionModes.ENDURE or ShrineService.rite_enabled(mode, params):
+		var due: int = round_no if mode == EncounterResolutionModes.ENDURE \
+			else ObjectiveClock.at(combat_state, round_no)
+		var count: int = 0
+		for arrival: Dictionary in params.get("arrivals", []):
+			if int(arrival["round"]) == due:
+				count += int(arrival["count"])
+		return count
+	if not _has_reinforcements(mode) or int(params.get("reinforce_size", 1)) <= 0:
+		return 0
+	return int(params.get("reinforce_size", 1)) \
+		if reinforcement_due(ObjectiveClock.at(combat_state, round_no), params, spawned) else 0
 
 
 ## Shrine rite: the last wave arrives at the end of the round after round_counter. Pure read.
 static func last_wave_next_round(params: Dictionary, combat_state: Dictionary) -> bool:
+	var due: int = ObjectiveClock.at(combat_state, int(combat_state.get("round_counter", 0)) + 1)
 	return (params.get("arrivals", []) as Array).any(func(a: Dictionary) -> bool:
-		return bool(a["last"]) and int(a["round"]) == int(combat_state.get("round_counter", 0)) + 1)
+		return bool(a["last"]) and int(a["round"]) == due)
 
 
-## PROTECT and shrine rite start: moves the start enemies to `distance` cells from the object. The distance comes before
-## the spread: on a small board the spread alone would pull an enemy one cell nearer.
-## No RNG: the seeded start placement ran before and its draws do not change. Every enemy gets a cell,
-## because its own old cell counts as free.
-func place_start_enemies(ectx: EncounterContext, distance: int) -> void:
-	var is_start_enemy := func(actor: Dictionary) -> bool: return str(actor.get("faction", "")) == "enemy"
-	_place_enemy_spawns(ectx, ectx.actors.filter(is_start_enemy), distance,
-		ectx.actors.filter(func(actor: Dictionary) -> bool: return not is_start_enemy.call(actor)))
+## Run at the end of each round and at fight start: chooses the cells of the arrivals of the next
+## round and keeps them in combat_state.arrival_cells ({} with none), so that the player sees them.
+func announce_arrivals(ectx: EncounterContext) -> void:
+	var state: Dictionary = ectx.combat_state
+	var params: Dictionary = state.get("objective_params", {})
+	var round_no: int = int(state.get("round_counter", 0)) + 1
+	var count: int = arrival_count(ectx.resolution_mode, params, state, round_no,
+		int(state.get("recover_reinforce_count", 0)))
+	var cells: Array = _area_cells(ectx, count, ectx.actors) if count > 0 else []
+	state["arrival_cells"] = { "round": round_no, "cells": cells } if not cells.is_empty() else {}
+
+
+## Cells in the enemy areas of this fight, [] on a board without areas.
+func _area_cells(ectx: EncounterContext, count: int, standing: Array) -> Array:
+	var areas: Array = ectx.start_areas.get("enemy", [])
+	var cfg: Dictionary = _start_areas_cfg()
+	if areas.is_empty() or cfg.is_empty():
+		return []
+	var keep_away: Array = []
+	var occupied: Dictionary = {}
+	for actor: Dictionary in standing:
+		if bool(actor.get("is_dead", false)):
+			continue
+		var pos: Dictionary = actor["grid_pos"]
+		occupied["%d,%d" % [pos["col"], pos["row"]]] = true
+		if bool(actor.get("is_structure", false)) or str(actor.get("faction", "")) == "echo":
+			keep_away.append(pos)
+	return StartAreaRules.arrival_cells(areas, keep_away, occupied, count,
+		int(ectx.combat_state.get("arrival_seq", 0)), cfg)
+
+
+func _start_areas_cfg() -> Dictionary:
+	if flow_ctx.config_service == null:
+		return {}
+	return flow_ctx.config_service.get_balance().get("data", {}).get("combat", {}).get("start_areas", {})
+
+
+## Gives the new actors the announced cells (or new ones) of the enemy areas. A cell that is taken
+## now gives the nearest free cell.
+func _place_in_areas(ectx: EncounterContext, new_actors: Array, region: Dictionary) -> Array:
+	var announced: Dictionary = ectx.combat_state.get("arrival_cells", {})
+	var cells: Array = announced.get("cells", []) \
+		if int(announced.get("round", -1)) == int(ectx.combat_state.get("round_counter", 0)) else []
+	if cells.size() < new_actors.size():
+		cells = _area_cells(ectx, new_actors.size(), ectx.actors)
+	var occupied: Dictionary = GridService.occupied_cells(
+		[ectx.actors.filter(func(a: Dictionary) -> bool: return not bool(a.get("is_dead", false)))])
+	var placed: Array = []
+	for i in range(new_actors.size()):
+		var want: Dictionary = cells[i] if i < cells.size() else ectx.start_areas["enemy"][0]["post"]
+		var cell: Dictionary = StartAreaRules.nearest_free(want, region, occupied)
+		if cell.is_empty():
+			break
+		occupied["%d,%d" % [cell["col"], cell["row"]]] = true
+		GridService.assign_grid_pos(new_actors[i], cell["col"], cell["row"])
+		placed.append(new_actors[i])
+	# The next arrival starts at the next area.
+	if ectx.combat_state.is_empty():
+		ectx.start_areas["used"] = placed.size()
+	else:
+		ectx.combat_state["arrival_seq"] = int(ectx.combat_state.get("arrival_seq", 0)) + placed.size()
+	return placed
 
 
 ## The one placement routine all enemy arrivals use. Hands free cells to the new actors and
@@ -645,9 +713,8 @@ func place_start_enemies(ectx: EncounterContext, distance: int) -> void:
 ## The distance comes before the spread (_best_arrival_index, distance_first). ENDURE alone weighs the
 ## two together: its arrivals gather around the moving party, not around an object.
 ##
-## at_distance >= 0 replaces arrival_distance. `standing` replaces ectx.actors as the actors on the board.
-func _place_enemy_spawns(ectx: EncounterContext, new_actors: Array, at_distance: int = -1,
-		standing: Array = ectx.actors) -> Array:
+func _place_enemy_spawns(ectx: EncounterContext, new_actors: Array) -> Array:
+	var standing: Array = ectx.actors
 	var walkable: Dictionary = StageTerrain.walkable_set(ectx.terrain) \
 		if not ectx.terrain.is_empty() else {}
 	var occupied: Dictionary = {}
@@ -669,6 +736,8 @@ func _place_enemy_spawns(ectx: EncounterContext, new_actors: Array, at_distance:
 	if not walkable.is_empty():
 		var bounds: Dictionary = ectx.terrain.get("bounds", {})
 		host_region = GridService.largest_walkable_region(walkable, bounds)
+	if not host_region.is_empty() and not (ectx.start_areas.get("enemy", []) as Array).is_empty():
+		return _place_in_areas(ectx, new_actors, host_region)
 
 	var candidate_keys: Array = []
 	if not walkable.is_empty():
@@ -702,7 +771,7 @@ func _place_enemy_spawns(ectx: EncounterContext, new_actors: Array, at_distance:
 
 	# combat_state is empty at encounter setup (the round 0 ENDURE arrival).
 	var params: Dictionary = ectx.combat_state.get("objective_params", ectx.objective_params)
-	var distance: int = at_distance if at_distance >= 0 else int(params.get("arrival_distance", 0))
+	var distance: int = int(params.get("arrival_distance", 0))
 	var anchor: Dictionary = _arrival_anchor(standing) if distance > 0 else {}
 	var spread: int = int(params.get("arrival_spread_distance", 0))
 	var penalty: int = int(params.get("arrival_spread_penalty", 0))

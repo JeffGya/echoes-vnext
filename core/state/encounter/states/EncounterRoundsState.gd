@@ -21,6 +21,8 @@ func enter(ctx: RefCounted, t: int) -> void:
 		ectx.stalemate_cfg,
 		ectx.pace_cfg
 	)
+	ectx.combat_state["arrival_cells"] = ectx.start_areas.get("first_arrivals", {})
+	ectx.combat_state["arrival_seq"] = int(ectx.start_areas.get("used", 0))
 
 	# Minimal phase_snapshot — FlowEncounterState.build_snapshot() drives the real UI snapshot.
 	ectx.phase_snapshot = {

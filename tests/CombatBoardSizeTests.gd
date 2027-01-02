@@ -15,7 +15,7 @@ static func register(runner: CoreTestRunner) -> void:
 		"side_by_position", "shape_by_virtue", "setup_uses_the_side", "pieces_follow_the_side",
 		"small_board_keeps_islands", "small_board_has_enough_land", "strip_takes_the_longer_side", "strip_stops_bridges",
 		"extra_land_stops_at_the_limit", "same_seed_same_board", "large_board_and_explore_map_unchanged",
-		"every_fight_has_legal_cells", "protect_start_distance", "start_distance_order", "arrival_distance_first", "config_check",
+		"every_fight_has_legal_cells", "start_distance_order", "arrival_distance_first", "config_check",
 	]:
 		runner.register_test("combat_terrain/board_" + name, Callable(CombatBoardSizeTests, "_t_" + name))
 
@@ -103,7 +103,7 @@ static func _t_shape_by_virtue() -> Dictionary:
 static func _t_setup_uses_the_side() -> Dictionary:
 	var errors: Array = []
 	# [position, side, PURSUE long side, GUIDE_SPIRIT long side, ordinary board of a Courage Realm]
-	for c: Array in [[0, 13, 76, 65, [14, 12]], [1, 13, 76, 65, [14, 12]], [3, 16, 76, 80, [18, 14]],
+	for c: Array in [[0, 13, 76, 65, [11, 10]], [1, 13, 76, 65, [11, 10]], [3, 16, 76, 80, [15, 13]],
 			[5, 20, 80, 100, [22, 18]], [10, 28, 112, 140, [31, 25]]]:
 		for mode: String in [EncounterResolutionModes.COMBAT, EncounterResolutionModes.PURSUE, EncounterResolutionModes.GUIDE_SPIRIT]:
 			var env := RealmGrowthTests._enter(mode, c[0], 0, "board_side", { "virtue": "courage" })
@@ -313,6 +313,16 @@ static func _t_every_fight_has_legal_cells() -> Dictionary:
 					if not region.has(cell) or taken.has(cell):
 						errors.append("%s: %s on a bad cell %s" % [tag, actor["id"], cell])
 					taken[cell] = true
+				# Every party cell is nearer to the party edge than every enemy start cell.
+				if str(modes[m]) != EncounterResolutionModes.ENDURE:
+					var cols := { "echo": [], "enemy": [] }
+					for actor: Dictionary in ectx.actors:
+						if cols.has(str(actor["faction"])) and not bool(actor.get("is_spirit", false)) \
+								and not bool(actor.get("is_quarry", false)) and not bool(actor.get("is_ally", false)):
+							cols[str(actor["faction"])].append(int(actor["grid_pos"]["col"]))
+					if not cols["enemy"].is_empty() and cols["echo"].max() >= cols["enemy"].min() \
+							and not str(modes[m]) in [EncounterResolutionModes.PURSUE, EncounterResolutionModes.GUIDE_SPIRIT]:
+						errors.append("%s: the sides mix %s" % [tag, str(cols)])
 				if int(ectx.objective_params.get("arrival_distance", 0)) == 6:
 					_check_arrival(errors, tag, ctx, ectx, region)
 	return RealmGrowthTests._result(errors)
@@ -321,6 +331,7 @@ static func _t_every_fight_has_legal_cells() -> Dictionary:
 ## An arrival gets a free cell of the main region, 5 to 7 cells from the point it gathers around.
 static func _check_arrival(errors: Array, tag: String, ctx: FlowContext, ectx: EncounterContext, region: Dictionary) -> void:
 	var service := CombatRoundSpawnService.new(ctx, ctx.config_service, ctx.logger)
+	ectx.start_areas = {}  # the distance rule of a board without enemy areas
 	var placed: Array = service._place_enemy_spawns(ectx, [{ "id": "arrival" }])
 	if placed.is_empty():
 		errors.append(tag + ": no cell for an arrival")
@@ -333,52 +344,24 @@ static func _check_arrival(errors: Array, tag: String, ctx: FlowContext, ectx: E
 		errors.append("%s: arrival at distance %.1f" % [tag, distance])
 
 
-## Five enemies on a small board: the spread alone would put some of them at 4 cells.
-static func _t_protect_start_distance() -> Dictionary:
-	var errors: Array = []
-	var env: Dictionary = FlowFingerprintTests._setup_encounter(EncounterResolutionModes.PROTECT, "board_protect")
-	var at_5 := 0
-	var model: Dictionary = RealmService.get_active(env["flow_ctx"])
-	model["difficulty_position"] = 1
-	for virtue: String in _signatures():
-		model["virtue"] = virtue
-		for stage in range(3):
-			var ectx := RealmGrowthTests._enter_realm(env, "realm.01", stage, -1, EncounterResolutionModes.PROTECT)
-			var object: Dictionary = ectx.actors.filter(func(a: Dictionary) -> bool: return a.get("is_structure", false))[0]
-			var walkable: Dictionary = StageTerrain.walkable_set(ectx.terrain)
-			var free_at_5: Array = GridService.collect_unoccupied_cells(walkable, GridService.occupied_cells([ectx.actors]),
-				GridService.largest_walkable_region(walkable, ectx.terrain["bounds"])).filter(func(cell: Dictionary) -> bool:
-					return GridService.chebyshev_distance(cell, object["grid_pos"]) == 5)
-			for actor: Dictionary in ectx.actors:
-				if str(actor["faction"]) != "enemy":
-					continue
-				var distance: int = GridService.chebyshev_distance(actor["grid_pos"], object["grid_pos"])
-				at_5 += 1 if distance == 5 else 0
-				if distance != 5 and not free_at_5.is_empty():
-					errors.append("%s stage %d: %s at %d, with free cells at 5" % [virtue, stage, actor["id"], distance])
-	if at_5 < 90:
-		errors.append("only %d enemies at 5 cells" % at_5)
-	return RealmGrowthTests._result(errors)
-
-
 ## Two arrivals at once, and three. The spread alone would put some of them nearer than 6 cells.
-## ENDURE keeps its own rule: there the spread still wins over one cell of distance in some fights.
+## ENDURE has enemy areas in every fight (StartAreaRules).
 static func _t_arrival_distance_first() -> Dictionary:
 	var errors: Array = []
-	for mode: String in [EncounterResolutionModes.RECOVER, EncounterResolutionModes.PURIFY_SHRINE, EncounterResolutionModes.PROTECT,
-			EncounterResolutionModes.ENDURE]:
+	for mode: String in [EncounterResolutionModes.RECOVER, EncounterResolutionModes.PURIFY_SHRINE, EncounterResolutionModes.PROTECT]:
 		var env: Dictionary = FlowFingerprintTests._setup_encounter(mode, "board_arrivals")
 		var ctx: FlowContext = env["flow_ctx"]
 		var service := CombatRoundSpawnService.new(ctx, ctx.config_service, ctx.logger)
 		var model: Dictionary = RealmService.get_active(ctx)
 		model["difficulty_position"] = 1
 		var at_6 := 0
-		var nearer := 0
 		for virtue: String in _signatures():
 			model["virtue"] = virtue
 			for stage in range(2):
 				var ectx := RealmGrowthTests._enter_realm(env, "realm.01", stage, -1, mode)
 				_eq(errors, mode + " arrival distance", int(ectx.objective_params.get("arrival_distance", 0)), 6)
+				# The distance rule is the one of a board without enemy areas.
+				ectx.start_areas = {}
 				var anchor: Dictionary = CombatRoundSpawnService._arrival_anchor(ectx.actors)
 				var walkable: Dictionary = StageTerrain.walkable_set(ectx.terrain)
 				var region: Dictionary = GridService.largest_walkable_region(walkable, ectx.terrain["bounds"])
@@ -393,13 +376,9 @@ static func _t_arrival_distance_first() -> Dictionary:
 						at_6 += 1 if steps == 6 else 0
 						if steps == 6 or free_at_6.is_empty():
 							continue
-						nearer += 1
-						if mode != EncounterResolutionModes.ENDURE:
-							errors.append("%s %s stage %d: %s of %d at %d, with free cells at 6" % [mode, virtue, stage, actor["id"], size, steps])
+						errors.append("%s %s stage %d: %s of %d at %d, with free cells at 6" % [mode, virtue, stage, actor["id"], size, steps])
 		if at_6 < 40:
 			errors.append("%s: only %d of 100 arrivals at 6 cells" % [mode, at_6])
-		if mode == EncounterResolutionModes.ENDURE and nearer == 0:
-			errors.append("ENDURE follows the distance first")
 	return RealmGrowthTests._result(errors)
 
 

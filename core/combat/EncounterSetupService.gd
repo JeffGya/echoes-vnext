@@ -391,6 +391,7 @@ func setup(t: int) -> void:
 		# V2-STAGE-004 P3a: Generate irregular combat-board terrain.
 		# Guard: keeper_intro and any encounter without an active realm model fall back to
 		# the legacy path (no terrain generated, grid_cfg used as-is → legacy 10×10).
+		var make_terrain := Callable()
 		var grid_cfg_for_placement: Dictionary = grid_cfg
 		var active_realm_model: Dictionary = RealmService.get_active(flow_ctx)
 		if not active_realm_model.is_empty() \
@@ -424,7 +425,8 @@ func setup(t: int) -> void:
 			# `side_by_position` replaces the sizing above. `cb_side` 0 = the older sizing.
 			var cb_side: int = 0
 			if cb_board_cfg_block.has("side_by_position"):
-				cb_side = CombatBoardRules.side_at(cb_board_cfg_block, position)
+				cb_side = CombatBoardRules.side_at(cb_board_cfg_block, position,
+					flow_ctx.encounter_ctx.resolution_mode == EncounterResolutionModes.COMBAT)
 				cb_signature = CombatBoardRules.signature_for(
 					cb_board_cfg_block, cb_realm_virtue, cb_side, cb_signature)
 				var cb_size := Vector2i(cb_side, cb_side)
@@ -472,14 +474,14 @@ func setup(t: int) -> void:
 					cb_rows = roundi(float(cb_rows) * _gsb_mul)
 			var cb_bounds: Dictionary = { "w": cb_cols, "h": cb_rows }
 
-			# Generate terrain on a separate append-only RNG namespace.
-			var cb_terrain: Dictionary = StageTerrain.generate(
-				cb_realm_seed,
-				stage_index,
-				scale_signature_for_stretch(cb_signature, cb_stretch_mul),
-				cb_bounds,
-				"combat.terrain." + flow_ctx.encounter_ctx.encounter_id
-			)
+			# Generate terrain on a separate append-only RNG namespace. A retry of the start
+			# edges takes the namespace "combat.terrain.<encounter_id>.try<n>".
+			var cb_seed_path: String = "combat.terrain." + flow_ctx.encounter_ctx.encounter_id
+			var cb_scaled: Dictionary = scale_signature_for_stretch(cb_signature, cb_stretch_mul)
+			make_terrain = func(suffix: String) -> Dictionary:
+				return StageTerrain.generate(
+					cb_realm_seed, stage_index, cb_scaled, cb_bounds, cb_seed_path + suffix)
+			var cb_terrain: Dictionary = make_terrain.call("")
 			flow_ctx.encounter_ctx.terrain = cb_terrain
 
 			# Build terrain-aware grid_cfg (duplicate so original is untouched).
@@ -503,6 +505,16 @@ func setup(t: int) -> void:
 
 		var _placement_result: Dictionary = GridService.place_actors(
 			echo_actors, enemy_actors, grid_cfg_for_placement, rng, place_cfg)
+
+		# Start edges: replaces the positions above on a board with terrain. `make_terrain`
+		# gives another board of the same fight for a retry; "" = the board generated above.
+		var start_cfg: Dictionary = {}
+		if flow_ctx.config_service != null:
+			start_cfg = flow_ctx.config_service.get_balance().get("data", {}).get("combat", {}).get("start_areas", {})
+		var start_plan: Dictionary = {}
+		if not start_cfg.is_empty() and make_terrain.is_valid():
+			start_plan = _plan_start(echo_actors, enemy_actors, grid_cfg_for_placement, place_cfg,
+				start_cfg, make_terrain, shrine_rite, t)
 
 		# V2-COMBAT-003 phase 2c/2c-region: the placement guard restricts both factions to
 		# the board's single largest connected region (GridService.largest_walkable_region)
@@ -651,6 +663,33 @@ func setup(t: int) -> void:
 		var objective_actor: Dictionary = _obj_spawn.spawn_objective_actor(
 			echo_actors, enemy_actors, actor_cfg, completion_index, t)
 
+		# The object stands where the start plan put it, and the later enemies get their areas.
+		var planned_object: Dictionary = start_plan.get("object", {})
+		var object_actor: Dictionary = shrine_actor if not shrine_actor.is_empty() else objective_actor
+		if not planned_object.is_empty() and not object_actor.is_empty():
+			object_actor["grid_pos"] = planned_object
+		if not start_plan.is_empty():
+			var enemy_areas: Array = start_plan["enemy"]
+			if not planned_object.is_empty() and not object_actor.is_empty():
+				var two: bool = flow_ctx.encounter_ctx.resolution_mode != EncounterResolutionModes.RECOVER \
+					and position >= int(start_cfg["second_area_from_position"]) \
+					and echo_actors.size() >= int(start_cfg["second_area_min_echoes"])
+				var host: Dictionary = GridService.largest_walkable_region(
+					grid_cfg_for_placement["walkable"], flow_ctx.encounter_ctx.terrain.get("bounds", {}))
+				enemy_areas = StartAreaRules.object_areas(enemy_areas, host, planned_object,
+					start_plan["party"], start_cfg, 2 if two else 1, int(start_cfg["depth"]))
+				# The rite, the guard count, the hold count and the later arrivals start when
+				# an Echo first stands next to the object (ObjectiveClock).
+				if not flow_ctx.encounter_ctx.objective_params.is_empty():
+					flow_ctx.encounter_ctx.objective_params["walk_gate"] = true
+					flow_ctx.encounter_ctx.objective_params["hold_line"] = true
+					# Enemies of a shrine rite and of PROTECT choose whether to walk past.
+					if flow_ctx.encounter_ctx.resolution_mode != EncounterResolutionModes.RECOVER:
+						_put_enemy_choice(flow_ctx.encounter_ctx.objective_params, position)
+			flow_ctx.encounter_ctx.start_areas = {
+				"party": start_plan["party"], "enemy": enemy_areas, "object": planned_object,
+			}
+
 		# V2-STAGE-004 P3: Surprise fear bump — unscouted encounter approach.
 		# Applied to echo actors only, after they are built and before all_actors assembly.
 		# Guard: approach dict must be non-empty AND situation_was_revealed must be false.
@@ -798,16 +837,13 @@ func setup(t: int) -> void:
 			encounter.pursue_exit = placement.get("exit", {})
 			encounter.terrain = placement.get("terrain", encounter.terrain)
 
+		# PURSUE and GUIDE_SPIRIT keep their own placement; their areas lie around the actors.
+		if flow_ctx.encounter_ctx.resolution_mode == EncounterResolutionModes.PURSUE \
+				or flow_ctx.encounter_ctx.resolution_mode == EncounterResolutionModes.GUIDE_SPIRIT:
+			_areas_around(echo_actors, enemy_actors, grid_cfg_for_placement)
+
 		if _obj_mode_key == EncounterResolutionModes.ENDURE:
 			_setup_endure(echo_actors.size(), t, growth)
-
-		var _start_distance: int = int(flow_ctx.encounter_ctx.objective_params.get("start_distance", 0))
-		# _obj_mode_key is empty in a shrine fight without the rite.
-		if ProtectLineRules.is_line_mode(_obj_mode_key) and _start_distance > 0:
-			CombatRoundSpawnService.new(flow_ctx, config_service, flow_ctx.logger) \
-				.place_start_enemies(flow_ctx.encounter_ctx, _start_distance)
-		if _obj_mode_key == EncounterResolutionModes.PROTECT:
-			ProtectLineRules.place_line(flow_ctx.encounter_ctx)
 
 		# COMBAT-006: select purifier and initialise cooldown field on the actor.
 		if not shrine_actor.is_empty() and not shrine_cfg.is_empty():
@@ -827,6 +863,8 @@ func setup(t: int) -> void:
 		# and the PURSUE quarry spawn after placement. Reads positions only; draws no RNG.
 		_setup_pace(t)
 
+		_announce_first_arrivals()
+
 		# GRID-003: log combat.actor.spawned — includes placement_seed for determinism audit.
 		if flow_ctx.logger != null:
 			for actor in flow_ctx.encounter_ctx.actors:
@@ -842,6 +880,103 @@ func setup(t: int) -> void:
 					{ "purifier_id": flow_ctx.encounter_ctx.purifier_id,
 					  "shrine_id":   shrine_actor.get("id", "") })
 
+
+
+## params.enemy_choice = the row of data.combat.enemy_choice for this Realm position.
+func _put_enemy_choice(params: Dictionary, position: int) -> void:
+	if flow_ctx.config_service == null:
+		return
+	var cfg: Dictionary = flow_ctx.config_service.get_balance().get("data", {}).get("combat", {}).get("enemy_choice", {})
+	for row: Dictionary in cfg.get("by_position", []):
+		if position <= int(row["max_position"]):
+			params["enemy_choice"] = { "weights": (row["weights"] as Dictionary).duplicate(),
+				"notice_distance": int(cfg["notice_distance"]), "detour_max": int(cfg["detour_max"]) }
+			return
+
+
+## An arrival at the end of round 1 is shown from the start of the fight. EncounterRoundsState
+## copies it to combat_state, which does not exist yet.
+func _announce_first_arrivals() -> void:
+	var ectx: EncounterContext = flow_ctx.encounter_ctx
+	if ectx.start_areas.is_empty():
+		return
+	ectx.combat_state = { "objective_params": ectx.objective_params, "round_counter": 0,
+		"arrival_seq": int(ectx.start_areas.get("used", 0)) }
+	CombatRoundSpawnService.new(flow_ctx, config_service, logger).announce_arrivals(ectx)
+	ectx.start_areas["first_arrivals"] = ectx.combat_state["arrival_cells"]
+	ectx.combat_state = {}
+
+
+## The start edges of both sides (StartAreaRules). A board without room is generated again with the
+## next seed, at most terrain_tries times; then the areas get thinner on the first board, the enemy
+## side first. Returns { party, enemy: [areas], object } and writes the terrain used, or {} when
+## even that fails and the placement of GridService.place_actors stays. PURSUE and GUIDE_SPIRIT: {}.
+## `rite`: a shrine with a rite. Only it, PROTECT and RECOVER plan a cell for the object.
+func _plan_start(echoes: Array, enemies: Array, grid_cfg: Dictionary, place_cfg: Dictionary,
+		cfg: Dictionary, make_terrain: Callable, rite: bool, t: int) -> Dictionary:
+	var ectx: EncounterContext = flow_ctx.encounter_ctx
+	var mode: String = ectx.resolution_mode
+	if mode == EncounterResolutionModes.PURSUE or mode == EncounterResolutionModes.GUIDE_SPIRIT:
+		return {}
+	var first: Dictionary = ectx.terrain
+	var wants_object: bool = rite or mode == EncounterResolutionModes.PROTECT \
+		or mode == EncounterResolutionModes.RECOVER
+	var depth: int = int(cfg["depth"])
+	var full := { "depth_party": depth, "depth_enemy": depth, "gap": int(cfg["front_gap"]) }
+	# [seed suffix, rules]
+	var attempts: Array = [["", full]]
+	for n in range(1, int(cfg["terrain_tries"]) + 1):
+		attempts.append([".try%d" % n, full])
+	attempts.append(["", full.merged({ "depth_enemy": 1 }, true)])
+	attempts.append(["", full.merged({ "depth_enemy": 1, "depth_party": 1 }, true)])
+	attempts.append(["", { "depth_party": 1, "depth_enemy": 1, "gap": 1 }])
+	for i in range(attempts.size()):
+		var suffix: String = attempts[i][0]
+		var rules: Dictionary = attempts[i][1]
+		var terrain: Dictionary = first if suffix.is_empty() else make_terrain.call(suffix)
+		var walkable: Dictionary = StageTerrain.walkable_set(terrain)
+		if walkable.is_empty():
+			continue
+		var region: Dictionary = GridService.largest_walkable_region(walkable, terrain.get("bounds", {}))
+		var plan: Dictionary = StartAreaRules.plan_middle(echoes, region, cfg,
+			int(cfg["endure_max_areas"]), int(rules["depth_enemy"])) \
+			if mode == EncounterResolutionModes.ENDURE \
+			else StartAreaRules.plan_edges(echoes, enemies, region, cfg, place_cfg, rules)
+		if not bool(plan["ok"]):
+			continue
+		var object: Dictionary = {}
+		if wants_object:
+			object = StartAreaRules.object_cell(echoes, enemies, walkable, region,
+				terrain.get("bounds", {}), cfg)
+			if object.is_empty():
+				continue
+		ectx.terrain = terrain
+		grid_cfg["walkable"] = walkable
+		if i > 0 and logger != null:
+			logger.info(t, "combat.start_areas.retry", "Start edges needed another board or thinner areas", {
+				"encounter_id": ectx.encounter_id, "attempt": i, "seed_suffix": suffix,
+				"rules": rules,
+			})
+		return { "party": plan["party"], "enemy": plan["enemy"], "object": object }
+	if logger != null:
+		logger.warn(t, "combat.start_areas.none", "No start edges on this board",
+			{ "encounter_id": ectx.encounter_id })
+	return {}
+
+
+func _areas_around(echoes: Array, enemies: Array, grid_cfg: Dictionary) -> void:
+	var ectx: EncounterContext = flow_ctx.encounter_ctx
+	var walkable: Dictionary = StageTerrain.walkable_set(ectx.terrain)
+	if walkable.is_empty():
+		return
+	var region: Dictionary = GridService.largest_walkable_region(walkable, ectx.terrain.get("bounds", {}))
+	var foes: Array = StartAreaRules.around(enemies, region)
+	ectx.start_areas = {
+		"party": StartAreaRules.around(echoes, region),
+		"enemy": [] if foes.is_empty() else [{ "side": StartAreaRules.EAST, "cells": foes,
+			"post": StartAreaRules.post_cell(foes, StartAreaRules.EAST) }],
+		"object": {},
+	}
 
 
 ## Writes the ENDURE attack size and schedule to objective_params, once, and puts the round 0
@@ -877,7 +1012,7 @@ func _setup_shrine_rite(party: int, t: int, growth: Dictionary, spawn_cfg: Dicti
 		EnemyForceService.plain_units(growth["cfg"], last, float(params["enemy_level"])) if start_has_boss_unit \
 		else _compose_force(growth, last, float(params["enemy_level"]), t)
 	params["strong_base_template"] = str(growth["cfg"]["base_template"])
-	ProtectLineRules.place_line(flow_ctx.encounter_ctx)
+
 
 
 ## The `stage` argument of EnemyForceService for this fight. has_boss and is_boss_fight only in a Realm with
@@ -1162,12 +1297,10 @@ static func resolve_objective_params(
 			params["entity_def_id"]  = str(mode_cfg.get("entity_def_id",  "protect_entity"))
 			params["entity_name"]    = str(mode_cfg.get("entity_name",    "Protected One"))
 			params["entity_max_hp"]  = _p_hp_base + roundi(_p_hp_growth * float(completion_index))
-			params["start_distance"]        = int(mode_cfg.get("start_distance",        0))
 			params["hold_line"]             = bool(mode_cfg.get("hold_line",            false))
 			params["enemies_held_per_echo"] = int(mode_cfg.get("enemies_held_per_echo", 0))
 			params["engage_radius"]         = int(mode_cfg.get("engage_radius",         0))
-			params["line_start_distance"]   = int(mode_cfg.get("line_start_distance",   0))
-			for key: String in ["anchor_starts_at_object", "anchor_guards_object", "chase_carrier", "enemy_strikes_object"]:
+			for key: String in ["anchor_guards_object", "chase_carrier", "enemy_strikes_object"]:
 				params[key] = bool(mode_cfg.get(key, false))
 			# Absent reinforce keys = no arrivals, also with the faster arrivals of the Realm growth.
 			params["reinforce_interval"]  = int(mode_cfg.get("reinforce_interval",  0))
@@ -1190,12 +1323,11 @@ static func resolve_objective_params(
 			for key: String in ["contest_rounds_per_point", "wave_interval", "wave_pct", "wave_max",
 					"last_wave_delay", "last_wave_extra_min", "contested_morale_loss",
 					"drain_per_round", "morale_loss_per_round",
-					"start_distance", "enemies_held_per_echo", "line_start_distance"]:
+					"enemies_held_per_echo"]:
 				params[key] = int(mode_cfg[key])
 			params["wave_group"]              = str(mode_cfg["wave_group"])
 			params["start_keeps_strong_units"] = bool(mode_cfg["start_keeps_strong_units"])
 			params["purify_clears_contest"]   = bool(mode_cfg["purify_clears_contest"])
-			params["anchor_starts_at_object"] = bool(mode_cfg["anchor_starts_at_shrine"])
 			# Rules shared with PROTECT (ProtectLineRules, CombatPressureService).
 			params["hold_line"]            = true
 			params["enemy_strikes_object"] = true
