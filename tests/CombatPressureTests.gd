@@ -680,8 +680,9 @@ static func _t_protect_line_goals() -> Dictionary:
 	var met: Dictionary = Service.build_goals(member, line)
 	if not _has_goal(met, "engage", "breaker") or _has_goal(met, "protect", "protector") or _has_goal(met, "intercept", "blocker"):
 		return _fail("line member near an enemy: %s" % str(met["goals"]))
-	if not _has_goal(Service.build_goals(member, {"hold_line": true, "objective_engage_radius": 0}), "protect", "protector"):
-		return _fail("line member with no enemy in the radius did not screen the object")
+	var far: Dictionary = Service.build_goals(member, {"hold_line": true, "objective_engage_radius": 0})
+	if not _has_goal(far, "engage", "baseline") or _has_goal(far, "protect", "protector"):
+		return _fail("line member with no enemy in the radius did not go to stop it: %s" % str(far["goals"]))
 	# The anchor, low health (no fall back), away from the object: it returns or attacks from a duty cell.
 	var anchor: Dictionary = _context("protect", "party", "holder")
 	_actor_ref(anchor, "echo.mover")["health_ratio"] = 0.1
