@@ -22,7 +22,7 @@ const ReachAuthority = preload("res://core/movement/CombatActivationService.gd")
 ## - actor.guard: only when nearest enemy is within guard_range tiles
 ## - melee_attack: only when nearest enemy is at Chebyshev distance == 1
 ## - actor.move: when nearest enemy exists but is not yet adjacent
-## - protect_ally: only when a same-faction ally has taken any damage
+## - protect_ally: never when data.actor.protect_ally_offered is false; otherwise only when a same-faction ally has taken any damage
 ##
 ## guard_range, threat_threshold and situational_muls are data.actor config values
 ## resolved by the caller (BehaviorArbiter._cfg_get()); this class holds no
@@ -124,7 +124,7 @@ static func generate_candidates(
 
 	# protect_ally — only when a same-faction ally has taken any damage (current_hp < max_hp).
 	var threatened: Dictionary = ActorService.get_threatened_ally(actor, all_actors, threat_threshold)
-	if not threatened.is_empty():
+	if bool(skill_weight_cfg.get("protect_ally_offered", true)) and not threatened.is_empty():
 		var ally_id: String = str(threatened.get("id", ""))
 		candidates.append({
 			"action_type":       "protect_ally",
@@ -137,7 +137,8 @@ static func generate_candidates(
 	if actor_type == "echo" \
 			and (expression_band == "forming" or expression_band == "grounded" or expression_band == "whole"):
 		var retreat_threshold: Variant = calling_behavior.get("retreat_threshold", null)
-		if retreat_threshold != null and calling_origin != "aduro":
+		# No retreat during a last stand.
+		if retreat_threshold != null and calling_origin != "aduro" and not bool(context.get("last_stand", false)):
 			var hp_r: float = ActorService.health_ratio(actor)
 			# threat_read — a Whole leader in range reads the threat for its allies, so
 			# they hold on longer before retreat enters the pool.
@@ -410,9 +411,7 @@ static func append_legacy_purifier_candidate(
 	movement_context: Dictionary,
 	profile: Dictionary
 ) -> void:
-	if not context.get("is_purifier", false) \
-			or not context.get("shrine_alive", false) \
-			or int(actor.get("purify_cooldown", 0)) != 0:
+	if not ShrineService.purify_ready(context, actor):
 		return
 	var my_pos: Dictionary = actor.get("grid_pos", {}) as Dictionary
 	for actor_value: Variant in all_actors:

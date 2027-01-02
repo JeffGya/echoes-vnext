@@ -43,6 +43,7 @@ static func make(
 		"status":               STATUS_ACTIVE,
 		"run_index":            run_index,
 		"run_count":            run_count,
+		"difficulty_position":  -1,  # Set by RealmService.get_or_create. Not in REQUIRED_FIELDS: old saves lack it.
 		"stages":                    [],  # Populated by RealmService via RealmGenerator after make()
 		"realm_recovery_segments":   [],  # V2-WEAVE-001: Array[{stage_index, quality_tier}]
 	}

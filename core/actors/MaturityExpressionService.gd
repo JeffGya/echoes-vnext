@@ -93,7 +93,7 @@ static func get_expression_band_for_echo(echo: Dictionary, band_by_standing: Dic
 # the way BehaviorArbiter._score() does for its own (different) purpose.
 #
 # actor: the combat actor dict (EchoActor.from_echo() / EnemyActor.from_definition()
-#   shape). Reads: rank, storyweight (falls back to xp_total), vector_scores,
+#   shape). Reads: rank, level, actor_type, vector_scores,
 #   calling, calling_origin, archetype_birth, traits, morale, fear, fear_base.
 #
 # ctx_inputs: small pure dict the caller assembles from context it already holds:
@@ -106,8 +106,8 @@ static func get_expression_band_for_echo(echo: Dictionary, band_by_standing: Dic
 #                                        the caller from data.calling.definitions.<id>.family
 #     "instability":      float,      — reserved seam; no instability/distortion system
 #                                        exists yet. Defaults to 0.0 if absent.
-#     "level_thresholds": Array,      — data.progression.level_thresholds, for
-#                                        storyweight_maturity normalisation
+#     "level_thresholds": Array,      — data.progression.level_thresholds; its size is
+#                                        the number of Steps in one Standing
 #     "band_lean":        Dictionary, — OPTIONAL. data.combat.movement.felt_state.band_lean; without
 #                                        it fear does not lower Judgment.
 #     "fear_base_max":    float,      — OPTIONAL. Canonical source is
@@ -145,9 +145,8 @@ static func derive_expression(actor: Dictionary, ctx_inputs: Dictionary, expr_cf
 	# placeholder values (e.g. "traits": []) that don't match the real
 	# EchoActor/EnemyActor shape. Matches the defensive style already used
 	# by VectorService/BondService for the same reason.
-	var storyweight: int = int(actor.get("storyweight", actor.get("xp_total", 0)))
-	var level_thresholds: Array = _as_array(ctx_inputs.get("level_thresholds", []))
-	var storyweight_maturity := _storyweight_maturity(storyweight, level_thresholds)
+	var steps: int = maxi(1, _as_array(ctx_inputs.get("level_thresholds", [])).size())
+	var storyweight_maturity := _progress(actor, steps, max_rank)
 
 	var vector_scores: Dictionary = _as_dict(actor.get("vector_scores", {}))
 	var identity_coherence := _identity_coherence(vector_scores)
@@ -336,15 +335,14 @@ static func _as_array(v: Variant) -> Array:
 	return v if v is Array else []
 
 
-# Normalises storyweight against data.progression.level_thresholds (last entry = ceiling).
-# Returns 0.0 if thresholds are empty or the ceiling is non-positive (no config to normalise against).
-static func _storyweight_maturity(storyweight: int, level_thresholds: Array) -> float:
-	if level_thresholds.is_empty():
+## How far an Echo is along its way: (Standing - 1 + Steps done / steps) / (max Standing - 1), so it
+## never falls at a new Standing. 0.0 for an enemy.
+static func _progress(actor: Dictionary, steps: int, max_rank: int) -> float:
+	if str(actor.get("actor_type", "")) == "enemy":
 		return 0.0
-	var ceiling: float = float(level_thresholds[level_thresholds.size() - 1])
-	if ceiling <= 0.0:
-		return 0.0
-	return clampf(float(storyweight) / ceiling, 0.0, 1.0)
+	var done: float = float(maxi(0, int(actor.get("rank", 1)) - 1)) \
+		+ float(clampi(int(actor.get("level", 1)) - 1, 0, steps - 1)) / float(steps)
+	return clampf(done / float(maxi(1, max_rank - 1)), 0.0, 1.0)
 
 
 # Balance across all three traits (courage/wisdom/faith), not faith alone.

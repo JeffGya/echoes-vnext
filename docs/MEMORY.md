@@ -115,7 +115,7 @@ Four project-specific skills are installed. Use them proactively — they are au
 | ProtectCustodyService (V2-COMBAT-002 S4) | `core/movement/ProtectCustodyService.gd` | Dormant PROTECT custody mechanics over an **immutable** `custody_state`. Pickup **IS** the activation's single primary action (`protect.totem_pickup`, `pickup_range` 1); totem follows the carrier across voluntary **and** forced steps; −1 carrier capacity burden respecting the capacity-1-requires-`authored_override` invariant; theft transfers only on a successful **ATTACK** (injected roll, strict `<`, **no internal RNG**) and **never** on cell entry (explicit tested no-op); enemy carrier is move/action-restricted and takes double damage via the existing `double_damage_mult`; drop/recovery cell = carrier's current cell. |
 | StagePartyMovementAdapter (V2-COMBAT-002 S5) | `core/movement/StagePartyMovementAdapter.gd` | Dormant STAGE-traversal bridge onto the movement contracts. `build_profile` / `build_goal` / `build_intent` / `build_result` / `select_frontier` / `select_objective_target`. Pure static, no RNG, no `OS` time, zero references to `FlowRuntime`/`FlowContext`/`SaveService`/UI, **zero production callers**. **ONE PARTY TOKEN** (`MOVER_ID = "party.token"`) — no per-Echo seam is exposed, by design. Capacity is the directive `step_budget` (Scout 3 / Seek 6), not the clamp(2,6) combat formula; below 2 it emits an `authored_override` naming `directive.step_budget`. `controlling_state` false. Reachability via `MovementPathService`, so the shared two-solid-corners diagonal rule applies — `StageTerrain.bfs_distance_field` is deliberately NOT used (raw `walkable.has()` ignores that rule). Frontier tie-break carries a **known, pinned bias**: no `heading` is produced anywhere in `core/` today, so the lexicographic `"col,row"` guard is the effective tie-breaker. |
 | StageTerrain shared movement seam | `core/realms/StageTerrain.gd` | Existing irregular terrain authority plus S1 `is_legal_edge` / `legal_neighbors`: stable 8-direction, optional bounds, walkable source+destination, and diagonal blocked only when both orthogonal side cells are solid. Occupancy is not terrain solidity; empty walkable keeps legacy all-walkable behavior. |
-| CombatState | `core/combat/CombatState.gd` | `create()` + `check_end_condition()`. End priority: all_enemies_defeated → shrine_destroyed → all_echoes_dead. |
+| CombatState | `core/combat/CombatState.gd` | `create()` + `check_end_condition()`. End priority: all_enemies_defeated → shrine_destroyed → all_echoes_dead. RECOVER and PROTECT turn the first rule off (`all_enemies_defeated_wins`); per-mode rules: CONVENTIONS.md. |
 | CombatService | `core/combat/CombatService.gd` | `resolve_action(type, attacker, defender, round, melee_cfg)` → result dict. Melee: guard doubles eff_def, minimum 1 damage. |
 | ShrineService | `core/combat/ShrineService.gd` | `select_purifier()`, `apply_drain()`, `apply_purify_stack()`. |
 | RetreatService | `core/combat/RetreatService.gd` | `can_attempt()` (speed gate), `get_chance_tier()` (agi tiers), `roll_retreat()` (seeded RNG). |
@@ -143,7 +143,7 @@ Four project-specific skills are installed. Use them proactively — they are au
 | SanctumScreen | `ui/screens/sanctum/SanctumScreen.gd` | Spatial-first hub. Authored `OverviewFlow` places `TopBand` above `OverviewBody`; title/vow/guidance reflow without primary overview scrolling, while capped side panels leave surplus room to the Sanctum field. |
 | StageExploreScreen | `ui/screens/venture/StageExploreScreen.gd` + `.tscn` | Shared stage preview/explore screen. Preview refits briefing + map; explore uses a capped Living Tree HUD and same-row directive badge, bottom controls above the EchoBar exclusion, and preserves world focus/zoom across live resize. |
 | CombatBoardScreen | `ui/screens/combat/CombatBoardScreen.gd` | Responsive isometric board. Capped objective/initiative/control panels leave wide-layout surplus to the battlefield; prebattle is requested through ModalHost. |
-| RealmModel | `core/realms/RealmModel.gd` | Pure data factory. Fields: id/name/virtue/description/seed/stage_count/current_stage_index/is_completed/status/run_index/run_count/stages. |
+| RealmModel | `core/realms/RealmModel.gd` | Pure data factory. Fields: id/name/virtue/description/seed/stage_count/current_stage_index/is_completed/status/run_index/run_count/difficulty_position/stages. |
 | RealmService | `core/realms/RealmService.gd` | `get_or_create()`, `get_active()`, `compute_runtime_locks()`, `advance_stage()→Dict`. |
 | ObjectiveModel | `core/realms/ObjectiveModel.gd` | Pure data factory. `make(index, type, seed, params={}, completed=false, required=true)`. **V2-STAGE-002:** 7 VALID_TYPES: combat/shrine/boss/recover/protect/endure/pursue. `completed`+`required` track stage completion gate. `params` is extension point for V2-STAGE-004. |
 | SituationModel | `core/realms/SituationModel.gd` | Pure data factory. `make(id, type, col, row, seed, is_objective, objective_index=-1)`. **V2-STAGE-002:** `objective_index` binds situation to `stage.objectives[idx]`. -1 = non-objective. V2-STAGE-003 `role` field deferred (comment stub). |
@@ -301,7 +301,7 @@ was refuted with evidence and nothing changed.
   tied maximum — every `archetype_init` entry has a unique maximum of 60.0, and `accumulate` adds +1
   twice to the starter Echo only. Changing it would have moved initiative order to fix nothing.
 
-**The exemption list is a patch over a missing progress signal.** ENDURE (clock 5) and PURSUE
+**The exemption list is a patch over a missing progress signal.** ENDURE (clock = total rounds, 12) and PURSUE
 (clock 12) are also invisible to the detector and safe only by margin against the limit of 15. Raise
 PURSUE's `window_turns_max` to 16 and false forced retreats appear with no code change and **no
 failing test**. Filed to V2-COMBAT-003.5 with the real fix named: replace the list with a genuine
@@ -325,7 +325,8 @@ the ten styles deterministically per purpose; `BehaviorArbiter`'s `DecisionTrace
 `movement_style`. Fixed the two board-variety defects V2-COMBAT-003 filed forward: `encounter_id`
 now names one encounter, not one stage (two fights in the same stage get different boards and
 spawn cells); `data.combat.board` range raised 12..22 → 18..28 (measured: 18x18 gives Courage
-81 islands per 50 boards, up from 0 at 12x12).
+81 islands per 50 boards, up from 0 at 12x12). Replaced on 2026-12-26 by `side_by_position` 13 to 28 with map rules that
+keep the islands on small boards (`CombatBoardRules`).
 
 **Phase 5 — `resist_fear` wired everywhere, 6 mechanical fixes.** The trait had a working
 reduction gate but none of its 14 real call sites ever passed the arguments that gate needs — it

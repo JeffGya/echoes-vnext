@@ -94,6 +94,13 @@ static func compute_all_options(echo: Dictionary, calling_cfg: Dictionary) -> Ar
 
 
 ## Returns true when the echo has reached the calling milestone but hasn't chosen yet.
+## The confirmed Calling; the origin Calling only when there is none. `data` = echo or actor dict.
+static func effective_calling(data: Dictionary) -> String:
+	var confirmed := str(data.get("calling", ""))
+	return confirmed if not confirmed.is_empty() and confirmed != "uncalled" \
+		else str(data.get("calling_origin", "uncalled"))
+
+
 static func is_calling_pending(echo: Dictionary) -> bool:
 	return bool(echo.get("calling_eligible", false)) and str(echo.get("calling", "")).is_empty()
 

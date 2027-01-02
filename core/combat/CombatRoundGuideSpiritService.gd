@@ -78,7 +78,7 @@
 # No dispatch is added or removed (the retreat roll's seed path embeds the sim tick), and the
 # round-counter increment stays in _end_round, untouched.
 #
-# ORDERING IS LOAD-BEARING and unchanged: emotion tick -> RECOVER -> ENDURE -> GUIDE_SPIRIT ->
+# ORDERING IS LOAD-BEARING: emotion tick -> RECOVER -> reinforcement -> ENDURE -> GUIDE_SPIRIT ->
 # PROTECT theft. Inside the phase, the protect-hold counter still runs AFTER skittish movement
 # so proximity reflects end-of-round positions, as its own comment requires.
 #
@@ -313,6 +313,9 @@ func apply_guide_spirit_round(
 								"reason": "unreachable",
 								"goal_id": str(_gs_result.get("goal_id", "")),
 							})
+				elif _gs_should_move:
+					_apply_joined_escort_yield(ectx, _gs_spirit, _gs_dest, round, t)
+					_gs_spirit_pos = _gs_spirit.get("grid_pos", {})
 				# D92: the escort win belongs to the party, never to the spirit itself. A joined
 				# spirit has faction "echo" + is_spirit true, so without these two guards a spirit
 				# standing on the destination delivers itself — even with every real echo dead,
@@ -453,6 +456,31 @@ static func _escort_yield_ids(ectx: EncounterContext) -> Array:
 		ids.append(str(actor.get("id", "")))
 	ids.sort()
 	return ids
+
+
+## The id of the yield Echo that stands on cell, or "".
+static func destination_holder(ectx: EncounterContext, cell: Dictionary) -> String:
+	for id in _escort_yield_ids(ectx):
+		var pos: Dictionary = EncounterContext.find_actor_by_id(ectx.actors, id).get("grid_pos", {})
+		if int(pos.get("col", -1)) == int(cell.get("col", -2)) and int(pos.get("row", -1)) == int(cell.get("row", -2)):
+			return id
+	return ""
+
+
+## Decision #59 for a joined spirit: when its one remaining step is the destination and a yield
+## Echo stands there, they trade places.
+func _apply_joined_escort_yield(
+		ectx: EncounterContext,
+		spirit: Dictionary,
+		destination: Dictionary,
+		round: int,
+		t: int) -> void:
+	var yielder_id: String = destination_holder(ectx, destination)
+	var from_cell: Dictionary = (spirit.get("grid_pos", {}) as Dictionary).duplicate(true)
+	if yielder_id.is_empty() or not GridService.is_adjacent(from_cell, destination):
+		return
+	GridService.assign_grid_pos(spirit, int(destination["col"]), int(destination["row"]))
+	_apply_escort_yield(ectx, spirit, yielder_id, { "origin": from_cell }, round, t)
 
 
 ## Completes the trade GuideSpiritActivationService resolved: the yielding Echo takes the

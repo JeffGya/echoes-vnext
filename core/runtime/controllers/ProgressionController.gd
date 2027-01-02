@@ -226,12 +226,17 @@ func handle_calling_confirm(action: Dictionary, t: int) -> FlowActionOutcome:
 
 	# Read calling_cfg from balance.json.
 	var calling_cfg_v: Variant = {}
+	var birth_stats_cfg: Dictionary = {}
 	var band_by_standing: Dictionary = {}
 	if config_service != null:
 		var bal: Dictionary = config_service.get_balance()
 		calling_cfg_v = bal.get("data", {}).get("calling", {})
+		birth_stats_cfg = bal.get("data", {}).get("summoning", {}).get("birth_stats", {})
 		band_by_standing = ConfigService.get_maturity_expression_band_by_standing(config_service)
 	var calling_cfg: Dictionary = calling_cfg_v if calling_cfg_v is Dictionary else {}
+
+	# confirm_calling() erases the options, so the chosen tier is read from this copy.
+	var options: Array = (echo_ref.get("calling_options", []) as Array).duplicate()
 
 	# Confirm the calling — mutates echo_ref in place.
 	var confirmed: String = CallingService.confirm_calling(echo_ref, chosen_calling_id, calling_cfg, logger, t,
@@ -242,6 +247,14 @@ func handle_calling_confirm(action: Dictionary, t: int) -> FlowActionOutcome:
 			"chosen_calling_id": chosen_calling_id,
 		})
 		return FlowActionOutcome.handled_outcome()
+
+	# The Calling gives the growth a direction from this moment on.
+	var fit: String = ""
+	for opt_v: Variant in options:
+		if opt_v is Dictionary and str((opt_v as Dictionary).get("calling_id", "")) == confirmed:
+			fit = str((opt_v as Dictionary).get("compatibility", ""))
+	ProgressionService.apply_calling_choice(echo_ref, fit,
+		birth_stats_cfg)
 
 	# Persist.
 	flow_ctx.request_save("progression.calling.confirm")

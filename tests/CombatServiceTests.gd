@@ -21,6 +21,9 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("combat/resolve_melee_kills",       Callable(CombatServiceTests, "_t_resolve_melee_kills"))
 	runner.register_test("combat/resolve_guard_reduces_dmg", Callable(CombatServiceTests, "_t_resolve_guard_reduces_dmg"))
 	runner.register_test("combat/resolve_refuse",            Callable(CombatServiceTests, "_t_resolve_refuse"))
+	runner.register_test("combat/damage_table", Callable(CombatServiceTests, "_t_damage_table"))
+	runner.register_test("combat/guard_holds_until_own_turn", Callable(CombatServiceTests, "_t_guard_holds_until_own_turn"))
+	runner.register_test("combat/guard_table", Callable(CombatServiceTests, "_t_guard_table"))
 	runner.register_test("combat/melee_share_by_morale_and_fear", Callable(CombatServiceTests, "_t_melee_share_by_morale_and_fear"))
 	runner.register_test("combat/minimum_damage_after_multiplier", Callable(CombatServiceTests, "_t_minimum_damage_after_multiplier"))
 	# V2-STAGE-004 Distinctiveness §4-H: carrier double-damage.
@@ -61,7 +64,7 @@ static func _make_defender(def: int, hp: int, guard_state: bool = false) -> Dict
 # -------------------------
 
 # Test 1: resolve_melee_base
-# atk=10, def=5, morale=50 (neutral), fear=0 → effective_def=5, base=5, multiplier 1.0 → damage=5.
+# atk=10, def=5, morale=50 (neutral), fear=0 → 10 x 25/30 = 8.3, multiplier 1.0 → damage=8.
 static func _t_resolve_melee_base() -> Dictionary:
 	var attacker := _make_attacker(10)
 	var defender := _make_defender(5, 20)
@@ -70,12 +73,12 @@ static func _t_resolve_melee_base() -> Dictionary:
 
 	if str(result.get("action_type", "")) != "melee_attack":
 		return { "ok": false, "error": "Expected action_type='melee_attack', got: %s" % result.get("action_type") }
-	if int(result.get("damage", -1)) != 5:
-		return { "ok": false, "error": "Expected damage=5, got: %d" % int(result.get("damage", -1)) }
-	if int(result.get("defender_hp_after", -1)) != 15:
-		return { "ok": false, "error": "Expected defender_hp_after=15, got: %d" % int(result.get("defender_hp_after", -1)) }
-	if int(defender["current_hp"]) != 15:
-		return { "ok": false, "error": "Defender dict not mutated: expected current_hp=15, got: %d" % int(defender["current_hp"]) }
+	if int(result.get("damage", -1)) != 8:
+		return { "ok": false, "error": "Expected damage=8, got: %d" % int(result.get("damage", -1)) }
+	if int(result.get("defender_hp_after", -1)) != 12:
+		return { "ok": false, "error": "Expected defender_hp_after=12, got: %d" % int(result.get("defender_hp_after", -1)) }
+	if int(defender["current_hp"]) != 12:
+		return { "ok": false, "error": "Defender dict not mutated: expected current_hp=12, got: %d" % int(defender["current_hp"]) }
 	# Non-lethal hit must carry is_kill=false (key present, not just absent).
 	if not result.has("is_kill"):
 		return { "ok": false, "error": "Result missing is_kill key on non-lethal hit" }
@@ -86,9 +89,9 @@ static func _t_resolve_melee_base() -> Dictionary:
 
 
 # Test 2: resolve_melee_clamped
-# atk=3, def=10 → base = 0: the hit is glancing and deals the minimum of 1.
+# atk=0 → base = 0: the hit is glancing and deals the minimum of 1.
 static func _t_resolve_melee_clamped() -> Dictionary:
-	var attacker := _make_attacker(3)
+	var attacker := _make_attacker(0)
 	var defender := _make_defender(10, 20)
 
 	var result: Dictionary = CombatService.resolve_action("melee_attack", attacker, defender, 1)
@@ -96,7 +99,7 @@ static func _t_resolve_melee_clamped() -> Dictionary:
 	if int(result.get("damage", -1)) != 1:
 		return { "ok": false, "error": "Expected damage=1 (minimum), got: %d" % int(result.get("damage", -1)) }
 	if not bool(result.get("glancing", false)):
-		return { "ok": false, "error": "Expected glancing=true when armour stops everything" }
+		return { "ok": false, "error": "Expected glancing=true without attack" }
 	if int(defender["current_hp"]) != 19:
 		return { "ok": false, "error": "Expected HP 19, got: %d" % int(defender["current_hp"]) }
 
@@ -120,13 +123,13 @@ static func _t_resolve_melee_modifiers() -> Dictionary:
 	var base_dmg:    int = int(r_base.get("damage", -1))
 	var modfear_dmg: int = int(r_modfear.get("damage", -1))
 
-	if base_dmg != 5:
-		return { "ok": false, "error": "Baseline: expected damage=5, got: %d" % base_dmg }
-	if modfear_dmg != 5:
-		return { "ok": false, "error": "With morale=80 + fear=60: expected damage=5 (net 0 delta), got: %d" % modfear_dmg }
+	if base_dmg != 8:
+		return { "ok": false, "error": "Baseline: expected damage=8, got: %d" % base_dmg }
+	if modfear_dmg != 8:
+		return { "ok": false, "error": "With morale=80 + fear=60: expected damage=8 (net 0 delta), got: %d" % modfear_dmg }
 
 	# High morale alone boosts damage: base 20, round(20 * 1.09) = 22.
-	var hi_morale := _make_attacker(25, 80, 0)
+	var hi_morale := _make_attacker(24, 80, 0)
 	var def_hm    := _make_defender(5, 20)
 	var r_hm:    Dictionary = CombatService.resolve_action("melee_attack", hi_morale, def_hm, 1)
 	if int(r_hm.get("damage", -1)) != 22:
@@ -143,6 +146,55 @@ static func _t_melee_share_by_morale_and_fear() -> Dictionary:
 			_make_attacker(20, row[0], row[1]), _make_defender(0, 100), 1)
 		if int(result.get("damage", -1)) != int(row[2]) or bool(result.get("glancing", true)):
 			return { "ok": false, "error": "morale %d fear %d: expected %d, got %s" % [row[0], row[1], row[2], result] }
+	return { "ok": true }
+
+
+# atk x 25 / (25 + def).
+static func _t_damage_table() -> Dictionary:
+	# [atk, def, expected]
+	for row: Array in [[20, 0, 20], [20, 25, 10], [12, 5, 10], [28, 12, 19], [84, 38, 33]]:
+		var result: Dictionary = CombatService.resolve_action("melee_attack",
+			_make_attacker(row[0]), _make_defender(row[1], 100), 1)
+		if int(result.get("damage", -1)) != int(row[2]):
+			return { "ok": false, "error": "atk %d def %d: expected %d, got %s" % [row[0], row[1], row[2], result] }
+	return { "ok": true }
+
+
+# A guarding Echo stops 40% at Standing 1 and 2.5 points more per Standing; an enemy stops 40%.
+static func _t_guard_table() -> Dictionary:
+	# [faction, Standing, damage of a 40-attack blow on defence 0]
+	for row: Array in [["echo", 1, 24], ["echo", 3, 22], ["echo", 6, 19], ["echo", 9, 16],
+			["echo", 12, 16], ["enemy", 1, 24], ["enemy", 9, 24]]:
+		var defender := _make_defender(0, 100, true)
+		defender["faction"] = row[0]
+		defender["rank"] = row[1]
+		var result: Dictionary = CombatService.resolve_action("melee_attack", _make_attacker(40), defender, 1)
+		if int(result.get("damage", -1)) != int(row[2]):
+			return { "ok": false, "error": "%s Standing %d: expected %d, got %s" % [row[0], row[1], row[2], result] }
+	return { "ok": true }
+
+
+# A guard outlasts the round and ends at the guard's own next turn. Driven through FlowRuntime.
+static func _t_guard_holds_until_own_turn() -> Dictionary:
+	var env: Dictionary = CombatRoundtripIntegrationTests._setup("guard_hold", true)
+	if env.is_empty():
+		return { "ok": false, "error": "no fight" }
+	var runtime: FlowRuntime = env["runtime"]
+	var ectx: EncounterContext = env["ectx"]
+	runtime.dispatch({ "type": "combat.init" })
+	for actor: Dictionary in ectx.actors:
+		actor["guard_state"] = true
+	# confirm_round starts the round and resolves the first turn.
+	runtime.dispatch({ "type": "combat.confirm_round" })
+	if ectx.last_round_results.is_empty():
+		return { "ok": false, "error": "no turn resolved" }
+	var index: int = int(ectx.combat_state.get("active_initiative_index", -1))
+	var first_id: String = str((ectx.combat_state.get("initiative_order", [])[index] as Dictionary).get("id", ""))
+	var guarded_again: bool = str(ectx.last_round_results.back().get("action_type", "")) == "actor.guard"
+	for actor: Dictionary in ectx.actors:
+		var want: bool = guarded_again if str(actor.get("id", "")) == first_id else true
+		if bool(actor.get("guard_state", false)) != want:
+			return { "ok": false, "error": "%s: guard_state %s, expected %s" % [actor.get("id"), actor.get("guard_state"), want] }
 	return { "ok": true }
 
 
@@ -179,7 +231,7 @@ static func _t_resolve_melee_kills() -> Dictionary:
 
 
 # Test 5: resolve_guard_reduces_dmg
-# Guarding defender (guard_state=true) has effective_def doubled → takes less damage vs same attacker unguarded.
+# A guarding enemy stops 40%: 8.3 x 0.6 = 5, against 8 without a guard.
 static func _t_resolve_guard_reduces_dmg() -> Dictionary:
 	var attacker_a := _make_attacker(10)
 	var attacker_b := _make_attacker(10)
@@ -192,16 +244,10 @@ static func _t_resolve_guard_reduces_dmg() -> Dictionary:
 	var dmg_unguarded: int = int(r_unguarded.get("damage", -1))
 	var dmg_guarded:   int = int(r_guarded.get("damage", -1))
 
-	# Unguarded: eff_def=5, base=5, damage=5.
-	if dmg_unguarded != 5:
-		return { "ok": false, "error": "Unguarded: expected damage=5, got: %d" % dmg_unguarded }
-
-	# Guarded: eff_def=5*2=10, base=max(0,10-10)=0, glancing, minimum damage 1.
-	if dmg_guarded != 1 or not bool(r_guarded.get("glancing", false)):
-		return { "ok": false, "error": "Guarded: expected a glancing 1, got: %d" % dmg_guarded }
-
-	if dmg_guarded >= dmg_unguarded:
-		return { "ok": false, "error": "Guarded should take less damage than unguarded" }
+	if dmg_unguarded != 8:
+		return { "ok": false, "error": "Unguarded: expected damage=8, got: %d" % dmg_unguarded }
+	if dmg_guarded != 5:
+		return { "ok": false, "error": "Guarded: expected damage=5, got: %d" % dmg_guarded }
 
 	return { "ok": true }
 
@@ -227,7 +273,7 @@ static func _t_carrier_double_damage_applies() -> Dictionary:
 
 # Test 8: carrier_double_damage_default_mult
 # Attacker with _carrier_double_damage==true and NO explicit _double_damage_mult uses 2.0.
-# atk=6, def=1, morale=50, fear=0 → base=5; with 2.0 mult: damage=10.
+# atk=6, def=1, morale=50, fear=0 → 6 x 25/26 = 5.8, rounded 6; with 2.0 mult: damage=12.
 static func _t_carrier_double_damage_default_mult() -> Dictionary:
 	var attacker := _make_attacker(6)
 	attacker["_carrier_double_damage"] = true
@@ -236,8 +282,8 @@ static func _t_carrier_double_damage_default_mult() -> Dictionary:
 
 	var result: Dictionary = CombatService.resolve_action("melee_attack", attacker, defender, 1)
 
-	if int(result.get("damage", -1)) != 10:
-		return { "ok": false, "error": "Expected damage=10 (base 5 × 2.0 default), got: %d" % int(result.get("damage", -1)) }
+	if int(result.get("damage", -1)) != 12:
+		return { "ok": false, "error": "Expected damage=12 (base 6 × 2.0 default), got: %d" % int(result.get("damage", -1)) }
 	return { "ok": true }
 
 

@@ -20,7 +20,7 @@
 #   4.  seam/nonobjective_charge_failed_sets_hostile_flag   (integration)
 #   5.  seam/objective_charge_failed_does_not_set_hostile_flag (integration, control)
 #   6.  seam/charge_pressure_bumps_protect_duration_and_clears_flag (integration)
-#   7.  seam/charge_pressure_bumps_endure_wave_size_and_clears_flag (integration)
+#   7.  seam/charge_pressure_bumps_endure_attack_size_and_clears_flag (integration)
 #   8.  seam/companion_invite_created_on_successful_roll       (instance-method unit)
 #   9.  seam/companion_invite_same_encounter_second_call_does_not_reroll (instance-method unit)
 #   10. seam/companion_invite_dead_ally_gate_no_invite         (instance-method unit)
@@ -88,6 +88,10 @@ static func register(runner: CoreTestRunner) -> void:
 		Callable(Stage004SeamTests, "_t_ally_injection_adds_actor_and_marks_consumed"))
 	runner.register_test("seam/ally_injection_places_on_walkable_unoccupied_cell",
 		Callable(Stage004SeamTests, "_t_ally_injection_places_on_walkable_unoccupied_cell"))
+	runner.register_test("seam/endure_setup_attack_replaces_start_enemies",
+		Callable(Stage004SeamTests, "_t_endure_setup_attack_replaces_start_enemies"))
+	runner.register_test("seam/endure_setup_same_seed_same_fight",
+		Callable(Stage004SeamTests, "_t_endure_setup_same_seed_same_fight"))
 	runner.register_test("seam/no_ally_contact_no_ally_actor",
 		Callable(Stage004SeamTests, "_t_no_ally_contact_no_ally_actor"))
 	runner.register_test("seam/claimant_failed_forces_combat_and_sets_markers",
@@ -104,8 +108,8 @@ static func register(runner: CoreTestRunner) -> void:
 		Callable(Stage004SeamTests, "_t_objective_charge_failed_does_not_set_hostile_flag"))
 	runner.register_test("seam/charge_pressure_bumps_protect_duration_and_clears_flag",
 		Callable(Stage004SeamTests, "_t_charge_pressure_bumps_protect_duration_and_clears_flag"))
-	runner.register_test("seam/charge_pressure_bumps_endure_wave_size_and_clears_flag",
-		Callable(Stage004SeamTests, "_t_charge_pressure_bumps_endure_wave_size_and_clears_flag"))
+	runner.register_test("seam/charge_pressure_bumps_endure_attack_size_and_clears_flag",
+		Callable(Stage004SeamTests, "_t_charge_pressure_bumps_endure_attack_size_and_clears_flag"))
 	runner.register_test("seam/companion_invite_created_on_successful_roll",
 		Callable(Stage004SeamTests, "_t_companion_invite_created_on_successful_roll"))
 	runner.register_test("seam/companion_invite_same_encounter_second_call_does_not_reroll",
@@ -332,6 +336,59 @@ static func _t_ally_injection_places_on_walkable_unoccupied_cell() -> Dictionary
 		if int(op.get("col", -2)) == ally_col and int(op.get("row", -2)) == ally_row:
 			return { "ok": false, "error": "Ally grid_pos %s collides with actor '%s'" % [ally_key, str(other.get("id", ""))] }
 
+	return { "ok": true }
+
+
+# ENDURE: a party of 3 gives attacks of 4. The first 2 are the only enemies at the start. A
+# Temporary Ally is not counted.
+static func _t_endure_setup_attack_replaces_start_enemies() -> Dictionary:
+	for with_ally: bool in [false, true]:
+		var env: Dictionary = _boot_env("endure_setup_%s" % str(with_ally))
+		if env.is_empty():
+			return { "ok": false, "error": "setup failed (realm not created)" }
+		var flow_ctx: FlowContext = env["flow_ctx"]
+		var stage: Dictionary = RealmService.selected_stage(flow_ctx)
+		var explore_map: Dictionary = stage.get("explore_map", {})
+		explore_map["ally_contact"] = { "id": "contact.ally.endure", "name": "Test Ally" } if with_ally else {}
+		explore_map["ally_consumed_in_encounter"] = false
+		explore_map["hostile_charge_sit_id"] = ""
+		stage["explore_map"] = explore_map
+		RealmService.write_stage_back(flow_ctx, stage)
+		flow_ctx.dev_combat_objective = EncounterResolutionModes.ENDURE
+		flow_ctx.encounter_ctx = null
+		flow_ctx.encounter_machine = null
+		FlowEncounterState.new().enter(flow_ctx, env["t"])
+
+		var params: Dictionary = flow_ctx.encounter_ctx.objective_params
+		var enemies: Array = []
+		var allies: int = 0
+		for actor in flow_ctx.encounter_ctx.actors:
+			if str(actor.get("faction", "")) == "enemy":
+				enemies.append(str(actor.get("id", "")))
+			elif bool(actor.get("is_ally", false)):
+				allies += 1
+		if allies != int(with_ally):
+			return { "ok": false, "error": "fixture: %d allies with_ally=%s" % [allies, str(with_ally)] }
+		if params.get("attack_size") != 4 or enemies != ["wave_0_0", "wave_0_1"] or params.get("duration_turns") != 12:
+			return { "ok": false, "error": "ally=%s: attack_size %s, start enemies %s, rounds %s" % [
+				str(with_ally), str(params.get("attack_size")), str(enemies), str(params.get("duration_turns"))] }
+	return { "ok": true }
+
+
+static func _t_endure_setup_same_seed_same_fight() -> Dictionary:
+	var runs: Array = []
+	for _i in range(2):
+		var env: Dictionary = FlowFingerprintTests._setup_encounter(EncounterResolutionModes.ENDURE, "endure_same")
+		if env.is_empty():
+			return { "ok": false, "error": "setup failed" }
+		var ectx: EncounterContext = env["ectx"]
+		env["runtime"].dispatch({ "type": "combat.init" })
+		var actors: Array = []
+		for actor in ectx.actors:
+			actors.append("%s@%s" % [actor.get("id", ""), str(actor.get("grid_pos", {}))])
+		runs.append([actors, ectx.combat_state["initiative_order"], ectx.objective_params.get("arrivals", [])])
+	if str(runs[0]) != str(runs[1]) or (runs[0][2] as Array).is_empty():
+		return { "ok": false, "error": "runs differ: %s / %s" % [str(runs[0]), str(runs[1])] }
 	return { "ok": true }
 
 
@@ -672,8 +729,8 @@ static func _t_charge_pressure_bumps_protect_duration_and_clears_flag() -> Dicti
 	return { "ok": true }
 
 
-# Same as above for ENDURE's wave_size (data.combat.charge_pressure.endure_wave_bonus).
-static func _t_charge_pressure_bumps_endure_wave_size_and_clears_flag() -> Dictionary:
+# Same as above for ENDURE's attack size (data.combat.charge_pressure.endure_wave_bonus).
+static func _t_charge_pressure_bumps_endure_attack_size_and_clears_flag() -> Dictionary:
 	var env_base: Dictionary = _boot_env("charge_endure_base")
 	if env_base.is_empty():
 		return { "ok": false, "error": "baseline setup failed (realm not created)" }
@@ -684,9 +741,9 @@ static func _t_charge_pressure_bumps_endure_wave_size_and_clears_flag() -> Dicti
 	flow_ctx_base.encounter_machine = null
 	var enc_base := FlowEncounterState.new()
 	enc_base.enter(flow_ctx_base, t)
-	var baseline_wave_size: int = int(flow_ctx_base.encounter_ctx.objective_params.get("wave_size", -1))
-	if baseline_wave_size < 0:
-		return { "ok": false, "error": "baseline ENDURE objective_params.wave_size missing" }
+	var baseline_attack_size: int = int(flow_ctx_base.encounter_ctx.objective_params.get("attack_size", -1))
+	if baseline_attack_size < 0:
+		return { "ok": false, "error": "baseline ENDURE objective_params.attack_size missing" }
 
 	var env_bumped: Dictionary = _boot_env("charge_endure_bumped")
 	if env_bumped.is_empty():
@@ -703,13 +760,13 @@ static func _t_charge_pressure_bumps_endure_wave_size_and_clears_flag() -> Dicti
 	flow_ctx_bumped.encounter_machine = null
 	var enc_bumped := FlowEncounterState.new()
 	enc_bumped.enter(flow_ctx_bumped, t)
-	var bumped_wave_size: int = int(flow_ctx_bumped.encounter_ctx.objective_params.get("wave_size", -1))
+	var bumped_attack_size: int = int(flow_ctx_bumped.encounter_ctx.objective_params.get("attack_size", -1))
 
-	if bumped_wave_size != baseline_wave_size + 1:
+	if bumped_attack_size != baseline_attack_size + 1:
 		return {
 			"ok": false,
-			"error": "Expected ENDURE wave_size bumped by +1 (baseline=%d, bumped=%d)" \
-				% [baseline_wave_size, bumped_wave_size]
+			"error": "Expected ENDURE attack_size bumped by +1 (baseline=%d, bumped=%d)" \
+				% [baseline_attack_size, bumped_attack_size]
 		}
 	if not bool(flow_ctx_bumped.encounter_ctx.charge_pressure_applied):
 		return { "ok": false, "error": "Expected ectx.charge_pressure_applied=true after ENDURE charge-pressure bump" }

@@ -252,6 +252,7 @@ Story-specific decisions for the pace bonus story. Project-wide decisions stay i
 4. An enemy that a Temporary Ally or joined spirit kills is removed from both sides of the rank: from the kill term and from the rank maximum (`max_possible`). This applies in every mode. So an ally has no effect on the rank (Jeff, option Y).
 The rank maximum kill term is then: (all enemies in COMBAT and PURIFY_SHRINE, or reached enemies in the other five modes) without the enemies that an ally or spirit killed (a set difference, so an enemy is never subtracted twice).
 Rules 1 and 2 apply to the modes that track reached enemies: PROTECT, ENDURE, RECOVER, PURSUE and GUIDE_SPIRIT.
+**Update, 2026-12-26 (shrine rite):** PURIFY_SHRINE with the rite can be won without the death of every enemy. So it tracks reached enemies too, and its par is the rite length. PURIFY_SHRINE without the rite (the opening Realm) keeps the rule above. Source: the approved Shrine build spec.
 **Source:** Jeff, 2026-09-25 ("Pays Ase, not rank"; "Ally is not party, it should not count"; "An ally kill should not count in the rank. It should pay Ase."; option Y)
 **Date:** 2026-09-25
 

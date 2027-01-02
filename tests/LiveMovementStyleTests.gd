@@ -15,15 +15,22 @@ class_name LiveMovementStyleTests
 extends RefCounted
 
 const LiveMovement = preload("res://core/movement/LiveMovementContextService.gd")
+const WAIT_MODES: Array = [EncounterResolutionModes.COMBAT, EncounterResolutionModes.ENDURE, EncounterResolutionModes.PURSUE]
 const OptionService = preload("res://core/movement/MovementOptionService.gd")
 
 
 static func register(runner: CoreTestRunner) -> void:
+	runner.register_test("live_movement_style/move_up_switch", Callable(LiveMovementStyleTests, "_t_move_up_switch"))
 	runner.register_test("live_movement_style/live_path_publishes_many_route_shapes", _t_many_route_shapes)
 	runner.register_test("live_movement_style/direct_option_spatial_terms_unchanged", _t_direct_option_terms_unchanged)
 	runner.register_test("live_movement_style/distinct_styles_reachable_live", _t_distinct_styles_reachable)
 	runner.register_test("live_movement_style/arbiter_accepts_the_full_live_board", _t_arbiter_accepts_full_board)
 	runner.register_test("live_movement_style/arbiter_option_cap_covers_every_route_shape", _t_option_cap_covers_producer)
+	runner.register_test("live_movement_style/no_way_to_first_enemy_takes_another", _t_no_way_to_first_enemy_takes_another)
+	runner.register_test("live_movement_style/other_enemy_with_a_way_round_a_friend", _t_other_enemy_with_a_way_round_a_friend)
+	runner.register_test("live_movement_style/closed_way_moves_up_and_then_stands", _t_closed_way_moves_up_and_then_stands)
+	runner.register_test("live_movement_style/front_fighter_gives_way_once", _t_front_fighter_gives_way_once)
+	runner.register_test("live_movement_style/attack_now_before_a_far_enemy", _t_attack_now_before_a_far_enemy)
 
 
 # ---------------------------------------------------------------------------
@@ -200,10 +207,139 @@ static func _rich_fixture(vector_scores: Dictionary = {}) -> Dictionary:
 	])
 
 
-static func _build(mover: Dictionary, others: Array) -> Dictionary:
+## enemy.a is on an island, so nobody can reach it. By id it is the first enemy. Both sides use the rule.
+static func _t_no_way_to_first_enemy_takes_another() -> Dictionary:
+	for mode: String in WAIT_MODES:
+		for swap: bool in [false, true]:
+			var made := func(id: String, foe: bool, col: int, row: int) -> Dictionary:
+				return BehaviorCharacterizationTests._enemy_actor(id, col, row) if foe != swap \
+					else BehaviorCharacterizationTests._echo_actor(id, col, row)
+			var fixture: Dictionary = _build(made.call("m.mover", false, 2, 0),
+				[made.call("n.a", true, 4, 2), made.call("n.b", true, 9, 0)],
+				["..........", "~~~~~~~~~~", "~~~~..~~~~"], mode)
+			var picked: Array = _targets(fixture)
+			if picked != ["n.b"]:
+				return _fail("%s, enemy side %s: the options lead to %s, expected only n.b" % [mode, swap, picked])
+	return _pass()
+
+
+## The same with a friend on the short way: the mover walks round the friend to the other enemy. The place behind
+## the friend is not enough here, because no cell on the short way is free.
+static func _t_other_enemy_with_a_way_round_a_friend() -> Dictionary:
+	for mode: String in WAIT_MODES:
+		var fixture: Dictionary = _build(BehaviorCharacterizationTests._echo_actor("echo.mover", 3, 0),
+			[BehaviorCharacterizationTests._echo_actor("echo.friend", 4, 0),
+			BehaviorCharacterizationTests._enemy_actor("enemy.a", 5, 4),
+			BehaviorCharacterizationTests._enemy_actor("enemy.b", 9, 0)],
+			["..........", "~~~.~~~.~~", "~~~.....~~", "~~~~~~~~~~", "~~~~~..~~~"], mode)
+		if _targets(fixture) != ["enemy.b"]:
+			return _fail("%s: no way round the friend to enemy.b: %s" % [mode, _targets(fixture)])
+	return _pass()
+
+
+## A passage of one cell: the friend at col 6 fights the enemy at col 7. The mover goes up to col 5 and then
+## stands: no step back, no step to the side cell at col 3.
+static func _t_closed_way_moves_up_and_then_stands() -> Dictionary:
+	for mode: String in WAIT_MODES:
+		var col: int = 0
+		for turn: int in 6:
+			var fixture: Dictionary = _build(BehaviorCharacterizationTests._echo_actor("echo.mover", col, 0),
+				[BehaviorCharacterizationTests._echo_actor("echo.front", 6, 0),
+				BehaviorCharacterizationTests._enemy_actor("enemy.a", 7, 0)], ["........", "~~~.~~~~"], mode)
+			var options: Array = (fixture["prepared"] as Dictionary)["options"]
+			if col == 5:
+				if not options.is_empty():
+					return _fail("%s: the mover behind the front fighter still walks: %s" % [mode, str(options)])
+				break
+			if options.is_empty():
+				return _fail("%s: the mover stays at col %d" % [mode, col])
+			for option: Dictionary in options:
+				if int(option["destination"]["row"]) != 0 or int(option["destination"]["col"]) <= col:
+					return _fail("%s: a step from col %d that is not nearer: %s" % [mode, col, str(option["destination"])])
+			col = int(options[0]["destination"]["col"])
+		if col != 5:
+			return _fail("%s: the mover ended at col %d, expected 5" % [mode, col])
+	return _pass()
+
+
+## The front fighter closes the only way of its friend. It attacks the same enemy from the cell above, so the
+## friend can take its place. When the friend has a way, or there is no friend, it stays.
+static func _t_front_fighter_gives_way_once() -> Dictionary:
+	var rows: Array = ["~~.~~", "....~", "~~~~~"]
+	for mode: String in WAIT_MODES:
+		var front: Dictionary = BehaviorCharacterizationTests._echo_actor("echo.front", 2, 1)
+		var friend: Dictionary = BehaviorCharacterizationTests._echo_actor("echo.friend", 1, 1)
+		var enemy: Dictionary = BehaviorCharacterizationTests._enemy_actor("enemy.a", 3, 1)
+		var closed: Array = _destinations(_build(front, [friend, enemy], rows, mode))
+		if closed != [Vector2i(2, 0)]:
+			return _fail("%s: the front fighter does not give way: %s" % [mode, closed])
+		if not _destinations(_build(front, [enemy], rows, mode)).has(Vector2i(2, 1)):
+			return _fail("%s: a fighter with no friend behind it must be able to stay" % mode)
+		front["grid_pos"] = {"col": 2, "row": 0}
+		if not _destinations(_build(front, [friend, enemy], rows, mode)).has(Vector2i(2, 0)):
+			return _fail("%s: after it gave way, the fighter must be able to stay" % mode)
+	return _pass()
+
+
+## The mover can attack enemy.near in this activation: from its cell (col 3) or after a step (col 4). By id the far
+## enemies come first and fill the places of the mover. No option leads to a far enemy.
+static func _t_attack_now_before_a_far_enemy() -> Dictionary:
+	for mode: String in WAIT_MODES + [EncounterResolutionModes.RECOVER, EncounterResolutionModes.PROTECT]:
+		for near_col: int in [3, 4]:
+			var picked: Array = _targets(_build(BehaviorCharacterizationTests._echo_actor("echo.mover", 2, 2),
+				[BehaviorCharacterizationTests._enemy_actor("enemy.near", near_col, 2),
+				BehaviorCharacterizationTests._enemy_actor("enemy.afar", 9, 2),
+				BehaviorCharacterizationTests._enemy_actor("enemy.bfar", 9, 8)], [], mode))
+			if picked != ["enemy.near"]:
+				return _fail("%s, near enemy at col %d: options lead to %s" % [mode, near_col, picked])
+	return _pass()
+
+
+## Ids of the enemies that the options lead to, sorted.
+static func _targets(fixture: Dictionary) -> Array:
+	var prepared: Dictionary = fixture["prepared"] as Dictionary
+	var ids: Array = []
+	for option: Dictionary in prepared["options"]:
+		for goal: Dictionary in prepared["goals"]:
+			var target: String = str(goal["planned_primary"]["target_id"])
+			if goal["goal_id"] == option["goal_id"] and not ids.has(target):
+				ids.append(target)
+	ids.sort()
+	return ids
+
+
+static func _destinations(fixture: Dictionary) -> Array:
+	var cells: Array = []
+	for option: Dictionary in (fixture["prepared"] as Dictionary)["options"]:
+		var cell := Vector2i(int(option["destination"]["col"]), int(option["destination"]["row"]))
+		if not cells.has(cell):
+			cells.append(cell)
+	cells.sort()
+	return cells
+
+
+## data.actor.move_up: a friend closes the passage, so the Echo gets the walk up behind it.
+static func _t_move_up_switch() -> Dictionary:
+	for on: bool in [true, false]:
+		var bdata: Dictionary = BehaviorCharacterizationTests._real_bdata()
+		if not bool((bdata["actor"] as Dictionary).get("move_up", false)):
+			return {"ok": false, "error": "data/balance.json must switch move_up on"}
+		var mover: Dictionary = BehaviorCharacterizationTests._echo_actor("echo.mover", 0, 0)
+		var friend: Dictionary = BehaviorCharacterizationTests._echo_actor("echo.friend", 4, 0)
+		var enemy: Dictionary = BehaviorCharacterizationTests._enemy_actor("enemy.1", 8, 0)
+		var fixture: Dictionary = _build(mover, [friend, enemy], [".........."], EncounterResolutionModes.COMBAT, on)
+		var walks: Array = ((fixture["prepared"] as Dictionary)["options"] as Array).filter(
+			func(option: Dictionary) -> bool: return str(option["goal_id"]).get_slice(".", 3) == "vanguard")
+		if walks.is_empty() == on:
+			return {"ok": false, "error": "move_up %s: %s" % [on, (fixture["prepared"] as Dictionary)["options"]]}
+	return {"ok": true}
+
+
+## `rows`: the board, "." = ground. Empty = a full board of 10 x 10.
+static func _build(mover: Dictionary, others: Array, rows: Array = [], mode: String = EncounterResolutionModes.COMBAT, move_up: bool = true) -> Dictionary:
 	var ectx := EncounterContext.new()
 	ectx.actors = [mover] + others
-	ectx.resolution_mode = EncounterResolutionModes.COMBAT
+	ectx.resolution_mode = mode
 	ectx.combat_state = {}
 	ectx.purifier_id = ""
 
@@ -213,11 +349,18 @@ static func _build(mover: Dictionary, others: Array) -> Dictionary:
 	var logger := StructuredLogger.new()
 	logger.set_level("off")
 
-	var bdata: Dictionary = BehaviorCharacterizationTests._real_bdata()
+	var bdata: Dictionary = BehaviorCharacterizationTests._real_bdata().duplicate(true)
+	(bdata["actor"] as Dictionary)["move_up"] = move_up
 	var board_cfg: Dictionary = {
 		"board_cols": 10, "board_rows": 10,
 		"walkable": BehaviorCharacterizationTests._full_walkable(10, 10),
 	}
+	if not rows.is_empty():
+		board_cfg = {"board_cols": str(rows[0]).length(), "board_rows": rows.size(), "walkable": {}}
+		for row: int in rows.size():
+			for col: int in str(rows[row]).length():
+				if str(rows[row])[col] == ".":
+					board_cfg["walkable"]["%d,%d" % [col, row]] = true
 	return {
 		"mover": mover,
 		"ectx": ectx,

@@ -464,7 +464,9 @@ static func test_purity_build_does_not_consume_pending_flags() -> Dictionary:
 ## crept back into the builder; an economy or emotion freeze would mean the encounter-cadence
 ## half had wrongly followed it out.
 static func test_purity_build_final_snapshot_pays_rewards() -> Dictionary:
-	var env: Dictionary = FlowFingerprintTests._setup_encounter(EncounterResolutionModes.COMBAT, "purity_probe_combat")
+	# Growth off: with it, this fixture ends as a standoff, which is neither a win nor a paid defeat.
+	var env: Dictionary = FlowFingerprintTests._setup_encounter(
+		EncounterResolutionModes.COMBAT, "purity_probe_combat", "", "", {}, "", true)
 	if env.is_empty():
 		return { "ok": false, "error": "encounter setup failed for COMBAT mode" }
 	var runtime: FlowRuntime = env["runtime"]

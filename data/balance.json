@@ -167,13 +167,10 @@
 				"speed_base": 2.0,
 				"speed_courage_mul": 0.06,
 				"speed_wisdom_mul": 0.04,
-				"_comment_growth": "rank/level bonuses use (rank-1) and (level-1) offsets — 0 at birth, preserving save compat",
-				"hp_per_rank": 10.0,
-				"hp_per_level": 5.0,
-				"atk_per_rank": 2.0,
-				"atk_per_level": 1.0,
-				"def_per_rank": 1.0,
-				"def_per_level": 0.0,
+				"_comment_growth": "max_hp, atk, def = value from the birth traits x ((1 + growth_step_rate)^growth_steps_per_standing x (1 + growth_standing_rate))^(Standing - 1) x (1 + growth_step_rate)^(Step - 1). agi, int, cha, speed add per_rank x (Standing - 1) and per_level x (Step - 1); int counts every Step of every Standing. At birth every growth term is neutral.",
+				"growth_step_rate": 0.03,
+				"growth_standing_rate": 0.07,
+				"growth_steps_per_standing": 4,
 				"agi_per_rank": 1.0,
 				"agi_per_level": 0.0,
 				"int_per_rank": 1.0,
@@ -181,7 +178,24 @@
 				"cha_per_rank": 1.0,
 				"cha_per_level": 0.0,
 				"speed_per_rank": 1.0,
-				"speed_per_level": 0.0
+				"speed_per_level": 0.0,
+				"calling_growth": {
+					"_comment": "Direction of a confirmed Calling. Start points by compatibility tier (preferred = Strong Pull, compatible = Near Fit, ambivalent = Distant, incompatible = Resisted). points_per_step for each Step or new Standing after the choice. Missing start points return at recovery_per_step, also only after the choice. assumed_fit and assumed_choice_standing: for an Echo that has a Calling but no record of its choice. max_hp, atk, def: x (1 + rate)^points. agi, int, cha, speed: + rate x points.",
+					"assumed_fit": "preferred",
+					"assumed_choice_standing": 3,
+					"steps_per_standing": 5,
+					"points_per_step": 0.6666666666666666,
+					"recovery_per_step": 2,
+					"start_points": { "preferred": 20, "compatible": 14, "ambivalent": 8, "incompatible": 0 },
+					"rates": {
+						"okofor": { "max_hp": 0, "atk": -0.006, "def": 0.009, "agi": 0.1, "int": 0, "cha": 0.2, "speed": 0 },
+						"aduro": { "max_hp": -0.006, "atk": 0.0105, "def": -0.0105, "agi": 0.1, "int": 0, "cha": 0, "speed": 0.2 },
+						"sum_okwanfo": { "max_hp": -0.0015, "atk": 0.0045, "def": -0.0075, "agi": 0.3, "int": 0, "cha": 0, "speed": 0 },
+						"kra_soro": { "max_hp": -0.0045, "atk": 0.006, "def": -0.003, "agi": 0.2, "int": 0.1, "cha": 0, "speed": 0 },
+						"okomfo": { "max_hp": 0.003, "atk": -0.006, "def": 0.00675, "agi": 0, "int": 0.1, "cha": 0.2, "speed": 0 },
+						"onyamesu": { "max_hp": 0.009, "atk": -0.009, "def": 0.0015, "agi": 0, "int": 0, "cha": 0.3, "speed": 0 }
+					}
+				}
 			}
 		},
 		"sanctum": {
@@ -463,6 +477,7 @@
 				"probe_stop_rate_ceiling": 0.25,
 				"probe_min_eligible_turns": 8
 			},
+			"non_enemy_level_bonus": { "_comment": "Per level above 1, for actors that are not enemies of a fight (ally, spirit, quarry).", "max_hp": 5, "atk": 1, "def": 0 },
 			"enemy_types": {
 				"_comment": "Per-type trait values — fed to DerivedStatService using the same birth_stats formula as echoes. Add new types here; no GDScript changes needed.",
 				"guardian": {
@@ -816,6 +831,20 @@
 			"fear_active_dampen": 0.55,
 			"_comment_afraid_curve_exponent": "PROPOSED DEFAULT. The action layer and style read afraid = afraid(lean)^exponent, then composure softens it once. 1.0 is linear. Allowed 1.0 to 4.0.",
 			"afraid_curve_exponent": 2.5,
+			"walk_before_stand": true,
+			"protect_ally_offered": false,
+			"move_up": true,
+			"guard_reason": {
+				"_comment": "A real Echo with fear below 45 that can strike this turn is offered guard only with a reason: at least `enemies` enemies it can strike from its cell, or health below `health_below`. by_calling reads the chosen Calling, else the birth value; `default` covers the others. A Directive with survival_bias of at least directive_survival_bias raises the health limit by directive_health_add. Remove the block to switch the rule off.",
+				"directive_survival_bias": 0.3,
+				"directive_health_add": 0.15,
+				"default": { "enemies": 3, "health_below": 0.35 },
+				"by_calling": {
+					"okofor": { "enemies": 2, "health_below": 0.5 },
+					"onyamesu": { "enemies": 2, "health_below": 0.6 },
+					"okomfo": { "enemies": 3, "health_below": 0.5 }
+				}
+			},
 			"fear_passive_actions": [
 				"actor.idle",
 				"actor.guard"
@@ -1837,9 +1866,31 @@
 				"growth_per_completion": 1.0,
 				"max_cols": 28.0,
 				"max_rows": 28.0,
+				"_comment_sides": "Fight boards by Realm position (1 to 10 = the player's nth Realm, in any order; position 0 uses the first entry). side_by_position replaces base, growth_per_completion and max above; without it they apply again. Read by CombatBoardRules. Land pieces shrink by side / piece_reference_side below that side, never under piece_min_side; above it they grow by the same ratio to the power piece_growth. Below it the main land also leaves island_strip rows or columns free on a board that asks for islands, and islands have at most small_island_max cells. On a side below min_land_below_side, pieces are added (at most min_land_extra_pieces) until they cover min_land_per_side * side cells. shape_by_virtue: w and h multiply the side of an ordinary board; long boards ignore them.",
+				"side_by_position": [13, 15, 16, 18, 20, 21, 23, 25, 26, 28],
+				"piece_reference_side": 18,
+				"piece_min_side": 4,
+				"island_strip": 3,
+				"small_island_max": 6,
+				"min_land_per_side": 6,
+				"min_land_extra_pieces": 6,
+				"min_land_below_side": 99,
+				"shape_by_virtue": {
+					"courage": { "w": 1.1, "h": 0.9, "piece_growth": 0.5 },
+					"wisdom": { "w": 1.05, "h": 1.05, "piece_growth": 0.0 },
+					"leadership": { "w": 1.0, "h": 1.0, "piece_growth": 0.0 },
+					"acceptance": { "w": 1.05, "h": 0.95, "piece_growth": 0.5 },
+					"humility": { "w": 1.1, "h": 1.1, "piece_growth": 0.5 },
+					"forgiveness": { "w": 1.15, "h": 0.9, "piece_growth": 0.5 },
+					"truth": { "w": 1.1, "h": 0.95, "piece_growth": 1.0 },
+					"generosity": { "w": 1.05, "h": 1.0, "piece_growth": 0.0 },
+					"compassion": { "w": 0.95, "h": 0.95, "piece_growth": 0.5 },
+					"empathy": { "w": 1.0, "h": 1.05, "piece_growth": 0.0 }
+				},
 				"pursue_override": {
-					"_comment": "V2-STAGE-004 P3b: PURSUE mode uses 4x one dimension (randomised wide or tall per encounter seed). long_multiplier applied to cols or rows.",
-					"long_multiplier": 4.0
+					"_comment": "V2-STAGE-004 P3b: PURSUE mode uses 4x one dimension (randomised wide or tall per encounter seed). long_multiplier applied to cols or rows. min_long_side: with side_by_position, the long side is never shorter than this.",
+					"long_multiplier": 4.0,
+					"min_long_side": 76
 				},
 				"guide_spirit_override": {
 					"_comment": "V2-STAGE-004 P3c: GUIDE_SPIRIT mode uses 5x one dimension (randomised wide or tall per encounter seed). long_multiplier applied to cols or rows.",
@@ -1909,7 +1960,8 @@
 					"collapse_health": 0.5,
 					"fallback_radius": 3,
 					"intercept_lane_inner_band": 2,
-					"intercept_lane_radius": 3
+					"intercept_lane_radius": 3,
+					"objective_engage_radius": 2
 				},
 				"slack": {
 					"_comment": "V2-COMBAT-002 Slice 6 Phase 6A: config seam for StagePartyMovementAdapter's route-slack tuning knob. StagePartyMovementAdapter._slack_envelope READS these keys (they are injected by the caller as the slack_config argument — the adapter never loads config itself). The adapter as a whole is STILL DORMANT: it has no production caller until the slice-6 cutover. normal_slack_limit = max(floor, ceil(nearest_distance * fraction)). MovementOption.gd's inline maxi(2, ceili(dist * 0.25)) is the INVARIANT CONTRACT FLOOR and stays deliberately config-free: config may NARROW the envelope (a smaller floor or fraction), but must NEVER widen it past that contract floor, or the adapter would propose routes the contract itself rejects. Non-numeric values are type-gated to the contract defaults, never cast.",
@@ -1925,8 +1977,10 @@
 			},
 			"_comment": "COMBAT-002: Initiative scoring modifiers. Formula: (speed*3 + agi*2) + arch_mod + calling_mod + trait_mod + vec_mod + nudge. Sort descending. Tiebreak: party list order. Nudge: CampaignSeed.derive_from(placement_seed, actor_id) % 10. All values tunable without code changes.",
 			"stalemate": {
-				"_comment": "PROPOSED DEFAULT. V2-COMBAT-003, generalized in V2-COMBAT-003.5: a fight where nothing moves for no_progress_round_limit consecutive rounds cannot end by any objective check (both sides refuse, guard, or otherwise land no hit). 'Nothing moves' is no damage AND a board state the fight has already been in, per CombatState.get_progress_watch() + record_progress_watch(): every actor position, hit-point total and death flag, the four progress counters, plus each objective's own clock (shrine hit points, spirit-to-destination distance, the ENDURE/PURSUE countdown). No objective is exempt by name; a genuinely advancing fight -- including a party still walking toward a spirit it has not reached -- always produces a state it has not been in before and never reaches the limit. The converse does not hold: a fight producing new board states every round is not guaranteed to be genuinely advancing toward a win condition (e.g. aperiodic movement with no damage, such as a fleeing spirit never repeating a position, can run past the limit undetected) -- a known, accepted trade-off (Jeff, 2026-09-13: acceptable, no hard round cap added), narrower than the defect this signal was built to fix. Measured: the shipped combat_baseline/transition_sequence_guide_spirit fixture needs up to 12 damage-free, counter-free rounds before its escorting echo reaches the spirit and guide_protect_counter starts moving; 8 (and 10) cut it off as a false stalemate. 15 keeps a comfortable margin above that measured 12, while staying far below the round count of a genuine soft-lock (the reported bug ran to round 122-202+ with fear refusal on one side and an unlimited enemy guard on the other, pre-V2-COMBAT-003). At the limit, CombatState.check_end_condition() ends the encounter as a standoff: the party steps back onto the path, it costs one turn and no Ase, and no pack row changes (FlowRuntime._resolve_forced_retreat()). DEPENDENCY: PURIFY_SHRINE relies on shrine.base_drain_per_round staying non-trivial (5.0 today). The drain is what moves that objective forward with no actor acting; tuned toward 0 the shrine fight would stop generating its own progress signal and would then rest on generic actor activity alone.",
+				"_comment": "PROPOSED DEFAULT. V2-COMBAT-003, generalized in V2-COMBAT-003.5: a fight where nothing moves for no_progress_round_limit consecutive rounds cannot end by any objective check (both sides refuse, guard, or otherwise land no hit). 'Nothing moves' is no damage AND a board state the fight has already been in, per CombatState.get_progress_watch() + record_progress_watch(): every actor position, hit-point total and death flag, the four progress counters, plus each objective's own clock (shrine hit points, spirit-to-destination distance, the ENDURE/PURSUE countdown). No objective is exempt by name; a genuinely advancing fight -- including a party still walking toward a spirit it has not reached -- always produces a state it has not been in before and never reaches the limit. The converse does not hold: a fight producing new board states every round is not guaranteed to be genuinely advancing toward a win condition (e.g. aperiodic movement with no damage, such as a fleeing spirit never repeating a position, can run past the limit undetected) -- a known, accepted trade-off (Jeff, 2026-09-13: acceptable, no hard round cap added), narrower than the defect this signal was built to fix. Measured: the shipped combat_baseline/transition_sequence_guide_spirit fixture needs up to 12 damage-free, counter-free rounds before its escorting echo reaches the spirit and guide_protect_counter starts moving; 8 (and 10) cut it off as a false stalemate. 15 keeps a comfortable margin above that measured 12, while staying far below the round count of a genuine soft-lock (the reported bug ran to round 122-202+ with fear refusal on one side and an unlimited enemy guard on the other, pre-V2-COMBAT-003). At the limit, CombatState.check_end_condition() ends the encounter as a standoff: the party steps back onto the path, it costs one turn and no Ase, and no pack row changes (FlowRuntime._resolve_forced_retreat()). DEPENDENCY: PURIFY_SHRINE without the rite relies on shrine.base_drain_per_round staying non-trivial (5.0 today). The drain is what moves that objective forward with no actor acting; tuned toward 0 the shrine fight would stop generating its own progress signal and would then rest on generic actor activity alone. With the rite the drain is 0; the rite count and the countdown to the last wave move that objective.",
 				"no_progress_round_limit": 15,
+				"_last_stand_comment": "last_stand_streak: COMBAT. When no_progress_streak reaches it, both sides go forward (no board fall-back, no low-health or numbers penalty) until damage occurs. 0 or absent = off. ENDURE accepts it too, but its countdown makes each round new, so it cannot start there: an ENDURE fight ends by its own clock.",
+				"last_stand_streak": 3,
 				"_standoff_comment": "PROPOSED DEFAULTS (mid-game-designer tunes). warn_level1_fraction / warn_level2_fraction: the round snapshot's stall_level becomes 1 / 2 when no_progress_streak reaches that fraction of no_progress_round_limit (0.5 -> streak 8, 0.8 -> streak 12 at a limit of 15). A fraction at or below 0 switches that level off. standoff_fear_drop: points of fear removed once, on the FIRST standoff of a fight, from each party Echo that refused during the stall (EmotionService.apply_fear_delta, clamped at 0). The drop applies after the stalled fight's final fear is written to the roster.",
 				"warn_level1_fraction": 0.5,
 				"warn_level2_fraction": 0.8,
@@ -1955,7 +2009,12 @@
 				"morale_drain_per_wave": 5.0
 			},
 			"melee_damage": {
-				"_comment": "Damage = base x (1 + morale_damage_share x morale lean - fear_damage_share x fear/100). min_damage applies after all multipliers.",
+				"_comment": "base = atk x defence_k / (defence_k + def). Damage = base x (1 + morale_damage_share x morale lean - fear_damage_share x fear/100) x (1 - guard share). min_damage applies after all multipliers. Guard share: guard_enemy_share for an enemy; else guard_echo_base_share + guard_echo_share_per_standing x (Standing - 1), at most guard_echo_share_max. A guard holds until the actor's own next turn.",
+				"defence_k": 25.0,
+				"guard_echo_base_share": 0.40,
+				"guard_echo_share_per_standing": 0.025,
+				"guard_echo_share_max": 0.60,
+				"guard_enemy_share": 0.40,
 				"morale_damage_share": 0.15,
 				"fear_damage_share": 0.15,
 				"min_damage": 1
@@ -2088,11 +2147,17 @@
 				"bold_points": 5.0
 			},
 			"objective_modes": {
-				"_comment": "V2-STAGE-004 Phase 3: per-mode combat tuning. Read by FlowEncounterState at encounter start (data.combat.objective_modes[mode]); scaled by realm completion order; a populated ObjectiveModel.params overrides. recover=hold a relic; protect=keep entity alive N rounds; endure=survive N rounds of waves.",
+				"_comment": "V2-STAGE-004 Phase 3: per-mode combat tuning. Read by FlowEncounterState at encounter start (data.combat.objective_modes[mode]); scaled by realm completion order; a populated ObjectiveModel.params overrides. recover=hold a relic; protect=keep entity alive N rounds; endure=attack and survive phases in turn; attack size follows the party.",
 				"recover": {
-					"hold_rounds": 2,
+					"hold_rounds": 5,
 					"hold_rounds_growth_per_completion": 0.5,
-					"hold_rounds_max": 4,
+					"hold_rounds_max": 8,
+					"contest_pauses_hold": true,
+					"contest_rounds_per_point": 2,
+					"all_enemies_defeated_wins": false,
+					"arrival_distance": 6,
+					"arrival_spread_distance": 5,
+					"arrival_spread_penalty": 2,
 					"relic_def_id": "recover_relic",
 					"relic_name": "Severed Relic",
 					"relic_max_hp": 9999,
@@ -2103,18 +2168,36 @@
 					"reinforce_max_total": 4
 				},
 				"protect": {
-					"duration_turns": 4,
+					"duration_turns": 6,
 					"duration_growth_per_completion": 0.5,
-					"duration_max": 8,
+					"duration_max": 9,
 					"entity_def_id": "protect_entity",
 					"entity_name": "The Charge",
-					"entity_max_hp": 70,
+					"entity_max_hp": 110,
 					"entity_hp_growth_per_completion": 10,
-					"directive_intent_weights": { "threat_interception": 1.0, "ally_protection_bias": 0.8 },
+					"directive_intent_weights": { "threat_interception": 0.3, "ally_protection_bias": 0.3 },
+					"all_enemies_defeated_wins": false,
+					"reinforce_interval": 2,
+					"reinforce_size": 1,
+					"reinforce_group": "group.vale_patrol_sm",
+					"reinforce_max_total": 4,
+					"arrival_distance": 6,
+					"arrival_spread_distance": 5,
+					"arrival_spread_penalty": 2,
 					"objective_threatened_radius": 3,
 					"theft_chance": 0.5,
 					"double_damage_mult": 2.0,
 					"protect_guard_radius": 2,
+					"_line_comment": "Hold the line (ProtectLineRules). start_distance: cells from the object to each start enemy. hold_line: one Echo stays at the object, the others go to the enemies. enemies_held_per_echo: an enemy next to an Echo must attack that Echo; each Echo holds this many. engage_radius: replaces combat.movement.pressure.objective_engage_radius in PROTECT. anchor_starts_at_object: the anchor starts next to the object. line_start_distance: the other Echoes start at most this many cells from the object; needs anchor_starts_at_object. anchor_guards_object: the anchor also attacks an enemy that is next to the object only. chase_carrier: Echoes attack the carrier of the stolen object, no cut-off guard. enemy_strikes_object: an enemy next to the object attacks it from its cell. 0, false or absent = that rule is off.",
+					"start_distance": 5,
+					"hold_line": true,
+					"enemies_held_per_echo": 1,
+					"engage_radius": 6,
+					"anchor_starts_at_object": true,
+					"line_start_distance": 5,
+					"anchor_guards_object": true,
+					"chase_carrier": true,
+					"enemy_strikes_object": true,
 					"_custody_comment": "V2-COMBAT-002 Slice 4 (Unit C, DORMANT): totem carry/custody tuning read by ProtectCustodyService (config is INJECTED by the caller; core never reads ConfigService). theft_chance and double_damage_mult above are REUSED unchanged. carry_capacity_penalty is subtracted from the carrier's per-activation MovementProfile capacity and clamps at 1 (a non-structure mover may never reach capacity 0; capacity 1 stamps an authored_override). pickup_range is the max Chebyshev reach from the mover's FINAL cell to the totem for the pickup/recovery primary action.",
 					"carry_capacity_penalty": 1,
 					"pickup_range": 1,
@@ -2123,17 +2206,40 @@
 					"enemy_carrier_action_restricted": true
 				},
 				"endure": {
-					"duration_turns": 5,
-					"duration_growth_per_completion": 0.5,
-					"duration_max": 9,
-					"wave_interval": 2,
-					"wave_size": 2,
-					"wave_size_growth_per_completion": 0.5,
-					"wave_size_max": 4,
+					"attack_count": 3,
+					"attack_rounds": 2,
+					"survive_rounds": 2,
+					"enemies_per_echo": 1.0,
+					"enemies_base": 1.0,
+					"phase_fear_relief": 15,
 					"wave_group": "group.vale_patrol_sm",
-					"wave_size_rising_step": 1
+					"arrival_distance": 6,
+					"arrival_spread_distance": 5,
+					"arrival_spread_penalty": 2
 				},
 				"purify_shrine": {
+					"_rite_comment": "The rite, for Realm positions 1 to 10. rite_enabled false or absent = the old rule: fixed drain, win by kills only. A round with a party Echo next to the shrine adds 1 to the rite; the length is realm_growth.objectives.shrine_rite_*. Contested = at least as many enemies as Echoes next to the shrine: contest_rounds_per_point such rounds add 1, and each Echo loses contested_morale_loss. purify_clears_contest: a purify action makes a contested round count in full. A wave comes at the end of every wave_interval rounds before the rite length: party x wave_pct, 1 to wave_max. The last wave comes last_wave_delay rounds after the rite length, with at least last_wave_extra_min enemies more than a normal wave. start_keeps_strong_units true: the start group has the strong enemies of the Realm, as in every other mode, and the last wave has its own; a last_stage unit (Golem) stands only in the start group. false: the start group is plain and the last wave alone has them. All enemies dead wins only after it. drain_per_round and morale_loss_per_round replace shrine.base_drain_per_round and shrine.morale_drain_per_wave. start_distance, enemies_held_per_echo, line_start_distance and anchor_guards_object: see protect._line_comment. The shrine health is realm_growth.objectives.shrine_hp_by_position.",
+					"rite_enabled": true,
+					"contest_rounds_per_point": 2,
+					"wave_interval": 4,
+					"wave_pct": 50,
+					"wave_max": 3,
+					"wave_group": "group.vale_patrol_sm",
+					"arrival_distance": 6,
+					"arrival_spread_distance": 5,
+					"arrival_spread_penalty": 2,
+					"last_wave_delay": 2,
+					"last_wave_extra_min": 1,
+					"start_keeps_strong_units": true,
+					"start_distance": 5,
+					"enemies_held_per_echo": 1,
+					"anchor_starts_at_shrine": true,
+					"line_start_distance": 5,
+					"anchor_guards_object": true,
+					"contested_morale_loss": 2,
+					"purify_clears_contest": true,
+					"drain_per_round": 0,
+					"morale_loss_per_round": 0,
 					"directive_intent_weights": { "threat_interception": 0.7, "ally_protection_bias": 0.5 }
 				},
 				"pursue": {
@@ -2177,6 +2283,70 @@
 				"_comment": "V2-STAGE-004 Phase 4 (S13): a failed non-objective Charge sets explore_map.hostile_charge_sit_id (FlowRuntime._apply_contact_outcome charge branch). Consumed exactly once by the first PROTECT/ENDURE objective combat fought afterward — moderate bump, then cleared. Parallels the surprise_fear modifier above.",
 				"protect_duration_bonus": 1,
 				"endure_wave_bonus": 1
+			},
+			"enemy_strength": {
+				"_comment": "Strength of every enemy of a fight (EnemyStrengthRules, balance core point 7). G = the Echo growth (summoning.birth_stats) at Standing 1 + (level - 1) / levels_per_standing. Health = health * G. Attack = attack * G * (attack_constant + attack_slope * G) / (attack_constant + attack_slope). Defence = defence + defence_per_level * (level - 1). Speed = speed_base + (level - 1) / levels_per_speed; agility does not grow. Each enemy has 1 - health_spread to 1 + health_spread of its health. types: a special enemy at full form, against a basic one; the other enemies of its group pay for it.",
+				"health": 76.0,
+				"attack": 12.0,
+				"attack_constant": 25.0,
+				"attack_slope": 8.5,
+				"defence": 5.0,
+				"defence_per_level": 0.2,
+				"speed_base": 6.0,
+				"levels_per_standing": 3.0,
+				"levels_per_speed": 3.0,
+				"health_spread": 0.08,
+				"types": {
+					"vale_brute": { "health_mul": 1.10, "attack_mul": 1.60, "defence_add": 1.0, "speed_base": 5.0 },
+					"hollow_golem": { "health_mul": 1.17, "attack_mul": 2.10, "defence_add": 3.0, "speed_base": 4.0 },
+					"ashen_wraith": { "speed_base": 8.0 }
+				}
+			},
+			"realm_growth": {
+				"_comment": "Growth by Realm position (1 to 10 = the player's nth Realm, in any order). Read by RealmGrowthRules and EnemyForceService. Remove the block to switch growth off. Levels (a broken number, 3 = one Standing): 1 + level_per_position * (position - 1), plus level_bonus from level_bonus_position on, plus stage_level_gain * stage share, plus replay. Enemies never follow the party. Budget of a fight, used only to choose the form of a guest: max(min_points, strong_share * enemies * full_type_points). A strong enemy costs form * price; form 0 = base_template, 1 = the full type. kind units = every fight, last_stage = one fight in the last stage, paid in the same fight (enemy_strength). guest = later Realms may borrow the type. party_enemy_ratio: enemies = the player's Echoes in the fight * (base_pct + stage_pct * stage share + position_pct * (position - 1)) percent * the weight of the fight, at most max, rounded half up, at least 1; health and attack of the start group are then multiplied by exact / rounded, factor_min to factor_max; without it the count comes from enemy_spawn_config with count_mid_share and count_late_share. Arrays have one entry per position.",
+				"level_per_position": 1.5,
+				"level_bonus": 0.5,
+				"level_bonus_position": 10,
+				"stage_level_gain": 1.5,
+				"replay_level_max": 0,
+				"count_mid_share": 0.5,
+				"count_late_share": 0.75,
+				"_guide_spirit_growth_comment": "false = a GUIDE_SPIRIT fight keeps the enemy_spawn_config count, its spawn group and level 1, until the new Escort rules are built. true or absent = it gets the growth level, count and force.",
+				"guide_spirit_growth": false,
+				"party_enemy_ratio": { "weights": { "light": 0.5, "normal": 0.75, "hard": 1.0, "last": 1.0 }, "factor_min": 0.75, "factor_max": 1.35, "base_pct": 80, "stage_pct": 25, "position_pct": 3, "max": 7 },
+				"strong_share": [0, 0.10, 0.10, 0.15, 0.25, 0.25, 0.30, 0.30, 0.35, 0.50],
+				"full_type_points": 8,
+				"min_points": 3,
+				"guest_min_form": 0.25,
+				"base_template": "enemy.dust_wanderer",
+				"additions_by_virtue": {
+					"courage": {
+						"kind": "units", "template_id": "enemy.vale_brute", "price": 8, "guest": true,
+						"forms": [[0.4], [0.5], [0.6], [0.75], [0.9], [1], [1, 0.25], [1, 0.5], [1, 0.75], [1, 1]]
+					},
+					"wisdom": {
+						"kind": "last_stage", "template_id": "enemy.hollow_golem", "price": 18, "guest": false,
+						"forms": [[0.4], [0.47], [0.53], [0.6], [0.67], [0.73], [0.8], [0.87], [0.93], [1]]
+					}
+				},
+				"objectives": {
+					"shrine_rite_base": 6,
+					"shrine_rite_max": 11,
+					"shrine_hp_by_position": [200, 210, 220, 230, 240, 295, 350, 410, 465, 520],
+					"recover_hold_base": 6,
+					"recover_hold_max": 8,
+					"protect_guard_base": 7,
+					"protect_guard_max": 9,
+					"protect_hp_base": 100,
+					"protect_hp_step": 16,
+					"reinforce_fast_from_position": 8,
+					"reinforce_fast_interval": 1,
+					"reinforce_fast_max_total": 6,
+					"endure_ratio_base": 0.9,
+					"endure_ratio_step": 0.07,
+					"endure_ratio_stage": 0.2,
+					"endure_relief_base": 15
+				}
 			}
 		},
 		"calling": {

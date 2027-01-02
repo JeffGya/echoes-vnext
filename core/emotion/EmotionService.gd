@@ -213,6 +213,10 @@ static func get_morale_tier(morale_current: int) -> String:
 ##   uncertain — morale ≥ 35 and fear < 45
 ##   hesitant — fallback
 ## Pure — no dict required. Safe to call with any ints.
+## The lowest fear that gives a fear-side status on its own.
+const FIRST_FEAR_STEP := 45
+
+
 static func get_emotional_status(morale: int, fear: int) -> String:
 	if fear >= 85 or morale <= 5:
 		return "hollow"
@@ -222,7 +226,7 @@ static func get_emotional_status(morale: int, fear: int) -> String:
 		return "strained"
 	if fear >= 55 or morale <= 20:
 		return "pressed"
-	if fear >= 45 or morale <= 24:
+	if fear >= FIRST_FEAR_STEP or morale <= 24:
 		return "burdened"
 	if morale >= 70 and fear <= 15:
 		return "radiant"

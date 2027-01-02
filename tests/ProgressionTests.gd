@@ -124,11 +124,11 @@ static func _make_echo_at_max_level(id: String, vector: String = "vanguard") -> 
 ## Minimal birth_stats stub — real values not needed, just valid numbers.
 static func _stub_birth_stats() -> Dictionary:
 	return {
-		"hp_base": 80.0, "hp_per_level": 5.0, "hp_per_rank": 10.0,
+		"hp_base": 80.0,
 		"hp_courage_mul": 0.25, "hp_faith_mul": 0.15, "hp_min": 15.0,
-		"atk_base": 3.0, "atk_per_level": 1.0, "atk_per_rank": 2.0,
+		"atk_base": 3.0,
 		"atk_courage_mul": 0.2, "atk_faith_mul": 0.12,
-		"def_base": 2.5, "def_per_level": 0.0, "def_per_rank": 1.0,
+		"def_base": 2.5,
 		"def_wisdom_mul": 0.08, "def_faith_mul": 0.04,
 		"agi_base": 2.0, "agi_per_level": 0.0, "agi_per_rank": 1.0,
 		"agi_wisdom_mul": 0.08, "agi_courage_mul": 0.08,
@@ -251,7 +251,7 @@ static func _test_level_up_stat_recompute() -> Dictionary:
 		return { "ok": false, "error": "Expected new_step=2, got %d" % int(ev.get("new_step", 0)) }
 
 	var new_stats: Dictionary = save["sanctum"]["roster"][0]["stats"]
-	# At level 2, max_hp should be higher than at level 1 (hp_per_level=5.0)
+	# At level 2, max_hp should be higher than at level 1 (growth)
 	if int(new_stats.get("max_hp", 0)) <= int(old_stats.get("max_hp", 0)):
 		return { "ok": false, "error": "max_hp not recomputed: old=%d new=%d" % [int(old_stats["max_hp"]), int(new_stats.get("max_hp", 0))] }
 	return { "ok": true }
@@ -508,11 +508,11 @@ static func _test_mid_combat_level_up_stats() -> Dictionary:
 	var cfg  := _xp_tuning_cfg()
 	# Put echo just below the level-2 threshold (100 XP).
 	var echo := _make_echo("e1", 90, 1)
-	var actor: Dictionary = _live_actor_from(echo, _stub_birth_stats(), 1)
+	var actor: Dictionary = _live_actor_from(echo, _birth_stats_all_grow(), 1)
 	var old_atk: int = int((actor["stats"] as Dictionary).get("atk", 0))
 
 	# kill_xp=25 → 90+25=115 > 100 → should level up to 2.
-	ProgressionService.apply_mid_combat_kill_xp(echo, actor, cfg, _stub_birth_stats(), 1.0, null, 0)
+	ProgressionService.apply_mid_combat_kill_xp(echo, actor, cfg, _birth_stats_all_grow(), 1.0, null, 0)
 
 	if int(echo.get("level", 0)) != 2:
 		return { "ok": false, "error": "Expected level=2 after level-up, got %d" % int(echo.get("level", 0)) }
@@ -551,9 +551,7 @@ static func _live_actor_from(echo: Dictionary, birth_cfg: Dictionary, level: int
 ## max_hp, atk and int a non-zero per_level term.
 static func _birth_stats_all_grow() -> Dictionary:
 	var cfg := _stub_birth_stats()
-	cfg["hp_per_level"]    = 5.0
-	cfg["atk_per_level"]   = 1.0
-	cfg["def_per_level"]   = 1.0
+	cfg["growth_step_rate"] = 0.25  # large enough to move max_hp, atk and def in one level
 	cfg["agi_per_level"]   = 1.0
 	cfg["int_per_level"]   = 1.0
 	cfg["cha_per_level"]   = 1.0

@@ -39,6 +39,44 @@ func load_balance(logger: StructuredLogger= null, t: int = -1, path: String = PA
 	var shake_v: Variant = (ui_cfg_v as Dictionary).get("camera_shake", null) if ui_cfg_v is Dictionary else null
 	if shake_v != null and not ConfigValidator.validate_camera_shake(shake_v, logger, t).is_empty():
 		return false
+	var endure_v: Variant = get_objective_modes_cfg_from_balance(root).get("endure", null)
+	if endure_v != null and not ConfigValidator.validate_endure(endure_v, logger, t).is_empty():
+		return false
+	var protect_v: Variant = get_objective_modes_cfg_from_balance(root).get("protect", null)
+	if protect_v != null and not ConfigValidator.validate_protect(protect_v, logger, t).is_empty():
+		return false
+	var purify_v: Variant = get_objective_modes_cfg_from_balance(root).get("purify_shrine", null)
+	if purify_v != null and not ConfigValidator.validate_purify_shrine(purify_v, logger, t).is_empty():
+		return false
+	var summoning_v: Variant = bal_data.get("summoning", {})
+	var birth_v: Variant = (summoning_v as Dictionary).get("birth_stats", null) if summoning_v is Dictionary else null
+	if birth_v != null and not ConfigValidator.validate_birth_stats(birth_v, logger, t).is_empty():
+		return false
+	var actor_v: Variant = bal_data.get("actor", {})
+	for switch_key: String in ["walk_before_stand", "protect_ally_offered", "move_up"]:
+		if actor_v is Dictionary and (actor_v as Dictionary).has(switch_key) \
+				and not ConfigValidator.validate_actor_switch(switch_key, (actor_v as Dictionary)[switch_key], logger, t).is_empty():
+			return false
+	if actor_v is Dictionary and (actor_v as Dictionary).has("guard_reason") \
+			and not ConfigValidator.validate_guard_reason((actor_v as Dictionary)["guard_reason"], logger, t).is_empty():
+		return false
+	var combat_v: Variant = bal_data.get("combat", {})
+	var growth_v: Variant = (combat_v as Dictionary).get("realm_growth", null) if combat_v is Dictionary else null
+	if growth_v != null and not ConfigValidator.validate_realm_growth(growth_v, logger, t).is_empty():
+		return false
+	var strength_v: Variant = (combat_v as Dictionary).get("enemy_strength", null) if combat_v is Dictionary else null
+	if strength_v != null and not ConfigValidator.validate_enemy_strength(strength_v, logger, t).is_empty():
+		return false
+	var melee_v: Variant = (combat_v as Dictionary).get("melee_damage", null) if combat_v is Dictionary else null
+	if melee_v != null and not ConfigValidator.validate_melee_damage(melee_v, logger, t).is_empty():
+		return false
+	var board_v: Variant = (combat_v as Dictionary).get("board", null) if combat_v is Dictionary else null
+	if board_v is Dictionary and (board_v as Dictionary).has("side_by_position") \
+			and not ConfigValidator.validate_board(board_v, logger, t).is_empty():
+		return false
+	var stalemate_v: Variant = (combat_v as Dictionary).get("stalemate", null) if combat_v is Dictionary else null
+	if stalemate_v != null and not ConfigValidator.validate_stalemate(stalemate_v, logger, t).is_empty():
+		return false
 	_balance = root
 	return true
 
@@ -558,6 +596,11 @@ static func get_objective_modes_cfg_from_balance(balance: Dictionary) -> Diction
 	return modes_v if modes_v is Dictionary else {}
 
 
+## data.combat.realm_growth — Realm growth tuning (RealmGrowthRules, EnemyForceService). {} when absent: growth is off.
+static func get_realm_growth_cfg(config_service: ConfigService) -> Dictionary:
+	return _data_subtree(config_service, ["combat", "realm_growth"])
+
+
 ## data.combat.objective_placement — depth-scale tuning for objective spawn placement
 ## (depth_min_frac, depth_max_frac, completion_full_at). All three keys are read together and
 ## can never disagree, so the subtree has one owner here rather than a longhand read per site.
@@ -651,6 +694,8 @@ static func get_enemy_actor_cfg_from_balance(balance: Dictionary) -> Dictionary:
 	return {
 		"birth_stats": summoning.get("birth_stats", {}),
 		"enemy_types": actor.get("enemy_types", {}),
+		"level_bonus": actor.get("non_enemy_level_bonus", {}),
+		"strength": (data.get("combat", {}) as Dictionary).get("enemy_strength", {}),
 	}
 
 

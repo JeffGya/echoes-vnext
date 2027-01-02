@@ -283,6 +283,39 @@ static func _build_objective_state(ectx: EncounterContext, combat_state: Diction
 		# to this encounter's objective. Default false.
 		"charge_pressure_applied": ectx.charge_pressure_applied if ectx != null else false,
 	}
+	var _rite: bool = ShrineService.rite_enabled(obj_type, _obj_params)
+	# RECOVER and the shrine rite only: the last round was contested, and the slowed count.
+	# contest_rounds_per_point 0 = a contested round adds nothing.
+	if obj_type == EncounterResolutionModes.RECOVER or _rite:
+		out["hold_contested"] = bool(combat_state.get("hold_contested", false))
+		out["hold_contest_rounds"] = int(combat_state.get("hold_contest_rounds", 0))
+		out["contest_rounds_per_point"] = int(_obj_params.get("contest_rounds_per_point", 0))
+	# PROTECT and the shrine rite only, each with its rule on: the Echo that stays at the object ("" = none), and
+	# { enemy id: id of the Echo that holds it }.
+	if ProtectLineRules.is_line_mode(obj_type) and ectx != null:
+		if bool(_obj_params.get("hold_line", false)):
+			out["anchor_id"] = ProtectLineRules.anchor_id(ectx)
+		if int(_obj_params.get("enemies_held_per_echo", 0)) > 0:
+			out["held_enemies"] = ProtectLineRules.held_enemies(ectx)
+	# Shrine rite only: the last wave is on the board, and it arrives at the end of the next round.
+	if _rite and ectx != null:
+		out["last_wave_arrived"] = bool(combat_state.get("all_waves_spawned", false))
+		out["last_wave_next_round"] = not bool(combat_state.get("combat_over", false)) \
+			and CombatRoundSpawnService.last_wave_next_round(_obj_params, combat_state)
+	# RECOVER, PROTECT, ENDURE and the shrine rite only: new enemies arrive at the end of the next round.
+	if CombatRoundSpawnService.has_arrivals(obj_type, _obj_params):
+		out["arrivals_next_round"] = not bool(combat_state.get("combat_over", false)) \
+			and CombatRoundSpawnService.arrivals_next_round(obj_type, _obj_params, combat_state)
+	# ENDURE only: the phase of the round in progress, or of the next round between rounds.
+	if obj_type == EncounterResolutionModes.ENDURE:
+		var _playing: bool = str(combat_state.get("round_phase", "")) == "in_round" \
+			or bool(combat_state.get("combat_over", false))
+		var _phase_round: int = maxi(1, _round) if _playing \
+			else clampi(_round + 1, 1, maxi(1, _rounds_required))
+		var _phase: Dictionary = CombatRoundSpawnService.endure_phase(_obj_params, _phase_round)
+		out["phase_kind"] = str(_phase.get("kind", ""))
+		out["phase_index"] = int(_phase.get("index", 0))
+		out["phase_rounds_left"] = int(_phase.get("rounds_left", 0))
 	# Pace mode only; the key is absent otherwise (design §7). par_rounds stays out of the
 	# snapshot: it is a raw float (ANSWERS.md #59).
 	var _pace_src: Dictionary = combat_state if not combat_state.is_empty() \

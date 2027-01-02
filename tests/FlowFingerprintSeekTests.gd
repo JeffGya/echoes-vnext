@@ -28,9 +28,10 @@ static func register(runner) -> void:
 # Re-recorded: `thread_whole` added to the victory card (step 5.11, D-101). COMBAT_FINAL_HASH moved.
 # RE-RECORDED, balance step 1 (Echoes keep acting): new idle and afraid points, damage share and hit-fear rule.
 # RECOVER and PURSUE did not move.
-const COMBAT_ROUNDS_HASH := "7fdf487f32f89946a4fc149915ad501947aa52b66f6121ca95bd335b53b53965"
-const COMBAT_FINAL_HASH  := "b92ae41305084949d8ad5a607db8413961525cab62502a391ee54118273f6681"
-const COMBAT_SAVE_HASH   := "93d003fa5ccdf5e33f87973206dff18f869124a9b71161c5b50a7a0a5841de6a"
+# Balance core A: all seven modes recorded again (approved part A fight rules, then step A). Table: core-A-report.md.
+const COMBAT_ROUNDS_HASH := "876a690dee322e4940c3cd624a094522af0495cd48ea6ffb208cc8698b8b3976"
+const COMBAT_FINAL_HASH  := "82628108b371174cc1a9d3c722c4a2f3ed2d0c824191e8c2303b246806f86ef5"
+const COMBAT_SAVE_HASH   := "8fd3eda9fdeca2ab77082d4a4ec15004a11f16bdc342ec4ce9ad9cccf0075b1a"
 
 static func test_combat() -> Dictionary:
 	var r: Dictionary = FlowFingerprintTests._run_mode_fingerprint(
@@ -44,9 +45,9 @@ static func test_combat() -> Dictionary:
 # Re-recorded: pace bonus removed from the fight pay (step 5.1). PURIFY_SHRINE_FINAL_HASH and PURIFY_SHRINE_SAVE_HASH moved.
 # Re-recorded: a won fight pays 0 Ase (step 5.2, D-89). PURIFY_SHRINE_FINAL_HASH and PURIFY_SHRINE_SAVE_HASH moved.
 # Re-recorded: `thread_whole` added to the victory card (step 5.11, D-101). PURIFY_SHRINE_FINAL_HASH moved.
-const PURIFY_SHRINE_ROUNDS_HASH := "323d46df7495556edc99b30397ddd325b9ace0b38eb5e6254e54247a905b8de9"
-const PURIFY_SHRINE_FINAL_HASH  := "f99aa300006ccf93d0d0ddf254f76e140b92264fe4f4fc9910020c5da51638fd"
-const PURIFY_SHRINE_SAVE_HASH   := "99e54983fee7e2fe8db9ac3f37752a081458e12ae0083cda771f1f43a5062da2"
+const PURIFY_SHRINE_ROUNDS_HASH := "98c83b2196075377f5fc4e3f8dcbe5d3ce4a132b3bd81435777239fecb87a304"
+const PURIFY_SHRINE_FINAL_HASH  := "bf6856276945e018c5e239930f1099d7671e20eb4949d52711ec9a27db292ffc"
+const PURIFY_SHRINE_SAVE_HASH   := "8fd3eda9fdeca2ab77082d4a4ec15004a11f16bdc342ec4ce9ad9cccf0075b1a"
 
 static func test_purify_shrine() -> Dictionary:
 	var r: Dictionary = FlowFingerprintTests._run_mode_fingerprint(
@@ -59,9 +60,9 @@ static func test_purify_shrine() -> Dictionary:
 # Re-recorded: pace bonus removed from the fight pay (step 5.1). RECOVER_FINAL_HASH and RECOVER_SAVE_HASH moved.
 # Re-recorded: a won fight pays 0 Ase (step 5.2, D-89). RECOVER_FINAL_HASH and RECOVER_SAVE_HASH moved.
 # Re-recorded: `thread_whole` added to the victory card (step 5.11, D-101). RECOVER_FINAL_HASH moved.
-const RECOVER_ROUNDS_HASH := "92454eb5cd96d688a96b5c4686b413d80ac10df6c803e6c0fce86b883332dbaa"
-const RECOVER_FINAL_HASH  := "867e08760b02b2b4fd67a76651e653c3351f2f004c08b539f303dac73f7c7a15"
-const RECOVER_SAVE_HASH   := "9fe055bb97376feb37db422eb595527dec0aa5e90751d08b509a440cc7456d51"
+const RECOVER_ROUNDS_HASH := "41e05e26b98cc87343822bd1b0e8bd2658a820a522998024253285b67574080e"
+const RECOVER_FINAL_HASH  := "15bf90d6ace82ee73b996a5eb57a230424a8c05f7368ba0716e918e15c130195"
+const RECOVER_SAVE_HASH   := "3accbcb7ea15aaab2cc47f27a4ac92544a887a9dc6afad4b00a1b1137cdda6db"
 
 static func test_recover() -> Dictionary:
 	var r: Dictionary = FlowFingerprintTests._run_mode_fingerprint(
@@ -74,9 +75,9 @@ static func test_recover() -> Dictionary:
 # Re-recorded: a won fight pays 0 Ase (step 5.2, D-89). PROTECT_FINAL_HASH and PROTECT_SAVE_HASH moved.
 # Re-recorded: `thread_whole` added to the victory card (step 5.11, D-101). PROTECT_FINAL_HASH moved.
 # Re-recorded: the three fixed hazard cells are off in live fights (until V2-COMBAT-004 draws hazards). PROTECT_ROUNDS_HASH, PROTECT_FINAL_HASH moved.
-const PROTECT_ROUNDS_HASH := "4d38c7a53f66169354e5b04ad885449d55252cda371c0adf089ec3943ff6c4d7"
-const PROTECT_FINAL_HASH  := "e8704594af3f625492733590022702aae73f10af469c3135b123fa597a4137b8"
-const PROTECT_SAVE_HASH   := "9fe055bb97376feb37db422eb595527dec0aa5e90751d08b509a440cc7456d51"
+const PROTECT_ROUNDS_HASH := "9f3408864a06d6a2adc984d86298febf58183270bf93bfd0dff6aa067ca51567"
+const PROTECT_FINAL_HASH  := "c7d3e386104bb6e4acf4c93f661710b5793d108754811cb7d3b8da10c298438d"
+const PROTECT_SAVE_HASH   := "25e5a7c02b3ee60d3d65882c76801af703d098f93b90e4c99bd5f097245242db"
 
 static func test_protect() -> Dictionary:
 	var r: Dictionary = FlowFingerprintTests._run_mode_fingerprint(
@@ -91,9 +92,9 @@ static func test_protect() -> Dictionary:
 # Re-recorded: a won fight pays 0 Ase (step 5.2, D-89). ENDURE_FINAL_HASH and ENDURE_SAVE_HASH moved.
 # Re-recorded: `thread_whole` added to the victory card (step 5.11, D-101). ENDURE_FINAL_HASH moved.
 # Re-recorded: the three fixed hazard cells are off in live fights (until V2-COMBAT-004 draws hazards). ENDURE_ROUNDS_HASH moved.
-const ENDURE_ROUNDS_HASH := "5a12248d54049d4a7daa6814f8fbef380b610d02a786c58a8ef99e083752e3d9"
-const ENDURE_FINAL_HASH  := "a0d7eaabed1e0f9c73bcd0765e557dd79d585ad3446f0517179a20431b2055f6"
-const ENDURE_SAVE_HASH   := "28bbceb1388c0580f17d9d9455d0487bb5e73ea17cb75ba87fe04112ac0ec219"
+const ENDURE_ROUNDS_HASH := "0666b55f0f41370b4bef166b0889868b44c89d62155cc172a5a385abb0abdb86"
+const ENDURE_FINAL_HASH  := "eb65c0e632089edba41b288d582e9b71876969265838f7997cdda9517898d3d7"
+const ENDURE_SAVE_HASH   := "5155329478eafcefb41439234dcfe2792736a95b0e3356548912545f69640947"
 
 static func test_endure() -> Dictionary:
 	var r: Dictionary = FlowFingerprintTests._run_mode_fingerprint(
@@ -109,9 +110,9 @@ static func test_endure() -> Dictionary:
 # A reachable extraction area changes the chase. The quarry dies in round 6,
 # one Echo holds it for a round, and echo_0002 earns the kill XP.
 # Re-recorded: the three fixed hazard cells are off in live fights (until V2-COMBAT-004 draws hazards). PURSUE_ROUNDS_HASH, PURSUE_FINAL_HASH, PURSUE_SAVE_HASH moved.
-const PURSUE_ROUNDS_HASH := "aca1cf979c295bc7eb18e30b7495e7111f90489f56960428d9bd5c768f3f598f"
-const PURSUE_FINAL_HASH  := "00825a545aade534e350c704d8ab23272abbaedfef687ebe61dca65546764723"
-const PURSUE_SAVE_HASH   := "0a0072b7887cb8548be5ab709705febdc45ae6132597d50ab3b4d07caccf4221"
+const PURSUE_ROUNDS_HASH := "ba9e27efabac612b761069dd4fb29f28613d3090608c449246c06c51d3a91018"
+const PURSUE_FINAL_HASH  := "38f93ca2aacdf9c352a791097d6d8f7aca2c440e80cca6f819fc90846389c8c5"
+const PURSUE_SAVE_HASH   := "93d003fa5ccdf5e33f87973206dff18f869124a9b71161c5b50a7a0a5841de6a"
 
 static func test_pursue() -> Dictionary:
 	var r: Dictionary = FlowFingerprintTests._run_mode_fingerprint(
@@ -125,8 +126,8 @@ static func test_pursue() -> Dictionary:
 # Re-recorded: group A, status reading in action layer and style (curved afraid value), composure computed before the movement profile, and initiative and bark triggers on the status. GUIDE_SPIRIT_ROUNDS_HASH and GUIDE_SPIRIT_FINAL_HASH moved; GUIDE_SPIRIT_SAVE_HASH held.
 # Re-recorded: a won fight pays 0 Ase (step 5.2, D-89). GUIDE_SPIRIT_FINAL_HASH and GUIDE_SPIRIT_SAVE_HASH moved.
 # Re-recorded: `thread_whole` added to the victory card (step 5.11, D-101). GUIDE_SPIRIT_FINAL_HASH moved.
-const GUIDE_SPIRIT_ROUNDS_HASH := "584c7e1fb8ff626bff05bd42d04cbf035ed4e23fa683f5a145093fb9fc54bd4d"
-const GUIDE_SPIRIT_FINAL_HASH  := "62eccbb7162ce1e9575601e28c2dff4de93d3e4f6756a07ccf42a224f29665a6"
+const GUIDE_SPIRIT_ROUNDS_HASH := "e151cd8aaaa1a1e21cd65227b514b26d5231b427fb11e2da4005abc524560f42"
+const GUIDE_SPIRIT_FINAL_HASH  := "1be61fd4d72b8c07fc646464370893d84545aa2a941c31ae5dee4db5f3511dd4"
 const GUIDE_SPIRIT_SAVE_HASH   := "9fe055bb97376feb37db422eb595527dec0aa5e90751d08b509a440cc7456d51"
 
 static func test_guide_spirit() -> Dictionary:

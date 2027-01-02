@@ -19,6 +19,26 @@ class_name ShrineService
 extends RefCounted
 
 
+## True in a PURIFY_SHRINE fight with the rite. objective_params is empty in a shrine fight with the
+## old rule (opening Realm, or no rite_enabled key).
+static func rite_enabled(mode: String, objective_params: Dictionary) -> bool:
+	return mode == EncounterResolutionModes.PURIFY_SHRINE and bool(objective_params.get("rite_enabled", false))
+
+
+## True when the purify action reached this shrine in this round. Read it before apply_drain(), which
+## ticks each stack: only a stack of this round still has its full duration.
+static func purified_this_round(shrine: Dictionary, shrine_cfg: Dictionary) -> bool:
+	return (shrine.get("purify_stacks", []) as Array).any(func(stack: Dictionary) -> bool:
+		return int(stack["duration"]) >= int(shrine_cfg.get("purify_stack_rounds", 2)))
+
+
+## True when the actor of this turn may purify, if it is in reach. purify_open is false in a rite with an
+## uncontested shrine (CombatTurnContextService): there purify has no effect. Absent = open.
+static func purify_ready(context: Dictionary, actor: Dictionary) -> bool:
+	return bool(context.get("is_purifier", false)) and bool(context.get("shrine_alive", false)) \
+		and bool(context.get("purify_open", true)) and int(actor.get("purify_cooldown", 0)) == 0
+
+
 ## Selects the designated purifier echo from the active party.
 ##
 ## Purifier = the echo with the highest weight, where:

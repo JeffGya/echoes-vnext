@@ -34,6 +34,12 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("movement_arbiter/purifier_authority", _t_purifier_authority)
 	runner.register_test("movement_arbiter/unmatched_payload_policy", _t_unmatched_payload_policy)
 	runner.register_test("movement_arbiter/mirrored_intent", _t_mirrored_intent)
+	runner.register_test("movement_arbiter/move_up_replaces_standing", _t_move_up_replaces_standing)
+	runner.register_test("movement_arbiter/guard_needs_a_reason", _t_guard_needs_a_reason)
+	runner.register_test("movement_arbiter/guard_reason_config", _t_guard_reason_config)
+	runner.register_test("movement_arbiter/protect_ally_offered_switch", _t_protect_ally_offered_switch)
+	runner.register_test("movement_arbiter/protect_needs_the_ally_in_reach", _t_protect_needs_the_ally_in_reach)
+	runner.register_test("movement_arbiter/healthy_echo_walks_before_standing", _t_healthy_echo_walks_before_standing)
 	runner.register_test("movement_arbiter/truncated_option_keeps_planned_primary", _t_truncated_option_keeps_planned_primary)
 	runner.register_test("movement_arbiter/commitment_tracks_distance_and_capacity", _t_commitment_tracks_distance_and_capacity)
 	runner.register_test("movement_arbiter/capacity_meaningful_at_range", _t_capacity_meaningful_at_range)
@@ -684,6 +690,226 @@ static func _t_mirrored_intent() -> Dictionary:
 	var right_path: Array = (right_result["intent"] as Dictionary)["path"]
 	if right_path != _mirror_path(left_path, 5):
 		return _fail("Selected intent did not mirror covariantly: %s / %s" % [left_path, right_path])
+	return _pass()
+
+
+## The rows of data/balance.json. The guard score is set far above the strike, so "guard" means
+## that it was offered. The Echo stands at (0,0).
+static func _t_guard_needs_a_reason() -> Dictionary:
+	var config := ConfigService.new()
+	config.load_balance()
+	var rule: Dictionary = (config._balance["data"]["actor"] as Dictionary).get("guard_reason", {})
+	var movement_cfg: Dictionary = config._balance["data"]["combat"]["movement"] as Dictionary
+	# [name, actor changes, enemies beside the Echo, guard offered, extra]
+	var cases: Array = [
+		["okofor, one enemy", {"calling_origin": "okofor"}, 1, false, ""],
+		["okofor, two enemies", {"calling_origin": "okofor"}, 2, true, ""],
+		["okofor, hurt", {"calling_origin": "okofor", "current_hp": 45}, 1, true, ""],
+		["onyamesu, two enemies", {"calling_origin": "onyamesu"}, 2, true, ""],
+		["onyamesu, hurt", {"calling_origin": "onyamesu", "current_hp": 55}, 1, true, ""],
+		["okomfo, two enemies", {"calling_origin": "okomfo"}, 2, false, ""],
+		["okomfo, hurt", {"calling_origin": "okomfo", "current_hp": 45}, 1, true, ""],
+		["aduro, two enemies", {"calling_origin": "aduro"}, 2, false, ""],
+		["aduro, three enemies", {"calling_origin": "aduro"}, 3, true, ""],
+		["uncalled, at 40", {"current_hp": 40}, 1, false, ""],
+		["uncalled, at 30", {"current_hp": 30}, 1, true, ""],
+		["chosen Calling first", {"calling_origin": "okofor", "calling": "aduro"}, 2, false, ""],
+		["careful Directive", {"current_hp": 45}, 1, true, "careful"],
+		["bold Directive", {"current_hp": 45}, 1, false, "bold"],
+		["afraid", {"fear": 45}, 1, true, ""],
+		["guard after a walk", {}, 0, true, "walk"],
+		["holds its cell", {}, 1, true, "hold"],
+		["Keeper asks for a guard", {}, 1, true, "keeper"],
+		["enemy", {"faction": "enemy", "actor_type": "enemy"}, 1, true, ""],
+		["switch off", {}, 1, true, "off"],
+	]
+	var cells: Array = [{"col": 1, "row": 0}, {"col": 0, "row": 1}, {"col": 1, "row": 1}]
+	var weights: Dictionary = {}
+	for calling: String in ["uncalled", "okofor", "onyamesu", "okomfo", "aduro"]:
+		weights[calling] = {"melee_attack": 0.0, "actor.guard": 500.0}
+	for case_value: Variant in cases:
+		var actor: Dictionary = _actor()
+		actor.merge(case_value[1] as Dictionary, true)
+		var foe_faction: String = "echo" if str(actor["faction"]) == "enemy" else "enemy"
+		var foes: Array = []
+		for index: int in range(maxi(1, int(case_value[2]))):
+			var foe: Dictionary = _enemy("enemy.%d" % index, cells[index] if int(case_value[2]) > 0 else {"col": 3, "row": 0})
+			foe["faction"] = foe_faction
+			foes.append(foe)
+		var extra: String = str(case_value[4])
+		var context: Dictionary = {"actor": actor, "all_actors": foes, "t": 1, "judgment": 0.3}
+		if extra in ["careful", "bold"]:
+			context["directive"] = {"intent_weights": {"survival_bias": 0.4 if extra == "careful" else 0.1}}
+		if extra == "keeper":
+			context["guidance"] = {"action_type": "actor.guard"}
+		var goals: Array = []
+		var options: Array = []
+		if extra == "hold":
+			var hold: Dictionary = _goal("hold", "holder", {"col": 0, "row": 0}, "", "actor.guard")
+			goals = [hold]
+			options = [_option(hold, "direct", {"col": 0, "row": 0}, [], 0, 1.0)]
+		if extra == "walk":
+			var step: Dictionary = {"col": 1, "row": 0}
+			foes[0]["grid_pos"] = {"col": 3, "row": 0}
+			var walk: Dictionary = _goal("protect", "holder", step, "", "actor.guard")
+			goals = [walk]
+			options = [_option(walk, "direct", step, [step], 1, 1.0)]
+		var cfg: Dictionary = {"guard_reason": {} if extra == "off" else rule, "intent_weights_by_calling_origin": weights}
+		var result: Dictionary = BehaviorArbiter.new(cfg, movement_cfg).select_movement_intent(
+			context, _movement_context(actor, foes), ProfileContract.build(4, [], true, "echo", {}), goals, options)
+		if not bool(result["valid"]):
+			return _fail("%s: %s" % [case_value[0], str(result)])
+		var got: String = str(((result["intent"] as Dictionary)["planned_action"] as Dictionary)["type"])
+		if (got == "actor.guard") != bool(case_value[3]):
+			return _fail("%s: guard offered expected %s, chose %s" % [case_value[0], case_value[3], got])
+	return _pass()
+
+
+## The walk up has little progress and another walk toward the enemy has much, so the walk up wins
+## only when the rule removes the other choices.
+static func _t_move_up_replaces_standing() -> Dictionary:
+	var config := ConfigService.new()
+	config.load_balance()
+	var movement_cfg: Dictionary = config._balance["data"]["combat"]["movement"] as Dictionary
+	# [name, actor changes, extra, takes the walk up]
+	var cases: Array = [
+		["healthy Echo", {}, "", true],
+		["hurt Echo", {"current_hp": 20}, "", false],
+		["afraid Echo", {"fear": 45}, "", false],
+		["Echo that holds its cell", {}, "hold", false],
+		["Keeper asks for a guard", {}, "keeper", false],
+		["enemy", {"faction": "enemy", "actor_type": "enemy", "fear": 45, "current_hp": 20}, "", true],
+		["enemy that holds its cell", {"faction": "enemy", "actor_type": "enemy"}, "hold", false],
+	]
+	for case_value: Variant in cases:
+		var actor: Dictionary = _actor()
+		actor.merge(case_value[1] as Dictionary, true)
+		var foe: Dictionary = _enemy("enemy.0", {"col": 5, "row": 0})
+		foe["faction"] = "echo" if str(actor["faction"]) == "enemy" else "enemy"
+		var up: Dictionary = {"col": 1, "row": 0}
+		var side: Dictionary = {"col": 0, "row": 1}
+		var walk_up: Dictionary = _goal("engage", "vanguard", up, "enemy.0", "melee_attack")
+		var other: Dictionary = _goal("engage", "breaker", side, "enemy.0", "melee_attack")
+		var goals: Array = [walk_up, other]
+		var options: Array = [
+			_option(walk_up, "direct", up, [up], 1, 0.1), _option(other, "direct", side, [side], 1, 1.0)]
+		var extra: String = str(case_value[2])
+		var context: Dictionary = {"actor": actor, "all_actors": [foe], "t": 1, "judgment": 0.3}
+		if extra == "keeper":
+			context["guidance"] = {"action_type": "actor.guard"}
+		if extra == "hold":
+			var hold: Dictionary = _goal("hold", "holder", {"col": 0, "row": 0}, "", "actor.guard")
+			goals.append(hold)
+			options.append(_option(hold, "direct", {"col": 0, "row": 0}, [], 0, 1.0))
+		goals.sort_custom(Callable(CombatPressureService, "_final_goal_before"))
+		var ordered: Array = []
+		for goal: Dictionary in goals:
+			ordered.append_array(options.filter(func(option: Dictionary) -> bool: return option["goal_id"] == goal["goal_id"]))
+		var result: Dictionary = BehaviorArbiter.new({}, movement_cfg).select_movement_intent(
+			context, _movement_context(actor, [foe]), ProfileContract.build(4, [], true, str(actor["faction"]), {}), goals, ordered)
+		if not bool(result["valid"]):
+			return _fail("%s: %s" % [case_value[0], str(result)])
+		var intent: Dictionary = result["intent"]
+		var took: bool = str(intent.get("goal_id", "")) == str(walk_up["goal_id"])
+		if took != bool(case_value[3]):
+			return _fail("%s: walk up expected %s: %s" % [case_value[0], case_value[3], str(intent)])
+	return _pass()
+
+
+static func _t_guard_reason_config() -> Dictionary:
+	var config := ConfigService.new()
+	config.load_balance()
+	var rule: Dictionary = (config._balance["data"]["actor"] as Dictionary).get("guard_reason", {})
+	if not ConfigValidator.validate_guard_reason(rule).is_empty():
+		return _fail("data/balance.json block is not valid: %s" % str(ConfigValidator.validate_guard_reason(rule)))
+	for bad: Array in [["enemies", 0], ["health_below", 1.5]]:
+		var copy: Dictionary = rule.duplicate(true)
+		(copy["by_calling"]["okofor"] as Dictionary)[bad[0]] = bad[1]
+		if ConfigValidator.validate_guard_reason(copy).is_empty():
+			return _fail("%s = %s must not be valid" % bad)
+	var missing: Dictionary = rule.duplicate(true)
+	missing.erase("default")
+	if ConfigValidator.validate_guard_reason(missing).is_empty():
+		return _fail("a block without default must not be valid")
+	return _pass()
+
+
+## Both choice paths, with a hurt ally beside the Echo. data/balance.json leaves the action out.
+static func _t_protect_ally_offered_switch() -> Dictionary:
+	var config := ConfigService.new()
+	config.load_balance()
+	if bool((config._balance["data"]["actor"] as Dictionary).get("protect_ally_offered", true)):
+		return _fail("data.actor.protect_ally_offered must be false until Cover")
+	for offered: bool in [true, false]:
+		var fixture: Dictionary = _fixture("engage", "baseline", "enemy.a", "melee_attack")
+		_add_visible_actor(fixture, _ally(), "friendly")
+		var cfg: Dictionary = {"protect_ally_offered": offered,
+			"intent_weights_by_calling_origin": {"uncalled": {"protect_ally": 500.0}}}
+		var moved: Dictionary = _select({"context": fixture["context"], "movement_context": fixture["movement_context"],
+			"profile": fixture["profile"], "goals": fixture["goals"], "options": fixture["options"], "actor_cfg": cfg})
+		if not bool(moved["valid"]):
+			return _fail(str(moved))
+		var still: Dictionary = BehaviorArbiter.new(cfg).select_intent(fixture["context"])
+		for got: String in [str(((moved["intent"] as Dictionary)["planned_action"] as Dictionary)["type"]), str(still["action_type"])]:
+			if (got == "protect_ally") != offered:
+				return _fail("offered=%s chose %s" % [offered, got])
+	return _pass()
+
+
+static func _t_protect_needs_the_ally_in_reach() -> Dictionary:
+	# [ally cell, expected planned action of an Echo that stands at (0,0)]
+	var cases: Array = [
+		[{"col": 0, "row": 1}, "protect_ally"],
+		[{"col": 1, "row": 1}, "protect_ally"],
+		[{"col": 4, "row": 2}, "melee_attack"],
+	]
+	for case_value: Variant in cases:
+		var fixture: Dictionary = _fixture("engage", "baseline", "enemy.a", "melee_attack")
+		var ally: Dictionary = _ally()
+		ally["grid_pos"] = case_value[0]
+		_add_visible_actor(fixture, ally, "friendly")
+		fixture["actor_cfg"] = {"intent_weights_by_calling_origin": {"uncalled": {"melee_attack": 0.0, "protect_ally": 500.0}}}
+		var result: Dictionary = _select(fixture)
+		if not bool(result["valid"]):
+			return _fail("%s: %s" % [case_value[0], str(result)])
+		var got: String = str(((result["intent"] as Dictionary)["planned_action"] as Dictionary)["type"])
+		if got != str(case_value[1]):
+			return _fail("Ally at %s: expected %s, got %s" % [case_value[0], case_value[1], got])
+	return _pass()
+
+
+static func _t_healthy_echo_walks_before_standing() -> Dictionary:
+	# [name, actor changes, switch, holds its cell, expected planned action]
+	var cases: Array = [
+		["healthy", {}, true, false, "melee_attack"],
+		["low on health", {"current_hp": 20}, true, false, "actor.idle"],
+		["afraid", {"fear": 90, "morale": 10}, true, false, "actor.idle"],
+		["low morale, no fear", {"fear": 1, "morale": 10}, true, false, "melee_attack"],
+		["fear at the first step", {"fear": 45}, true, false, "actor.idle"],
+		["holds its cell", {}, true, true, "actor.idle"],
+		["enemy", {"faction": "enemy", "actor_type": "enemy"}, true, false, "actor.idle"],
+		["switch off", {}, false, false, "actor.idle"],
+	]
+	var config := ConfigService.new()
+	config.load_balance()
+	var movement_cfg: Dictionary = (config._balance["data"]["combat"]["movement"] as Dictionary)
+	for case_value: Variant in cases:
+		var fixture: Dictionary = _fixture("engage", "baseline", "enemy.a", "melee_attack")
+		var actor: Dictionary = (fixture["context"] as Dictionary)["actor"] as Dictionary
+		actor.merge(case_value[1] as Dictionary, true)
+		fixture["movement_context"] = _movement_context(actor, (fixture["context"] as Dictionary)["all_actors"] as Array)
+		fixture["actor_cfg"] = {"walk_before_stand": case_value[2], "intent_weights_by_calling_origin": {"uncalled": {"melee_attack": 0.0, "actor.idle": 500.0}}}
+		fixture["movement_cfg"] = movement_cfg.duplicate(true)
+		if bool(case_value[3]):
+			var hold: Dictionary = _goal("hold", "holder", {"col": 0, "row": 0}, "", "actor.guard")
+			(fixture["goals"] as Array).append(hold)
+			(fixture["options"] as Array).append(_option(hold, "direct", {"col": 0, "row": 0}, [], 0, 1.0))
+		var result: Dictionary = _select(fixture)
+		if not bool(result["valid"]):
+			return _fail("%s: %s" % [case_value[0], str(result)])
+		var got: String = str(((result["intent"] as Dictionary)["planned_action"] as Dictionary)["type"])
+		if got != str(case_value[4]):
+			return _fail("%s: expected %s, got %s" % [case_value[0], case_value[4], got])
 	return _pass()
 
 

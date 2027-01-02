@@ -28,6 +28,14 @@ static func _popup_count(fx: Dictionary) -> int:
 	return PickupBarkTests._popups(fx).size()
 
 
+## The place of the bubble after one frame. The board frames the camera after the bubble is made, and the bubble follows it on the
+## next frame (CombatBoardScreen._process). No frame runs in this suite, so the test does that step, as `_t_follow` does.
+static func _bark_pos(fx: Dictionary, actor_id: String) -> Vector2:
+	var combat := fx["combat"] as CombatBoardScreen
+	combat._update_bark_positions(combat._last_actors)
+	return (PickupBarkTests._popups(fx)[actor_id]["node"] as Control).position
+
+
 static func _t_bark() -> Dictionary:
 	var snap := _real("empty", "0")
 	var idle := _real("empty", "0", "idle")
@@ -47,14 +55,14 @@ static func _t_bark() -> Dictionary:
 	var node: Control = PickupBarkTests._popups(fx)[chooser]["node"]
 	if PickupBarkTests._line(fx, chooser) != str(plan["bark"]["text"]):
 		errors.append("the intro bark is not the planner line")
-	var pos := node.position
+	var pos := _bark_pos(fx, chooser)
 	# The flip to idle keeps the same popup (no second bubble, no restart).
 	(fx["realm"] as RealmShell).set_snapshot(idle)
 	if _popup_count(fx) != 1 or (PickupBarkTests._popups(fx)[chooser]["node"] as Control) != node:
 		errors.append("the flip to idle changed the popup")
 	# The same place as the idle picture of the same event.
 	var fx_idle := PickupUiHostTests._mount(idle)
-	if not PickupBarkTests._popups(fx_idle).has(chooser) or ((PickupBarkTests._popups(fx_idle)[chooser]["node"] as Control).position - pos).length() > 15.0:
+	if not PickupBarkTests._popups(fx_idle).has(chooser) or (_bark_pos(fx_idle, chooser) - pos).length() > 0.5:
 		errors.append("the intro bark is not where the idle bark is")
 	if PickupBarkTests._line(fx_idle, chooser) != PickupBarkTests._line(fx, chooser):
 		errors.append("the idle line differs from the intro line")
@@ -62,7 +70,7 @@ static func _t_bark() -> Dictionary:
 	# A jump past the bark time gives the same popup as stepping.
 	var jumped := PickupUiHostTests._mount(snap)
 	PickupItemsTests._go(jumped, t0 + 0.05)
-	if _popup_count(jumped) != 1 or ((PickupBarkTests._popups(jumped)[chooser]["node"] as Control).position - pos).length() > 0.5:
+	if _popup_count(jumped) != 1 or (_bark_pos(jumped, chooser) - pos).length() > 0.5:
 		errors.append("a jump past the bark time does not give the stepped popup")
 	PickupUiHostTests._free(jumped)
 	return PickupBarkTests._done(fx, errors)

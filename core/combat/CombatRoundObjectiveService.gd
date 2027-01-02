@@ -101,7 +101,7 @@
 # _end_round untouched and `round` is passed in rather than re-read. No dispatch is added or
 # removed anywhere (the retreat roll's seed path embeds the sim tick).
 #
-# ORDERING IS LOAD-BEARING and unchanged: emotion tick -> RECOVER -> ENDURE -> GUIDE_SPIRIT ->
+# ORDERING IS LOAD-BEARING and unchanged: emotion tick -> RECOVER -> reinforcement -> ENDURE -> GUIDE_SPIRIT ->
 # PROTECT theft -> PROTECT guard -> PURSUE contain -> check_end_condition. The three methods are
 # separate rather than merged so that each keeps its own mode gate and its own verbatim body,
 # exactly as the two blocks did; PROTECT guard must still run AFTER PROTECT theft in the same

@@ -16,7 +16,7 @@
 # in screenshot_harness.tscn (AGENTS.md "Build structure in .tscn"). This script only instances it,
 # feeds it a hand-built snapshot and saves the frame. It never boots FlowRuntime, so it writes no save and does not touch the test save
 # directory. Step real_pickup:<kind>[:idle|intro][:<variant>][:seed=<n>]; a seed makes core place the row again (pickup_idle_axis_a
-# seed 0 gives the row axis, falling to the right; pickup_idle_axis_b seed 1 the col axis, rising to the right).
+# seed 2 gives the row axis, falling to the right; pickup_idle_axis_b seed 1 the col axis, rising to the right).
 # EXCEPTION: the fixtures pickup_pack_*, pickup_idle_* and pickup_intro_* play a real won fight through
 # FlowRuntime (tests/fixtures/PickupRealBoard.gd) and publish its real flow.pickup snapshot. pickup_idle_* then set only
 # the event keys reaction (plus, none) or frozen; the board stays real. pickup_intro_* publish the real first (intro) snapshot. Run them with
@@ -543,11 +543,11 @@ func _fixtures() -> Dictionary:
 		"pickup_intro_empty": ["real_pickup:empty:intro"],
 		"pickup_intro_near": ["real_pickup:near:intro"],
 		"pickup_intro_full": ["real_pickup:full:intro"],
-		"pickup_intro_axis_a": ["real_pickup:empty:intro:seed=0"],
+		"pickup_intro_axis_a": ["real_pickup:empty:intro:seed=2"],
 		"pickup_intro_axis_b": ["real_pickup:empty:intro:seed=1"],
 		"pickup_idle_many": ["real_pickup:many:idle:none"],
 		"pickup_idle_many_b": ["real_pickup:many:idle:none:seed=1"],
-		"pickup_idle_axis_a": ["real_pickup:empty:idle:plus:seed=0"],
+		"pickup_idle_axis_a": ["real_pickup:empty:idle:plus:seed=2"],
 		"pickup_idle_axis_b": ["real_pickup:empty:idle:plus:seed=1"],
 		"pickup_idle_zoomed_out": ["real_pickup:empty:idle:plus", "cam_zoom:0.3", "cam_frame"],
 		"pickup_select_find": ["real_pickup:many:idle:none", "select_find:0"],

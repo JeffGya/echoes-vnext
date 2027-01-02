@@ -160,6 +160,14 @@ func prepare_live_movement_context(
 	var perceived: Array = _movement_actor_facts(ectx.actors)
 	var relationships: Dictionary = _movement_relationships(actor, perceived)
 	var pressure: Dictionary = _movement_pressure_snapshot(actor, ectx, combat_state, bounds, walkable)
+	if ProtectLineRules.is_line_mode(ectx.resolution_mode):
+		pressure_cfg = _protect_pressure_cfg(pressure_cfg, combat_state.get("objective_params", {}) as Dictionary)
+	if bool(combat_state.get("last_stand", false)):
+		pressure_cfg = pressure_cfg.duplicate()
+		pressure_cfg[CombatPressureServiceScript.CFG_LAST_STAND] = true
+	if not bool((bdata.get("actor", {}) as Dictionary).get("protect_ally_offered", true)):
+		pressure_cfg = pressure_cfg.duplicate()
+		pressure_cfg[CombatPressureServiceScript.CFG_PROTECT_ALLY_OFF] = true
 	var known_hazards: Array = _live_combat_known_hazards()
 	var movement_context: Dictionary = MovementContextScript.build(
 		str(actor.get("id", "")),
@@ -191,7 +199,8 @@ func prepare_live_movement_context(
 	var profile: Dictionary = MovementProfileServiceScript.derive_profile(actor, capacity_cfg, {})
 	profile = _with_state_steps(profile, actor, movement_cfg, bdata, composure)
 	var goals_result: Dictionary = CombatPressureServiceScript.build_goals(
-		movement_context, pressure_cfg, ectx.pursue_exit.get("cells", []))
+		movement_context, pressure_cfg, ectx.pursue_exit.get("cells", []),
+		int((combat_state.get("objective_params", {}) as Dictionary).get("escort_radius", 2)))
 	if not bool(goals_result.get("valid", false)):
 		return {
 			"valid": true,
@@ -212,7 +221,64 @@ func prepare_live_movement_context(
 	var options: Array = []
 	var stop_search: Variant = _stop_search_request(actor, ectx, bdata)
 	if not is_quarry:
-		options = _movement_live_options(movement_context, profile, goals, t, stop_search)
+		options = _movement_live_options(movement_context, profile, goals, t, stop_search,
+			goals_result.get("bound_goal_ids", []) as Array)
+		var far_ids: Array = CombatPressureServiceScript.far_engage_goal_ids(movement_context, goals, options)
+		if not far_ids.is_empty():
+			options = options.filter(func(option: Dictionary) -> bool: return not far_ids.has(str(option["goal_id"])))
+			if stop_search is Dictionary:
+				for goal_id: String in far_ids:
+					(stop_search["entries"] as Dictionary).erase(goal_id)
+		# Only a retreat, or no option: another enemy, or the place behind the front fighter.
+		if bool(goals_result.get("may_wait", false)) and options.all(func(option: Dictionary) -> bool:
+				return str(option["purpose"]) == "withdraw"):
+			for waiting: Dictionary in CombatPressureServiceScript.build_waiting_goals(movement_context, goals):
+				var trial: Variant = _trial_stop_search(stop_search)
+				var extra: Array = _movement_live_options(movement_context, profile, [waiting], t, trial)
+				if extra.is_empty():
+					continue
+				_take_stop_entries(stop_search, goals.filter(func(goal: Dictionary) -> bool: return str(goal["purpose"]) != "withdraw")
+					.map(func(goal: Dictionary) -> String: return str(goal["goal_id"])), trial)
+				goals = goals.filter(func(goal: Dictionary) -> bool: return str(goal["purpose"]) == "withdraw")
+				goals.append(waiting)
+				goals.sort_custom(Callable(CombatPressureServiceScript, "_final_goal_before"))
+				options = options + extra if goals[0] != waiting else extra + options
+				break
+		elif bool(goals_result.get("may_wait", false)) \
+				and not CombatPressureServiceScript.attacks_now(goals, options):
+			# Each bucket holds one enemy, so an enemy that the mover can attack in this activation can be missing.
+			# It takes the place of the enemies that the mover cannot attack yet.
+			for near: Dictionary in CombatPressureServiceScript.build_waiting_goals(movement_context, goals, int(profile["capacity"])):
+				var trial: Variant = _trial_stop_search(stop_search)
+				var near_options: Array = _movement_live_options(movement_context, profile, [near], t, trial)
+				far_ids = CombatPressureServiceScript.far_engage_goal_ids(
+					movement_context, goals + [near], options + near_options)
+				var kept: Array = goals.filter(func(goal: Dictionary) -> bool: return not far_ids.has(str(goal["goal_id"])))
+				if far_ids.is_empty() or kept.any(func(goal: Dictionary) -> bool: return goal["goal_id"] == near["goal_id"]):
+					continue
+				goals = kept + [near]
+				goals.sort_custom(Callable(CombatPressureServiceScript, "_final_goal_before"))
+				options = CombatPressureServiceScript.options_with_near(goals, options, far_ids, near_options)
+				_take_stop_entries(stop_search, far_ids, trial)
+				break
+	# Move up behind the front (data.actor.move_up). BehaviorArbiter decides who takes the walk.
+	if not is_quarry and bool((bdata.get("actor", {}) as Dictionary).get("move_up", false)) \
+			and bool(goals_result.get("may_wait", false)):
+		var move_up: Dictionary = CombatPressureServiceScript.move_up_goal(movement_context, int(profile["capacity"]))
+		if not move_up.is_empty():
+			var walk: Array = _movement_live_options(movement_context, profile, [move_up], t).filter(
+				func(option: Dictionary) -> bool: return option["destination"] == (move_up["destination_region"] as Array)[0])
+			if not walk.is_empty():
+				goals = goals + [move_up]
+				goals.sort_custom(Callable(CombatPressureServiceScript, "_final_goal_before"))
+				var at: int = options.size()
+				for index: int in range(goals.find(move_up) + 1, goals.size()):
+					var first: Array = options.filter(func(option: Dictionary) -> bool:
+						return option["goal_id"] == (goals[index] as Dictionary)["goal_id"])
+					if not first.is_empty():
+						at = options.find(first[0])
+						break
+				options = options.slice(0, at) + walk + options.slice(at)
 	# V2-COMBAT-002 Slice 6E: gate the movement-aware layer on GOALS, not options.
 	# An empty option set only means no destination region was routable this activation
 	# (boxed in by allies, objective behind a wall, capacity 0 after truncation). The
@@ -244,6 +310,18 @@ func prepare_live_movement_context(
 	if stop_search is Dictionary and not (stop_search["entries"] as Dictionary).is_empty():
 		prepared["stop_prefixes"] = stop_search["entries"]
 	return prepared
+
+
+## The pressure config with the line values of the fight laid over it (PROTECT, shrine rite).
+static func _protect_pressure_cfg(pressure_cfg: Dictionary, params: Dictionary) -> Dictionary:
+	var out: Dictionary = pressure_cfg.duplicate()
+	if int(params.get("engage_radius", 0)) > 0:
+		out[CombatPressureServiceScript.CFG_OBJECTIVE_ENGAGE_RADIUS] = int(params["engage_radius"])
+	for key: String in [CombatPressureServiceScript.CFG_HOLD_LINE, CombatPressureServiceScript.CFG_CHASE_CARRIER,
+			CombatPressureServiceScript.CFG_ENEMY_STRIKES_OBJECT]:
+		if bool(params.get(key, false)):
+			out[key] = true
+	return out
 
 
 ## V2-INFRA-003 pass 8: does Whole-band leadership make this mover immune to the
@@ -304,15 +382,17 @@ func _movement_live_options(
 	profile: Dictionary,
 	goals: Array,
 	t: int,
-	stop_search: Variant = null
+	stop_search: Variant = null,
+	bound_goal_ids: Array = []
 ) -> Array:
 	var options: Array = []
 	for goal_value: Variant in goals:
 		if not (goal_value is Dictionary):
 			continue
 		var goal: Dictionary = goal_value
+		var bound: bool = bound_goal_ids.has(str(goal.get("goal_id", "")))
 		var side_data: Variant = null
-		if stop_search is Dictionary and StopShortContextService.cell_search_goal_open(
+		if not bound and stop_search is Dictionary and StopShortContextService.cell_search_goal_open(
 				stop_search["actor"] as Dictionary, goal, stop_search["stop_short"] as Dictionary):
 			var search_cfg: Dictionary = (stop_search["stop_short"] as Dictionary)["cell_search"] as Dictionary
 			side_data = {
@@ -350,9 +430,32 @@ func _movement_live_options(
 			})
 			continue
 		for option_value: Variant in generated_options:
+			# A bound goal (CombatPressureService._leash) admits no end cell outside its region.
+			if bound and not (goal["destination_region"] as Array).has((option_value as Dictionary)["destination"]):
+				continue
 			options.append((option_value as Dictionary).duplicate(true))
 	_log_perception_narrowing(movement_context, t)
 	return options
+
+
+## A goal that is only tried writes its side data here. A goal id names a cell and not an enemy, so a tried goal
+## can have the id of another goal, and its side data must not take that goal's place before it is accepted.
+static func _trial_stop_search(stop_search: Variant) -> Variant:
+	if not stop_search is Dictionary:
+		return null
+	var trial: Dictionary = (stop_search as Dictionary).duplicate()
+	trial["entries"] = {}
+	return trial
+
+
+## A tried goal is accepted: the side data of the goals in `dropped_ids` leaves, then the trial's data enters.
+static func _take_stop_entries(stop_search: Variant, dropped_ids: Array, trial: Variant) -> void:
+	if not stop_search is Dictionary:
+		return
+	var entries: Dictionary = (stop_search as Dictionary)["entries"] as Dictionary
+	for goal_id: Variant in dropped_ids:
+		entries.erase(str(goal_id))
+	entries.merge((trial as Dictionary)["entries"] as Dictionary, true)
 
 
 ## Request for prefix-cell side data, or null. Only an Echo, with the effective stop-short flag
@@ -915,6 +1018,17 @@ func _movement_pressure_snapshot(
 		fallback_region = destination_region.duplicate(true)
 	if mode == EncounterResolutionModes.PURSUE and bool(actor.get("is_quarry", false)):
 		destination_region = ectx.pursue_exit.get("cells", [])
+	# A joined escort spirit walks on its own turn: to the destination cell, under the same gate
+	# as the round-end escort step. A closed gate leaves it no destination.
+	if mode == EncounterResolutionModes.GUIDE_SPIRIT and bool(actor.get("is_spirit", false)) \
+			and str(combat_state.get("guide_mode", "")) == "escort" \
+			and bool(combat_state.get("spirit_joins_battle", false)):
+		destination_region = _joined_escort_region(actor, ectx.actors, combat_state)
+		# An Echo on the destination steps aside at the round end (decision #59), so the
+		# spirit walks to a cell next to it.
+		if not destination_region.is_empty() and CombatRoundGuideSpiritService.destination_holder(
+				ectx, destination_region[0] as Dictionary) != "":
+			destination_region = _movement_adjacent_cells(destination_region[0] as Dictionary, bounds, walkable)
 	var guide_mode: String = str(combat_state.get("guide_mode", "")) if mode == EncounterResolutionModes.GUIDE_SPIRIT else ""
 	var faction: String = str(actor.get("faction", ""))
 	var alignment: String = "objective" if bool(actor.get("is_structure", false)) else ("hostile" if faction == "enemy" else "party")
@@ -922,7 +1036,7 @@ func _movement_pressure_snapshot(
 	var progress_current: int = 0
 	var progress_required: int = 0
 	match mode:
-		EncounterResolutionModes.RECOVER:
+		EncounterResolutionModes.RECOVER, EncounterResolutionModes.PURIFY_SHRINE:
 			progress_current = int(combat_state.get("hold_counter", 0))
 			progress_required = int((combat_state.get("objective_params", {}) as Dictionary).get("hold_rounds", 0))
 		EncounterResolutionModes.PROTECT:
@@ -954,8 +1068,8 @@ func _movement_pressure_snapshot(
 		approach_region,
 		fallback_region,
 		search_region,
-		str(ectx.purifier_id),
-		str(combat_state.get("recover_holder_id", "")),
+		_movement_purifier_id(ectx, combat_state),
+		_movement_holder_id(ectx, combat_state),
 		str(combat_state.get("totem_carrier_id", "")),
 		str(objective_id) if mode == EncounterResolutionModes.PURSUE else "",
 		str(combat_state.get("spirit_id", "")),
@@ -967,6 +1081,26 @@ func _movement_pressure_snapshot(
 		bool(combat_state.get("totem_stolen", false)),
 		["mode.%s" % mode]
 	)
+
+
+## The destination cell while the escort is started, not yet complete, and a living Echo (not a
+## spirit) is within escort_radius of the spirit. [] otherwise.
+func _joined_escort_region(spirit: Dictionary, actors: Array, combat_state: Dictionary) -> Array:
+	var destination: Dictionary = {
+		"col": int(combat_state.get("destination_col", -1)),
+		"row": int(combat_state.get("destination_row", -1)),
+	}
+	if not bool(combat_state.get("escort_started", false)) \
+			or bool(combat_state.get("destination_reached", false)) \
+			or int(destination["col"]) < 0 or int(destination["row"]) < 0:
+		return []
+	var radius: int = int((combat_state.get("objective_params", {}) as Dictionary).get("escort_radius", 2))
+	for actor in actors:
+		if str(actor.get("faction", "")) == "echo" and not bool(actor.get("is_dead", false)) \
+				and not bool(actor.get("is_spirit", false)) \
+				and GridService.chebyshev_distance(actor.get("grid_pos", {}), spirit.get("grid_pos", {})) <= radius:
+			return [destination]
+	return []
 
 
 func _movement_objective_actor(ectx: EncounterContext, combat_state: Dictionary) -> Dictionary:
@@ -991,9 +1125,22 @@ func _movement_objective_actor(ectx: EncounterContext, combat_state: Dictionary)
 	return {}
 
 
+## The purifier role moves its Echo to the shrine. In a rite the anchor does that, so nobody has the role.
+func _movement_purifier_id(ectx: EncounterContext, combat_state: Dictionary) -> String:
+	return "" if ShrineService.rite_enabled(ectx.resolution_mode, combat_state.get("objective_params", {})) \
+		else str(ectx.purifier_id)
+
+
+## The Echo with the duty to stay at the objective: the RECOVER holder, or the anchor of PROTECT and of a
+## shrine rite.
+func _movement_holder_id(ectx: EncounterContext, combat_state: Dictionary) -> String:
+	return str(combat_state.get(ProtectLineRules.ANCHOR_KEY \
+		if ProtectLineRules.is_line_mode(ectx.resolution_mode) else "recover_holder_id", ""))
+
+
 func _movement_factual_role(actor: Dictionary, combat_state: Dictionary) -> String:
 	var actor_id: String = str(actor.get("id", ""))
-	if actor_id == str(combat_state.get("recover_holder_id", "")):
+	if actor_id == _movement_holder_id(flow_ctx.encounter_ctx, combat_state):
 		return "holder"
 	if actor_id == str(combat_state.get("totem_carrier_id", "")):
 		return "carrier"
@@ -1001,7 +1148,7 @@ func _movement_factual_role(actor: Dictionary, combat_state: Dictionary) -> Stri
 		return "quarry"
 	if bool(actor.get("is_spirit", false)):
 		return "spirit"
-	if actor_id == str(flow_ctx.encounter_ctx.purifier_id):
+	if actor_id == _movement_purifier_id(flow_ctx.encounter_ctx, combat_state):
 		return "purifier"
 	return "baseline"
 

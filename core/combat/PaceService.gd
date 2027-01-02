@@ -21,8 +21,9 @@ const PACE_MODES := [
 	EncounterResolutionModes.PURSUE,
 ]
 
-## Modes whose rank counts only reached enemies (design §5). COMBAT and PURIFY_SHRINE win only
-## by killing every enemy, so their full enemy count is already the right ceiling.
+## Modes whose rank counts only reached enemies (design §5), with the shrine rite
+## (tracks_reached_enemies). COMBAT and PURIFY_SHRINE without the rite win only by killing every
+## enemy, so their full enemy count is already the right ceiling.
 const REACHED_ENEMY_MODES := [
 	EncounterResolutionModes.PROTECT,
 	EncounterResolutionModes.ENDURE,
@@ -40,8 +41,8 @@ static func is_pace_mode(mode: String, guide_mode: String) -> bool:
 	return mode in PACE_MODES
 
 
-static func tracks_reached_enemies(mode: String) -> bool:
-	return mode in REACHED_ENEMY_MODES
+static func tracks_reached_enemies(mode: String, objective_params: Dictionary = {}) -> bool:
+	return mode in REACHED_ENEMY_MODES or ShrineService.rite_enabled(mode, objective_params)
 
 
 ## Par for one fight: travel_par + required_hold (design §3). Returns 0.0 for a no-pace mode.
@@ -54,6 +55,9 @@ static func compute_par(actors: Array, mode: String, objective_params: Dictionar
 		capacity_cfg: Dictionary) -> float:
 	if not is_pace_mode(mode, str(objective_params.get("guide_mode", ""))):
 		return 0.0
+	# Shrine rite: the length of an undisturbed rite. An Echo starts next to the shrine.
+	if ShrineService.rite_enabled(mode, objective_params):
+		return float(objective_params["hold_rounds"])
 	var escort_walk := mode == EncounterResolutionModes.GUIDE_SPIRIT \
 		and not bool(objective_params.get("spirit_joins_battle", false))
 	var echoes: Array = []
@@ -169,7 +173,7 @@ static func pace_state(round_counter: int, par_rounds: float, full_ratio: float,
 ## Chebyshev 1 of a living party echo. Never removes an id. A dead enemy is not checked: a kill
 ## reaches only through record_kill() (decisions.md D-23).
 static func record_reached_enemies(actors: Array, combat_state: Dictionary) -> void:
-	if not tracks_reached_enemies(str(combat_state.get("objective", ""))):
+	if not tracks_reached_enemies(str(combat_state.get("objective", "")), combat_state.get("objective_params", {})):
 		return
 	var reached: Array = combat_state.get("reached_enemy_ids", [])
 	var echo_cells: Array = []
@@ -205,7 +209,8 @@ static func record_kill(result: Dictionary, actors: Array, combat_state: Diction
 	var key := ""
 	if _is_ally_or_spirit(killer):
 		key = "ally_killed_enemy_ids"
-	elif _is_party_echo(killer) and tracks_reached_enemies(str(combat_state.get("objective", ""))):
+	elif _is_party_echo(killer) and tracks_reached_enemies(
+			str(combat_state.get("objective", "")), combat_state.get("objective_params", {})):
 		key = "reached_enemy_ids"
 	if key.is_empty():
 		return

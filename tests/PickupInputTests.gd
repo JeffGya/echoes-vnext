@@ -1014,8 +1014,10 @@ static func _t_frame_probe() -> Dictionary:
 
 
 ## N5: a screen too small for the box at the finds' floor: the fit wins, every find stays on screen, and the camera floor gives way.
+## Seed 12 puts two of the finds near each other in a wide box, so the finds ask for more zoom than the box allows. The fight's own seed
+## spreads them on the first Realm's small board, and then there is no conflict. The fit is also above the zoom limit of that board.
 static func _t_fit_wins() -> Dictionary:
-	var snap := _snap("many", "idle", "none")
+	var snap := PickupRealBoard.snapshot("many", "idle", "none", "12")
 	if snap.is_empty():
 		return { "ok": false, "error": "no snapshot" }
 	# 16:9 below the smallest supported size. The band sits on the screen edge (D-94), 16 px lower than the old inset bar, so

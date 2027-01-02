@@ -212,6 +212,8 @@ static func force_chance(flow_ctx: FlowContext, pct: int) -> void:
 	for a_v in flow_ctx.encounter_ctx.actors:
 		var a: Dictionary = a_v
 		a["speed"] = 100.0 if str(a.get("faction", "")) == "echo" else 1.0
+		if a.has("stats"):
+			a["stats"]["speed"] = a["speed"]  # the speed gate reads the stats
 
 
 static func _retreat_at(tag: String, ase: int, success_pct: int) -> Dictionary:

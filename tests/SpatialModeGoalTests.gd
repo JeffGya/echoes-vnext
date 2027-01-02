@@ -597,18 +597,38 @@ static func _t_seven_mode_invariants_hold() -> Dictionary:
 ## Boundary check: the adapter publishes goals and regions ONLY. It must never
 ## report a win, a loss, custody transfer, or objective completion — those stay
 ## with the round-end objective layer (and Unit C for custody).
+## `bound_goal_ids` is a movement limit on published goals, not a verdict. `may_wait` only says that the actor may move up
+## when none of its goals gives an option.
 static func _t_publishes_no_objective_authority() -> Dictionary:
 	var forbidden: Array = [
 		"won", "lost", "victory", "defeat", "outcome", "resolved", "complete",
 		"custody", "captured", "escaped", "progress_current", "progress_required",
 	]
-	var contexts: Array = [_chokepoint_context(), _collapsing_context(), _silent_screen_context()]
-	for context_value: Variant in contexts:
-		var result: Dictionary = Service.build_goals(context_value as Dictionary)
+	var escort: Dictionary = _open_context("guide_spirit", "party")
+	(escort["objective_pressure"] as Dictionary)["escort_started"] = true
+	# [context, escort_radius, has a leash]
+	var cases: Array = [
+		[_chokepoint_context(), -1, false], [_collapsing_context(), -1, false],
+		[_silent_screen_context(), -1, false], [escort, 2, true],
+		[_authored_objective_mover_context("pursue", "objective", "baseline"), -1, false],
+	]
+	var invalid_keys: Array = Service.build_goals({}).keys()
+	invalid_keys.sort()
+	if invalid_keys != ["field", "goals", "reason", "valid"]:
+		return _fail("invalid result shape changed: %s" % str(invalid_keys))
+	for case: Array in cases:
+		var result: Dictionary = Service.build_goals(case[0] as Dictionary, {}, null, int(case[1]))
 		var result_keys: Array = result.keys()
 		result_keys.sort()
-		if result_keys != ["field", "goals", "reason", "valid"]:
+		if result_keys != ["bound_goal_ids", "field", "goals", "may_wait", "reason", "valid"]:
 			return _fail("result shape changed: %s" % str(result_keys))
+		var goal_ids: Array = (result["goals"] as Array).map(
+			func(item: Variant) -> String: return str((item as Dictionary)["goal_id"]))
+		for bound_id: Variant in result["bound_goal_ids"] as Array:
+			if not goal_ids.has(bound_id):
+				return _fail("bound id is not a published goal: %s" % str(bound_id))
+		if (result["bound_goal_ids"] as Array).is_empty() == bool(case[2]):
+			return _fail("leash=%s: bound ids %s" % [str(case[2]), str(result["bound_goal_ids"])])
 		for goal_value: Variant in result["goals"] as Array:
 			var goal: Dictionary = goal_value as Dictionary
 			var goal_keys: Array = goal.keys()

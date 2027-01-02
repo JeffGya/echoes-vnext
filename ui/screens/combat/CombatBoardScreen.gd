@@ -59,6 +59,7 @@ const PursueExitCue := preload("res://ui/screens/combat/CombatPursueExitCue.gd")
 @onready var _banner_glyph: Label                   = %GlyphLabel
 @onready var _banner_instruction: Label             = %InstructionLabel
 @onready var _banner_progress: Label                = %ProgressLabel
+@onready var _banner_warning: Label                 = %WarningLabel
 @onready var _banner_pursue_instruction: Label      = %PursueInstruction
 @onready var _pursue_exit_cue: PursueExitCue          = %PursueExitCue
 # V2-STAGE-004 Phase 4 (S15 UI-B): "Pressure raised" marker — shown when objective_state
@@ -98,7 +99,7 @@ const _TILE_SOURCE_ID:    int       = 0
 const _TILE_ATLAS_COORDS: Vector2i  = Vector2i(0, 0)
 
 # V2-STAGE-004 P5: ObjectiveBanner urgent-state tinting (applied via modulate; base = WHITE).
-# The urgent tint is used when a PROTECT totem is stolen.
+# The urgent tint is used when a PROTECT totem is stolen and before the last wave of a shrine rite.
 const _BANNER_MODULATE_NORMAL: Color = Color(1, 1, 1, 1)
 const _BANNER_MODULATE_URGENT: Color = Color(1.0, 0.62, 0.55, 1)
 # Cached banner StyleBoxes captured at _ready from the authored ObjectiveBanner panel.
@@ -1116,7 +1117,8 @@ func _render(data: Dictionary, actions: Dictionary) -> void:
 ## Per-mode content (static instruction text sourced from _objective_instruction_text,
 ## the single source shared with the pre-battle modal label — see that function's docstring):
 ##   combat        → "Defeat all enemies"                           (no progress line)
-##   purify_shrine → "Purify the shrine"        + "Shrine HP x"
+##   purify_shrine → "Purify the shrine"        + "Shrine Health x"; with the rite "Rite c/N · Shrine Health x"
+##                   and a warning line before each wave; the last wave → urgent
 ##   recover       → "Hold the relic ground"    + "Hold h/N"
 ##   protect       → "Protect <entity>"         + "Guard c/N · HP x"; totem_stolen → urgent
 ##   endure        → "Survive the onslaught"    + "Round r/N · Waves left: w"
@@ -1131,6 +1133,7 @@ func _render_objective_banner(obj_state: Dictionary, obj_type: String) -> void:
 	var glyph: String       = "◆"
 	var instruction: String = ""
 	var progress: String    = ""
+	var warning: String     = ""
 	var urgent: bool        = false
 
 	match obj_type:
@@ -1141,6 +1144,19 @@ func _render_objective_banner(obj_state: Dictionary, obj_type: String) -> void:
 			glyph = "◆"
 			instruction = _objective_instruction_text(obj_type, obj_state)
 			progress = "Shrine Health %d" % int(obj_state.get("shrine_hp", 0))
+			# hold_required is 0 without the rite.
+			if int(obj_state.get("hold_required", 0)) > 0:
+				progress = "Rite %d/%d · %s" % [
+					int(obj_state.get("hold_progress", 0)),
+					int(obj_state.get("hold_required", 0)),
+					progress,
+				]
+			urgent = bool(obj_state.get("last_wave_next_round", false))
+			# APPROVED (Jeff 2026-12-27)
+			if urgent:
+				warning = "The last enemies are coming."
+			elif bool(obj_state.get("arrivals_next_round", false)):
+				warning = "More enemies are coming."
 		"recover":
 			glyph = "◆"
 			instruction = _objective_instruction_text(obj_type, obj_state)
@@ -1197,13 +1213,15 @@ func _render_objective_banner(obj_state: Dictionary, obj_type: String) -> void:
 	_banner_instruction.text = instruction
 	_banner_progress.text    = progress
 	_banner_progress.visible = not progress.is_empty()
+	_banner_warning.text     = warning
+	_banner_warning.visible  = not warning.is_empty()
 	# V2-STAGE-004 Phase 4 (S15 UI-B): "Pressure raised" marker — mode-agnostic, gated
 	# solely on objective_state.charge_pressure_applied (S15-prep field). Icon+text
 	# (Amber), never colour-only.
 	_banner_pressure_marker.visible = bool(obj_state.get("charge_pressure_applied", false))
-	# Urgent state (PROTECT totem stolen): swap to the pre-authored urgent StyleBox for
-	# distinct chrome, plus a red modulate. The instruction text also carries the state
-	# ("STOLEN — recover it!") so the signal is never colour-only.
+	# Urgent state (PROTECT totem stolen, last wave of a shrine rite): swap to the pre-authored
+	# urgent StyleBox for distinct chrome, plus a red modulate. The instruction text ("STOLEN —
+	# recover it!") or the warning line also carries the state so the signal is never colour-only.
 	if urgent:
 		_objective_banner.modulate = _BANNER_MODULATE_URGENT
 		if _urgent_banner_style != null:
@@ -1417,6 +1435,7 @@ func _format_result_reason(reason: String) -> String:
 		"all_enemies_defeated": return "All enemies defeated"
 		"all_echoes_dead":      return "All echoes fell"
 		"shrine_destroyed":     return "Shrine Destroyed"  # COMBAT-006
+		"rite_complete":        return "They purified the shrine."  # APPROVED (Jeff 2026-12-27)
 	return reason
 
 

@@ -102,7 +102,7 @@ flow_transaction foundation_ui grid guidance guidance_bark identity institution 
 ko_death leadership live_movement_style maturity_baseline melee morale movement
 movement_arbiter movement_fallback movement_option movement_path movement_style
 objective objective_combat old_echo onboarding passive payout_ui pending_result prog realm recipe_cost
-realm_prog realm_reward realm_ui recovery_compose recruit retreat reward risk_probe sanctum.layout sanctum.party
+realm_growth realm_prog realm_reward realm_ui recovery_compose recruit retreat reward risk_probe sanctum.layout sanctum.party
 sanctum.summon sanctum_pulse save_integrity seam shrine sit_res situational skill
 skill_loadout skill_reach skill_unlock stage_stop_ui stop_short stop_short_search stop_short_wiring
 snapshot snapshot_contract snapshot_fingerprint snapshot_purity social_graph stage stage_bond_interrupt

@@ -237,6 +237,25 @@ static func _protect_state(protect_counter: int, duration_turns: int, totem_stol
 # ─── Registration ────────────────────────────────────────────────────────────
 
 static func register(runner: CoreTestRunner) -> void:
+	runner.register_test("objective_combat/kill_all_key_off_no_win", Callable(ObjectiveCombatTests, "_t_kill_all_key_off_no_win"))
+	runner.register_test("objective_combat/config_values_per_realm_index", Callable(ObjectiveCombatTests, "_t_config_values_per_realm_index"))
+	runner.register_test("objective_combat/contest_pause_reset_advance", Callable(ObjectiveCombatTests, "_t_contest_pause_reset_advance"))
+	runner.register_test("objective_combat/contest_slows_the_hold", Callable(ObjectiveCombatTests, "_t_contest_slows_the_hold"))
+	runner.register_test("objective_combat/contest_slowed_round_is_progress", Callable(ObjectiveCombatTests, "_t_contest_slowed_round_is_progress"))
+	runner.register_test("objective_combat/reinforcement_in_protect", Callable(ObjectiveCombatTests, "_t_reinforcement_in_protect"))
+	runner.register_test("objective_combat/protect_without_reinforce_keys_has_no_arrivals", Callable(ObjectiveCombatTests, "_t_protect_without_reinforce_keys"))
+	runner.register_test("objective_combat/arrival_distance_from_structure", Callable(ObjectiveCombatTests, "_t_arrival_distance_from_structure"))
+	runner.register_test("objective_combat/arrival_distance_from_echo_centre", Callable(ObjectiveCombatTests, "_t_arrival_distance_from_echo_centre"))
+	runner.register_test("objective_combat/arrival_ignores_walkable_insertion_order", Callable(ObjectiveCombatTests, "_t_arrival_ignores_walkable_insertion_order"))
+	runner.register_test("objective_combat/arrival_distance_zero_keeps_edge_placement", Callable(ObjectiveCombatTests, "_t_arrival_distance_zero_keeps_edge_placement"))
+	runner.register_test("objective_combat/arrival_warning_matches_spawn", Callable(ObjectiveCombatTests, "_t_arrival_warning_matches_spawn"))
+	runner.register_test("objective_combat/arrival_warning_in_snapshot", Callable(ObjectiveCombatTests, "_t_arrival_warning_in_snapshot"))
+	runner.register_test("objective_combat/recover_holder_again_when_dead", Callable(ObjectiveCombatTests, "_t_recover_holder_again_when_dead"))
+	for name: String in ["start_distance", "contact_matching", "anchor_choice", "held_and_free_enemy", "line_start_live", "line_start_cells", "anchor_guards_object",
+			"anchor_stays_and_line_goes", "carrier_is_not_held", "line_facts_in_snapshot", "line_config"]:
+		runner.register_test("objective_combat/protect_" + name, Callable(ObjectiveCombatTests, "_t_protect_" + name))
+	runner.register_test("objective_combat/arrival_no_free_cell", Callable(ObjectiveCombatTests, "_t_arrival_no_free_cell"))
+	runner.register_test("objective_combat/endure_phase_relief_logged", Callable(ObjectiveCombatTests, "_t_endure_phase_relief_logged"))
 	# RECOVER
 	runner.register_test("objective_combat/recover_relic_secured_victory",
 		Callable(ObjectiveCombatTests, "_t_recover_relic_secured_victory"))
@@ -283,15 +302,14 @@ static func register(runner: CoreTestRunner) -> void:
 		Callable(ObjectiveCombatTests, "_t_protect_round_counter_only_not_over"))
 	runner.register_test("objective_combat/protect_counter_partial_advance",
 		Callable(ObjectiveCombatTests, "_t_protect_counter_partial_advance"))
-	# V2-STAGE-004 Distinctiveness — ENDURE rising wave size logic (§4-F)
-	runner.register_test("objective_combat/endure_wave_size_rising_n1",
-		Callable(ObjectiveCombatTests, "_t_endure_wave_size_rising_n1"))
-	runner.register_test("objective_combat/endure_wave_size_rising_n2",
-		Callable(ObjectiveCombatTests, "_t_endure_wave_size_rising_n2"))
-	runner.register_test("objective_combat/endure_wave_size_clamped_at_max",
-		Callable(ObjectiveCombatTests, "_t_endure_wave_size_clamped_at_max"))
-	runner.register_test("objective_combat/endure_total_waves_computed",
-		Callable(ObjectiveCombatTests, "_t_endure_total_waves_computed"))
+	# ENDURE attack and survive phases
+	runner.register_test("objective_combat/endure_attack_size_by_party", Callable(ObjectiveCombatTests, "_t_endure_attack_size_by_party"))
+	runner.register_test("objective_combat/endure_schedule_rounds_and_halves", Callable(ObjectiveCombatTests, "_t_endure_schedule_rounds_and_halves"))
+	runner.register_test("objective_combat/endure_full_fight_arrivals", Callable(ObjectiveCombatTests, "_t_endure_full_fight_arrivals"))
+	runner.register_test("objective_combat/endure_early_clear_shifts", Callable(ObjectiveCombatTests, "_t_endure_early_clear_shifts"))
+	runner.register_test("objective_combat/endure_phase_relief", Callable(ObjectiveCombatTests, "_t_endure_phase_relief"))
+	runner.register_test("objective_combat/endure_phase_in_snapshot", Callable(ObjectiveCombatTests, "_t_endure_phase_in_snapshot"))
+	runner.register_test("objective_combat/endure_config_validator", Callable(ObjectiveCombatTests, "_t_endure_config_validator"))
 	# V2-STAGE-004 Distinctiveness — §4-I _build_objective_state additions
 	runner.register_test("objective_combat/objective_state_invulnerable_recover",
 		Callable(ObjectiveCombatTests, "_t_objective_state_invulnerable_recover"))
@@ -325,19 +343,13 @@ static func register(runner: CoreTestRunner) -> void:
 		Callable(ObjectiveCombatTests, "_t_resolve_params_protect_scales"))
 	runner.register_test("objective_combat/resolve_params_protect_clamped",
 		Callable(ObjectiveCombatTests, "_t_resolve_params_protect_clamped"))
-	runner.register_test("objective_combat/resolve_params_endure_scales",
-		Callable(ObjectiveCombatTests, "_t_resolve_params_endure_scales"))
-	runner.register_test("objective_combat/resolve_params_endure_clamped",
-		Callable(ObjectiveCombatTests, "_t_resolve_params_endure_clamped"))
+	runner.register_test("objective_combat/resolve_params_endure_keys",
+		Callable(ObjectiveCombatTests, "_t_resolve_params_endure_keys"))
 	runner.register_test("objective_combat/resolve_params_stage_override",
 		Callable(ObjectiveCombatTests, "_t_resolve_params_stage_override"))
 	runner.register_test("objective_combat/resolve_params_unknown_mode_empty",
 		Callable(ObjectiveCombatTests, "_t_resolve_params_unknown_mode_empty"))
 	# Bug-fix coverage: missing config keys in resolve_objective_params()
-	runner.register_test("objective_combat/resolve_params_endure_wave_size_max",
-		Callable(ObjectiveCombatTests, "_t_resolve_params_endure_wave_size_max"))
-	runner.register_test("objective_combat/resolve_params_endure_wave_size_rising_step",
-		Callable(ObjectiveCombatTests, "_t_resolve_params_endure_wave_size_rising_step"))
 	runner.register_test("objective_combat/resolve_params_recover_reinforce_interval",
 		Callable(ObjectiveCombatTests, "_t_resolve_params_recover_reinforce_interval"))
 	runner.register_test("objective_combat/resolve_params_recover_reinforce_size",
@@ -838,15 +850,13 @@ static func _guide_spirit_cfg() -> Dictionary:
 # Minimal endure mode_cfg.
 static func _endure_cfg() -> Dictionary:
 	return {
-		"duration_turns": 5,
-		"duration_growth_per_completion": 0.5,
-		"duration_max": 9,
-		"wave_size": 2,
-		"wave_size_growth_per_completion": 0.5,
-		"wave_size_max": 4,
-		"wave_interval": 2,
+		"attack_count": 3,
+		"attack_rounds": 2,
+		"survive_rounds": 2,
+		"enemies_per_echo": 1.0,
+		"enemies_base": 1.0,
+		"phase_fear_relief": 15,
 		"wave_group": "group.vale_patrol_sm",
-		"wave_size_rising_step": 1,
 	}
 
 
@@ -899,28 +909,15 @@ static func _t_resolve_params_protect_clamped() -> Dictionary:
 	return { "ok": true }
 
 
-# 24. endure at completion_index=2: duration=5+round(0.5*2)=6, wave_size=2+round(0.5*2)=3.
-static func _t_resolve_params_endure_scales() -> Dictionary:
+# 24. ENDURE: the total rounds follow the phase keys, also after a stage override.
+static func _t_resolve_params_endure_keys() -> Dictionary:
 	var p := EncounterSetupService.resolve_objective_params("endure", _endure_cfg(), 2, {})
-	var dur: int = int(p.get("duration_turns", -1))
-	var ws: int  = int(p.get("wave_size",      -1))
-	if dur != 6:
-		return { "ok": false, "error": "Expected duration_turns=6 at index 2, got %d" % dur }
-	if ws != 3:
-		return { "ok": false, "error": "Expected wave_size=3 at index 2, got %d" % ws }
-	return { "ok": true }
-
-
-# 25. endure clamped: completion_index=10 → duration=5+round(0.5*10)=10, clamped to max=9;
-#     wave_size=2+round(0.5*10)=7, clamped to max=4.
-static func _t_resolve_params_endure_clamped() -> Dictionary:
-	var p := EncounterSetupService.resolve_objective_params("endure", _endure_cfg(), 10, {})
-	var dur: int = int(p.get("duration_turns", -1))
-	var ws: int  = int(p.get("wave_size",      -1))
-	if dur != 9:
-		return { "ok": false, "error": "Expected duration_turns=9 (clamped) at index 10, got %d" % dur }
-	if ws != 4:
-		return { "ok": false, "error": "Expected wave_size=4 (clamped) at index 10, got %d" % ws }
+	var longer := EncounterSetupService.resolve_objective_params("endure", _endure_cfg(), 0, { "attack_count": 4 })
+	if p.get("duration_turns") != 12 or longer.get("duration_turns") != 16:
+		return { "ok": false, "error": "duration_turns %s / %s" % [str(p.get("duration_turns")), str(longer.get("duration_turns"))] }
+	for dead: String in ["wave_interval", "wave_size", "wave_size_max", "wave_size_rising_step"]:
+		if p.has(dead):
+			return { "ok": false, "error": "old ENDURE key %s still in params" % dead }
 	return { "ok": true }
 
 
@@ -975,52 +972,142 @@ static func _t_create_stores_objective_params() -> Dictionary:
 	return { "ok": true }
 
 
-# ─── V2-STAGE-004 Distinctiveness: ENDURE rising wave size (§4-F) ─────────────
-# These tests exercise the rising-wave-size formula directly — no FlowRuntime needed.
-# Formula: wave_size = clamp(base + (N-1)*rising_step, base, max)
-# where N = 1-indexed wave number (waves_spawned before this spawn + 1).
+# ─── ENDURE attack and survive phases ────────────────────────────────────────
 
-# Helper: compute rising wave size for wave N.
-static func _rising_wave_size(base: int, rising_step: int, wave_max: int, n: int) -> int:
-	return clampi(base + (n - 1) * rising_step, base, wave_max)
+static func _endure_params(party: int) -> Dictionary:
+	var modes: Dictionary = ConfigService.get_objective_modes_cfg(_live_config())
+	var params := EncounterSetupService.resolve_objective_params("endure", modes["endure"], 0, {})
+	params.merge(CombatRoundSpawnService.endure_schedule(
+		params, CombatRoundSpawnService.endure_attack_size(params, party)), true)
+	return params
 
 
-# Wave 1 (N=1): no rising yet — size == base.
-# base=2, step=1, max=4, N=1 → size=2.
-static func _t_endure_wave_size_rising_n1() -> Dictionary:
-	var size: int = _rising_wave_size(2, 1, 4, 1)
-	if size != 2:
-		return { "ok": false, "error": "Wave 1: expected size=2, got %d" % size }
+static func _t_endure_attack_size_by_party() -> Dictionary:
+	var modes: Dictionary = ConfigService.get_objective_modes_cfg(_live_config())
+	var params := EncounterSetupService.resolve_objective_params("endure", modes["endure"], 0, {})
+	var got: Array = []
+	for party in range(1, 6):
+		got.append(CombatRoundSpawnService.endure_attack_size(params, party))
+	if got != [2, 3, 4, 5, 6]:
+		return { "ok": false, "error": "attack sizes for P 1-5: %s" % str(got) }
 	return { "ok": true }
 
 
-# Wave 2 (N=2): one step of rising — base=2, step=1 → 3.
-static func _t_endure_wave_size_rising_n2() -> Dictionary:
-	var size: int = _rising_wave_size(2, 1, 4, 2)
-	if size != 3:
-		return { "ok": false, "error": "Wave 2: expected size=3, got %d" % size }
+static func _t_endure_schedule_rounds_and_halves() -> Dictionary:
+	var params := _endure_params(4)  # W = 5: halves 3 and 2
+	var got: Array = []
+	for arrival: Dictionary in params["arrivals"]:
+		got.append([arrival["round"], arrival["attack"], arrival["half"], arrival["count"]])
+	var want: Array = [[0, 0, 0, 3], [1, 0, 1, 2], [4, 1, 0, 3], [5, 1, 1, 2], [8, 2, 0, 3], [9, 2, 1, 2]]
+	if got != want or params["relief_rounds"] != [4, 8] or params["duration_turns"] != 12:
+		return { "ok": false, "error": "schedule %s reliefs %s total %s" % [str(got), str(params["relief_rounds"]), str(params["duration_turns"])] }
 	return { "ok": true }
 
 
-# Wave 5 (N=5): would be 2+(5-1)*1=6, clamped to max=4.
-static func _t_endure_wave_size_clamped_at_max() -> Dictionary:
-	var size: int = _rising_wave_size(2, 1, 4, 5)
-	if size != 4:
-		return { "ok": false, "error": "Wave 5 (clamped): expected size=4, got %d" % size }
+## Runs the round-end ENDURE phase for a party of 5 from the state encounter setup leaves. Every
+## enemy dies in the rounds of clear_rounds. Returns the arrival rounds, the relief rounds and the
+## total rounds as they happened.
+static func _drive_endure(clear_rounds: Array) -> Dictionary:
+	var params := _endure_params(5)
+	var echo := _at(_echo("e1"), 10, 10)
+	var ectx := _fight("endure", params, [echo])
+	var service := _spawn_service()
+	service.spawn_endure_arrival(ectx, params, 0, 3, 0)
+	ectx.combat_state["endure_next"] = 1
+	ectx.combat_state["all_waves_spawned"] = false
+	var arrived: Array = []
+	var relieved: Array = []
+	var round_no: int = 0
+	while round_no < int(params["duration_turns"]):
+		round_no += 1
+		ectx.combat_state["round_counter"] = round_no
+		if clear_rounds.has(round_no):
+			for actor in ectx.actors:
+				if str(actor["faction"]) == "enemy":
+					actor["is_dead"] = true
+		echo["fear"] = 30
+		var before: int = ectx.actors.size()
+		service.apply_endure_wave_spawn(ectx, 0)
+		if ectx.actors.size() > before:
+			arrived.append([round_no, ectx.actors.size() - before])
+		if int(echo["fear"]) < 30:
+			relieved.append(round_no)
+	return { "arrived": arrived, "relieved": relieved, "rounds": int(params["duration_turns"]),
+		"all": bool(ectx.combat_state["all_waves_spawned"]) }
+
+
+static func _t_endure_full_fight_arrivals() -> Dictionary:
+	var got := _drive_endure([])
+	var want := { "arrived": [[1, 3], [4, 3], [5, 3], [8, 3], [9, 3]], "relieved": [4, 8], "rounds": 12, "all": true }
+	if got != want:
+		return { "ok": false, "error": "full fight %s" % str(got) }
 	return { "ok": true }
 
 
-# total_waves computation: duration=6, interval=2 → rounds 2,4 → total_waves=2.
-# (Rounds in range(1,6) divisible by 2: 2, 4 — count=2.)
-static func _t_endure_total_waves_computed() -> Dictionary:
-	var duration_turns: int = 6
-	var wave_interval: int  = 2
-	var _tw: int = 0
-	for _r in range(1, duration_turns):
-		if _r % wave_interval == 0:
-			_tw += 1
-	if _tw != 2:
-		return { "ok": false, "error": "total_waves for duration=6 interval=2: expected 2, got %d" % _tw }
+static func _t_endure_early_clear_shifts() -> Dictionary:
+	var cases: Array = [
+		["phase 1", [2], [[1, 3], [3, 3], [4, 3], [7, 3], [8, 3]], [3, 7], 11],
+		["phase 2", [6], [[1, 3], [4, 3], [5, 3], [7, 3], [8, 3]], [4, 7], 11],
+		["between halves", [1, 5], [[1, 3], [4, 3], [5, 3], [8, 3], [9, 3]], [4, 8], 12],
+		["after the last", [10], [[1, 3], [4, 3], [5, 3], [8, 3], [9, 3]], [4, 8], 12],
+	]
+	for case: Array in cases:
+		var got := _drive_endure(case[1])
+		if got["arrived"] != case[2] or got["relieved"] != case[3] or got["rounds"] != case[4]:
+			return { "ok": false, "error": "%s: %s" % [case[0], str(got)] }
+	return { "ok": true }
+
+
+static func _t_endure_phase_relief() -> Dictionary:
+	var calm := _echo("e1")
+	calm["fear"] = 30
+	var afraid := _echo("e2")
+	afraid["fear"] = 100
+	var fallen := _echo_dead("e3")
+	fallen["fear"] = 30
+	var spirit := _echo("sp")
+	spirit["is_spirit"] = true
+	spirit["fear"] = 30
+	var ally := _echo("al")
+	ally["is_ally"] = true
+	ally["fear"] = 30
+	var ectx := _fight("endure", _endure_params(3), [calm, afraid, fallen, spirit, ally, _enemy("n1")])
+	ectx.combat_state["round_counter"] = 4
+	ectx.combat_state["endure_next"] = 6
+	_spawn_service().apply_endure_wave_spawn(ectx, 0)
+	var got: Array = [calm["fear"], afraid["fear"], fallen["fear"], spirit["fear"], ally["fear"]]
+	# 15 off below the taper; at fear 100 the taper floor gives 2.
+	if got != [15, 98, 30, 30, 30]:
+		return { "ok": false, "error": "fear after relief: %s" % str(got) }
+	return { "ok": true }
+
+
+static func _t_endure_phase_in_snapshot() -> Dictionary:
+	var ectx := _fight("endure", _endure_params(5), [_echo("e1")])
+	# [round_counter, round_phase, kind, index, rounds left]
+	var cases: Array = [
+		[0, "idle", "attack", 1, 2], [2, "in_round", "attack", 1, 1], [2, "idle", "survive", 1, 2],
+		[5, "in_round", "attack", 2, 2], [8, "in_round", "survive", 2, 1], [12, "in_round", "survive", 3, 1],
+	]
+	for case: Array in cases:
+		ectx.combat_state["round_counter"] = case[0]
+		ectx.combat_state["round_phase"] = case[1]
+		var state: Dictionary = EncounterSnapshotBuilder._build_objective_state(ectx, ectx.combat_state)
+		var got: Array = [state.get("phase_kind"), state.get("phase_index"), state.get("phase_rounds_left")]
+		if got != case.slice(2):
+			return { "ok": false, "error": "round %d %s: %s" % [case[0], case[1], str(got)] }
+	return { "ok": true }
+
+
+static func _t_endure_config_validator() -> Dictionary:
+	var block: Dictionary = ConfigService.get_objective_modes_cfg(_live_config())["endure"]
+	if not ConfigValidator.validate_endure(block).is_empty():
+		return { "ok": false, "error": "shipped endure block rejected: %s" % str(ConfigValidator.validate_endure(block)) }
+	var broken: Dictionary = block.duplicate()
+	broken["attack_count"] = 0
+	broken.erase("enemies_per_echo")
+	if ConfigValidator.validate_endure(broken).size() != 2:
+		return { "ok": false, "error": "broken block: %s" % str(ConfigValidator.validate_endure(broken)) }
 	return { "ok": true }
 
 
@@ -1067,7 +1154,7 @@ static func _t_objective_state_waves_remaining_endure() -> Dictionary:
 		"objective":        EncounterResolutionModes.ENDURE,
 		"round_counter":    4,
 		"hold_counter":     0,
-		"objective_params": { "duration_turns": 6, "wave_interval": 2 },
+		"objective_params": { "duration_turns": 12 },
 		"total_waves":      3,
 		"waves_spawned":    2,
 		"all_waves_spawned": false,
@@ -1160,26 +1247,6 @@ static func _t_protect_counter_partial_advance() -> Dictionary:
 
 
 # ─── Bug-fix: resolve_objective_params() missing config keys ────────────────
-
-# ENDURE: wave_size_max is now propagated into params.
-# _endure_cfg() has wave_size_max=4.
-static func _t_resolve_params_endure_wave_size_max() -> Dictionary:
-	var p := EncounterSetupService.resolve_objective_params("endure", _endure_cfg(), 0, {})
-	var got: int = int(p.get("wave_size_max", -1))
-	if got != 4:
-		return { "ok": false, "error": "Expected wave_size_max=4 in ENDURE params, got %d" % got }
-	return { "ok": true }
-
-
-# ENDURE: wave_size_rising_step is now propagated into params.
-# _endure_cfg() has wave_size_rising_step=1.
-static func _t_resolve_params_endure_wave_size_rising_step() -> Dictionary:
-	var p := EncounterSetupService.resolve_objective_params("endure", _endure_cfg(), 0, {})
-	var got: int = int(p.get("wave_size_rising_step", -1))
-	if got != 1:
-		return { "ok": false, "error": "Expected wave_size_rising_step=1 in ENDURE params, got %d" % got }
-	return { "ok": true }
-
 
 # RECOVER: reinforce_interval is now propagated into params.
 # _recover_cfg() has reinforce_interval=3.
@@ -1593,3 +1660,710 @@ static func _t_guide_spirit_joined_spirit_does_not_block_party_wipe() -> Diction
 	if result.get("reason", "") != "all_echoes_dead":
 		return { "ok": false, "error": "Expected reason='all_echoes_dead' (joined spirit must not count as living echo), got '%s'" % str(result.get("reason", "")) }
 	return { "ok": true }
+
+
+# ─── RECOVER / PROTECT / ENDURE fight rules ─────────────────────────────────
+
+static func _live_config() -> ConfigService:
+	var config := ConfigService.new()
+	config.load_balance()
+	config.load_actors()
+	return config
+
+
+static func _spawn_service() -> CombatRoundSpawnService:
+	var flow_ctx := FlowContext.new()
+	flow_ctx.config_service = _live_config()
+	var logger := StructuredLogger.new()
+	logger.set_level("off")
+	return CombatRoundSpawnService.new(flow_ctx, flow_ctx.config_service, logger)
+
+
+static func _at(actor: Dictionary, col: int, row: int) -> Dictionary:
+	actor["grid_pos"] = { "col": col, "row": row }
+	return actor
+
+
+## Open 20x20 board. reversed_order inserts the walkable cells back to front.
+static func _fight(mode: String, params: Dictionary, actors: Array, reversed_order: bool = false) -> EncounterContext:
+	var cells: Array = []
+	for c in range(20):
+		for r in range(20):
+			cells.append([c, r])
+	if reversed_order:
+		cells.reverse()
+	var ectx := EncounterContext.new()
+	ectx.resolution_mode = mode
+	ectx.actors = actors
+	ectx.terrain = { "bounds": { "w": 20, "h": 20 }, "bridges": [], "islands": [],
+		"plateaus": [{ "col": 0, "row": 0, "w": 20, "h": 20, "cells": cells }] }
+	ectx.combat_state = { "objective": mode, "objective_params": params, "round_counter": 0,
+		"round_phase": "idle", "initiative_order": [] }
+	return ectx
+
+
+static func _placed_cells(ectx: EncounterContext, count: int) -> Array:
+	var newcomers: Array = []
+	for i in range(count):
+		newcomers.append({ "id": "new_%d" % i, "faction": "enemy" })
+	var out: Array = []
+	for actor in _spawn_service()._place_enemy_spawns(ectx, newcomers):
+		out.append(Vector2i(int(actor["grid_pos"]["col"]), int(actor["grid_pos"]["row"])))
+	return out
+
+
+static func _arrival_params(distance: int) -> Dictionary:
+	return { "arrival_distance": distance, "arrival_spread_distance": 5, "arrival_spread_penalty": 2 }
+
+
+static func _cheb(a: Vector2i, b: Vector2i) -> int:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+
+
+static func _t_kill_all_key_off_no_win() -> Dictionary:
+	var actors: Array = [_echo("e1"), _enemy_dead("n1"), _structure("s")]
+	for mode: String in [EncounterResolutionModes.RECOVER, EncounterResolutionModes.PROTECT]:
+		var off: Dictionary = { "objective_params": { "all_enemies_defeated_wins": false } }
+		if bool(CombatState.check_end_condition(actors, mode, off)["over"]):
+			return { "ok": false, "error": "%s: clearing the board ended the fight with the key off" % mode }
+		if str(CombatState.check_end_condition(actors, mode, {})["reason"]) != "all_enemies_defeated":
+			return { "ok": false, "error": "%s: absent key must keep the kill-all win" % mode }
+	return { "ok": true }
+
+
+static func _t_config_values_per_realm_index() -> Dictionary:
+	var modes: Dictionary = ConfigService.get_objective_modes_cfg(_live_config())
+	var holds: Array = [5, 6, 6, 7, 7, 8, 8]
+	var durations: Array = [6, 7, 7, 8, 8, 9, 9]
+	for index in range(7):
+		var recover := EncounterSetupService.resolve_objective_params("recover", modes["recover"], index, {})
+		var protect := EncounterSetupService.resolve_objective_params("protect", modes["protect"], index, {})
+		var got: Array = [recover["hold_rounds"], protect["duration_turns"], protect["entity_max_hp"]]
+		var want: Array = [holds[index], durations[index], 110 + 10 * index]
+		if got != want:
+			return { "ok": false, "error": "index %d: hold/duration/hp %s, expected %s" % [index, str(got), str(want)] }
+		if recover["all_enemies_defeated_wins"] or protect["all_enemies_defeated_wins"] \
+				or not recover["contest_pauses_hold"] or recover["contest_rounds_per_point"] != 2 or protect.has("contest_pauses_hold"):
+			return { "ok": false, "error": "index %d: fight-rule keys wrong" % index }
+		for key: String in ["reinforce_interval", "reinforce_size", "reinforce_group", "reinforce_max_total", "arrival_distance"]:
+			if recover[key] != protect[key]:
+				return { "ok": false, "error": "PROTECT %s differs from RECOVER" % key }
+	var endure := EncounterSetupService.resolve_objective_params("endure", modes["endure"], 0, {})
+	if int(endure["arrival_distance"]) != 6 or not endure["all_enemies_defeated_wins"]:
+		return { "ok": false, "error": "ENDURE arrival or kill-all key wrong: %s" % str(endure) }
+	var weights: Dictionary = modes["protect"]["directive_intent_weights"]
+	if not is_equal_approx(float(weights["threat_interception"]), 0.3) \
+			or not is_equal_approx(float(weights["ally_protection_bias"]), 0.3):
+		return { "ok": false, "error": "PROTECT directive weights wrong: %s" % str(weights) }
+	return { "ok": true }
+
+
+## Returns hold_counter after one round, starting from 2.
+static func _hold_after(others: Array, contest: bool) -> int:
+	var actors: Array = [_at(_structure("relic"), 5, 5)]
+	actors.append_array(others)
+	var ectx := _fight(EncounterResolutionModes.RECOVER, { "contest_pauses_hold": contest }, actors)
+	ectx.combat_state["hold_counter"] = 2
+	_spawn_service().apply_recover_round(ectx, 1, 0)
+	return int(ectx.combat_state["hold_counter"])
+
+
+static func _t_recover_holder_again_when_dead() -> Dictionary:
+	var fast := _at(_echo("e1"), 0, 0)
+	fast["speed"] = 9
+	var other := _at(_echo("e2"), 0, 1)
+	var ectx := _fight(EncounterResolutionModes.RECOVER, {}, [_at(_structure("relic"), 5, 5), fast, other])
+	var service := _spawn_service()
+	service.apply_recover_round(ectx, 1, 0)
+	var first: String = str(ectx.combat_state.get("recover_holder_id", ""))
+	service.apply_recover_round(ectx, 2, 0)
+	var kept: String = str(ectx.combat_state["recover_holder_id"])
+	fast["is_dead"] = true
+	service.apply_recover_round(ectx, 3, 0)
+	var got: Array = [first, kept, str(ectx.combat_state["recover_holder_id"])]
+	if got != ["e1", "e1", "e2"]:
+		return { "ok": false, "error": "holders %s" % str(got) }
+	return { "ok": true }
+
+
+static func _t_arrival_no_free_cell() -> Dictionary:
+	var params := { "reinforce_interval": 1, "reinforce_size": 1, "reinforce_max_total": 4,
+		"reinforce_group": "group.vale_patrol_sm" }
+	var ectx := _fight(EncounterResolutionModes.PROTECT, params,
+		[_at(_structure("s"), 0, 0), _at(_echo("e1"), 1, 0)])
+	ectx.terrain = { "bounds": { "w": 2, "h": 1 }, "bridges": [], "islands": [],
+		"plateaus": [{ "col": 0, "row": 0, "w": 2, "h": 1, "cells": [[0, 0], [1, 0]] }] }
+	ectx.combat_state["round_counter"] = 1
+	_spawn_service().apply_reinforcement_round(ectx, 0)
+	if ectx.actors.size() != 2 or int(ectx.combat_state.get("recover_reinforce_count", 0)) != 0 \
+			or not (ectx.combat_state["initiative_order"] as Array).is_empty():
+		return { "ok": false, "error": "a full board still took an arrival: %d actors" % ectx.actors.size() }
+	return { "ok": true }
+
+
+static func _t_endure_phase_relief_logged() -> Dictionary:
+	var calm := _echo("e1")
+	calm["fear"] = 10  # less than the nominal relief of 15
+	var ectx := _fight("endure", _endure_params(3), [calm, _enemy("n1")])
+	ectx.combat_state["round_counter"] = 4
+	ectx.combat_state["endure_next"] = 6
+	var service := _spawn_service()
+	service.logger.set_level("debug")
+	service.apply_endure_wave_spawn(ectx, 0)
+	for event: Dictionary in service.logger.get_logs():
+		if str(event["type"]) == "combat.wave.relief":
+			var data: Dictionary = event["data"]
+			if int(data["round"]) == 4 and int(data["echoes"]) == 1 and int(data["fear_relieved"]) == 10:
+				return { "ok": true }
+			return { "ok": false, "error": "relief log %s" % str(data) }
+	return { "ok": false, "error": "no combat.wave.relief event" }
+
+
+static func _t_contest_pause_reset_advance() -> Dictionary:
+	var spirit := _at(_echo("sp"), 4, 4)
+	spirit["is_spirit"] = true
+	var structure := _at(_structure("s2"), 6, 6)
+	structure["faction"] = "enemy"
+	var e1 := _at(_echo("e1"), 4, 5)
+	var e2 := _at(_echo("e2"), 5, 4)
+	var n1 := _at(_enemy("n1"), 6, 5)
+	var ally := _at(_echo("al"), 4, 6)
+	ally["is_ally"] = true
+	var cases: Array = [
+		["even count pauses", [e1, n1], true, 2],
+		["enemy majority pauses", [e1, n1, _at(_enemy("n2"), 6, 4)], true, 2],
+		["Echo majority advances", [e1, e2, n1], true, 3],
+		["a Temporary Ally counts as an Echo", [e1, ally, n1], true, 3],
+		["no enemy advances", [e1, structure], true, 3],
+		["no Echo resets", [n1, _at(_echo("far"), 12, 12)], true, 0],
+		["spirit is not an Echo", [spirit], true, 0],
+		["key off advances", [e1, n1], false, 3],
+	]
+	for case: Array in cases:
+		var got: int = _hold_after(case[1], bool(case[2]))
+		if got != int(case[3]):
+			return { "ok": false, "error": "%s: hold_counter %d, expected %d" % [case[0], got, case[3]] }
+	return { "ok": true }
+
+
+## RECOVER with `per_point`; one round per letter: c = contested, f = free, o = no Echo next to the relic.
+## Returns [[hold_counter, hold_contest_rounds] after each round, the fight].
+static func _hold_rounds(rounds: String, per_point: int, hold_rounds: int = 9) -> Array:
+	var e1 := _at(_echo("e1"), 4, 5)
+	var n1 := _at(_enemy("n1"), 6, 5)
+	var ectx := _fight(EncounterResolutionModes.RECOVER, { "contest_pauses_hold": true,
+		"contest_rounds_per_point": per_point, "hold_rounds": hold_rounds }, [_at(_structure("relic"), 5, 5), e1, n1])
+	var got: Array = []
+	for i in range(rounds.length()):
+		_at(e1, 12 if rounds[i] == "o" else 4, 5)
+		_at(n1, 6 if rounds[i] == "c" else 14, 5)
+		_spawn_service().apply_recover_round(ectx, i + 1, 0)
+		got.append([int(ectx.combat_state.get("hold_counter", 0)), int(ectx.combat_state.get("hold_contest_rounds", 0))])
+	return [got, ectx]
+
+
+static func _t_contest_slows_the_hold() -> Dictionary:
+	# [rounds, contest_rounds_per_point, [hold_counter, hold_contest_rounds] after each round]
+	for case: Array in [
+		["ccccc", 2, [[0, 1], [1, 0], [1, 1], [2, 0], [2, 1]]],
+		["cfcf", 2, [[0, 1], [1, 1], [2, 0], [3, 0]]],
+		["fcoc", 2, [[1, 0], [1, 1], [0, 0], [0, 1]]],
+		["fccc", 0, [[1, 0], [1, 0], [1, 0], [1, 0]]],
+	]:
+		var got: Array = _hold_rounds(case[0], case[1])[0]
+		if got != case[2]:
+			return { "ok": false, "error": "%s, key %d: %s, expected %s" % [case[0], case[1], str(got), str(case[2])] }
+	for case: Array in [[2, "ccccc", false], [2, "cccccc", true], [0, "cccccccccccc", false]]:
+		var ectx: EncounterContext = _hold_rounds(case[1], case[0], 3)[1]
+		var end := CombatState.check_end_condition(ectx.actors, EncounterResolutionModes.RECOVER, ectx.combat_state)
+		if bool(end["over"]) != case[2] or (case[2] and str(end["reason"]) != "relic_secured"):
+			return { "ok": false, "error": "%s, key %d: %s" % [case[1], case[0], str(end)] }
+		var state := EncounterSnapshotBuilder._build_objective_state(ectx, ectx.combat_state)
+		if not state["hold_contested"] or state["hold_progress"] != int(ectx.combat_state.get("hold_counter", 0)) \
+				or state["contest_rounds_per_point"] != case[0]:
+			return { "ok": false, "error": "snapshot %s" % str(state) }
+	return { "ok": true }
+
+
+## A still board: each slowed round is a new state for the retreat rule; a full stop is not.
+static func _t_contest_slowed_round_is_progress() -> Dictionary:
+	for per_point: int in [2, 0]:
+		var state: Dictionary = {}
+		for length in range(1, 7):
+			var ectx: EncounterContext = _hold_rounds("cccccc".left(length), per_point)[1]
+			var is_new := CombatState.record_progress_watch(state,
+				CombatState.get_progress_watch(ectx.actors, EncounterResolutionModes.RECOVER, ectx.combat_state))
+			if is_new != (per_point > 0 or length == 1):
+				return { "ok": false, "error": "key %d, contested round %d: new state %s" % [per_point, length, str(is_new)] }
+	return { "ok": true }
+
+
+static func _t_reinforcement_in_protect() -> Dictionary:
+	var modes: Dictionary = ConfigService.get_objective_modes_cfg(_live_config())
+	var params := EncounterSetupService.resolve_objective_params("protect", modes["protect"], 0, {})
+	var ectx := _fight(EncounterResolutionModes.PROTECT, params,
+		[_at(_structure("charge"), 10, 10), _at(_echo("e1"), 10, 11)])
+	var service := _spawn_service()
+	for round_no in [1, 2]:
+		ectx.combat_state["round_counter"] = round_no
+		service.apply_recover_round(ectx, round_no, 0)
+		service.apply_reinforcement_round(ectx, 0)
+		if ectx.actors.size() != 1 + round_no:
+			return { "ok": false, "error": "round %d: %d actors" % [round_no, ectx.actors.size()] }
+	if ectx.combat_state.has("recover_holder_id") or ectx.combat_state.has("hold_counter"):
+		return { "ok": false, "error": "PROTECT ran the RECOVER hold or holder step" }
+	var arrived: Dictionary = ectx.actors.back()
+	var cell := Vector2i(int(arrived["grid_pos"]["col"]), int(arrived["grid_pos"]["row"]))
+	if str(arrived["faction"]) != "enemy" or _cheb(cell, Vector2i(10, 10)) != 6:
+		return { "ok": false, "error": "arrival wrong: %s at %s" % [str(arrived["faction"]), str(cell)] }
+	return { "ok": true }
+
+
+## _protect_cfg has no reinforce key. The Realm growth (position 9: faster arrivals) must not bring arrivals back.
+static func _t_protect_without_reinforce_keys() -> Dictionary:
+	for growth: Dictionary in [{}, RealmGrowthTests._growth(9, 1.0)]:
+		var params := EncounterSetupService.resolve_objective_params("protect", _protect_cfg(), 9, {}, growth)
+		var ectx := _fight(EncounterResolutionModes.PROTECT, params,
+			[_at(_structure("charge"), 10, 10), _at(_echo("e1"), 10, 11)])
+		if CombatRoundSpawnService.has_arrivals(EncounterResolutionModes.PROTECT, params):
+			return { "ok": false, "error": "the fight says that enemies arrive: %s" % str(params) }
+		for round_no in range(1, 9):
+			ectx.combat_state["round_counter"] = round_no
+			_spawn_service().apply_reinforcement_round(ectx, 0)
+			if ectx.actors.size() != 2:
+				return { "ok": false, "error": "an enemy arrived in round %d" % round_no }
+	return { "ok": true }
+
+
+static func _t_arrival_distance_from_structure() -> Dictionary:
+	var actors: Array = [_at(_echo("e1"), 0, 0), _at(_structure("relic"), 10, 10)]
+	var cells: Array = _placed_cells(_fight("recover", _arrival_params(6), actors), 3)
+	var expected: Array = [Vector2i(16, 4), Vector2i(16, 9), Vector2i(16, 14)]
+	if cells != expected:
+		return { "ok": false, "error": "arrivals %s, expected %s" % [str(cells), str(expected)] }
+	return { "ok": true }
+
+
+static func _t_arrival_distance_from_echo_centre() -> Dictionary:
+	var actors: Array = [_at(_echo("e1"), 2, 2), _at(_echo("e2"), 4, 4), _at(_echo_dead("e3"), 19, 19)]
+	var cells: Array = _placed_cells(_fight("endure", _arrival_params(6), actors), 3)
+	for cell: Vector2i in cells:
+		if _cheb(cell, Vector2i(3, 3)) != 6:
+			return { "ok": false, "error": "arrival %s is not 6 from the centre (3,3)" % str(cell) }
+	if cells.size() != 3 or _cheb(cells[0], cells[1]) < 5 or _cheb(cells[0], cells[2]) < 5:
+		return { "ok": false, "error": "arrivals not spread: %s" % str(cells) }
+	return { "ok": true }
+
+
+static func _t_arrival_ignores_walkable_insertion_order() -> Dictionary:
+	var actors: Array = [_at(_echo("e1"), 9, 10), _at(_structure("relic"), 10, 10)]
+	var forward: Array = _placed_cells(_fight("recover", _arrival_params(6), actors), 4)
+	var again: Array = _placed_cells(_fight("recover", _arrival_params(6), actors), 4)
+	var backward: Array = _placed_cells(_fight("recover", _arrival_params(6), actors, true), 4)
+	if forward.size() != 4 or forward != again or forward != backward:
+		return { "ok": false, "error": "placement moved: %s / %s / %s" % [str(forward), str(again), str(backward)] }
+	return { "ok": true }
+
+
+static func _t_arrival_distance_zero_keeps_edge_placement() -> Dictionary:
+	var actors: Array = [_at(_structure("relic"), 10, 10)]
+	var expected: Array = [Vector2i(19, 0), Vector2i(19, 1), Vector2i(19, 2)]
+	for params: Dictionary in [{}, _arrival_params(0)]:
+		var cells: Array = _placed_cells(_fight("recover", params, actors), 3)
+		if cells != expected:
+			return { "ok": false, "error": "edge placement changed: %s" % str(cells) }
+	return { "ok": true }
+
+
+## The flag read in round R must equal what the spawn does at the end of round R + 1, both
+## before round R ends (in_round) and after it (idle).
+static func _t_arrival_warning_matches_spawn() -> Dictionary:
+	var service := _spawn_service()
+	var group := { "reinforce_group": "group.vale_patrol_sm", "wave_group": "group.vale_patrol_sm",
+		"reinforce_size": 1 }
+	var cases: Array = [
+		["recover", { "reinforce_interval": 2, "reinforce_max_total": 2 }],
+		["protect", { "reinforce_interval": 1, "reinforce_max_total": 2 }],
+		["protect", { "reinforce_interval": 3, "reinforce_max_total": 4 }],
+		["endure", _endure_params(1)],
+	]
+	for case: Array in cases:
+		var mode: String = case[0]
+		var params: Dictionary = (case[1] as Dictionary).merged(group)
+		var ectx := _fight(mode, params, [_at(_structure("s"), 10, 10), _at(_echo("e1"), 10, 11)])
+		var predicted: Array = []
+		var arrived: Array = []
+		for round_no in range(1, 10):
+			ectx.combat_state["round_counter"] = round_no
+			ectx.combat_state["round_phase"] = "in_round"
+			var during: bool = CombatRoundSpawnService.arrivals_next_round(mode, params, ectx.combat_state)
+			var before: int = ectx.actors.size()
+			service.apply_reinforcement_round(ectx, 0)
+			service.apply_endure_wave_spawn(ectx, 0)
+			arrived.append(ectx.actors.size() > before)
+			ectx.combat_state["round_phase"] = "idle"
+			var after: bool = CombatRoundSpawnService.arrivals_next_round(mode, params, ectx.combat_state)
+			if during != after:
+				return { "ok": false, "error": "%s round %d: flag changed at round end" % [mode, round_no] }
+			predicted.append(after)
+		if predicted.slice(0, 8) != arrived.slice(1, 9) or not arrived.has(true):
+			return { "ok": false, "error": "%s %s: predicted %s, arrived %s" % [mode, str(case[1]), str(predicted), str(arrived)] }
+	return { "ok": true }
+
+
+static func _t_arrival_warning_in_snapshot() -> Dictionary:
+	var ectx := _fight("endure", _endure_params(1), [_echo("e1")])
+	ectx.combat_state["round_counter"] = 3
+	if not bool(EncounterSnapshotBuilder._build_objective_state(ectx, ectx.combat_state).get("arrivals_next_round", false)):
+		return { "ok": false, "error": "objective_state.arrivals_next_round missing before a wave" }
+	ectx.combat_state["combat_over"] = true
+	if bool(EncounterSnapshotBuilder._build_objective_state(ectx, ectx.combat_state)["arrivals_next_round"]):
+		return { "ok": false, "error": "a finished fight still warned" }
+	var plain := _fight("combat", {}, [_echo("e1")])
+	if EncounterSnapshotBuilder._build_objective_state(plain, plain.combat_state).has("arrivals_next_round"):
+		return { "ok": false, "error": "COMBAT snapshot carries the arrival key" }
+	return { "ok": true }
+
+
+# ─── PROTECT: hold the line (ProtectLineRules) ──────────────────────────────
+
+const LINE_PARAMS := { "hold_line": true, "enemies_held_per_echo": 1, "engage_radius": 6 }
+const START_AND_STRIKE_KEYS: Array = ["anchor_starts_at_object", "line_start_distance", "anchor_guards_object",
+	"chase_carrier", "enemy_strikes_object"]
+
+
+## "" when equal, else a message.
+static func _differs(label: String, got: Variant, want: Variant) -> String:
+	return "" if got == want else "%s: got %s, expected %s. " % [label, str(got), str(want)]
+
+
+static func _verdict(error: String) -> Dictionary:
+	return { "ok": error.is_empty(), "error": error }
+
+
+## A real PROTECT fight on the open 10x10 board, object at (5,5). cells: { actor name: [col, row] },
+## names e0, e1 (party Echoes) and n0, n1 (enemies); every other actor is dead. `off` = the absent rule keys.
+static func _line_fight(cells: Dictionary, off: Array = []) -> Dictionary:
+	var env: Dictionary = FlowFingerprintTests._setup_encounter(EncounterResolutionModes.PROTECT, "protect_line")
+	var runtime: FlowRuntime = env["runtime"]
+	var ectx: EncounterContext = env["flow_ctx"].encounter_ctx
+	ectx.terrain = {}
+	runtime.dispatch({ "type": "combat.init" })
+	for key: String in off:
+		ectx.combat_state["objective_params"].erase(key)
+	env["ectx"] = ectx
+	var count := { "echo": 0, "enemy": 0 }
+	for actor: Dictionary in ectx.actors:
+		if bool(actor.get("is_structure", false)):
+			actor["grid_pos"] = { "col": 5, "row": 5 }
+			env["object"] = actor
+			continue
+		var faction: String = str(actor["faction"])
+		var name: String = ("e%d" if faction == "echo" else "n%d") % count[faction]
+		count[faction] += 1
+		actor["is_dead"] = not cells.has(name)
+		if cells.has(name):
+			_at(actor, cells[name][0], cells[name][1])
+			env[name] = actor
+	return env
+
+
+## One live activation. Returns [action type, target id].
+static func _act(env: Dictionary, name: String) -> Array:
+	var ectx: EncounterContext = env["ectx"]
+	ectx.combat_state["initiative_order"] = [{ "id": env[name]["id"], "name": name }]
+	ectx.combat_state["current_actor_index"] = 0
+	ectx.combat_state["round_phase"] = "in_round"
+	(env["runtime"] as FlowRuntime)._resolve_next_actor(1)
+	var result: Dictionary = ectx.last_round_results.back()
+	return [str(result.get("action_type", "")), str(result.get("target_id", ""))]
+
+
+static func _t_protect_start_distance() -> Dictionary:
+	var starts: Array = []
+	for distance: int in [5, 5, 0]:
+		var env: Dictionary = FlowFingerprintTests._setup_encounter(EncounterResolutionModes.PROTECT, "protect_start")
+		var ctx: FlowContext = env["flow_ctx"]
+		if distance == 0:
+			ctx.config_service._balance["data"]["combat"]["objective_modes"]["protect"].erase("start_distance")
+		ctx.encounter_ctx = null
+		ctx.encounter_machine = null
+		FlowEncounterState.new().enter(ctx, 0)
+		var object: Dictionary = {}
+		var cells: Array = []
+		var others: Array = []
+		for actor: Dictionary in ctx.encounter_ctx.actors:
+			if bool(actor.get("is_structure", false)):
+				object = actor["grid_pos"]
+			(cells if str(actor["faction"]) == "enemy" else others).append(actor["grid_pos"])
+		starts.append([cells, others, cells.map(func(c: Dictionary) -> int: return GridService.chebyshev_distance(c, object))])
+	var on: Array = starts[0][2]
+	var error := "" if not on.is_empty() and on.all(func(d: int) -> bool: return d == 5) else "distances %s. " % str(on)
+	error += _differs("second run", starts[1], starts[0])
+	error += _differs("Echoes and object without the key", starts[2][1], starts[0][1])
+	if starts[2][0] == starts[0][0]:
+		error += "the key moved no enemy. "
+	return _verdict(error)
+
+
+static func _t_protect_contact_matching() -> Dictionary:
+	# n1 touches both Echoes, n2 and n3 only e1: n1 must go to e2 so that two enemies are held.
+	var actors: Array = [_at(_echo("e1"), 5, 5), _at(_echo("e2"), 7, 5), _at(_enemy("n3"), 4, 4),
+		_at(_enemy("n2"), 4, 5), _at(_enemy("n1"), 6, 5), _at(_structure("s"), 5, 9)]
+	var ectx := _fight("protect", { "enemies_held_per_echo": 1 }, actors)
+	var error := _differs("one per Echo", ProtectLineRules.held_enemies(ectx), { "n1": "e2", "n2": "e1" })
+	ectx.actors.reverse()
+	error += _differs("other actor order", ProtectLineRules.held_enemies(ectx), { "n1": "e2", "n2": "e1" })
+	ectx.actors.reverse()
+	ectx.combat_state["objective_params"] = { "enemies_held_per_echo": 2 }
+	error += _differs("two per Echo", ProtectLineRules.held_enemies(ectx), { "n1": "e2", "n2": "e1", "n3": "e1" })
+	ectx.combat_state["objective_params"] = { "enemies_held_per_echo": 1 }
+	actors[0]["is_dead"] = true
+	error += _differs("e1 dead", ProtectLineRules.held_enemies(ectx), { "n1": "e2" })
+	actors[1]["is_spirit"] = true
+	error += _differs("a spirit holds", ProtectLineRules.held_enemies(ectx), {})
+	actors[1]["is_spirit"] = false
+	ectx.combat_state["objective_params"] = {}
+	error += _differs("key absent", ProtectLineRules.held_enemies(ectx), {})
+	ectx.combat_state["objective_params"] = { "enemies_held_per_echo": 1 }
+	ectx.resolution_mode = "recover"
+	error += _differs("RECOVER", ProtectLineRules.held_enemies(ectx), {})
+	return _verdict(error)
+
+
+static func _t_protect_anchor_choice() -> Dictionary:
+	var ally: Dictionary = _at(_echo("a0"), 10, 11)
+	ally["is_ally"] = true
+	var spirit: Dictionary = _at(_echo("a1"), 11, 10)
+	spirit["is_spirit"] = true
+	var e1: Dictionary = _at(_echo("e1"), 14, 10)
+	var e2: Dictionary = _at(_echo("e2"), 10, 12)
+	var e3: Dictionary = _at(_echo("e3"), 12, 10)
+	var ectx := _fight("protect", { "hold_line": true }, [ally, spirit, e1, e3, e2, _at(_structure("s"), 10, 10)])
+	var pick := func() -> String:
+		ProtectLineRules.refresh_anchor(ectx)
+		return str(ectx.combat_state.get("protect_anchor_id", "none"))
+	var error := _differs("nearest, tie by id", pick.call(), "e2")
+	_at(e2, 19, 19)
+	error += _differs("keeps the role", pick.call(), "e2")
+	e2["is_dead"] = true
+	error += _differs("anchor dead", pick.call(), "e3")
+	e3["_refusal_cycle"] = 1
+	error += _differs("anchor refuses", pick.call(), "e1")
+	e1["is_dead"] = true
+	error += _differs("the last Echo refuses", pick.call(), "e3")
+	ectx.combat_state["totem_stolen"] = true
+	error += _differs("stolen", pick.call(), "")
+	ectx.combat_state["totem_stolen"] = false
+	ectx.actors[5]["is_dead"] = true
+	error += _differs("object dead", pick.call(), "")
+	var off := _fight("protect", {}, [e1, _at(_structure("s"), 10, 10)])
+	ProtectLineRules.refresh_anchor(off)
+	error += _differs("key absent", off.combat_state.has("protect_anchor_id"), false)
+	return _verdict(error)
+
+
+## Two hurt enemies touch the same Echo and the object. Free, a hurt enemy goes for the object. The held
+## one attacks the Echo, until the Echo is dead or with the keys absent. No attack needs a step: with no Echo
+## next to it, enemy_strikes_object keeps the enemy on its cell.
+static func _t_protect_held_and_free_enemy() -> Dictionary:
+	var error := ""
+	for case: String in ["on", "off", "echo_dead"]:
+		var env := _line_fight({ "e0": [4, 5], "e1": [0, 9], "n0": [4, 4], "n1": [4, 6] }, LINE_PARAMS.keys() + START_AND_STRIKE_KEYS if case == "off" else [])
+		env["e0"]["is_dead"] = case == "echo_dead"
+		var held: String = "n0" if str(env["n0"]["id"]) < str(env["n1"]["id"]) else "n1"
+		for name: String in ["n0", "n1"]:
+			env[name]["current_hp"] = int(env[name]["current_hp"] * 0.4)
+			var target: String = "e0" if case == "on" and name == held else "object"
+			var cell: Dictionary = env[name]["grid_pos"]
+			var action: Array = _act(env, name)
+			error += _differs("%s %s target" % [case, name], action[1], env[target]["id"])
+			error += _differs("%s %s action" % [case, name], action[0], "melee_attack")
+			error += _differs("%s %s cell" % [case, name], env[name]["grid_pos"], cell)
+	return _verdict(error)
+
+
+## A real setup: [party cells, other cells, party distances, problems]. `off` = the absent keys.
+static func _line_start(party: int, off: Array) -> Array:
+	var env: Dictionary = FlowFingerprintTests._setup_encounter(EncounterResolutionModes.PROTECT, "protect_line_start")
+	var ctx: FlowContext = env["flow_ctx"]
+	for key: String in off:
+		ctx.config_service._balance["data"]["combat"]["objective_modes"]["protect"].erase(key)
+	# The board of a 5th Realm: on a smaller one every Echo starts within 5 cells of the object anyway.
+	RealmService.get_active(ctx)["difficulty_position"] = 5
+	ctx.save_data["sanctum"]["active_party_ids"] = (env["party_ids"] as Array).slice(0, party)
+	ctx.encounter_ctx = null
+	ctx.encounter_machine = null
+	FlowEncounterState.new().enter(ctx, 0)
+	var ectx: EncounterContext = ctx.encounter_ctx
+	var object: Dictionary = {}
+	var out: Array = [[], [], [], ""]
+	var walkable: Dictionary = StageTerrain.walkable_set(ectx.terrain)
+	var seen: Dictionary = {}
+	for actor: Dictionary in ectx.actors:
+		if bool(actor.get("is_structure", false)):
+			object = actor
+		var key := "%d,%d" % [actor["grid_pos"]["col"], actor["grid_pos"]["row"]]
+		if seen.has(key) or not walkable.has(key):
+			out[3] += "%s on a bad cell %s. " % [actor["id"], key]
+		seen[key] = true
+		out[0 if str(actor["faction"]) == "echo" else 1].append(actor["grid_pos"])
+	out[2] = out[0].map(func(cell: Dictionary) -> int: return GridService.chebyshev_distance(cell, object["grid_pos"]))
+	out[2].sort()
+	return out
+
+
+static func _t_protect_line_start_live() -> Dictionary:
+	var error := ""
+	for party: int in [5, 1]:
+		var on: Array = _line_start(party, [])
+		error += _differs("%d: second run" % party, _line_start(party, []), on)
+		var off: Array = _line_start(party, ["anchor_starts_at_object"])
+		error += _differs("%d: all keys absent" % party, off, _line_start(party, START_AND_STRIKE_KEYS))
+		error += on[3] + off[3] + _differs("%d: enemies and object" % party, on[1], off[1])
+		error += _differs("%d: Echoes, nearest" % party, [on[2].size(), on[2][0]], [party, 1])
+		if on[2][-1] > 5 or off[2][0] <= 1 or (party > 1 and off[2][-1] <= 5):
+			error += "%d: distances %s, without the key %s. " % [party, str(on[2]), str(off[2])]
+	var anchor_only: Array = _line_start(5, ["line_start_distance"])
+	var before: Array = _line_start(5, ["anchor_starts_at_object"])
+	error += _differs("moved with the anchor rule alone",
+		anchor_only[0].filter(func(cell: Dictionary) -> bool: return not before[0].has(cell)).size(), 1)
+	return _verdict(error)
+
+
+## Open 20x20 board, object at (10,10). `closed` = cells that are not ground.
+static func _t_protect_line_start_cells() -> Dictionary:
+	var place := func(actors: Array, closed: Array) -> void:
+		var ectx := _fight("protect", {}, actors + [_at(_structure("s"), 10, 10)])
+		ectx.objective_params = { "anchor_starts_at_object": true, "line_start_distance": 5 }
+		var ground: Array = ectx.terrain["plateaus"][0]["cells"]
+		ectx.terrain["plateaus"][0]["cells"] = ground.filter(func(c: Array) -> bool: return not closed.has(c))
+		ProtectLineRules.place_line(ectx)
+	var at := func(actor: Dictionary) -> Array: return [actor["grid_pos"]["col"], actor["grid_pos"]["row"]]
+	var ally: Dictionary = _at(_echo("a0"), 10, 2)
+	ally["is_ally"] = true
+	var e1: Dictionary = _at(_echo("e1"), 0, 10)
+	var e2: Dictionary = _at(_echo("e2"), 1, 10)
+	var e3: Dictionary = _at(_echo("e3"), 10, 13)
+	var error := ""
+	# e3 is the nearest. The enemy keeps (5,10); e2 is nearer than e1 and takes its cell first.
+	place.call([ally, e1, e2, e3, _at(_enemy("n1"), 5, 10)], [])
+	error += _differs("cells", [ally, e1, e2, e3].map(at), [[10, 2], [5, 11], [5, 9], [10, 11]])
+	# No cell next to the object: the nearest legal cell.
+	var ring: Array = []
+	for c in [9, 10, 11]:
+		for r in [9, 10, 11]:
+			if [c, r] != [10, 10]:
+				ring.append([c, r])
+	_at(e1, 0, 10)
+	place.call([e1], ring)
+	error += _differs("ring is not ground", at.call(e1), [8, 10])
+	# Enemies on all the cells next to the object.
+	_at(e1, 0, 10)
+	place.call([e1] + ring.map(func(c: Array) -> Dictionary: return _at(_enemy("n%d%d" % c), c[0], c[1])), [])
+	error += _differs("ring is full", at.call(e1), [8, 10])
+	# A cell next to the object that has no way to the rest of the ground is not legal.
+	_at(e1, 0, 10)
+	var moat: Array = ring.duplicate()
+	moat.erase([9, 10])
+	for r in range(8, 13):
+		moat.append([8, r])
+	place.call([e1], moat)
+	if at.call(e1) == [9, 10]:
+		error += "the anchor starts on ground that is cut off. "
+	return _verdict(error)
+
+
+## The enemy is next to the object, not next to the anchor, and another Echo lives.
+static func _t_protect_anchor_guards_object() -> Dictionary:
+	var error := ""
+	for off: Array in [[], ["anchor_guards_object"]]:
+		var env := _line_fight({ "e0": [4, 5], "e1": [0, 9], "n0": [6, 4] }, off)
+		ProtectLineRules.refresh_anchor(env["ectx"])
+		error += _differs("facts, absent %s" % str(off), ProtectLineRules.turn_facts(env["e0"], env["ectx"]),
+			{ "anchor_attacks": true } if off.is_empty() else {})
+		if off.is_empty():
+			error += _differs("attack", _act(env, "e0"), ["melee_attack", env["n0"]["id"]])
+			if not GridService.is_adjacent(env["e0"]["grid_pos"], env["object"]["grid_pos"]):
+				error += "the anchor left the object: %s. " % str(env["e0"]["grid_pos"])
+	return _verdict(error)
+
+
+static func _t_protect_anchor_stays_and_line_goes() -> Dictionary:
+	var error := ""
+	# The enemy is 4 cells from the object: outside the shared radius 2, inside the PROTECT radius 6.
+	var env := _line_fight({ "e0": [4, 5], "e1": [6, 6], "n0": [9, 5] })
+	_act(env, "e0")
+	error += _differs("anchor cell", env["e0"]["grid_pos"], { "col": 4, "row": 5 })
+	var before: int = GridService.chebyshev_distance(env["e1"]["grid_pos"], env["n0"]["grid_pos"])
+	_act(env, "e1")
+	if GridService.chebyshev_distance(env["e1"]["grid_pos"], env["n0"]["grid_pos"]) >= before:
+		error += "the line Echo did not go to the enemy: %s. " % str(env["e1"]["grid_pos"])
+	# The only Echo is the anchor and fights an enemy next to it, or next to the object.
+	env = _line_fight({ "e0": [4, 5], "n0": [3, 5] })
+	error += _differs("one Echo, enemy next to it", _act(env, "e0"), ["melee_attack", env["n0"]["id"]])
+	env = _line_fight({ "e0": [4, 5], "n0": [6, 4] })
+	error += _differs("one Echo, enemy next to the object", _act(env, "e0"), ["melee_attack", env["n0"]["id"]])
+	if not GridService.is_adjacent(env["e0"]["grid_pos"], env["object"]["grid_pos"]):
+		error += "the anchor left the object: %s. " % str(env["e0"]["grid_pos"])
+	# The anchor dies: at the next activation the other Echo takes the role.
+	env = _line_fight({ "e0": [4, 5], "e1": [6, 6], "n0": [9, 5] })
+	_act(env, "e0")
+	env["e0"]["is_dead"] = true
+	_act(env, "e1")
+	error += _differs("new anchor", env["ectx"].combat_state["protect_anchor_id"], env["e1"]["id"])
+	error += _differs("new anchor cell", env["e1"]["grid_pos"], { "col": 6, "row": 6 })
+	return _verdict(error)
+
+
+static func _t_protect_carrier_is_not_held() -> Dictionary:
+	var env := _line_fight({ "e0": [4, 5], "n0": [4, 4] })
+	var ectx: EncounterContext = env["ectx"]
+	ectx.combat_state["totem_stolen"] = true
+	ectx.combat_state["totem_carrier_id"] = env["n0"]["id"]
+	var error := _differs("carrier facts", ProtectLineRules.turn_facts(env["n0"], ectx), {})
+	ectx.combat_state["totem_carrier_id"] = "someone_else"
+	error += _differs("other enemy facts", ProtectLineRules.turn_facts(env["n0"], ectx), { "held_by_echo_id": env["e0"]["id"] })
+	return _verdict(error)
+
+
+static func _t_protect_line_facts_in_snapshot() -> Dictionary:
+	var ectx := _fight("protect", LINE_PARAMS, [_at(_echo("e1"), 10, 11), _at(_enemy("n1"), 9, 11), _at(_structure("s"), 10, 10)])
+	var before: Dictionary = ectx.combat_state.duplicate(true)
+	var state: Dictionary = EncounterSnapshotBuilder._build_objective_state(ectx, ectx.combat_state)
+	var error := _differs("facts", [state.get("anchor_id"), state.get("held_enemies")], ["e1", { "n1": "e1" }])
+	error += _differs("the builder wrote combat_state", ectx.combat_state, before)
+	var off := _fight("protect", {}, ectx.actors)
+	var plain: Dictionary = EncounterSnapshotBuilder._build_objective_state(off, off.combat_state)
+	error += _differs("keys with the rules off", [plain.has("anchor_id"), plain.has("held_enemies")], [false, false])
+	ectx.resolution_mode = "recover"
+	ectx.combat_state["objective"] = "recover"
+	error += _differs("RECOVER key", EncounterSnapshotBuilder._build_objective_state(ectx, ectx.combat_state).has("anchor_id"), false)
+	return _verdict(error)
+
+
+static func _t_protect_line_config() -> Dictionary:
+	var block: Dictionary = ConfigService.get_objective_modes_cfg(_live_config())["protect"]
+	var keys: Array = ["start_distance", "hold_line", "enemies_held_per_echo", "engage_radius"] + START_AND_STRIKE_KEYS
+	var values := func(cfg: Dictionary) -> Array:
+		var params := EncounterSetupService.resolve_objective_params("protect", cfg, 1, {})
+		return keys.map(func(key: String) -> Variant: return params[key])
+	var error := _differs("shipped", values.call(block), [5, true, 1, 6, true, 5, true, true, true])
+	error += _differs("shipped problems", ConfigValidator.validate_protect(block), [])
+	var absent: Dictionary = block.duplicate()
+	for key: String in keys:
+		absent.erase(key)
+	error += _differs("absent", values.call(absent), [0, false, 0, 0, false, 0, false, false, false])
+	error += _differs("absent problems", ConfigValidator.validate_protect(absent), [])
+	var broken: Dictionary = block.merged({ "start_distance": -1, "hold_line": 1, "enemies_held_per_echo": 0.5, "engage_radius": "6",
+		"anchor_starts_at_object": 1, "line_start_distance": 2.5, "anchor_guards_object": "yes", "chase_carrier": null, "enemy_strikes_object": 0 }, true)
+	error += _differs("broken problems", ConfigValidator.validate_protect(broken).size(), 9)
+	# The radius of the fight goes into the goals of PROTECT only; the shared value stays 2.
+	var shared := { "objective_engage_radius": 2 }
+	error += _differs("PROTECT radius", LiveMovementContextService._protect_pressure_cfg(shared,
+		LINE_PARAMS.merged({ "chase_carrier": true, "enemy_strikes_object": true, "anchor_guards_object": true })),
+		{ "objective_engage_radius": 6, "hold_line": true, "chase_carrier": true, "enemy_strikes_object": true })
+	error += _differs("radius key absent", LiveMovementContextService._protect_pressure_cfg(shared, {}), shared)
+	error += _differs("shared radius",
+		_live_config().get_balance()["data"]["combat"]["movement"]["pressure"]["objective_engage_radius"], 2.0)
+	return _verdict(error)

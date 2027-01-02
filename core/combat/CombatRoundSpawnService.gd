@@ -30,12 +30,16 @@
 #     ectx.combat_state["round_counter"]        re-read locally by BOTH phases (_rec_round /
 #                                              _round_no) even though _end_round already has
 #                                              it in `round` — preserved verbatim
-#     ectx.combat_state["objective_params"]     reinforce_* (RECOVER) / wave_* + duration_turns
+#     ectx.combat_state["objective_params"]     reinforce_* (RECOVER, PROTECT) / arrivals /
+#                                              relief_rounds / duration_turns / phase_fear_relief /
+#                                              wave_group / contest_pauses_hold /
+#                                              contest_rounds_per_point / arrival_* /
+#                                              enemy_level / strong_units / the shrine rite keys
 #     ectx.combat_state["hold_counter"]
 #     ectx.combat_state["recover_holder_id"]
 #     ectx.combat_state["recover_reinforce_count"]
 #     ectx.combat_state["initiative_order"]
-#     ectx.combat_state["waves_spawned"] / ["total_waves"] / ["all_waves_spawned"]
+#     ectx.combat_state["endure_next"] / ["waves_spawned"] / ["total_waves"]
 #     flow_ctx.config_service                   get_balance() (grid dims, legacy path) and
 #                                              get_actors() (enemy templates + spawn groups).
 #                                              NOTE this is flow_ctx.config_service, NOT this
@@ -45,13 +49,15 @@
 #
 #   WRITES
 #     ectx.actors                              APPENDED (never reordered, never removed)
-#     ectx.combat_state["hold_counter"]
+#     ectx.combat_state["hold_counter"] / ["hold_contest_rounds"] / ["hold_contested"]
 #     ectx.combat_state["recover_holder_id"]
 #     ectx.combat_state["recover_reinforce_count"]
 #     ectx.combat_state["initiative_order"]     appended to the END only
-#     ectx.combat_state["total_waves"]          written once, on first ENDURE round
+#     ectx.combat_state["endure_next"]          next entry of objective_params.arrivals
 #     ectx.combat_state["waves_spawned"]
 #     ectx.combat_state["all_waves_spawned"]
+#     objective_params arrivals / relief_rounds / duration_turns (ENDURE early clear only)
+#     living party Echo "fear" (ENDURE phase relief)
 #     grid_pos on the newly built actors, via GridService.assign_grid_pos()
 #     five logger lines (combat.recover.hold, combat.recover.holder_assigned,
 #     combat.recover.reinforce, combat.wave.spawned)
@@ -68,8 +74,8 @@
 #   grid_pos), GridService.get_board_cols/rows(), StageTerrain.walkable_set(), and
 #   GridService.is_adjacent(). None reads or writes save data; none draws RNG.
 #
-# DETERMINISM. Nothing here draws RNG — placement is a total order over walkable cells (col
-# desc, row asc, col asc), and the legacy no-terrain path is a fixed nested range scan. No
+# DETERMINISM. Nothing here draws RNG — placement is an integer score over a total order of
+# walkable cells (col desc, row asc, col asc); the no-terrain path is a fixed range scan. No
 # dispatch is added or removed (the retreat roll's seed path embeds the tick), and the
 # round-counter increment stays in _end_round, untouched (the theft roll's seed path embeds
 # the round counter).
@@ -79,8 +85,8 @@
 # invariant (V2-COMBAT-001). Actor ids are formatted from the round number and the per-spawn
 # index ("recover_reinf_%d_%d" / "wave_%d_%d"); initiative derives a per-actor seed from the
 # actor id, so both the id strings and the append order are reproduced byte-for-byte here.
-# The two phases run in the same order relative to each other and to their neighbours as
-# before: emotion tick → RECOVER → ENDURE → GUIDE_SPIRIT.
+# The order of the three phases and their neighbours:
+# emotion tick → RECOVER → reinforcement → ENDURE → GUIDE_SPIRIT.
 #
 # ONE DELIBERATE NON-VERBATIM CHANGE, and only one. The `{ "birth_stats": ..., "enemy_types": ... }`
 # assembly both phases wrote out longhand — carrying the comment "matching FlowEncounterState.enter()
@@ -91,6 +97,11 @@
 
 class_name CombatRoundSpawnService
 extends RefCounted
+
+# _best_arrival_index, distance_first. A cell nearer than asked ranks after every cell farther away, and
+# one step of distance outweighs the spread cost of a whole wave.
+const NEARER_RANK := 1000
+const DISTANCE_WEIGHT := 1000
 
 var flow_ctx: FlowContext
 var config_service: ConfigService
@@ -104,14 +115,16 @@ func _init(_flow_ctx: FlowContext, _config_service: ConfigService, _logger: Stru
 
 
 ## RECOVER phase, run once per round from _end_round AFTER the in-combat emotion tick and
-## BEFORE the ENDURE wave spawn. Three sub-steps in a fixed order: hold-counter update,
-## one-time holder designation, then the interval reinforcement spawn. The mode gate lives
-## here rather than at the call site — COMBAT / PURIFY_SHRINE / ENDURE / GUIDE_SPIRIT /
-## PROTECT / PURSUE return immediately and are byte-identical.
+## BEFORE apply_reinforcement_round(). Two sub-steps in a fixed order: hold-counter update,
+## then holder designation (again when the holder is dead). Every other mode returns immediately.
+##
+## Hold counter: no Echo next to the relic resets it. A contested relic (at least one Echo and
+## one enemy next to it, enemies >= Echoes; structures and spirits do not count) slows it:
+## contest_rounds_per_point contested rounds add one point, 0 = none. These rounds need not follow
+## each other; only the reset clears them.
 ##
 ## `round` is passed in rather than re-read so that the two log lines below carry the exact
-## value _end_round logged in combat.round_end for the same round. The reinforcement trigger
-## deliberately re-reads round_counter into _rec_round instead of using it — preserved.
+## value _end_round logged in combat.round_end for the same round.
 func apply_recover_round(ectx: EncounterContext, round: int, t: int) -> void:
 	if ectx.resolution_mode != EncounterResolutionModes.RECOVER:
 		return
@@ -127,27 +140,30 @@ func apply_recover_round(ectx: EncounterContext, round: int, t: int) -> void:
 			break
 	if not _relic.is_empty():
 		var _relic_pos: Dictionary = _relic.get("grid_pos", {})
-		var _any_adjacent: bool = false
-		for _re_a in ectx.actors:
-			if not (_re_a is Dictionary): continue
-			if bool(_re_a.get("is_dead", false)): continue
-			if str(_re_a.get("faction", "")) != "echo": continue
-			if GridService.is_adjacent(_re_a.get("grid_pos", {}), _relic_pos):
-				_any_adjacent = true
-				break
-		if _any_adjacent:
-			combat_state["hold_counter"] = int(combat_state.get("hold_counter", 0)) + 1
-		else:
+		var _contact: Dictionary = objective_contact(ectx.actors, _relic_pos)
+		var _any_adjacent: bool = int(_contact["echoes"]) > 0
+		var _contested: bool = is_contested(_contact) \
+			and bool(combat_state.get("objective_params", {}).get("contest_pauses_hold", false))
+		if not _any_adjacent:
 			combat_state["hold_counter"] = 0
+			combat_state["hold_contest_rounds"] = 0
+		else:
+			add_hold_round(combat_state, _contested,
+				int(combat_state.get("objective_params", {}).get("contest_rounds_per_point", 0)))
+		combat_state["hold_contested"] = _contested
 		logger.debug(t, "combat.recover.hold", "RECOVER hold_counter updated", {
 			"round":        round,
 			"hold_counter": int(combat_state.get("hold_counter", 0)),
 			"adjacent":     _any_adjacent,
+			"contested":    _contested,
+			"hold_contest_rounds": int(combat_state.get("hold_contest_rounds", 0)),
 		})
 
-	# V2-STAGE-004 Distinctiveness §4-D: designate holder once (deterministic pick).
+	# V2-STAGE-004 Distinctiveness §4-D: designate the holder (deterministic pick).
 	# Among living echoes: highest speed; tiebreak highest stats.agi; tiebreak lowest id.
-	if str(combat_state.get("recover_holder_id", "")) == "":
+	var _holder_now: Dictionary = EncounterContext.find_actor_by_id(
+		ectx.actors, str(combat_state.get("recover_holder_id", "")))
+	if _holder_now.is_empty() or bool(_holder_now.get("is_dead", false)):
 		var _holder_best: Dictionary = {}
 		for _hd_a in ectx.actors:
 			if not (_hd_a is Dictionary): continue
@@ -177,21 +193,59 @@ func apply_recover_round(ectx: EncounterContext, round: int, t: int) -> void:
 				"holder_name": str(_holder_best.get("name", "")),
 			})
 
-	# V2-STAGE-004 Distinctiveness §4-E: RECOVER reinforcement spawn.
-	# Trigger: round > 0, divisible by reinforce_interval, and under max total.
+
+
+## The living Echoes and enemies next to a RECOVER relic or a shrine: { echoes, enemies }. Structures and
+## spirits do not count. party_only leaves a Temporary Ally out.
+static func objective_contact(actors: Array, cell: Dictionary, party_only: bool = false) -> Dictionary:
+	var out := { "echoes": 0, "enemies": 0 }
+	for actor in actors:
+		if not (actor is Dictionary) or bool(actor.get("is_dead", false)) \
+				or bool(actor.get("is_structure", false)) or bool(actor.get("is_spirit", false)) \
+				or not GridService.is_adjacent(actor.get("grid_pos", {}), cell):
+			continue
+		match str(actor.get("faction", "")):
+			"echo":
+				if not (party_only and bool(actor.get("is_ally", false))):
+					out["echoes"] += 1
+			"enemy": out["enemies"] += 1
+	return out
+
+
+## At least one Echo and at least as many enemies are next to the objective.
+static func is_contested(contact: Dictionary) -> bool:
+	return int(contact["echoes"]) > 0 and int(contact["enemies"]) >= int(contact["echoes"])
+
+
+## Adds one held round to hold_counter. A contested round is slow: rounds_per_point of them add one
+## point, 0 = none.
+static func add_hold_round(combat_state: Dictionary, contested: bool, rounds_per_point: int) -> void:
+	if contested:
+		if rounds_per_point <= 0:
+			return
+		var slowed: int = int(combat_state.get("hold_contest_rounds", 0)) + 1
+		combat_state["hold_contest_rounds"] = slowed % rounds_per_point
+		if slowed < rounds_per_point:
+			return
+	combat_state["hold_counter"] = int(combat_state.get("hold_counter", 0)) + 1
+
+
+## RECOVER and PROTECT: the interval reinforcement spawn, run directly after
+## apply_recover_round(). The PROTECT arrivals use the same params, counter and actor ids.
+## The trigger is reinforcement_due(), which arrivals_next_round() also reads.
+func apply_reinforcement_round(ectx: EncounterContext, t: int) -> void:
+	if not _has_reinforcements(ectx.resolution_mode):
+		return
+	var combat_state: Dictionary = ectx.combat_state
 	var _rec_obj2: Dictionary = combat_state.get("objective_params", {})
-	var _reinf_interval: int   = int(_rec_obj2.get("reinforce_interval", 2))
 	var _reinf_size: int       = int(_rec_obj2.get("reinforce_size", 1))
 	var _reinf_group: String   = str(_rec_obj2.get("reinforce_group", "group.vale_patrol_sm"))
-	var _reinf_max: int        = int(_rec_obj2.get("reinforce_max_total", 4))
 	var _rec_round: int        = int(combat_state.get("round_counter", 0))
 	var _rec_reinf_count: int  = int(combat_state.get("recover_reinforce_count", 0))
-	if _rec_round > 0 and _reinf_interval > 0 \
-			and _rec_round % _reinf_interval == 0 \
-			and _rec_reinf_count < _reinf_max:
+	if reinforcement_due(_rec_round, _rec_obj2, _rec_reinf_count):
 		# actor_cfg matching FlowEncounterState.enter() shape — now via the single owner,
 		# ConfigService.get_enemy_actor_cfg(). Same two keys; {} when config_service is null.
-		var _ri_actor_cfg: Dictionary = ConfigService.get_enemy_actor_cfg(flow_ctx.config_service)
+		var _ri_actor_cfg: Dictionary = _enemy_actor_cfg(ectx)
 		var _ri_actors_json: Dictionary = {}
 		if flow_ctx.config_service != null:
 			_ri_actors_json = flow_ctx.config_service.get_actors()
@@ -217,12 +271,15 @@ func apply_recover_round(ectx: EncounterContext, round: int, t: int) -> void:
 				"id":      "recover_reinf_%d_%d" % [_rec_round, _ri_built],
 				"name":   str(_ri_tmpl.get("name", _ri_template_id)),
 				"type":   _ri_type_key,
+				"level":  roundi(float(_rec_obj2.get("enemy_level", 1))),
+				"strength_level": float(_rec_obj2.get("enemy_level", 1)),
+				"by_strength": true,
 				"faction": "enemy",
 			}
 			_ri_new_actors.append(EnemyActor.from_definition(_ri_defn, t, _ri_actor_cfg))
 			_ri_built += 1
-		# Placement: enemy-side (highest columns), deterministic. Only the actors that got a
-		# cell come back — see _place_enemy_spawns().
+		# Deterministic placement. Only the actors that got a cell come back — see
+		# _place_enemy_spawns().
 		var _ri_placed: Array = _place_enemy_spawns(ectx, _ri_new_actors)
 		# Append to ectx.actors + END of initiative_order (never re-sort).
 		var _ri_init_order: Array = combat_state.get("initiative_order", [])
@@ -231,7 +288,7 @@ func apply_recover_round(ectx: EncounterContext, round: int, t: int) -> void:
 			_ri_init_order.append({ "id": str(_ri_na.get("id", "")), "name": str(_ri_na.get("name", "")) })
 		combat_state["initiative_order"] = _ri_init_order
 		combat_state["recover_reinforce_count"] = _rec_reinf_count + _ri_placed.size()
-		logger.info(t, "combat.recover.reinforce", "RECOVER reinforcement spawned", {
+		logger.info(t, "combat.recover.reinforce", "Reinforcement spawned", {
 			"round":              _rec_round,
 			"count":              _ri_placed.size(),
 			"reinforce_group":    _reinf_group,
@@ -239,113 +296,338 @@ func apply_recover_round(ectx: EncounterContext, round: int, t: int) -> void:
 		})
 
 
-## ENDURE phase, run once per round from _end_round immediately AFTER apply_recover_round()
-## and BEFORE the GUIDE_SPIRIT escort step. The mode gate lives here rather than at the call
-## site — every other resolution mode returns immediately and is byte-identical.
+## ENDURE phase, run once per round from _end_round after apply_reinforcement_round(). Every other
+## mode returns at once. Order: early-clear shift, phase fear relief, then the arrivals that are due.
 ##
-## combat_state["total_waves"] is computed on the FIRST ENDURE round and never recomputed (the
-## `has()` guard). D28 checked whether that cache can go stale: it cannot. Both inputs live on
-## objective_params, which EncounterSetupService writes once during setup — before any round
-## runs — and nothing writes after that. Recomputing every round would return the same number,
-## so the cache is kept.
+## The schedule is objective_params "arrivals" and "relief_rounds" (endure_schedule(), written once
+## by EncounterSetupService). An early clear moves the rest of it, and duration_turns, earlier.
 func apply_endure_wave_spawn(ectx: EncounterContext, t: int) -> void:
 	if ectx.resolution_mode != EncounterResolutionModes.ENDURE:
 		return
 	var combat_state: Dictionary = ectx.combat_state
+	var params: Dictionary = combat_state.get("objective_params", {})
+	var arrivals: Array = params.get("arrivals", [])
+	if arrivals.is_empty():
+		return
+	var round_no: int = int(combat_state.get("round_counter", 0))
+	var next: int = int(combat_state.get("endure_next", 0))
+	_shift_after_early_clear(ectx.actors, params, round_no, next)
+	_apply_phase_relief(ectx.actors, params, round_no, t)
 
-	# V2-STAGE-004 P3a — ENDURE: spawn an enemy wave at the configured interval.
-	var _end_obj: Dictionary = combat_state.get("objective_params", {})
-	var _wave_interval: int      = int(_end_obj.get("wave_interval", 2))
-	var _wave_size_base: int     = int(_end_obj.get("wave_size", 2))
-	var _wave_size_max: int      = int(_end_obj.get("wave_size_max", 4))
-	var _wave_size_rising: int   = int(_end_obj.get("wave_size_rising_step", 0))
-	var _wave_group: String      = str(_end_obj.get("wave_group", "group.vale_patrol_sm"))
-	var _duration_turns: int     = int(_end_obj.get("duration_turns", 5))
-	var _round_no: int           = int(combat_state.get("round_counter", 0))
+	var count: int = 0
+	var units: Array = []
+	while next < arrivals.size() and int(arrivals[next]["round"]) <= round_no:
+		var arrival: Dictionary = arrivals[next]
+		count += int(arrival["count"])
+		units.append_array(endure_units(params, arrival))
+		if int(arrival["half"]) == 0:
+			combat_state["waves_spawned"] = int(arrival["attack"]) + 1
+		next += 1
+	combat_state["endure_next"] = next
+	combat_state["all_waves_spawned"] = not arrivals.slice(next).any(
+		func(a: Dictionary) -> bool: return int(a["count"]) > 0)
+	if count <= 0:
+		return
 
-	# V2-STAGE-004 Distinctiveness §4-F: compute total_waves once (count intervals in range).
-	if not combat_state.has("total_waves"):
-		var _tw: int = 0
-		if _wave_interval > 0:
-			for _r in range(1, _duration_turns):
-				if _r % _wave_interval == 0:
-					_tw += 1
-		combat_state["total_waves"] = _tw
+	var placed: Array = spawn_endure_arrival(ectx, params, round_no, count, t, units)
+	_append_to_initiative(combat_state, placed)
+	logger.info(t, "combat.wave.spawned", "ENDURE wave spawned", {
+		"round":             round_no,
+		"count":             placed.size(),
+		"wave_group":        str(params.get("wave_group", "")),
+		"waves_spawned":     int(combat_state.get("waves_spawned", 0)),
+		"total_waves":       int(combat_state.get("total_waves", 0)),
+		"all_waves_spawned": bool(combat_state.get("all_waves_spawned", false)),
+	})
 
-	# Spawn when: not round 0, divisible by interval, and before the final/winning round.
-	if _round_no > 0 and _wave_interval > 0 \
-			and _round_no % _wave_interval == 0 \
-			and _round_no < _duration_turns:
-		# §4-F: rising wave size — N = waves_spawned (1-indexed after increment).
-		var _waves_so_far: int = int(combat_state.get("waves_spawned", 0))
-		var _wave_n: int       = _waves_so_far + 1  # 1-indexed for this spawn
-		var _wave_size: int    = clampi(_wave_size_base + (_wave_n - 1) * _wave_size_rising, _wave_size_base, _wave_size_max)
-		# actor_cfg same as FlowEncounterState.enter() — now via the single owner,
-		# ConfigService.get_enemy_actor_cfg(). Same two keys; {} when config_service is null.
-		var _w_actor_cfg: Dictionary = ConfigService.get_enemy_actor_cfg(flow_ctx.config_service)
-		var _w_actors_json: Dictionary = {}
-		if flow_ctx.config_service != null:
-			_w_actors_json = flow_ctx.config_service.get_actors()
-		var _w_actors_data: Dictionary = _w_actors_json.get("data", {})
-		var _w_enemies_dict: Dictionary = _w_actors_data.get("enemies", {})
-		var _w_groups_dict: Dictionary  = _w_actors_data.get("groups", {})
-		var _w_group_def: Dictionary    = _w_groups_dict.get(_wave_group, {})
-		# Collect spawn templates from the group, repeating to fill wave_size.
-		var _w_spawns: Array = _w_group_def.get("spawns", []) if not _w_group_def.is_empty() else []
-		var _w_new_actors: Array = []
-		var _w_built: int = 0
-		var _w_tmpl_idx: int = 0
-		while _w_built < _wave_size and not _w_spawns.is_empty():
-			var _w_sp: Dictionary = _w_spawns[_w_tmpl_idx % _w_spawns.size()]
-			_w_tmpl_idx += 1
-			if not (_w_sp is Dictionary): continue
-			var _w_template_id: String = str(_w_sp.get("template_id", ""))
-			var _w_tmpl: Dictionary = _w_enemies_dict.get(_w_template_id, {})
-			if _w_tmpl.is_empty(): continue
-			var _w_type_key: String = _w_template_id
-			if _w_type_key.begins_with("enemy."):
-				_w_type_key = _w_type_key.substr(6)
-			var _w_defn: Dictionary = {
-				"id":      "wave_%d_%d" % [_round_no, _w_built],
-				"name":   str(_w_tmpl.get("name", _w_template_id)),
-				"type":   _w_type_key,
-				"faction": "enemy",
-			}
-			_w_new_actors.append(EnemyActor.from_definition(_w_defn, t, _w_actor_cfg))
-			_w_built += 1
 
-		# Placement: enemy-side (highest columns), deterministic. Only the actors that got a
-		# cell come back — see _place_enemy_spawns().
-		var _w_placed: Array = _place_enemy_spawns(ectx, _w_new_actors)
+## Append the ids to the END of initiative_order. Never re-sort: readiness is computed once.
+static func _append_to_initiative(combat_state: Dictionary, placed: Array) -> void:
+	var order: Array = combat_state.get("initiative_order", [])
+	for actor in placed:
+		order.append({ "id": str(actor.get("id", "")), "name": str(actor.get("name", "")) })
+	combat_state["initiative_order"] = order
 
-		# Append new actors to ectx.actors and their ids to the END of initiative_order.
-		# Never re-sort — "readiness computed once" invariant (V2-COMBAT-001) preserved.
-		var _w_init_order: Array = combat_state.get("initiative_order", [])
-		for _w_na in _w_placed:
-			ectx.actors.append(_w_na)
-			_w_init_order.append({ "id": str(_w_na.get("id", "")), "name": str(_w_na.get("name", "")) })
-		combat_state["initiative_order"] = _w_init_order
-		# §4-F: increment waves_spawned and set all_waves_spawned flag.
-		combat_state["waves_spawned"] = _waves_so_far + 1
-		combat_state["all_waves_spawned"] = int(combat_state.get("waves_spawned", 0)) >= int(combat_state.get("total_waves", 9999))
-		logger.info(t, "combat.wave.spawned", "ENDURE wave spawned", {
-			"round":            _round_no,
-			"count":            _w_placed.size(),
-			"wave_group":       _wave_group,
-			"wave_n":           _wave_n,
-			"wave_size_used":   _wave_size,
-			"waves_spawned":    int(combat_state.get("waves_spawned", 0)),
-			"total_waves":      int(combat_state.get("total_waves", 0)),
-			"all_waves_spawned": bool(combat_state.get("all_waves_spawned", false)),
+
+## PURIFY_SHRINE rite: the wave that is due at the end of this round. Every other fight returns at once.
+## The schedule is objective_params "arrivals" (shrine_schedule(), written once by EncounterSetupService).
+## A kill never moves it. all_waves_spawned opens the kill-all win (CombatState.check_end_condition).
+func apply_shrine_wave_spawn(ectx: EncounterContext, t: int) -> void:
+	if not ShrineService.rite_enabled(ectx.resolution_mode, ectx.combat_state.get("objective_params", {})):
+		return
+	var combat_state: Dictionary = ectx.combat_state
+	var params: Dictionary = combat_state["objective_params"]
+	var round_no: int = int(combat_state.get("round_counter", 0))
+	for arrival: Dictionary in params.get("arrivals", []):
+		if int(arrival["round"]) != round_no:
+			continue
+		var last: bool = bool(arrival["last"])
+		var placed: Array = spawn_endure_arrival(ectx, params, round_no, int(arrival["count"]), t,
+			params.get("strong_units", []) if last else [])
+		_append_to_initiative(combat_state, placed)
+		combat_state["waves_spawned"] = int(combat_state.get("waves_spawned", 0)) + 1
+		if last:
+			combat_state["all_waves_spawned"] = true
+		logger.info(t, "combat.wave.spawned", "Shrine wave spawned", {
+			"round":     round_no,
+			"count":     placed.size(),
+			"last_wave": last,
 		})
 
 
-## The one placement routine both spawn phases use. Ranks the free cells enemy-side first and
-## hands them out in order, and returns ONLY the actors that received a cell.
+## The waves of a shrine rite: [{ round, count, last }]. Normal waves come at the end of every
+## wave_interval rounds before the rite length (hold_rounds), the last wave last_wave_delay rounds after it.
+static func shrine_schedule(params: Dictionary, normal: int, last: int) -> Array:
+	var rite_rounds: int = int(params["hold_rounds"])
+	var interval: int = int(params["wave_interval"])
+	var out: Array = []
+	for round_no in range(interval, rite_rounds, interval):
+		out.append({ "round": round_no, "count": normal, "last": false })
+	out.append({ "round": rite_rounds + int(params["last_wave_delay"]), "count": last, "last": true })
+	return out
+
+
+## Builds count enemies from wave_group (the group repeats), places them, appends them to
+## ectx.actors and returns the placed ones. EncounterSetupService calls it with round 0.
+## A non-empty units[n] (an EnemyForceService unit) replaces the group member n.
+func spawn_endure_arrival(ectx: EncounterContext, params: Dictionary, round_no: int,
+		count: int, t: int, units: Array = []) -> Array:
+	var actor_cfg: Dictionary = _enemy_actor_cfg(ectx)
+	var actors_json: Dictionary = {}
+	if flow_ctx.config_service != null:
+		actors_json = flow_ctx.config_service.get_actors()
+	var data: Dictionary = actors_json.get("data", {})
+	var enemies: Dictionary = data.get("enemies", {})
+	var group: Dictionary = data.get("groups", {}).get(
+		str(params.get("wave_group", "group.vale_patrol_sm")), {})
+	var spawns: Array = group.get("spawns", [])
+	var new_actors: Array = []
+	var index: int = 0
+	while new_actors.size() < count and not spawns.is_empty():
+		var spawn: Variant = spawns[index % spawns.size()]
+		index += 1
+		# A group with no usable template ends the loop instead of spinning.
+		if index > (count + 1) * spawns.size():
+			break
+		if not (spawn is Dictionary):
+			continue
+		var template_id: String = str(spawn.get("template_id", ""))
+		var template: Dictionary = enemies.get(template_id, {})
+		if template.is_empty():
+			continue
+		var id: String = "wave_%d_%d" % [round_no, new_actors.size()]
+		var unit: Dictionary = units[new_actors.size()] if new_actors.size() < units.size() else {}
+		if not unit.is_empty():
+			var strong: Dictionary = EnemyForceService.build_actor(unit, id, enemies,
+				str(params.get("strong_base_template", "")), t, actor_cfg)
+			if not strong.is_empty():
+				new_actors.append(strong)
+				continue
+		new_actors.append(EnemyActor.from_definition({
+			"id":      id,
+			"name":    str(template.get("name", template_id)),
+			"type":    template_id.trim_prefix("enemy."),
+			"level":   roundi(float(params.get("enemy_level", 1))),
+			"strength_level": float(params.get("enemy_level", 1)),
+			"by_strength": true,
+			"faction": "enemy",
+		}, t, actor_cfg))
+	var placed: Array = _place_enemy_spawns(ectx, new_actors)
+	ectx.actors.append_array(placed)
+	return placed
+
+
+## The enemy actor config with what the health draw of this fight needs.
+func _enemy_actor_cfg(ectx: EncounterContext) -> Dictionary:
+	var cfg: Dictionary = ConfigService.get_enemy_actor_cfg(flow_ctx.config_service)
+	cfg["campaign_seed"] = flow_ctx.campaign_seed
+	cfg["encounter_id"] = ectx.encounter_id
+	return cfg
+
+
+## The composed units of one ENDURE arrival: `count` entries, {} = the plain group member.
+## objective_params.strong_units holds the last attack only, strong units first, so they come in its
+## first half; the second half holds the plain enemies.
+static func endure_units(params: Dictionary, arrival: Dictionary) -> Array:
+	var count: int = int(arrival["count"])
+	var out: Array = []
+	if int(arrival["attack"]) == int(params.get("attack_count", 3)) - 1:
+		var units: Array = params.get("strong_units", [])
+		var start: int = int(params.get("attack_size", 0)) - count if int(arrival["half"]) == 1 else 0
+		out = units.slice(start, start + count)
+	while out.size() < count:
+		out.append({})
+	return out
+
+
+## When no enemy lives and the next arrival starts a new attack, one quiet round passes and the
+## attack comes at the end of it. The later arrivals, the reliefs and the end move with it. A clear
+## between the two halves of one attack changes nothing.
+static func _shift_after_early_clear(actors: Array, params: Dictionary, round_no: int, next: int) -> void:
+	var arrivals: Array = params.get("arrivals", [])
+	if next >= arrivals.size() or int(arrivals[next]["half"]) != 0:
+		return
+	for actor in actors:
+		if str(actor.get("faction", "")) == "enemy" and not bool(actor.get("is_dead", false)):
+			return
+	var shift: int = int(arrivals[next]["round"]) - (round_no + 1)
+	if shift <= 0:
+		return
+	for i in range(next, arrivals.size()):
+		arrivals[i]["round"] = int(arrivals[i]["round"]) - shift
+	var reliefs: Array = params.get("relief_rounds", [])
+	for i in range(reliefs.size()):
+		if int(reliefs[i]) > round_no:
+			reliefs[i] = maxi(round_no, int(reliefs[i]) - shift)
+	params["duration_turns"] = int(params.get("duration_turns", 0)) - shift
+
+
+## End of a survive phase: each living party Echo loses up to phase_fear_relief fear, through the
+## recovery taper. A Temporary Ally and a joined spirit are not party Echoes.
+func _apply_phase_relief(actors: Array, params: Dictionary, round_no: int, t: int) -> void:
+	if not (params.get("relief_rounds", []) as Array).has(round_no):
+		return
+	var emotion_cfg: Dictionary = {}
+	if flow_ctx.config_service != null:
+		emotion_cfg = flow_ctx.config_service.get_balance().get("data", {}) \
+			.get("combat", {}).get("emotion", {})
+	# The sum of the post-clamp change, not the nominal value: the taper and the floor differ per Echo.
+	var applied: int = 0
+	var relieved: int = 0
+	for actor in actors:
+		if str(actor.get("faction", "")) != "echo" or bool(actor.get("is_dead", false)) \
+				or bool(actor.get("is_spirit", false)) or bool(actor.get("is_ally", false)):
+			continue
+		var relief: int = LeadershipEmotionService.apply_fear_relief(
+			actor, int(params.get("phase_fear_relief", 0)), emotion_cfg)
+		var before: int = int(actor.get("fear", 0))
+		actor["fear"] = maxi(0, before - relief)
+		if before > int(actor["fear"]):
+			applied += before - int(actor["fear"])
+			relieved += 1
+	if applied > 0:
+		logger.debug(t, "combat.wave.relief", "ENDURE phase ended — fear reduction", {
+			"round":         round_no,
+			"echoes":        relieved,
+			"fear_relieved": applied,
+		})
+
+
+## Enemies in each ENDURE attack. party = the party Echoes at the fight start.
+static func endure_attack_size(params: Dictionary, party: int) -> int:
+	return maxi(0, floori(float(params.get("enemies_per_echo", 1.0)) * party
+		+ float(params.get("enemies_base", 1.0)) + 0.5))
+
+
+## Rounds of the whole ENDURE fight before an early clear.
+static func endure_total_rounds(params: Dictionary) -> int:
+	return int(params.get("attack_count", 3)) \
+		* (int(params.get("attack_rounds", 2)) + int(params.get("survive_rounds", 2)))
+
+
+## The ENDURE timetable. Each attack is followed by one survive phase. Attack n starts in round s;
+## its enemies arrive in two halves, at the end of rounds s-1 and s (round 0 = the fight start).
+## Returns { "arrivals": [{ round, attack, half, count }], "relief_rounds": [int] }. A relief comes
+## at the end of each survive phase but the last, which ends the fight.
+static func endure_schedule(params: Dictionary, attack_size: int) -> Dictionary:
+	var attacks: int = int(params.get("attack_count", 3))
+	var span: int = int(params.get("attack_rounds", 2)) + int(params.get("survive_rounds", 2))
+	var first_half: int = ceili(attack_size / 2.0)
+	var arrivals: Array = []
+	var reliefs: Array = []
+	for n in range(attacks):
+		var start: int = n * span + 1
+		arrivals.append({ "round": start - 1, "attack": n, "half": 0, "count": first_half })
+		arrivals.append({ "round": start, "attack": n, "half": 1, "count": attack_size - first_half })
+		if n < attacks - 1:
+			reliefs.append((n + 1) * span)
+	return { "arrivals": arrivals, "relief_rounds": reliefs }
+
+
+## The phase that round_no belongs to: { "kind": "attack"|"survive", "index": 1.., "rounds_left": n },
+## rounds_left including round_no. {} without a schedule.
+static func endure_phase(params: Dictionary, round_no: int) -> Dictionary:
+	var starts: Array = []
+	for arrival in params.get("arrivals", []):
+		if int(arrival["half"]) == 0:
+			starts.append(int(arrival["round"]) + 1)
+	if starts.is_empty():
+		return {}
+	var index: int = 0
+	while index + 1 < starts.size() and int(starts[index + 1]) <= round_no:
+		index += 1
+	var attack_end: int = int(starts[index]) + int(params.get("attack_rounds", 2))
+	if round_no < attack_end:
+		return { "kind": "attack", "index": index + 1, "rounds_left": attack_end - round_no }
+	var last: int = int(starts[index + 1]) - 1 if index + 1 < starts.size() \
+		else int(params.get("duration_turns", 0))
+	return { "kind": "survive", "index": index + 1, "rounds_left": maxi(0, last - round_no + 1) }
+
+
+## True when a RECOVER or PROTECT reinforcement arrives at the end of round_no.
+static func reinforcement_due(round_no: int, params: Dictionary, spawned: int) -> bool:
+	var interval: int = int(params.get("reinforce_interval", 2))
+	return round_no > 0 and interval > 0 and round_no % interval == 0 \
+		and int(params.get("reinforce_size", 1)) > 0 \
+		and spawned < int(params.get("reinforce_max_total", 4))
+
+
+static func has_arrivals(mode: String, params: Dictionary) -> bool:
+	return mode == EncounterResolutionModes.ENDURE \
+		or _has_reinforcements(mode) and int(params.get("reinforce_size", 1)) > 0 \
+		or ShrineService.rite_enabled(mode, params)
+
+
+static func _has_reinforcements(mode: String) -> bool:
+	return mode == EncounterResolutionModes.RECOVER or mode == EncounterResolutionModes.PROTECT
+
+
+## True when new enemies arrive at the end of the round after combat_state.round_counter.
+## Pure read. While a round is in progress, its own arrival is not yet in the reinforcement
+## count, so the count is advanced first.
+static func arrivals_next_round(mode: String, params: Dictionary, combat_state: Dictionary) -> bool:
+	var round_no: int = int(combat_state.get("round_counter", 0))
+	if mode == EncounterResolutionModes.ENDURE or ShrineService.rite_enabled(mode, params):
+		return (params.get("arrivals", []) as Array).any(func(a: Dictionary) -> bool:
+			return int(a["round"]) == round_no + 1 and int(a["count"]) > 0)
+	if not _has_reinforcements(mode) or int(params.get("reinforce_size", 1)) <= 0:
+		return false
+	var spawned: int = int(combat_state.get("recover_reinforce_count", 0))
+	if str(combat_state.get("round_phase", "")) == "in_round" \
+			and reinforcement_due(round_no, params, spawned):
+		spawned += int(params.get("reinforce_size", 1))
+	return reinforcement_due(round_no + 1, params, spawned)
+
+
+## Shrine rite: the last wave arrives at the end of the round after round_counter. Pure read.
+static func last_wave_next_round(params: Dictionary, combat_state: Dictionary) -> bool:
+	return (params.get("arrivals", []) as Array).any(func(a: Dictionary) -> bool:
+		return bool(a["last"]) and int(a["round"]) == int(combat_state.get("round_counter", 0)) + 1)
+
+
+## PROTECT and shrine rite start: moves the start enemies to `distance` cells from the object. The distance comes before
+## the spread: on a small board the spread alone would pull an enemy one cell nearer.
+## No RNG: the seeded start placement ran before and its draws do not change. Every enemy gets a cell,
+## because its own old cell counts as free.
+func place_start_enemies(ectx: EncounterContext, distance: int) -> void:
+	var is_start_enemy := func(actor: Dictionary) -> bool: return str(actor.get("faction", "")) == "enemy"
+	_place_enemy_spawns(ectx, ectx.actors.filter(is_start_enemy), distance,
+		ectx.actors.filter(func(actor: Dictionary) -> bool: return not is_start_enemy.call(actor)))
+
+
+## The one placement routine all enemy arrivals use. Hands free cells to the new actors and
+## returns ONLY the actors that received a cell.
+##
+## With objective_params.arrival_distance > 0 each actor takes the cell closest to that
+## Chebyshev distance from the anchor (see _arrival_anchor()). A cell nearer than
+## arrival_spread_distance to an earlier pick of the same spawn costs arrival_spread_penalty
+## cells, so a wave comes from several sides. Ties go to the first cell in the candidate order.
+## Integer maths only; no RNG.
 ##
 ## The candidate order is determinism-critical: walkable cells descending by column (highest
 ## column = enemy side), row ascending, column ascending. The legacy (no terrain) branch walks
-## the board in that same order directly. Do not reorder either one.
+## the board in that same order directly. With arrival_distance 0 or absent, actors take cells
+## in that order. Do not reorder either one.
 ##
 ## This does NOT route through GridService.place_on_terrain(). That helper picks ONE cell ranked
 ## by distance to a target column and its occupancy helper counts dead actors as occupying their
@@ -359,11 +641,17 @@ func apply_endure_wave_spawn(ectx: EncounterContext, t: int) -> void:
 ## ectx.actors. Appending it would leave EnemyActor's default grid_pos {0,0} — an echo-side cell
 ## that a living actor may already stand on. A spawn that cannot be placed is dropped; the next
 ## interval tries again on a board that may have opened up.
-func _place_enemy_spawns(ectx: EncounterContext, new_actors: Array) -> Array:
+##
+## The distance comes before the spread (_best_arrival_index, distance_first). ENDURE alone weighs the
+## two together: its arrivals gather around the moving party, not around an object.
+##
+## at_distance >= 0 replaces arrival_distance. `standing` replaces ectx.actors as the actors on the board.
+func _place_enemy_spawns(ectx: EncounterContext, new_actors: Array, at_distance: int = -1,
+		standing: Array = ectx.actors) -> Array:
 	var walkable: Dictionary = StageTerrain.walkable_set(ectx.terrain) \
 		if not ectx.terrain.is_empty() else {}
 	var occupied: Dictionary = {}
-	for oa in ectx.actors:
+	for oa in standing:
 		if oa is Dictionary and not bool(oa.get("is_dead", false)):
 			var op: Dictionary = oa.get("grid_pos", {})
 			if not op.is_empty():
@@ -412,13 +700,72 @@ func _place_enemy_spawns(ectx: EncounterContext, new_actors: Array) -> Array:
 				if not occupied.has(leg_k):
 					candidate_keys.append(leg_k)
 
+	# combat_state is empty at encounter setup (the round 0 ENDURE arrival).
+	var params: Dictionary = ectx.combat_state.get("objective_params", ectx.objective_params)
+	var distance: int = at_distance if at_distance >= 0 else int(params.get("arrival_distance", 0))
+	var anchor: Dictionary = _arrival_anchor(standing) if distance > 0 else {}
+	var spread: int = int(params.get("arrival_spread_distance", 0))
+	var penalty: int = int(params.get("arrival_spread_penalty", 0))
+
 	var placed: Array = []
-	var cell_idx: int = 0
+	var picks: Array[Vector2i] = []
+	var distance_first: bool = ectx.resolution_mode != EncounterResolutionModes.ENDURE
 	for na in new_actors:
-		if cell_idx >= candidate_keys.size():
+		if candidate_keys.is_empty():
 			break
-		var parts := str(candidate_keys[cell_idx]).split(",")
-		GridService.assign_grid_pos(na, int(parts[0]), int(parts[1]))
+		var chosen: int = 0 if anchor.is_empty() \
+			else _best_arrival_index(candidate_keys, anchor, distance, picks, spread, penalty, distance_first)
+		var parts := str(candidate_keys[chosen]).split(",")
+		var cell := Vector2i(int(parts[0]), int(parts[1]))
+		candidate_keys.remove_at(chosen)
+		picks.append(cell)
+		GridService.assign_grid_pos(na, cell.x, cell.y)
 		placed.append(na)
-		cell_idx += 1
 	return placed
+
+
+## The point arrivals gather around: the structure, or with no structure the centre of the
+## living Echoes. Returned as a coordinate sum and a count, so the centre stays exact in
+## integers. {} when there is neither.
+static func _arrival_anchor(actors: Array) -> Dictionary:
+	var sum := Vector2i.ZERO
+	var count: int = 0
+	for actor in actors:
+		if not (actor is Dictionary):
+			continue
+		var pos: Dictionary = actor.get("grid_pos", {})
+		var cell := Vector2i(int(pos.get("col", 0)), int(pos.get("row", 0)))
+		if bool(actor.get("is_structure", false)):
+			return { "sum": cell, "count": 1 }
+		if str(actor.get("faction", "")) == "echo" and not bool(actor.get("is_dead", false)):
+			sum += cell
+			count += 1
+	return { "sum": sum, "count": count } if count > 0 else {}
+
+
+## Lowest score wins; the strict comparison keeps the earliest candidate on a tie. Every term
+## is scaled by the anchor count.
+## distance_first: the exact distance, then the nearest one above it, then the nearest one below it.
+## The spread then only chooses between cells at the same distance.
+static func _best_arrival_index(candidate_keys: Array, anchor: Dictionary, distance: int,
+		picks: Array[Vector2i], spread: int, penalty: int, distance_first: bool = false) -> int:
+	var sum: Vector2i = anchor["sum"]
+	var count: int = int(anchor["count"])
+	var best: int = 0
+	var best_score: int = -1
+	for i in range(candidate_keys.size()):
+		var parts := str(candidate_keys[i]).split(",")
+		var cell := Vector2i(int(parts[0]), int(parts[1]))
+		var offset: Vector2i = (cell * count - sum).abs()
+		var off: int = maxi(offset.x, offset.y) - distance * count
+		var score: int = absi(off)
+		if distance_first:
+			score = (off if off >= 0 else NEARER_RANK - off) * DISTANCE_WEIGHT
+		for pick: Vector2i in picks:
+			var gap: Vector2i = (cell - pick).abs()
+			if maxi(gap.x, gap.y) < spread:
+				score += penalty * count
+		if best_score < 0 or score < best_score:
+			best_score = score
+			best = i
+	return best

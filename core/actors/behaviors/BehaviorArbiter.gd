@@ -48,6 +48,7 @@ const ReachAuthority = preload("res://core/movement/CombatActivationService.gd")
 const GuidanceContributionScript = preload("res://core/actors/behaviors/GuidanceContribution.gd")
 const MovementStyleServiceScript = preload("res://core/actors/behaviors/MovementStyleService.gd")
 const BoardAssessmentServiceScript = preload("res://core/actors/behaviors/BoardAssessmentService.gd")
+const CombatPressureServiceScript := preload("res://core/movement/CombatPressureService.gd")
 const ActionCandidateGeneratorScript = preload("res://core/actors/behaviors/ActionCandidateGenerator.gd")
 
 ## ROUTE-shape validation order (mirrors MovementOptionService.STYLE_ORDER / OptionContract.STYLES).
@@ -151,6 +152,9 @@ const _DEFAULTS := {
 	"fear_active_dampen":    0.55,
 	"afraid_curve_exponent": 1.0,  # 1.0 = linear; the real value lives in data.actor
 	"fear_passive_actions":  ["actor.idle", "actor.guard"],
+	"walk_before_stand":     false,
+	"protect_ally_offered":  true,
+	"guard_reason":          {},
 	"threat_threshold":      0.50,  # 0.50 = ally must be below 50% HP to qualify as threatened
 	"guard_range":           1,     # enemy must be adjacent for guard to be a candidate (melee-only MVP)
 	# V2-PROG-006: expression-band-based scoring defaults
@@ -323,6 +327,10 @@ func select_intent(context: Dictionary) -> Dictionary:
 	var actor: Dictionary     = context.get("actor", {})
 	var all_actors: Array     = context.get("all_actors", [])
 	var directive: Dictionary = context.get("directive", {})
+	# See the held enemy in select_movement_intent(). This path runs when there is no movement goal.
+	var held_by: String = str(context.get("held_by_echo_id", ""))
+	if not held_by.is_empty():
+		return { "action_type": "melee_attack", "target_id": held_by, "priority": 1.0 }
 
 	# V2-PROG-006: read expression band + calling behavior injected by ActorStateMachine
 	var expression_band: String      = str(context.get("expression_band", "nascent"))
@@ -347,7 +355,7 @@ func select_intent(context: Dictionary) -> Dictionary:
 	var interpretation_width: float = clampf(judgment, 0.0, 1.0)
 
 	# Build board summary once — passed to _score() for every candidate to avoid re-computation.
-	var board_summary: Dictionary = BoardAssessmentServiceScript.build_board_summary(actor, all_actors, context.get("board_cfg", {}), expression_band, context.get("resolution_mode", ""), context.get("objective_modes_cfg", {}), _cfg_get("situational_muls"))
+	var board_summary: Dictionary = BoardAssessmentServiceScript.build_board_summary(actor, all_actors, context.get("board_cfg", {}), expression_band, context.get("resolution_mode", ""), context.get("objective_modes_cfg", {}), _cfg_get("situational_muls"), bool(context.get("last_stand", false)))
 
 	# V2-INFRA-003 pass 8: Whole-band leadership score effects from nearby leaders.
 	# Computed once per turn, before candidate generation — threat_read moves the
@@ -362,6 +370,7 @@ func select_intent(context: Dictionary) -> Dictionary:
 		{
 			"intent_weights_by_calling_origin": _cfg_get("intent_weights_by_calling_origin"),
 			"default_intent_weight":            _cfg_get("default_intent_weight"),
+			"protect_ally_offered":             _cfg_get("protect_ally_offered"),
 		}
 	)
 
@@ -404,9 +413,7 @@ func select_intent(context: Dictionary) -> Dictionary:
 	# encounters end near round 5 — so purify never fired at all. `purify_cooldown` is the
 	# throttle that stops the purifier spending every turn here; shrine health scales the
 	# pressure layer's urgency instead (CombatPressureService._shrine_urgency).
-	if context.get("is_purifier", false) \
-			and context.get("shrine_alive", false) \
-			and int(actor.get("purify_cooldown", 0)) == 0:
+	if ShrineService.purify_ready(context, actor):
 		var my_pos_pu: Dictionary = actor.get("grid_pos", {})
 		for a_v in all_actors:
 			if a_v is Dictionary and a_v.get("is_structure", false) and not a_v.get("is_dead", false):
@@ -577,6 +584,147 @@ func select_intent(context: Dictionary) -> Dictionary:
 	return winner
 
 
+static func _is_protect_out_of_reach(candidate: Dictionary, all_actors: Array, origin: Dictionary) -> bool:
+	var plan: Dictionary = candidate["_movement_plan"] as Dictionary
+	if str(plan["type"]) != "protect_ally" or not (candidate["_movement_path"] as Array).is_empty():
+		return false
+	var ally_id: String = str(plan["target_id"])
+	return all_actors.any(func(other: Variant) -> bool:
+		return str((other as Dictionary).get("id", "")) == ally_id \
+			and not ReachAuthority.in_reach(origin, (other as Dictionary).get("grid_pos", {}), "protect_ally"))
+
+
+## True when `actor` must not choose to stand (data.actor.walk_before_stand): a real Echo, not
+## low on health, with fear below the first fear step (morale does not count), with a walk to an enemy. Standing stays
+## when it has a purpose: a goal keeps the Echo where it is (hold an object, the shrine or the
+## relic, protect, block), or the Keeper asks for that.
+func _walks_before_standing(
+	actor: Dictionary,
+	context: Dictionary,
+	board_summary: Dictionary,
+	goals: Array,
+	candidates: Array,
+	origin: Dictionary
+) -> bool:
+	if not bool(_cfg_get("walk_before_stand")) or not _may_limit_choices(actor, context, goals, origin, "actor.idle"):
+		return false
+	if not _is_healthy(board_summary):
+		return false
+	return candidates.any(func(candidate: Dictionary) -> bool:
+		return bool(candidate.get("_movement_route", false)) \
+			and str((candidate["_movement_goal"] as Dictionary)["purpose"]) == "engage" \
+			and not (candidate["_movement_path"] as Array).is_empty())
+
+
+## True when a rule may take a choice away from `actor`: a real Echo with fear below the first
+## fear step (morale does not count), and no purpose for that choice. A purpose is a goal that
+## keeps the Echo where it is (hold an object, the shrine or the relic, protect, block), or the
+## Keeper asking for `choice` or to hold.
+func _may_limit_choices(
+	actor: Dictionary, context: Dictionary, goals: Array, origin: Dictionary, choice: String
+) -> bool:
+	if not EmotionStatusLean.is_echo(actor):
+		return false
+	if maxi(int(actor.get("fear", 0)), int(actor.get("fear_base", 0))) >= EmotionService.FIRST_FEAR_STEP:
+		return false
+	if bool(context.get("anchor_attacks", false)):
+		return false
+	var request: Dictionary = context.get("guidance", {}) as Dictionary
+	if str(request.get("action_type", "")) == choice or str(request.get("purpose", "")) == "hold":
+		return false
+	return not _keeps_its_cell(goals, origin)
+
+
+## True when the health of the actor is not below the "own_hp_low" limit.
+func _is_healthy(board_summary: Dictionary) -> bool:
+	var low_row: Dictionary = (_cfg_get("situational_muls") as Dictionary).get("own_hp_low", {}) as Dictionary
+	return float(board_summary.get("hp_ratio", 1.0)) >= float(low_row.get("threshold", 0.35))
+
+
+## Move up behind the front: when the walk of CombatPressureService.move_up_goal is open to the actor, it does
+## not stand idle and takes no other walk toward an enemy. An Echo takes it only when healthy and under the
+## exceptions of walk_before_stand. Otherwise the walk is removed and the other choices stay. An enemy
+## takes it unless a goal of its own cell keeps it there.
+func _apply_move_up(
+	actor: Dictionary,
+	context: Dictionary,
+	board_summary: Dictionary,
+	goals: Array,
+	candidates: Array,
+	origin: Dictionary
+) -> void:
+	var is_walk := func(candidate: Dictionary) -> bool:
+		return bool(candidate.get("_movement_route", false)) \
+			and str((candidate["_movement_goal"] as Dictionary)["goal_id"]).get_slice(".", 3) == CombatPressureServiceScript.MOVE_UP_ROLE \
+			and str((candidate["_movement_goal"] as Dictionary)["purpose"]) == "engage"
+	if not candidates.any(is_walk):
+		return
+	var takes: bool = not _keeps_its_cell(goals, origin)
+	if takes and str(actor.get("faction", "")) == "echo":
+		takes = _is_healthy(board_summary) and _may_limit_choices(actor, context, goals, origin, "actor.idle") \
+			and str((context.get("guidance", {}) as Dictionary).get("action_type", "")) != "actor.guard"
+	if not takes:
+		candidates.assign(candidates.filter(func(candidate: Dictionary) -> bool: return not is_walk.call(candidate)))
+		return
+	candidates.assign(candidates.filter(func(candidate: Dictionary) -> bool:
+		if is_walk.call(candidate):
+			return true
+		if (candidate["_movement_path"] as Array).is_empty():
+			return str((candidate["_movement_plan"] as Dictionary)["type"]) != "actor.idle"
+		# Another walk toward a closed-off enemy stops at a fighter: the walk up replaces it.
+		return not bool(candidate.get("_movement_route", false)) \
+			or str((candidate["_movement_goal"] as Dictionary)["purpose"]) != "engage"))
+
+
+## True when a goal keeps the mover on its own cell: hold, protect, intercept or block.
+static func _keeps_its_cell(goals: Array, origin: Dictionary) -> bool:
+	return goals.any(func(goal: Dictionary) -> bool:
+		return str(goal["purpose"]) in ["hold", "protect", "intercept", "cut_off"] \
+			and (goal["destination_region"] as Array).has(origin))
+
+
+## True when `actor` must not choose to guard (data.actor.guard_reason): it can strike this turn,
+## fewer enemies than its Calling's number can be struck from its cell, and its health is not below
+## its Calling's limit. A careful Directive raises that limit.
+func _guards_without_reason(
+	actor: Dictionary,
+	context: Dictionary,
+	board_summary: Dictionary,
+	directive: Dictionary,
+	goals: Array,
+	candidates: Array,
+	all_actors: Array,
+	origin: Dictionary
+) -> bool:
+	var cfg: Dictionary = _cfg_get("guard_reason") as Dictionary
+	if cfg.is_empty() or not _may_limit_choices(actor, context, goals, origin, "actor.guard"):
+		return false
+	var rule: Dictionary = (cfg["by_calling"] as Dictionary).get(
+		CallingService.effective_calling(actor), cfg["default"]) as Dictionary
+	var limit: float = float(rule["health_below"])
+	var weights: Dictionary = directive.get("intent_weights", {}) as Dictionary
+	if float(weights.get("survival_bias", 0.0)) >= float(cfg["directive_survival_bias"]):
+		limit += float(cfg["directive_health_add"])
+	if float(board_summary.get("hp_ratio", 1.0)) < limit:
+		return false
+	var positions: Dictionary = {}
+	var beside: int = 0
+	for other_value: Variant in all_actors:
+		var other: Dictionary = other_value as Dictionary
+		positions[str(other.get("id", ""))] = other.get("grid_pos", {})
+		if str(other.get("faction", "")) == "enemy" and not bool(other.get("is_dead", false)) \
+				and ReachAuthority.in_reach(origin, other.get("grid_pos", {}), "melee_attack"):
+			beside += 1
+	if beside >= int(rule["enemies"]):
+		return false
+	return candidates.any(func(candidate: Dictionary) -> bool:
+		var plan: Dictionary = candidate["_movement_plan"] as Dictionary
+		var path: Array = candidate["_movement_path"] as Array
+		return str(plan["type"]) in ["melee_attack", "actor.press"] \
+			and ReachAuthority.in_reach(origin if path.is_empty() else path.back(),
+				positions.get(str(plan["target_id"]), {}), str(plan["type"])))
+
+
 ## The Keeper's suggestion, and this Echo's answer to it (V2-COMBAT-003).
 ##
 ## GuidanceContribution owns every decision here; this function only normalizes the two
@@ -697,7 +845,8 @@ func select_movement_intent(
 		expression_band,
 		context.get("resolution_mode", ""),
 		context.get("objective_modes_cfg", {}),
-		_cfg_get("situational_muls")
+		_cfg_get("situational_muls"),
+		bool(context.get("last_stand", false))
 	)
 
 	# V2-INFRA-003 pass 8: see select_intent()'s equivalent block.
@@ -712,6 +861,7 @@ func select_movement_intent(
 		{
 			"intent_weights_by_calling_origin": _cfg_get("intent_weights_by_calling_origin"),
 			"default_intent_weight":            _cfg_get("default_intent_weight"),
+			"protect_ally_offered":             _cfg_get("protect_ally_offered"),
 		}
 	)
 	var legacy_by_plan: Dictionary = {}
@@ -750,6 +900,19 @@ func select_movement_intent(
 					profile
 				))
 
+	# PROTECT line (ProtectLineRules.turn_facts): a held enemy attacks its Echo from its own cell. An
+	# anchor that must attack takes the best attack, if it has one.
+	var held_by: String = str(context.get("held_by_echo_id", ""))
+	if not held_by.is_empty():
+		var melee: Dictionary = { "action_type": "melee_attack", "target_id": held_by, "distance": 1, "priority": 1.0 }
+		ActionCandidateGeneratorScript.add_perceived_target_health(melee, movement_context)
+		candidates.assign([ActionCandidateGeneratorScript.stationary_candidate(melee, movement_context, profile)])
+	elif bool(context.get("anchor_attacks", false)):
+		var attacks: Array = candidates.filter(func(candidate: Dictionary) -> bool:
+			return str((candidate["_movement_plan"] as Dictionary)["type"]) in ["melee_attack", "actor.press"])
+		if not attacks.is_empty():
+			candidates.assign(attacks)
+
 	var active_vow: Dictionary = context.get("active_vow", {}) as Dictionary
 	var bonds_ctx: Array = context.get("bonds", []) as Array
 	var is_echo_faction: bool = str(actor.get("faction", "")) == "echo"
@@ -777,10 +940,25 @@ func select_movement_intent(
 		"cfg":              _cfg_get("movement_style_weights") as Dictionary,
 	}
 
+	# An Echo that does not move cannot protect an ally that is out of reach: the
+	# activation would turn that choice into a lost turn, so it is not offered.
+	candidates.assign(candidates.filter(func(candidate: Dictionary) -> bool:
+		return not _is_protect_out_of_reach(candidate, all_actors, movement_context["origin"] as Dictionary)))
+
 	var stop_short_vetoes: Array = StopShortContextService.screen(
 		candidates, actor, all_actors, context, movement_context, options,
 		int(profile["capacity"]), Callable(self, "_route_style_of"),
 		StopShortContextService.with_judgment_scale(_cfg.get("stop_short", {}) as Dictionary, _movement_cfg))
+	# A healthy, unafraid Echo with a walk to an enemy does not choose to stand.
+	if _walks_before_standing(actor, context, board_summary, goals, candidates, movement_context["origin"] as Dictionary):
+		candidates.assign(candidates.filter(func(candidate: Dictionary) -> bool:
+			return str((candidate["_movement_plan"] as Dictionary)["type"]) != "actor.idle" \
+				or not (candidate["_movement_path"] as Array).is_empty()))
+	# A healthy, unafraid Echo that can strike guards only with a reason.
+	if _guards_without_reason(actor, context, board_summary, directive, goals, candidates, all_actors, movement_context["origin"] as Dictionary):
+		candidates.assign(candidates.filter(func(candidate: Dictionary) -> bool:
+			return str((candidate["_movement_plan"] as Dictionary)["type"]) != "actor.guard"))
+	_apply_move_up(actor, context, board_summary, goals, candidates, movement_context["origin"] as Dictionary)
 	var spatial_cfg: Dictionary = _movement_cfg["spatial_utility"] as Dictionary
 	var pull: Array = [1.0, 1.0]
 	var lean_cfg: Dictionary = _felt_section("lean") if EmotionStatusLean.is_echo(actor) else {}
@@ -870,10 +1048,7 @@ func select_movement_intent(
 		candidates, context, actor, true, int(profile["capacity"]))
 
 	# Hard purifier authority remains last and exact after vow/bond adjustments.
-	var purifier_ready: bool = bool(context.get("is_purifier", false)) \
-		and bool(context.get("shrine_alive", false)) \
-		and int(actor.get("purify_cooldown", 0)) == 0
-	if purifier_ready:
+	if ShrineService.purify_ready(context, actor):
 		for candidate: Dictionary in candidates:
 			var plan: Dictionary = candidate["_movement_plan"] as Dictionary
 			if str(plan["type"]) == "actor.purify_shrine":
@@ -1874,7 +2049,7 @@ func _score(
 	var calling_mul: float = 1.0
 	if expression_band == "grounded" or expression_band == "whole":
 		var actor_type_str: String = str(actor.get("actor_type", "echo"))
-		var calling_str: String = str(actor.get("calling_origin", "uncalled"))
+		var calling_str: String = CallingService.effective_calling(actor)
 		if actor_type_str == "echo":
 			var press_threshold: float = float(_cfg_get("press_hp_threshold") if _cfg.has("press_hp_threshold") \
 				else 0.5)

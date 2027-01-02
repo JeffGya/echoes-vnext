@@ -373,6 +373,12 @@ theme_override_font_sizes/font_size = 15
 text = "Objective"
 vertical_alignment = 1
 
+[node name="WarningLabel" type="Label" parent="ObjectiveBanner/BannerContent" unique_id=400000016]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"HealthWarning"
+
 [node name="ProgressLabel" type="Label" parent="ObjectiveBanner/BannerContent" unique_id=400000006]
 unique_name_in_owner = true
 layout_mode = 2

@@ -118,6 +118,7 @@
 **A:** Option 1, raise the base — measured as the best result on every axis (Courage: 0→81 islands per 50 boards at 18x18, none clamped; Wisdom: least island-size clamping). Jeff also wants the late-game ceiling raised to preserve a real growth range across realm completions, not just the early floor: `base_cols`/`base_rows` 12→18, `max_cols`/`max_rows` 22→28 (the whole range shifted +6, `growth_per_completion` unchanged at 1).
 **Source:** Jeff, 2026-09-13
 **Date:** 2026-09-13
+**Superseded in part (Jeff, 2026-12-26):** the sizes. A first Realm starts at side 13 and the tenth has side 28 (`data.combat.board.side_by_position`). The reason stays valid: new map rules keep the islands of each Realm design on the small boards.
 
 ---
 

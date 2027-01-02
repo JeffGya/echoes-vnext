@@ -21,6 +21,9 @@ const STYLE_ORDER: Array = [
 	"forceful", "overcommitted", "low_exposure",
 ]
 
+## Key of the `_route_field` result on `generate_options`' own copy of the goal.
+const ROUTE_FIELD := "_route_field"
+
 
 ## `stop_search`: null for every normal caller. A Dictionary seeded with `cost_margin` and
 ## `max_candidates` receives `primary_cohesion`, `prefixes` and `skipped` (see `_fill_stop_search`);
@@ -53,7 +56,8 @@ static func generate_options(
 		return _failure("invalid_goal_id", "goal_id")
 
 	var origin: Dictionary = (context["origin"] as Dictionary).duplicate(true)
-	var planning_walkable: Dictionary = _planning_walkable(context)
+	var ground: Dictionary = _planning_walkable(context)
+	var planning_walkable: Dictionary = ground.duplicate()
 	var origin_key: String = _cell_key(origin)
 	if not bool(planning_walkable.get(origin_key, false)):
 		return _failure("origin_not_plannable", "context.origin")
@@ -69,6 +73,9 @@ static func generate_options(
 		var region_key: String = _cell_key(region_cell)
 		if not bool(planning_walkable.get(region_key, false)):
 			return _failure("destination_not_plannable", "goal.destination_region")
+	# Working copy only: `goal` stays exactly as the caller passed it.
+	goal = goal.duplicate()
+	goal[ROUTE_FIELD] = _route_field(context, goal["destination_region"] as Array, ground, planning_walkable)
 
 	var control: Dictionary = _build_control(context, planning_walkable)
 	var edge_costs: Dictionary = control["edge_costs"] as Dictionary
@@ -80,21 +87,36 @@ static func generate_options(
 	if not (goal["destination_region"] as Array).has(origin):
 		routes = _candidate_routes(context, goal, planning_walkable, edge_costs)
 	var primary: Dictionary
-	if primary_style == "lateral":
-		primary = _build_lateral_primary(
-			context, profile, goal, planning_walkable, edge_costs, edge_sources, routes
-		)
-	else:
-		primary = _build_primary(
-			context,
-			profile,
-			goal,
-			planning_walkable,
-			edge_costs,
-			edge_sources,
-			primary_style,
-			routes
-		)
+	# Three measures of progress, in order: walking distance over the ground, walking distance
+	# round the living actors, straight distance. The next one is used only when the one before
+	# gives no primary route.
+	var bodies_counted: bool = false
+	for _attempt: int in 3:
+		if primary_style == "lateral":
+			primary = _build_lateral_primary(
+				context, profile, goal, planning_walkable, edge_costs, edge_sources, routes
+			)
+		else:
+			primary = _build_primary(
+				context,
+				profile,
+				goal,
+				planning_walkable,
+				edge_costs,
+				edge_sources,
+				primary_style,
+				routes
+			)
+		if not primary.is_empty() or (goal[ROUTE_FIELD] as Dictionary).is_empty():
+			break
+		# No progress over the ground, e.g. the first part of a detour round a living actor.
+		if not bodies_counted:
+			bodies_counted = true
+			goal[ROUTE_FIELD] = _route_field(
+				context, goal["destination_region"] as Array, planning_walkable.duplicate(), planning_walkable
+			)
+		else:
+			goal[ROUTE_FIELD] = {}
 	if bool(primary.get("failed", false)):
 		return _failure(str(primary["reason"]), str(primary["field"]))
 
@@ -363,6 +385,40 @@ static func _build_primary(
 	if float(option.get("objective_progress", 0.0)) <= 0.0:
 		return {}
 	return option
+
+
+## Steps from each cell to the goal region over the ground, by the legal-edge rule. A
+## structure closes its cell; a living actor does not, because closing it makes two movers
+## walk to and fro for ever. The fill stops at the origin's distance: a cell that is absent
+## is not nearer than the origin. {} when the ground does not connect the origin to the
+## region. `ground` is `_planning_walkable(context)`; this function erases from it.
+static func _route_field(
+	context: Dictionary, region: Array, ground: Dictionary, planning_walkable: Dictionary
+) -> Dictionary:
+	for actor_value: Variant in context["perceived_actors"] as Array:
+		var actor: Dictionary = actor_value as Dictionary
+		var actor_key: String = _cell_key(actor["position"] as Dictionary)
+		if bool(actor["is_structure"]) and not planning_walkable.has(actor_key):
+			ground.erase(actor_key)
+	var origin_key: String = _cell_key(context["origin"] as Dictionary)
+	var bounds: Dictionary = context["bounds"] as Dictionary
+	var field: Dictionary = {}
+	var layer: Array = []
+	for cell_value: Variant in region:
+		field[_cell_key(cell_value as Dictionary)] = 0
+		layer.append(cell_value)
+	var steps: int = 0
+	while not layer.is_empty() and not field.has(origin_key):
+		steps += 1
+		var next_layer: Array = []
+		for cell_value: Variant in layer:
+			for next_value: Variant in StageTerrain.legal_neighbors(cell_value as Dictionary, ground, bounds):
+				var next_key: String = _cell_key(next_value as Dictionary)
+				if not field.has(next_key):
+					field[next_key] = steps
+					next_layer.append(next_value)
+		layer = next_layer
+	return field if field.has(origin_key) else {}
 
 
 ## `lateral` primary for reposition/regroup: offsets the cost-optimal (baseline)
@@ -737,7 +793,8 @@ static func _build_endpoint_candidates(
 		# Progress is a fact about origin and destination only, so this is the same test
 		# applied to the built option below — moved ahead of the route search, where it
 		# costs nothing, rather than after it.
-		if _objective_progress(origin_cell, destination, destination_region) <= 0.0:
+		if _objective_progress(
+				origin_cell, destination, destination_region, goal.get(ROUTE_FIELD, {}) as Dictionary) <= 0.0:
 			continue
 		var result: Dictionary = MovementPathService.shortest_path(
 			origin_cell,
@@ -836,10 +893,11 @@ static func _build_option(
 			return {"failed": true, "reason": "unreachable_destination", "field": "path"}
 		shortest_cost = int(shortest["cost"])
 	var destination_region: Array = goal["destination_region"] as Array
-	var progress: float = _objective_progress(origin, destination, destination_region)
+	var field: Dictionary = goal.get(ROUTE_FIELD, {}) as Dictionary
+	var progress: float = _objective_progress(origin, destination, destination_region, field)
 	# Raw distance behind `progress`'s ratio — see BehaviorArbiter._spatial_utility(),
 	# which normalizes commitment against this same value instead of capacity.
-	var progress_origin_distance: int = _distance_to_region(origin, destination_region)
+	var progress_origin_distance: int = _distance_to_region(origin, destination_region, field)
 	var hazard_ids: Array = _hazard_ids(path, context["known_hazards"] as Array)
 	var hostile_sources: Array = _hostile_sources(path, origin, edge_sources)
 	var option_id: String = _option_id(goal, style, destination, path)
@@ -1143,11 +1201,13 @@ static func _common_option_less(left: Dictionary, right: Dictionary) -> bool:
 ## Progress is a fact about where the option ENDS. Keying it on the origin would score
 ## every candidate 1.0 the moment the mover stands in the region — including the ones
 ## that walk out of it.
-static func _objective_progress(origin: Dictionary, destination: Dictionary, region: Array) -> float:
+static func _objective_progress(
+	origin: Dictionary, destination: Dictionary, region: Array, field: Dictionary = {}
+) -> float:
 	if region.has(destination):
 		return 1.0
-	var origin_distance: int = _distance_to_region(origin, region)
-	var destination_distance: int = _distance_to_region(destination, region)
+	var origin_distance: int = _distance_to_region(origin, region, field)
+	var destination_distance: int = _distance_to_region(destination, region, field)
 	return clampf(
 		float(origin_distance - destination_distance) / float(maxi(1, origin_distance)),
 		0.0,
@@ -1155,7 +1215,10 @@ static func _objective_progress(origin: Dictionary, destination: Dictionary, reg
 	)
 
 
-static func _distance_to_region(cell: Dictionary, region: Array) -> int:
+## Steps over the ground when `field` (see `_route_field`) is present, else Chebyshev.
+static func _distance_to_region(cell: Dictionary, region: Array, field: Dictionary = {}) -> int:
+	if not field.is_empty():
+		return int(field.get(_cell_key(cell), 2147483647))
 	var best: int = 2147483647
 	for region_value: Variant in region:
 		best = mini(best, _chebyshev(cell, region_value as Dictionary))

@@ -4,6 +4,7 @@
 class_name CombatPressureTests
 extends RefCounted
 
+const NO_NEAR_ENGAGE := {"objective_engage_radius": 0}
 const Service = preload("res://core/movement/CombatPressureService.gd")
 const ContextContract = preload("res://core/movement/contracts/MovementContext.gd")
 const PressureContract = preload("res://core/movement/contracts/CombatPressureSnapshot.gd")
@@ -36,6 +37,21 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("movement/pressure/pursue_fallback_intercept_and_reverse", Callable(CombatPressureTests, "_t_pursue_fallback_intercept_and_reverse"))
 	runner.register_test("movement/pressure/guide_dead_ko", Callable(CombatPressureTests, "_t_guide_dead_ko"))
 	runner.register_test("movement/pressure/pressure_covariance", Callable(CombatPressureTests, "_t_pressure_covariance"))
+	runner.register_test("movement/pressure/near_objective_engage_radius", Callable(CombatPressureTests, "_t_near_objective_engage_radius"))
+	runner.register_test("movement/pressure/recover_holder_leash_live_radius", Callable(CombatPressureTests, "_t_recover_holder_leash_live_radius"))
+	runner.register_test("movement/pressure/two_near_enemies_one_engage", Callable(CombatPressureTests, "_t_two_near_enemies_one_engage"))
+	runner.register_test("movement/pressure/guide_escort_company_leash", Callable(CombatPressureTests, "_t_guide_escort_company_leash"))
+	runner.register_test("movement/pressure/unreachable_enemy_takes_no_bucket", Callable(CombatPressureTests, "_t_unreachable_enemy_takes_no_bucket"))
+	runner.register_test("movement/pressure/attack_now_leaves_only_for_duty", Callable(CombatPressureTests, "_t_attack_now_leaves_only_for_duty"))
+	runner.register_test("movement/pressure/near_goal_takes_no_old_options", Callable(CombatPressureTests, "_t_near_goal_takes_no_old_options"))
+	runner.register_test("movement/pressure/tried_goal_keeps_side_data_apart", Callable(CombatPressureTests, "_t_tried_goal_keeps_side_data_apart"))
+	runner.register_test("movement/pressure/protect_line_goals", Callable(CombatPressureTests, "_t_protect_line_goals"))
+	runner.register_test("movement/pressure/protect_enemy_strikes_object", Callable(CombatPressureTests, "_t_protect_enemy_strikes_object"))
+	runner.register_test("movement/pressure/move_up", Callable(CombatPressureTests, "_t_move_up"))
+	runner.register_test("movement/pressure/protect_ally_left_out", Callable(CombatPressureTests, "_t_protect_ally_left_out"))
+	runner.register_test("movement/pressure/protect_chase_carrier", Callable(CombatPressureTests, "_t_protect_chase_carrier"))
+	runner.register_test("movement/pressure/recover_holder_no_way_no_leash", Callable(CombatPressureTests, "_t_recover_holder_no_way_no_leash"))
+	runner.register_test("movement/pressure/recover_only_adjacent_echo_keeps_relic", Callable(CombatPressureTests, "_t_recover_only_adjacent_echo_keeps_relic"))
 	# V2-COMBAT-002 Slice 6 Phase 6A — data.combat.movement.pressure config seam.
 	runner.register_test("movement/pressure/config_defaults_match_constants", Callable(CombatPressureTests, "_t_config_defaults_match_constants"))
 	runner.register_test("movement/pressure/config_collapse_health_seam", Callable(CombatPressureTests, "_t_config_collapse_health_seam"))
@@ -129,9 +145,12 @@ static func _t_recover_roles_and_relic_safety() -> Dictionary:
 	mover["position"] = {"col": 2, "row": 2}
 	(holder["occupancy"] as Dictionary).erase("1,2")
 	(holder["occupancy"] as Dictionary)["2,2"] = "echo.mover"
-	var holder_result: Dictionary = Service.build_goals(holder)
+	var holder_result: Dictionary = Service.build_goals(holder, NO_NEAR_ENGAGE)
 	if not bool(holder_result["valid"]) or not _has_goal(holder_result, "hold", "holder"):
 		return _fail("adjacent authoritative holder did not hold")
+	var live: Dictionary = Service.build_goals(holder)
+	if not _has_goal(live, "hold", "holder") or not _has_goal(live, "engage", "breaker"):
+		return _fail("live radius: holder lost its hold or its engage: %s" % str(live))
 	var hostile: Dictionary = _context("recover", "hostile")
 	var hostile_result: Dictionary = Service.build_goals(hostile)
 	if not bool(hostile_result["valid"]):
@@ -192,9 +211,11 @@ static func _t_guide_join_boundary() -> Dictionary:
 		if str((goal_value as Dictionary)["purpose"]) == "escort":
 			return _fail("joined spirit self-escorted")
 	var escort_party: Dictionary = _context("guide_spirit", "party")
-	var escort_result: Dictionary = Service.build_goals(escort_party)
+	var escort_result: Dictionary = Service.build_goals(escort_party, NO_NEAR_ENGAGE)
 	if not _has_goal(escort_result, "escort", "protector"):
 		return _fail("escort party did not receive escort purpose")
+	if not _has_goal(Service.build_goals(escort_party), "engage", "breaker"):
+		return _fail("live radius: escort party did not receive the near engage")
 	return _pass()
 
 
@@ -415,7 +436,11 @@ static func _t_hostile_carrier_ordinary_only() -> Dictionary:
 
 static func _t_exact_goal_semantics() -> Dictionary:
 	var context: Dictionary = _context("protect", "party")
-	var result: Dictionary = Service.build_goals(context)
+	var live: Dictionary = Service.build_goals(context)
+	if not _has_goal(live, "engage", "breaker") or not _has_goal(live, "intercept", "blocker") \
+			or _has_goal(live, "protect", "protector"):
+		return _fail("live radius: the near engage did not take the DIRECT bucket: %s" % str(live))
+	var result: Dictionary = Service.build_goals(context, NO_NEAR_ENGAGE)
 	if not bool(result["valid"]):
 		return _fail("exact semantics fixture rejected")
 	var protect: Dictionary = _goal(result, "protect")
@@ -480,15 +505,15 @@ static func _t_exact_mode_alignment_matrix() -> Dictionary:
 		["combat", "hostile", [["engage", "baseline", "echo.1", 0.75, enemy_region, ["echo.1"]]]],
 		["purify_shrine", "party", [["intercept", "blocker", "", 0.75, approach_region, ["objective.relic"]], ["protect", "protector", "", 0.75, destination_region, ["objective.relic"]], ["engage", "baseline", "enemy.1", 0.50, enemy_region, ["enemy.1"]]]],
 		["purify_shrine", "hostile", [["advance", "breaker", "objective.relic", 0.75, approach_region, ["objective.relic"]], ["engage", "baseline", "echo.1", 0.50, enemy_region, ["echo.1"]], ["engage", "breaker", "objective.relic", 0.50, objective_region, ["objective.relic"]]]],
-		["recover", "party", [["advance", "runner", "objective.relic", 1.0, destination_region, ["objective.relic"]], ["intercept", "screener", "", 0.75, approach_region, ["objective.relic"]], ["engage", "baseline", "enemy.1", 0.50, enemy_region, ["enemy.1"]]]],
+		["recover", "party", [["engage", "breaker", "enemy.1", 1.0, enemy_region, ["enemy.1"]], ["intercept", "screener", "", 0.75, approach_region, ["objective.relic"]]]],
 		["recover", "hostile", [["advance", "breaker", "echo.1", 1.0, enemy_region, ["echo.1"]], ["intercept", "blocker", "", 0.75, approach_region, ["objective.relic"]], ["engage", "baseline", "echo.1", 0.50, enemy_region, ["echo.1"]]]],
-		["protect", "party", [["intercept", "blocker", "", 0.75, approach_region, ["objective.relic"]], ["protect", "protector", "", 0.75, destination_region, ["objective.relic"]], ["engage", "baseline", "enemy.1", 0.50, enemy_region, ["enemy.1"]]]],
+		["protect", "party", [["engage", "breaker", "enemy.1", 1.0, enemy_region, ["enemy.1"]], ["intercept", "blocker", "", 0.75, approach_region, ["objective.relic"]]]],
 		["protect", "hostile", [["advance", "custody_threat", "objective.relic", 1.0, destination_region, ["objective.relic"]], ["engage", "baseline", "echo.1", 0.50, enemy_region, ["echo.1"]], ["engage", "breaker", "objective.relic", 0.50, objective_region, ["objective.relic"]]]],
 		["endure", "party", [["engage", "baseline", "enemy.1", 0.75, enemy_region, ["enemy.1"]]]],
 		["endure", "hostile", [["engage", "baseline", "echo.1", 0.75, enemy_region, ["echo.1"]]]],
 		["pursue", "party", [["pursue", "hunter", "enemy.1", 1.0, enemy_region, ["enemy.1"]], ["cut_off", "blocker", "", 0.75, pursue_cutoff_corridor, ["enemy.1"]]]],
 		["pursue", "hostile", []],
-		["guide_spirit", "party", [["escort", "protector", "guide.spirit", 0.75, destination_region, ["guide.spirit"]], ["intercept", "rear_guard", "", 0.75, approach_region, ["guide.spirit"]], ["engage", "baseline", "enemy.1", 0.50, enemy_region, ["enemy.1"]]]],
+		["guide_spirit", "party", [["engage", "breaker", "enemy.1", 1.0, enemy_region, ["enemy.1"]], ["intercept", "rear_guard", "", 0.75, approach_region, ["guide.spirit"]]]],
 		["guide_spirit", "hostile", [["advance", "escort_threat", "guide.spirit", 1.0, destination_region, ["guide.spirit"]], ["engage", "baseline", "echo.1", 0.50, enemy_region, ["echo.1"]], ["engage", "breaker", "guide.spirit", 0.50, spirit_region, ["guide.spirit"]]]],
 	]
 	for case_value: Variant in matrix:
@@ -596,6 +621,391 @@ static func _t_guide_dead_ko() -> Dictionary:
 	return _pass()
 
 
+## A party mover gets the CRITICAL breaker engage when a hostile is 2 cells from the relic,
+## object or spirit, and not at 3. The board stays valid: the same hostile gets no baseline twin.
+static func _t_near_objective_engage_radius() -> Dictionary:
+	for mode: String in ["recover", "protect", "guide_spirit"]:
+		for distance: int in [2, 3]:
+			var context: Dictionary = _context(mode, "party")
+			# The fixture relic is at (3,3) and the spirit at (3,4). Both measure from row.
+			var anchor_row: int = 4 if mode == "guide_spirit" else 3
+			var hostile_cell := {"col": 3, "row": anchor_row - distance}
+			_actor_ref(context, "enemy.1")["position"] = hostile_cell
+			(context["occupancy"] as Dictionary).erase("4,2")
+			(context["occupancy"] as Dictionary)["%d,%d" % [hostile_cell["col"], hostile_cell["row"]]] = "enemy.1"
+			var result: Dictionary = Service.build_goals(context)
+			if not bool(result["valid"]):
+				return _fail("%s@%d rejected: %s" % [mode, distance, str(result)])
+			var near: bool = _has_goal(result, "engage", "breaker")
+			if near != (distance == 2):
+				return _fail("%s: hostile at %d gave breaker engage=%s: %s" % [mode, distance, str(near), str(result["goals"])])
+			if near and float(_goal(result, "engage")["urgency"]) != Service.CRITICAL:
+				return _fail("%s: near engage was not CRITICAL" % mode)
+	return _pass()
+
+
+## RECOVER holder, live radius: the hold goal stays, and each engage ends next to the relic.
+static func _t_recover_holder_leash_live_radius() -> Dictionary:
+	var relic := {"col": 3, "row": 3}
+	for allies: int in [0, 1]:
+		var holder: Dictionary = _context("recover", "party", "holder")
+		_move(holder, "echo.mover", {"col": 2, "row": 2})
+		holder["origin"] = {"col": 2, "row": 2}
+		if allies == 1:
+			_add_friend(holder, {"col": 0, "row": 0})
+		_move(holder, "enemy.1", {"col": 3, "row": 1})  # 2 cells from the relic
+		var result: Dictionary = Service.build_goals(holder)
+		var engage: Dictionary = _goal(result, "engage")
+		if not _has_goal(result, "hold", "holder") or engage.is_empty():
+			return _fail("%d allies: holder goals %s" % [allies, str(result)])
+		for cell: Dictionary in engage["destination_region"] as Array:
+			if Service._chebyshev(cell, relic) > 1:
+				return _fail("holder engage cell %s is not next to the relic" % str(cell))
+		if result["bound_goal_ids"] != [str(engage["goal_id"])]:
+			return _fail("holder engage is not bound: %s" % str(result["bound_goal_ids"]))
+		_move(holder, "enemy.1", {"col": 3, "row": 0})  # no cell next to the relic can reach it
+		var far: Dictionary = Service.build_goals(holder)
+		if not _goal(far, "engage").is_empty() or not _has_goal(far, "hold", "holder"):
+			return _fail("holder engaged an enemy it must leave the relic to hit: %s" % str(far))
+	var runner: Dictionary = _context("recover", "party")
+	if not (Service.build_goals(runner)["bound_goal_ids"] as Array).is_empty():
+		return _fail("a runner was leashed")
+	return _pass()
+
+
+## PROTECT, line held. Fixture: mover (1,2), enemy (4,2), object (3,3).
+static func _t_protect_line_goals() -> Dictionary:
+	var line := {"hold_line": true, "objective_engage_radius": 6}
+	var member: Dictionary = _context("protect", "party")
+	var met: Dictionary = Service.build_goals(member, line)
+	if not _has_goal(met, "engage", "breaker") or _has_goal(met, "protect", "protector") or _has_goal(met, "intercept", "blocker"):
+		return _fail("line member near an enemy: %s" % str(met["goals"]))
+	if not _has_goal(Service.build_goals(member, {"hold_line": true, "objective_engage_radius": 0}), "protect", "protector"):
+		return _fail("line member with no enemy in the radius did not screen the object")
+	# The anchor, low health (no fall back), away from the object: it returns or attacks from a duty cell.
+	var anchor: Dictionary = _context("protect", "party", "holder")
+	_actor_ref(anchor, "echo.mover")["health_ratio"] = 0.1
+	var result: Dictionary = Service.build_goals(anchor, line)
+	var engage: Dictionary = _goal(result, "engage")
+	if not _has_goal(result, "advance", "holder") or _has_goal(result, "withdraw", "baseline") or engage.is_empty() \
+			or result["bound_goal_ids"] != [str(engage["goal_id"])]:
+		return _fail("anchor goals: %s" % str(result))
+	for cell: Dictionary in engage["destination_region"] as Array:
+		if Service._chebyshev(cell, {"col": 3, "row": 3}) > 1:
+			return _fail("anchor engage cell %s is not next to the object" % str(cell))
+	_move(anchor, "echo.mover", {"col": 2, "row": 3})
+	anchor["origin"] = {"col": 2, "row": 3}
+	_move(anchor, "enemy.1", {"col": 5, "row": 0})
+	var idle: Dictionary = Service.build_goals(anchor, line)
+	if not _has_goal(idle, "hold", "holder") or not _goal(idle, "engage").is_empty():
+		return _fail("anchor at the object with a far enemy: %s" % str(idle))
+	# No open way to the object: the anchor fights as a line member.
+	var cut: Dictionary = _context("protect", "party", "holder")
+	_block(cut, [{"col": 2, "row": 3}, {"col": 3, "row": 2}, {"col": 4, "row": 3}])
+	var free: Dictionary = Service.build_goals(cut, line)
+	if not (free["bound_goal_ids"] as Array).is_empty() or _goal(free, "engage").is_empty():
+		return _fail("anchor with no open way did not fight: %s" % str(free))
+	return _pass()
+
+
+## A badly hurt enemy next to the object: with the key it only attacks from its cell; it does not advance or
+## fall back. Without the key, away from the object, or as the carrier, the goals stay as they were.
+static func _t_protect_enemy_strikes_object() -> Dictionary:
+	var on := {"enemy_strikes_object": true}
+	for next_to: bool in [true, false]:
+		var context: Dictionary = _context("protect", "hostile")
+		_actor_ref(context, "enemy.mover")["health_ratio"] = 0.1
+		var cell: Dictionary = {"col": 2, "row": 3} if next_to else {"col": 1, "row": 2}
+		_move(context, "enemy.mover", cell)
+		context["origin"] = cell
+		var plain: Dictionary = Service.build_goals(context)
+		var result: Dictionary = Service.build_goals(context, on)
+		if not _has_goal(plain, "advance", "custody_threat") or not _has_goal(plain, "withdraw", "baseline"):
+			return _fail("key absent: %s" % str(plain))
+		if not next_to:
+			if result != plain:
+				return _fail("away from the object the key changed the goals: %s" % str(result))
+			continue
+		var engage: Dictionary = (result["goals"] as Array)[0]
+		if (result["goals"] as Array).size() != 2 or engage["destination_region"] != [cell] or float(engage["urgency"]) != 1.0 \
+				or engage["relevant_actors"] != ["objective.relic"] or _has_goal(result, "withdraw", "baseline"):
+			return _fail("next to the object: %s" % str(result))
+		var carrier: Dictionary = _context("protect", "hostile", "carrier")
+		(carrier["objective_pressure"] as Dictionary)["totem_stolen"] = true
+		_actor_ref(carrier, "enemy.mover")["health_ratio"] = 0.1
+		_move(carrier, "enemy.mover", cell)
+		carrier["origin"] = cell
+		if not _has_goal(Service.build_goals(carrier, on), "withdraw", "baseline") \
+				or Service.build_goals(carrier, on) != Service.build_goals(carrier):
+			return _fail("the key changed the carrier: %s" % str(Service.build_goals(carrier, on)))
+	return _pass()
+
+
+static func _t_protect_chase_carrier() -> Dictionary:
+	var context: Dictionary = _context("protect", "party")
+	var pressure: Dictionary = context["objective_pressure"] as Dictionary
+	pressure["totem_stolen"] = true
+	pressure["carrier_id"] = "enemy.1"
+	var on := {"chase_carrier": true, "hold_line": true}
+	for case: Array in [[{}, true, true], [on, true, false], [on, false, true]]:  # [config, carrier lives, cut-off]
+		_actor_ref(context, "enemy.1")["is_dead"] = not case[1]
+		var result: Dictionary = Service.build_goals(context, case[0])
+		if not bool(result["valid"]) or _has_goal(result, "pursue", "hunter") != case[1] \
+				or _has_goal(result, "cut_off", "blocker") != case[2]:
+			return _fail("%s: %s" % [str(case), str(result)])
+	return _pass()
+
+
+static func _t_two_near_enemies_one_engage() -> Dictionary:
+	for mode: String in ["recover", "protect", "guide_spirit"]:
+		var context: Dictionary = _context(mode, "party")
+		_move(context, "enemy.1", {"col": 3, "row": 2})
+		_add_second_hostile(context)
+		_move(context, "enemy.2", {"col": 5, "row": 4})
+		var result: Dictionary = Service.build_goals(context)
+		if not bool(result["valid"]) or (result["goals"] as Array).is_empty():
+			return _fail("%s: two near enemies gave no goals: %s" % [mode, str(result)])
+		var breakers: int = 0
+		for goal: Dictionary in result["goals"] as Array:
+			if str(goal["goal_id"]).contains(".engage.breaker."):
+				breakers += 1
+		if breakers != 1:
+			return _fail("%s: %d near engages: %s" % [mode, breakers, str(result["goals"])])
+	return _pass()
+
+
+## Escort started: the only Echo inside escort_radius attacks only from inside it.
+static func _t_guide_escort_company_leash() -> Dictionary:
+	for company: bool in [false, true]:
+		var context: Dictionary = _context("guide_spirit", "party")
+		(context["objective_pressure"] as Dictionary)["escort_started"] = true
+		if company:
+			_add_friend(context, {"col": 2, "row": 4})
+		var result: Dictionary = Service.build_goals(context, {}, null, 2)
+		if not bool(result["valid"]):
+			return _fail("escort context rejected: %s" % str(result))
+		if (result["bound_goal_ids"] as Array).is_empty() != company:
+			return _fail("company=%s: bound goals %s" % [str(company), str(result["bound_goal_ids"])])
+		if _has_goal(result, "escort", "protector") == company:
+			return _fail("company=%s: escort goal in DIRECT is wrong: %s" % [str(company), str(result["goals"])])
+		if company:
+			continue
+		for goal: Dictionary in result["goals"] as Array:
+			for cell: Dictionary in goal["destination_region"] as Array:
+				if Service._chebyshev(cell, {"col": 3, "row": 4}) > 2:
+					return _fail("the only company may leave the radius: %s" % str(goal))
+	return _pass()
+
+
+## With the switch the same goals keep their ids and cells and plan a guard, also the goal of an
+## escort that already stands beside its spirit.
+static func _t_protect_ally_left_out() -> Dictionary:
+	var context: Dictionary = _context("guide_spirit", "party")
+	(context["objective_pressure"] as Dictionary)["escort_started"] = true
+	_move(context, "guide.spirit", {"col": 2, "row": 2})
+	(context["objective_pressure"] as Dictionary)["destination_region"] = [{"col": 1, "row": 2}]
+	var with_action: Dictionary = Service.build_goals(context, {}, null, 2)
+	var without: Dictionary = Service.build_goals(context, {Service.CFG_PROTECT_ALLY_OFF: true}, null, 2)
+	if not bool(with_action["valid"]) or not bool(without["valid"]):
+		return _fail("context rejected: %s / %s" % [with_action, without])
+	var protects: int = 0
+	var stays: bool = false
+	var before: Array = with_action["goals"]
+	var after: Array = without["goals"]
+	if before.size() != after.size():
+		return _fail("goal count changed: %s / %s" % [before, after])
+	for index: int in range(before.size()):
+		var old_goal: Dictionary = before[index]
+		var new_goal: Dictionary = after[index]
+		if old_goal["goal_id"] != new_goal["goal_id"] or old_goal["destination_region"] != new_goal["destination_region"]:
+			return _fail("goal moved: %s / %s" % [old_goal, new_goal])
+		if str((old_goal["planned_primary"] as Dictionary)["type"]) != "protect_ally":
+			continue
+		protects += 1
+		stays = stays or (new_goal["destination_region"] as Array).has(context["origin"])
+		if str((new_goal["planned_primary"] as Dictionary)["type"]) != "actor.guard":
+			return _fail("no guard in place of protect_ally: %s" % str(new_goal))
+	if protects == 0 or not stays:
+		return _fail("fixture has no protect_ally goal that may stay: %s" % str(before))
+	return _pass()
+
+
+## A passage along row 2, the mover at col 0, an enemy at col 5 and friends that close the way.
+static func _t_move_up() -> Dictionary:
+	var passage: Array = ["0,2", "1,2", "2,2", "3,2", "4,2", "5,2"]
+	var wide: Array = passage + ["0,3", "1,3", "2,3", "3,3", "4,3", "5,3"]
+	# [name, cells, mover col, friends, steps, led spirit cell or {}, expected cell or ""]
+	var cases: Array = [
+		["closed way", passage, 0, ["3,2"], 3, {}, "2,2"],
+		["walking range", passage, 0, ["3,2"], 1, {}, "1,2"],
+		["through free cells only", passage, 0, ["2,2"], 5, {}, "1,2"],
+		["open way", passage, 0, [], 3, {}, ""],
+		["no nearer cell", passage, 2, ["3,2"], 3, {}, ""],
+		["can strike", passage, 4, ["1,2"], 3, {}, ""],
+		["led spirit", passage + ["3,1"], 0, ["4,2"], 3, {"col": 3, "row": 1}, "1,2"],
+		["tie by cell", wide, 0, ["3,2", "3,3"], 2, {}, "2,2"],
+		["no enemy ahead without fighters", ["0,2", "1,2", "2,2", "5,2"], 0, ["2,2"], 3, {}, ""],
+	]
+	for case_value: Variant in cases:
+		var spirit_cell: Dictionary = case_value[5]
+		var context: Dictionary = _context("guide_spirit" if not spirit_cell.is_empty() else "combat", "party")
+		var cells: Dictionary = {}
+		for key: String in case_value[1]:
+			cells[key] = true
+		context["authoritative_walkable"] = cells
+		context["perceived_planning_cells"] = cells.duplicate()
+		context["origin"] = {"col": int(case_value[2]), "row": 2}
+		var occupancy: Dictionary = context["occupancy"]
+		occupancy.clear()
+		_actor_ref(context, "echo.mover")["position"] = context["origin"]
+		_actor_ref(context, "enemy.1")["position"] = {"col": 5, "row": 2}
+		occupancy["%d,2" % int(case_value[2])] = "echo.mover"
+		occupancy["5,2"] = "enemy.1"
+		(context["perceived_actors"] as Array).assign((context["perceived_actors"] as Array).filter(
+			func(actor: Dictionary) -> bool: return str(actor["id"]) != "objective.relic"))
+		var index: int = 0
+		for key: String in case_value[3]:
+			var friend_id: String = "echo.friend%d" % index
+			var at: PackedStringArray = key.split(",")
+			(context["perceived_actors"] as Array).append(_actor(friend_id, {"col": int(at[0]), "row": int(at[1])}, "echo"))
+			(context["relationships"] as Dictionary)[friend_id] = "friendly"
+			occupancy[key] = friend_id
+			index += 1
+		if not spirit_cell.is_empty():
+			(context["objective_pressure"] as Dictionary)["escort_started"] = true
+			_actor_ref(context, "guide.spirit")["position"] = spirit_cell
+			occupancy["3,1"] = "guide.spirit"
+		var goal: Dictionary = Service.move_up_goal(context, int(case_value[4]))
+		var got: String = "" if goal.is_empty() else "%d,%d" % [
+			int(goal["destination_region"][0]["col"]), int(goal["destination_region"][0]["row"])]
+		if got != str(case_value[6]):
+			return _fail("%s: expected '%s', got '%s'" % [case_value[0], case_value[6], got])
+	return _pass()
+
+
+## The lower-id enemy has free cells next to it, but a wall cuts them off: the engage goes to the
+## other enemy. When no enemy has an open way, an engage goal stays.
+static func _t_unreachable_enemy_takes_no_bucket() -> Dictionary:
+	for mode: String in ["recover", "protect", "guide_spirit"]:
+		var context: Dictionary = _context(mode, "party")
+		_move(context, "enemy.1", {"col": 5, "row": 0})
+		_block(context, [{"col": 3, "row": 0}, {"col": 3, "row": 1}, {"col": 3, "row": 2},
+			{"col": 4, "row": 2}, {"col": 5, "row": 2}])
+		_add_second_hostile(context)
+		_move(context, "enemy.2", {"col": 0, "row": 5})
+		var goal: Dictionary = _goal(Service.build_goals(context, NO_NEAR_ENGAGE), "engage")
+		if goal.is_empty() or goal["relevant_actors"] != ["enemy.2"]:
+			return _fail("%s: engage did not go to the reachable enemy: %s" % [mode, str(goal)])
+		# Now close the mover in: no enemy has an open way.
+		_block(context, [{"col": 0, "row": 1}, {"col": 1, "row": 1}, {"col": 2, "row": 1},
+			{"col": 0, "row": 2}, {"col": 2, "row": 2}, {"col": 0, "row": 3}, {"col": 1, "row": 3},
+			{"col": 2, "row": 3}])
+		var shut: Dictionary = Service.build_goals(context, NO_NEAR_ENGAGE)
+		if _goal(shut, "engage").is_empty():
+			return _fail("%s: no enemy reachable gave no engage: %s" % [mode, str(shut)])
+	return _pass()
+
+
+## PROTECT, the Echo at (1,2) can attack enemy.1 at (0,2). enemy.2 stands near the object (3,3), then next to it.
+static func _t_attack_now_leaves_only_for_duty() -> Dictionary:
+	for case: Array in [[{"col": 5, "row": 4}, []], [{"col": 4, "row": 4}, ["enemy.2"]]]:
+		var context: Dictionary = _context("protect", "party")
+		_move(context, "enemy.1", {"col": 0, "row": 2})
+		_add_second_hostile(context)
+		_move(context, "enemy.2", case[0])
+		var far: Array = (Service.build_goals(context)["goals"] as Array).filter(func(goal: Dictionary) -> bool:
+			return str(goal["purpose"]) == "engage" and goal["relevant_actors"] == ["enemy.2"])
+		if far.is_empty() != (case[1] as Array).is_empty():
+			return _fail("enemy.2 at %s: goals toward it %s" % [str(case[0]), str(far)])
+		# The same rule for goals whose way is known: enemy.1 can be attacked in this activation, enemy.2 not.
+		var goals: Array = []
+		for id: String in ["enemy.1", "enemy.2"]:
+			var candidates: Array = []
+			Service._add_actor_engage(candidates, "direct", context, context["objective_pressure"], "breaker", 1.0, id)
+			goals.append(candidates[0]["goal"])
+		var options: Array = [{"goal_id": goals[0]["goal_id"], "destination": goals[0]["destination_region"][0]},
+			{"goal_id": goals[1]["goal_id"], "destination": {"col": 2, "row": 2}}]
+		var dropped: Array = Service.far_engage_goal_ids(context, goals, options)
+		if dropped.is_empty() == (case[1] as Array).is_empty():
+			return _fail("enemy.2 at %s: dropped goals %s" % [str(case[0]), str(dropped)])
+		if Service.far_engage_goal_ids(context, goals, options.slice(1)) != []:
+			return _fail("no enemy can be attacked now, but a goal was dropped")
+	return _pass()
+
+
+## A near goal can have the id of the far goal that it replaces, because the id names a cell.
+static func _t_near_goal_takes_no_old_options() -> Dictionary:
+	var goals: Array = [{"goal_id": "goal.a"}, {"goal_id": "goal.b"}]
+	var options: Array = [{"goal_id": "goal.a", "target": "far"}, {"goal_id": "goal.b", "target": "kept"}]
+	var out: Array = Service.options_with_near(goals, options, ["goal.a"], [{"goal_id": "goal.a", "target": "near"}])
+	var targets: Array = out.map(func(option: Dictionary) -> String: return str(option["target"]))
+	return _pass() if targets == ["near", "kept"] else _fail("options after the near goal: %s" % str(targets))
+
+
+## A goal that is tried and not accepted must not leave its stop-short data under the id of another goal.
+static func _t_tried_goal_keeps_side_data_apart() -> Dictionary:
+	var live: Dictionary = {"entries": {"goal.a": "own", "goal.b": "other"}}
+	var trial: Dictionary = LiveMovementContextService._trial_stop_search(live)
+	(trial["entries"] as Dictionary)["goal.a"] = "tried"
+	if live["entries"]["goal.a"] != "own":
+		return _fail("a tried goal changed the data: %s" % str(live["entries"]))
+	LiveMovementContextService._take_stop_entries(live, ["goal.a", "goal.b"], trial)
+	return _pass() if live["entries"] == {"goal.a": "tried"} else _fail("after accept: %s" % str(live["entries"]))
+
+
+static func _t_recover_holder_no_way_no_leash() -> Dictionary:
+	var holder: Dictionary = _context("recover", "party", "holder")
+	_move(holder, "enemy.1", {"col": 1, "row": 0})
+	var leashed: Dictionary = Service.build_goals(holder, NO_NEAR_ENGAGE)
+	if not _goal(leashed, "engage").is_empty():
+		return _fail("holder with an open way to the relic was not leashed: %s" % str(leashed))
+	# The fixture relic's authored destination cells.
+	_block(holder, [{"col": 2, "row": 3}, {"col": 3, "row": 2}, {"col": 4, "row": 3}])
+	var free: Dictionary = Service.build_goals(holder, NO_NEAR_ENGAGE)
+	if _goal(free, "engage").is_empty() or not (free["bound_goal_ids"] as Array).is_empty():
+		return _fail("holder with no open way to the relic did not fight: %s" % str(free))
+	return _pass()
+
+
+static func _t_recover_only_adjacent_echo_keeps_relic() -> Dictionary:
+	for company: bool in [false, true]:
+		var context: Dictionary = _context("recover", "party")
+		_move(context, "echo.mover", {"col": 2, "row": 2})
+		context["origin"] = {"col": 2, "row": 2}
+		if company:
+			_add_friend(context, {"col": 4, "row": 4})
+		var result: Dictionary = Service.build_goals(context)
+		if _has_goal(result, "hold", "holder") == company:
+			return _fail("company=%s: %s" % [str(company), str(result)])
+		var engage: Dictionary = _goal(result, "engage")
+		if not company and (engage.is_empty() or result["bound_goal_ids"] != [str(engage["goal_id"])]):
+			return _fail("the only Echo next to the relic was not leashed: %s" % str(result))
+	return _pass()
+
+
+## Puts one structure on each cell, so no actor can walk through it.
+static func _block(context: Dictionary, cells: Array) -> void:
+	for cell: Dictionary in cells:
+		var id: String = "wall.c%dr%d" % [int(cell["col"]), int(cell["row"])]
+		(context["perceived_actors"] as Array).append(_actor(id, cell, "structure", true))
+		(context["relationships"] as Dictionary)[id] = "neutral"
+		(context["occupancy"] as Dictionary)["%d,%d" % [int(cell["col"]), int(cell["row"])]] = id
+
+
+static func _move(context: Dictionary, actor_id: String, cell: Dictionary) -> void:
+	var actor: Dictionary = _actor_ref(context, actor_id)
+	var occupancy: Dictionary = context["occupancy"] as Dictionary
+	occupancy.erase("%d,%d" % [int(actor["position"]["col"]), int(actor["position"]["row"])])
+	actor["position"] = cell
+	occupancy["%d,%d" % [int(cell["col"]), int(cell["row"])]] = actor_id
+
+
+static func _add_friend(context: Dictionary, cell: Dictionary) -> void:
+	(context["perceived_actors"] as Array).append(_actor("echo.friend", cell, "echo"))
+	(context["relationships"] as Dictionary)["echo.friend"] = "friendly"
+	(context["occupancy"] as Dictionary)["%d,%d" % [int(cell["col"]), int(cell["row"])]] = "echo.friend"
+
+
 static func _t_pressure_covariance() -> Dictionary:
 	var original: Dictionary = _context("protect", "party")
 	var original_result: Dictionary = Service.build_goals(original)
@@ -629,6 +1039,7 @@ static func _explicit_default_cfg() -> Dictionary:
 		"fallback_radius": Service.FALLBACK_RADIUS,
 		"intercept_lane_inner_band": Service.INTERCEPT_LANE_INNER_BAND,
 		"intercept_lane_radius": Service.INTERCEPT_LANE_RADIUS,
+		"objective_engage_radius": Service.OBJECTIVE_ENGAGE_RADIUS,
 	}
 
 
@@ -810,9 +1221,11 @@ static func _t_config_balance_wired() -> Dictionary:
 # Two hostiles whose adjacency regions share a first cell therefore produce two
 # `engage` goals with byte-identical ids but different targets, regions and plans.
 #
-# Those two goals land in DIFFERENT buckets (an ADJACENT hostile engages from
-# `direct`, a distant one from `safety`), and the shortlist used to take each
+# Those two goals landed in DIFFERENT buckets (an ADJACENT hostile engages from
+# `direct`, a distant one from `tactical`), and the shortlist used to take each
 # bucket's best with no cross-bucket uniqueness check — so both were published.
+# Now a mover that can attack a hostile gets no goal toward a distant one
+# (`_can_strike_now`), so this pair does not occur. The id check stays as a net.
 # BehaviorArbiter rejects the WHOLE board on `duplicate_goal_id`, which cost the
 # mover all three goals over one collision. This pins the producer-side fix.
 # ---------------------------------------------------------------------------
@@ -870,34 +1283,28 @@ static func _t_shared_anchor_goal_ids_unique() -> Dictionary:
 			return _fail("duplicate goal_id published: %s in %s" % [goal_id, str(goals)])
 		seen[goal_id] = true
 
-	# 2. The fixture must really collide, or 1 passes vacuously. The `direct` engage on
-	#    the ADJACENT enemy.1 anchors at c1r1. The distant enemy.2 anchors there too, so
-	#    its `tactical` engage produces the SAME goal_id and must be skipped.
-	#
-	#    Both colliding goals are now purpose `engage`. Previously enemy.2 also emitted a
-	#    purpose-`advance` duplicate over the identical region, which carried a different
-	#    goal_id and so survived; that duplicate was removed because it could only plan
-	#    actor.move, and it outranked the engage on urgency — a mover that closed to melee
-	#    range could not attack. The collision itself is unchanged.
+	# 2. The fixture must really collide, or 1 passes vacuously: the regions of the adjacent enemy.1 and of
+	#    the distant enemy.2 have the same first cell, c1r1.
 	var near_engage: Dictionary = _goal_for_target(result, "engage", "enemy.1")
 	if near_engage.is_empty():
 		return _fail("shared-anchor fixture lost its adjacent engage: %s" % str(goals))
 	if not str(near_engage["goal_id"]).ends_with(".c1r1"):
 		return _fail("adjacent engage did not anchor at c1r1: %s" % str(near_engage["goal_id"]))
+	var far_first: Dictionary = Service._adjacent_region(context, {"col": 0, "row": 0}, true)[0] as Dictionary
+	if far_first != {"col": 1, "row": 1}:
+		return _fail("the region of enemy.2 does not start at c1r1: %s" % str(far_first))
 
-	# 3. The collision must be resolved by FALLING THROUGH, not by dropping the bucket:
-	#    `tactical` must still publish, on the next-best hostile.
-	#
-	#    Two goals, not three: both distant hostiles now compete for the single TACTICAL
-	#    slot, where enemy.2 previously took TACTICAL with its advance and enemy.3 took
-	#    SAFETY with its engage. No capability is lost — the goal that disappeared could
-	#    only ever plan actor.move — but the mover no longer holds a goal per hostile.
-	if goals.size() != 2:
-		return _fail("collision cost the mover a bucket instead of falling through: %s" % str(goals))
-	if _goal_for_target(result, "engage", "enemy.3").is_empty():
-		return _fail("tactical bucket did not fall through to the next-best hostile: %s" % str(goals))
-	if not _goal_for_target(result, "engage", "enemy.2").is_empty():
-		return _fail("colliding engage was published rather than skipped: %s" % str(goals))
+	# 3. The mover can attack enemy.1 now, so no goal leads to a distant hostile and no id can collide.
+	#    When it can attack nobody, the best distant hostile takes the one TACTICAL place.
+	if goals.size() != 1:
+		return _fail("a mover that can attack now has a goal toward a distant hostile: %s" % str(goals))
+	var apart: Dictionary = context.duplicate(true)
+	_actor_ref(apart, "enemy.1")["position"] = {"col": 4, "row": 2}
+	(apart["occupancy"] as Dictionary).erase("2,2")
+	(apart["occupancy"] as Dictionary)["4,2"] = "enemy.1"
+	var far_goals: Array = Service.build_goals(apart)["goals"] as Array
+	if far_goals.size() != 1 or str((far_goals[0] as Dictionary)["purpose"]) != "engage":
+		return _fail("a mover that can attack nobody needs one engage goal: %s" % str(far_goals))
 
 	# 4. The skip must be order-stable — the shortlist is deterministic input to a
 	#    deterministic sim, so reversed fact order must not change what is dropped.
