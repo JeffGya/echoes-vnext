@@ -702,6 +702,7 @@ static func _t_pace_runtime_records_reached_and_kills() -> Dictionary:
 ## Drives one fight to its end. Returns { error, adjacent, killed }: error is "" or the first
 ## failed check; adjacent and killed hold the ids of the evidence (see Test 34).
 ## weak_enemies sets every enemy to 1 HP after combat.init.
+## The fight stops as soon as it holds the evidence the caller needs (killed or adjacent).
 static func _drive_reach_fight(mode: String, seed_tag: String, weak_enemies: bool) -> Dictionary:
 	var out := { "error": "", "adjacent": [], "killed": [] }
 	var env: Dictionary = FlowFingerprintTests._setup_encounter(mode, seed_tag)
@@ -739,6 +740,8 @@ static func _drive_reach_fight(mode: String, seed_tag: String, weak_enemies: boo
 		if not err2.is_empty():
 			out["error"] = err2
 			return out
+		if not (out["killed" if weak_enemies else "adjacent"] as Array).is_empty():
+			break
 	return out
 
 
@@ -908,9 +911,12 @@ static func _t_pace_guide_variant_agrees_setup_live_result() -> Dictionary:
 # ─── Test 39 — real GUIDE_SPIRIT fights through FlowRuntime ───────────────────
 # Escort (both join states) sets par and a live pace_state; protect sets neither. The result
 # agrees: a win carries pace_state, a defeat carries none, and no fight shows a Pace bonus row.
+# Each fight plays one live round and is then ended by the test, as a win or as a loss: these
+# fights need more than 20 rounds of about 10 seconds each to end by themselves.
 static func _t_pace_guide_spirit_runtime_escort_vs_protect() -> Dictionary:
-	var escort_wins := 0
-	for f in [["escort", "nojoin", true], ["escort", "join", true], ["protect", "nojoin", false]]:
+	# [guide mode, join state, has par, ends as a win]
+	for f in [["escort", "nojoin", true, true], ["escort", "join", true, true],
+			["protect", "nojoin", false, true], ["escort", "nojoin", true, false]]:
 		var env: Dictionary = FlowFingerprintTests._setup_encounter(
 			EncounterResolutionModes.GUIDE_SPIRIT, "pace_guide_%s_%s" % [f[0], f[1]], f[0], f[1])
 		if env.is_empty():
@@ -931,34 +937,37 @@ static func _t_pace_guide_spirit_runtime_escort_vs_protect() -> Dictionary:
 			var kill_par := PaceService.compute_par(ectx.actors, _COMBAT, {}, cap_cfg)
 			if not _near(par, kill_par):
 				return { "ok": false, "error": "joined escort par %f != COMBAT-style par %f" % [par, kill_par] }
-		var saw_live := false
-		for _r in range(30):
-			runtime.dispatch({ "type": "combat.confirm_round" })
-			var guard := 0
-			while guard < 60 and str(ectx.combat_state.get("round_phase", "")) == "in_round" \
-					and not bool(ectx.combat_state.get("combat_over", false)):
-				guard += 1
-				runtime.dispatch({ "type": "combat.next_actor" })
-			if bool(ectx.combat_state.get("combat_over", false)):
-				break
-			var live: Dictionary = (flow_ctx.last_snapshot.get("data", {}) as Dictionary).get("objective_state", {})
-			if live.has("pace_state") != f[2]:
-				return { "ok": false, "error": "%s: live pace_state present=%s" % [str(f), live.has("pace_state")] }
-			saw_live = true
-		if not saw_live:
+		_play_round(runtime, ectx)
+		if bool(ectx.combat_state.get("combat_over", false)):
 			return { "ok": false, "error": "%s: the fight ended before a live snapshot; the test proves nothing" % str(f) }
+		var live: Dictionary = (flow_ctx.last_snapshot.get("data", {}) as Dictionary).get("objective_state", {})
+		if live.has("pace_state") != f[2]:
+			return { "ok": false, "error": "%s: live pace_state present=%s" % [str(f), live.has("pace_state")] }
+		var losers := "enemy" if f[3] else "echo"
+		for a in ectx.actors:
+			if str(a.get("faction", "")) == losers and not bool(a.get("is_structure", false)) and not bool(a.get("is_spirit", false)):
+				a["current_hp"] = 0
+				a["is_dead"] = true
+		_play_round(runtime, ectx)
 		if not bool(ectx.combat_state.get("combat_over", false)):
-			return { "ok": false, "error": "%s: fight did not end in 30 rounds" % str(f) }
+			return { "ok": false, "error": "%s: the fight did not end" % str(f) }
 		var data: Dictionary = flow_ctx.last_snapshot.get("data", {})
 		var win := bool(data.get("victory", false))
+		if win != f[3]:
+			return { "ok": false, "error": "%s: win=%s" % [str(f), win] }
 		var expect_pace: bool = f[2] and win
 		var rows: Array = (data.get("reward_breakdown", []) as Array).filter(
 			func(row): return str(row.get("label", "")) == "Pace bonus")
 		if data.has("pace_state") != expect_pace or not rows.is_empty():
 			return { "ok": false, "error": "%s win=%s: resolve pace_state=%s rows=%s" % [
 				str(f), win, str(data.get("pace_state", "")), str(rows)] }
-		if expect_pace:
-			escort_wins += 1
-	if escort_wins == 0:
-		return { "ok": false, "error": "no escort fixture won; the result half proves nothing" }
 	return { "ok": true }
+
+
+static func _play_round(runtime: FlowRuntime, ectx: EncounterContext) -> void:
+	runtime.dispatch({ "type": "combat.confirm_round" })
+	var guard := 0
+	while guard < 60 and str(ectx.combat_state.get("round_phase", "")) == "in_round" \
+			and not bool(ectx.combat_state.get("combat_over", false)):
+		guard += 1
+		runtime.dispatch({ "type": "combat.next_actor" })
