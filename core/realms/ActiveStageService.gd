@@ -315,6 +315,13 @@ static func get_payout_factors(flow_ctx_arg: FlowContext, config_service_arg: Co
 	}
 
 
+# The scale that sets the finds cap. It follows the place of the Realm in `realm_order`, not the position
+# played: Jeffrey has not approved more finds with the position.
+static func get_finds_scale(flow_ctx_arg: FlowContext, config_service_arg: ConfigService) -> float:
+	var list_place := ConfigService.get_realm_order(config_service_arg).find(flow_ctx_arg.realm_id)
+	return RewardCalc.realm_scale(list_place + 1, ConfigService.get_rewards_cfg(config_service_arg))
+
+
 # "Overcome of total" for the current stage; the boss stub is excluded by config. Read only.
 static func get_objective_counts(flow_ctx_arg: FlowContext, config_service_arg: ConfigService) -> Dictionary:
 	return RewardCalc.objective_counts(_current_stage_objectives(flow_ctx_arg),
@@ -485,7 +492,7 @@ static func record_found_items(flow_ctx_arg: FlowContext, situation_id: String, 
 		return out
 	var cfg := ConfigService.get_inventory_cfg(flow_ctx_arg.config_service)
 	var cap := cap_override if cap_override != FindsRules.NO_OVERRIDE else FindsRules.cap_for_scale(cfg,
-		float(get_payout_factors(flow_ctx_arg, flow_ctx_arg.config_service)["realm_scale"]))
+		get_finds_scale(flow_ctx_arg, flow_ctx_arg.config_service))
 	var checks: Array = []
 	var rowed := {}
 	for f_v in finds:

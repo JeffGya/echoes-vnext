@@ -9,7 +9,7 @@ class_name PathRulesTests
 static func register(runner: CoreTestRunner) -> void:
 	for name in ["replay_positions", "storyweight_follows_position", "place_limit",
 			"fixed_fight_pays_once", "replay_pays_less_than_new", "replay_thread_count",
-			"retreat_chance", "fight_weight_saved", "config_checked"]:
+			"retreat_chance", "fight_weight_saved", "finds_keep_list_place", "config_checked"]:
 		runner.register_test("path_rules/" + name, Callable(PathRulesTests, "_t_" + name))
 
 
@@ -184,6 +184,18 @@ static func _t_fight_weight_saved() -> Dictionary:
 		m.append("the saved weight of sit.1 was not read")
 	if EncounterSetupService.situation_weight(stage, "realm.01.stage.0.sit.11") != "":
 		m.append("sit.11 has no saved weight")
+	return _result(m)
+
+
+static func _t_finds_keep_list_place() -> Dictionary:
+	var ctx := _ctx()
+	var m: Array = []
+	for c in [["realm.01", 1.0], ["realm.02", 1.25]]:
+		ctx.realm_id = c[0]
+		ctx.save_data["realms"] = { c[0]: { "status": RealmModel.STATUS_ACTIVE, "difficulty_position": 5 } }
+		var got := ActiveStageService.get_finds_scale(ctx, ctx.config_service)
+		if not is_equal_approx(got, float(c[1])):
+			m.append("%s at position 5: finds scale %s, expected %s" % [c[0], str(got), str(c[1])])
 	return _result(m)
 
 
