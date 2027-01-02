@@ -28,6 +28,8 @@ static func register(runner: CoreTestRunner) -> void:
 	runner.register_test("combat_ui/pursue_rounds_left_matches_playable_rounds", Callable(CombatObjectiveLabelTests, "_t_pursue_rounds_left"))
 	runner.register_test("combat_ui/pursue_exit_follows_camera_and_clears", Callable(CombatObjectiveLabelTests, "_t_pursue_exit_camera"))
 	runner.register_test("combat_ui/pursue_exit_clears_on_resolve", Callable(CombatObjectiveLabelTests, "_t_pursue_exit_resolve"))
+	runner.register_test("combat_ui/start_marks_drawn_and_gone", Callable(CombatObjectiveLabelTests, "_t_start_marks_drawn_and_gone"))
+	runner.register_test("combat_ui/start_marks_end_with_round_one_and_the_last_arrival", Callable(CombatObjectiveLabelTests, "_t_start_marks_lifetime"))
 
 
 static func _check(actual: String, expected: String, label: String) -> Dictionary:
@@ -257,6 +259,51 @@ static func _t_pursue_exit_resolve() -> Dictionary:
 	var cleared := not cue.visible and not cue.floor_ink.visible and not cue.is_processing()
 	mounted[0].free()
 	return { "ok": was_visible and cleared, "error": "exit cue should clear when Resolve opens over the combat board" }
+
+
+static func _t_start_marks_drawn_and_gone() -> Dictionary:
+	var mounted := PaceUITests._mount(CombatScene)
+	var screen := mounted[1] as CombatBoardScreen
+	var marks := screen.get_node("%StartMarksFloor") as CombatStartMarks
+	var board := screen.get_node("%Board") as TileMapLayer
+	var data := {
+		"party": [{ "col": 0, "row": 1 }],
+		"enemy": [{ "cells": [{ "col": 5, "row": 1 }], "post": { "col": 5, "row": 1 } }],
+		"arrival": [{ "col": 5, "row": 2 }], "style": "courage",
+	}
+	marks.present(board, data)
+	var drawn: bool = marks.party_cells().size() == 1 and marks.enemy_cells().size() == 1 \
+		and marks.arrival_cells() == [Vector2i(5, 2)]
+	# Art of any size may fill the post slot.
+	marks.post_texture = ImageTexture.create_from_image(Image.create_empty(20, 90, false, Image.FORMAT_RGBA8))
+	marks.clear()
+	marks.present(board, data)
+	var with_art: bool = marks.enemy_cells().size() == 1
+	marks.present(board, {})
+	var gone: bool = marks.party_cells().is_empty() and marks.enemy_cells().is_empty() and marks.arrival_cells().is_empty()
+	mounted[0].free()
+	return { "ok": drawn and with_art and gone, "error": "drawn %s, with art %s, gone %s" % [drawn, with_art, gone] }
+
+
+static func _t_start_marks_lifetime() -> Dictionary:
+	var ectx := EncounterContext.new()
+	ectx.resolution_mode = EncounterResolutionModes.COMBAT
+	ectx.start_areas = {
+		"party": [{ "col": 0, "row": 1 }],
+		"enemy": [{ "cells": [{ "col": 5, "row": 1 }], "post": { "col": 5, "row": 1 } }],
+	}
+	var state := { "objective_params": {}, "round_counter": 1 }
+	var build := func(round: int, phase: String) -> Dictionary:
+		return EncounterSnapshotBuilder._build_start_marks(ectx, state, round, phase, false, "courage")
+	var first: Dictionary = build.call(1, "actor_turn")
+	var after: Dictionary = build.call(1, "round_end")
+	ectx.resolution_mode = EncounterResolutionModes.ENDURE
+	var endure: Dictionary = build.call(3, "actor_turn")
+	state["all_waves_spawned"] = true
+	var endure_done: Dictionary = build.call(3, "actor_turn")
+	var ok: bool = first.get("party", []).size() == 1 and first.get("enemy", []).size() == 1 and after.is_empty() \
+		and endure.get("party", []).is_empty() and endure.get("enemy", []).size() == 1 and endure_done.is_empty()
+	return { "ok": ok, "error": "first %s, after %s, endure %s, endure done %s" % [first, after, endure, endure_done] }
 
 
 static func _t_instruction_combat() -> Dictionary:

@@ -41,6 +41,7 @@ const PursueExitCue := preload("res://ui/screens/combat/CombatPursueExitCue.gd")
 # silhouette and the isometric overlap order are byte-identical to before. The tint is a
 # PLACEHOLDER for the real bridge art; the geometry it reads is already in the terrain dict.
 @onready var _bridge_layer: TileMapLayer            = %BridgeLayer
+@onready var _start_marks: CombatStartMarks = %StartMarksFloor
 @onready var _move_telegraph_layer: Node2D          = %MoveTelegraphLayer
 @onready var _token_layer: CombatTokenLayer         = %TokenLayer
 @onready var _damage_numbers: Control               = %DamageNumbers
@@ -319,6 +320,7 @@ func set_snapshot(snap: Dictionary) -> void:
 		_reset_presentation_state()
 	_reset_transient_ui()
 	if str(snap["type"]) == PICKUP_TYPE:
+		_start_marks.clear()
 		_render_pickup(snap, data)
 	else:
 		_leave_pickup()
@@ -992,6 +994,7 @@ func _reset_transient_ui() -> void:
 func _reset_presentation_state() -> void:
 	_token_layer.reset_presentation()
 	_move_telegraph_layer.clear_telegraph()
+	_start_marks.clear()
 	if _bark_popup_layer != null:
 		_bark_popup_layer.clear_all()
 	_last_bark_line = ""
@@ -1030,6 +1033,8 @@ func _render(data: Dictionary, actions: Dictionary) -> void:
 	var terrain: Dictionary = terrain_v if terrain_v is Dictionary else {}
 	_draw_board(_current_cols, _current_rows, terrain)
 	_center_board(_current_cols, _current_rows)
+
+	_start_marks.present(_board, data.get("start_marks", {}))
 
 	var actors: Array = data.get("actors", [])
 	_last_actors = actors

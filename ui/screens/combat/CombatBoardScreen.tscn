@@ -16,6 +16,7 @@
 [ext_resource type="PackedScene" path="res://ui/components/FloatingNumber.tscn" id="15_damage_number"]
 
 [ext_resource type="Script" path="res://ui/screens/combat/CombatPursueExitCue.gd" id="14_pursue_exit"]
+[ext_resource type="Script" path="res://ui/screens/combat/CombatStartMarks.gd" id="15_start_marks"]
 
 [sub_resource type="Gradient" id="Gradient_pointer_soft"]
 colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
@@ -154,6 +155,10 @@ unique_name_in_owner = true
 y_sort_enabled = true
 tile_set = ExtResource("2_tileset")
 self_modulate = Color(0.87, 0.58, 0.24, 0.55)
+
+[node name="StartMarksFloor" type="Node2D" parent="WorldLayer/BoardRoot"]
+unique_name_in_owner = true
+script = ExtResource("15_start_marks")
 
 [node name="PursueExitFloor" type="Node2D" parent="WorldLayer/BoardRoot"]
 unique_name_in_owner = true

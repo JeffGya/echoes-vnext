@@ -1972,7 +1972,7 @@
 				}
 			},
 			"start_areas": {
-				"_comment": "StartAreaRules: both sides start along opposite edges, depth cells deep (edge_wobble = how far a notch of the land may reach inward), front lines front_gap apart. terrain_tries: a board without room is made again that often, then the areas are 1 deep, enemies first. object_share / object_max_from_party: the cell of the shrine, relic or Charge between the two fronts. arrival_min_distance: later enemies and their areas keep this far from Echoes and the object. A second area (object fights) needs second_area_from_position and second_area_min_echoes; areas are area_apart from each other; an area needs min_area_cells. endure_max_areas: edges that enemies come from in ENDURE.",
+				"_comment": "StartAreaRules: both sides start along opposite edges, depth cells deep (edge_wobble = how far a notch of the land may reach inward), front lines front_gap apart. terrain_tries: a board without room is made again that often, then the areas are 1 deep, enemies first. object_share / object_max_from_party: the cell of the shrine, relic or Charge between the two fronts. arrival_min_distance: later enemies and their areas keep this far from Echoes and the object; ENDURE alone may go down to endure_distance_min on a small board. A second area (object fights) needs second_area_from_position and second_area_min_echoes; areas are area_apart from each other; an area needs min_area_cells. endure_max_areas: edges that enemies come from in ENDURE.",
 				"depth": 2,
 				"edge_wobble": 2,
 				"front_gap": 6,
@@ -1980,6 +1980,7 @@
 				"object_share": 0.4,
 				"object_max_from_party": 8,
 				"arrival_min_distance": 6,
+				"endure_distance_min": 4,
 				"second_area_from_position": 4,
 				"second_area_min_echoes": 3,
 				"area_apart": 5,

@@ -1746,6 +1746,10 @@ static func _t_start_arrivals_in_areas() -> Dictionary:
 	for actor: Dictionary in got:
 		if GridService.chebyshev_distance(actor["grid_pos"], object) < 6:
 			error += "arrival near the object. "
+		# Only ENDURE may go below arrival_min_distance (StartAreaRules.plan_middle).
+		for other: Dictionary in ectx.actors:
+			if str(other.get("faction", "")) == "echo" and GridService.chebyshev_distance(actor["grid_pos"], other["grid_pos"]) < 6:
+				error += "arrival near an Echo. "
 	return _verdict(error)
 
 

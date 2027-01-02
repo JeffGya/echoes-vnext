@@ -19,6 +19,7 @@ const _EDGE_DIRECTIONS := {
 @onready var _label: Label = $ExitLabel
 @onready var _normal_style: StyleBox = get_theme_stylebox("panel")
 var _tiles: Array[Vector2] = []
+var _cells: Array[Vector2i] = []
 var _threshold: PackedVector2Array
 var _along: Vector2
 var _across: Vector2
@@ -35,6 +36,7 @@ func _ready() -> void:
 
 func clear() -> void:
 	_tiles.clear()
+	_cells.clear()
 	_threshold.clear()
 	floor_ink.hide()
 	hide()
@@ -53,6 +55,7 @@ func present(exit_pad: Dictionary, distance: int) -> void:
 		return
 
 	_tiles.clear()
+	_cells.clear()
 	_threshold.clear()
 	var outward: Vector2i = _EDGE_DIRECTIONS[edge]
 	var sideways := Vector2i(absi(outward.y), absi(outward.x))
@@ -67,6 +70,7 @@ func present(exit_pad: Dictionary, distance: int) -> void:
 		var grid := Vector2i(int(cell["col"]), int(cell["row"]))
 		var tile := board.map_to_local(grid)
 		_tiles.append(tile)
+		_cells.append(grid)
 		_center += tile
 		var line := Vector2(grid).dot(Vector2(outward))
 		var side := Vector2(grid).dot(Vector2(sideways))
@@ -92,13 +96,7 @@ func present(exit_pad: Dictionary, distance: int) -> void:
 
 func _draw_floor() -> void:
 	var fill := Color(1.0, 0.82, 0.41, 0.32 if _near else 0.24)
-	var along := _along * 0.5
-	var across := _across * 0.5
-	for tile: Vector2 in _tiles:
-		floor_ink.draw_colored_polygon(PackedVector2Array([
-			tile - along - across, tile + along - across,
-			tile + along + across, tile - along + across,
-		]), fill)
+	BoardAreaMarks.fill(floor_ink, board, _cells, fill)
 	if not _threshold.is_empty():
 		floor_ink.draw_multiline(_threshold, _SHADOW, 10.0, true)
 		floor_ink.draw_multiline(_threshold, _NEAR_GOLD if _near else _GOLD, 5.0, true)

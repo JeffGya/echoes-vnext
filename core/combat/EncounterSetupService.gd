@@ -897,7 +897,8 @@ func _put_enemy_choice(params: Dictionary, position: int) -> void:
 ## copies it to combat_state, which does not exist yet.
 func _announce_first_arrivals() -> void:
 	var ectx: EncounterContext = flow_ctx.encounter_ctx
-	if ectx.start_areas.is_empty():
+	# ENDURE warns even on a board without areas.
+	if ectx.start_areas.is_empty() and ectx.resolution_mode != EncounterResolutionModes.ENDURE:
 		return
 	ectx.combat_state = { "objective_params": ectx.objective_params, "round_counter": 0,
 		"arrival_seq": int(ectx.start_areas.get("used", 0)) }
@@ -954,6 +955,9 @@ func _plan_start(echoes: Array, enemies: Array, grid_cfg: Dictionary, place_cfg:
 			spirit = StartAreaRules.spirit_cell(echoes, enemies, walkable, region)
 		ectx.terrain = terrain
 		grid_cfg["walkable"] = walkable
+		if mode == EncounterResolutionModes.ENDURE and logger != null:
+			logger.info(t, "combat.start_areas.endure", "Distance of the ENDURE areas from the party",
+				{ "encounter_id": ectx.encounter_id, "distance": int(plan["distance"]) })
 		if i > 0 and logger != null:
 			logger.info(t, "combat.start_areas.retry", "Start edges needed another board or thinner areas", {
 				"encounter_id": ectx.encounter_id, "attempt": i, "seed_suffix": suffix,

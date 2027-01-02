@@ -168,7 +168,7 @@ static func validate_start_areas(block: Variant, logger: StructuredLogger = null
 	else:
 		# [key, lowest]
 		for rule: Array in [["depth", 1], ["edge_wobble", 0], ["front_gap", 1], ["terrain_tries", 0],
-				["object_max_from_party", 2], ["arrival_min_distance", 1], ["second_area_from_position", 1],
+				["object_max_from_party", 2], ["arrival_min_distance", 1], ["endure_distance_min", 1], ["second_area_from_position", 1],
 				["second_area_min_echoes", 1], ["area_apart", 1], ["min_area_cells", 1], ["endure_max_areas", 1]]:
 			var value: Variant = (block as Dictionary).get(rule[0], null)
 			if not _is_whole(value) or float(value) < float(rule[1]):

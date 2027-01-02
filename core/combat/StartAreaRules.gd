@@ -38,7 +38,9 @@ static func plan_edges(echoes: Array, enemies: Array, region: Dictionary, cfg: D
 
 
 ## ENDURE: the party in the middle of the board, no enemy on it yet. Returns the enemy areas, up to
-## `max_areas` edge stretches that are far enough from the party and from each other.
+## `max_areas` edge stretches that are far enough from the party and from each other. Small boards
+## cannot keep arrival_min_distance: the party first stands closer together, then the distance goes
+## down step by step to endure_distance_min. `distance` is the one used.
 static func plan_middle(echoes: Array, region: Dictionary, cfg: Dictionary, max_areas: int,
 		depth: int) -> Dictionary:
 	var cells: Array = _cells_of(region)
@@ -48,24 +50,31 @@ static func plan_middle(echoes: Array, region: Dictionary, cfg: Dictionary, max_
 		"row": (_min_of(cells, "row") + _max_of(cells, "row")) / 2 }
 	cells.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return _key(a, centre) < _key(b, centre))
-	# Every second cell, so that the party does not stand in one block.
-	var taken: Array = []
-	for cell: Dictionary in cells:
-		if taken.size() < echoes.size() and _away(cell, taken) >= 2:
-			taken.append(cell)
-	for cell: Dictionary in cells:
-		if taken.size() < echoes.size() and _away(cell, taken) >= 1:
-			taken.append(cell)
-	for i in range(echoes.size()):
-		GridService.assign_grid_pos(echoes[i], taken[i]["col"], taken[i]["row"])
-	var areas: Array = []
-	for side: String in [EAST, NORTH, SOUTH, WEST]:
-		if areas.size() >= max_areas:
-			break
-		var stretch: Array = _stretch(region, side, depth, cfg, taken, areas)
-		if stretch.size() >= int(cfg["min_area_cells"]):
-			areas.append({ "side": side, "cells": stretch, "post": post_cell(stretch, side) })
-	return { "ok": not areas.is_empty(), "party": [], "enemy": areas }
+	var far: int = int(cfg["arrival_min_distance"])
+	# [cells between two Echoes, distance of the areas]
+	var steps: Array = [[2, far]]
+	for distance in range(far, int(cfg["endure_distance_min"]) - 1, -1):
+		steps.append([1, distance])
+	for step: Array in steps:
+		# Every second cell first, so that the party does not stand in one block.
+		var taken: Array = []
+		for gap in range(int(step[0]), 0, -1):
+			for cell: Dictionary in cells:
+				if taken.size() < echoes.size() and _away(cell, taken) >= gap:
+					taken.append(cell)
+		var areas: Array = []
+		for side: String in [EAST, NORTH, SOUTH, WEST]:
+			if areas.size() >= max_areas:
+				break
+			var stretch: Array = _stretch(region, side, depth, cfg, taken, areas, int(step[1]))
+			if stretch.size() >= int(cfg["min_area_cells"]):
+				areas.append({ "side": side, "cells": stretch, "post": post_cell(stretch, side) })
+		if areas.is_empty():
+			continue
+		for i in range(echoes.size()):
+			GridService.assign_grid_pos(echoes[i], taken[i]["col"], taken[i]["row"])
+		return { "ok": true, "party": [], "enemy": areas, "distance": int(step[1]) }
+	return { "ok": false }
 
 
 ## The cell of the shrine, relic or Charge: `object_share` of the way from the party front to the
@@ -123,7 +132,8 @@ static func object_areas(enemy_areas: Array, region: Dictionary, object: Diction
 		return areas
 	var best: Dictionary = {}
 	for side: String in [NORTH, SOUTH]:
-		var stretch: Array = _stretch(region, side, depth, cfg, party + [object], areas)
+		var stretch: Array = _stretch(region, side, depth, cfg, party + [object], areas,
+			int(cfg["arrival_min_distance"]))
 		if stretch.size() >= int(cfg["min_area_cells"]) and stretch.size() > (best.get("cells", []) as Array).size():
 			best = { "side": side, "cells": stretch }
 	if not best.is_empty():
@@ -214,9 +224,9 @@ static func post_cell(cells: Array, side: String) -> Dictionary:
 
 ## An edge stretch at least `arrival_min_distance` from `keep_away` and `area_apart` from `areas`.
 static func _stretch(region: Dictionary, side: String, depth: int, cfg: Dictionary, keep_away: Array,
-		areas: Array) -> Array:
+		areas: Array, distance: int) -> Array:
 	return edge_cells(region, side, depth, int(cfg["edge_wobble"])).filter(func(c: Dictionary) -> bool:
-		return _away(c, keep_away) >= int(cfg["arrival_min_distance"]) \
+		return _away(c, keep_away) >= distance \
 			and areas.all(func(a: Dictionary) -> bool: return _away(c, a["cells"]) >= int(cfg["area_apart"])))
 
 

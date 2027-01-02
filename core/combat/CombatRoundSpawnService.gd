@@ -582,6 +582,14 @@ static func _has_reinforcements(mode: String) -> bool:
 	return mode == EncounterResolutionModes.RECOVER or mode == EncounterResolutionModes.PROTECT
 
 
+## True while a later round can still bring enemies. Pure read.
+static func more_arrivals(mode: String, params: Dictionary, combat_state: Dictionary) -> bool:
+	if mode == EncounterResolutionModes.ENDURE or ShrineService.rite_enabled(mode, params):
+		return not bool(combat_state.get("all_waves_spawned", false))
+	return _has_reinforcements(mode) and int(params.get("reinforce_size", 1)) > 0 \
+		and int(combat_state.get("recover_reinforce_count", 0)) < int(params.get("reinforce_max_total", 4))
+
+
 ## True when new enemies arrive at the end of the round after combat_state.round_counter.
 ## Pure read. While a round is in progress, its own arrival is not yet in the reinforcement
 ## count, so the count is advanced first.
@@ -627,8 +635,31 @@ func announce_arrivals(ectx: EncounterContext) -> void:
 	var round_no: int = int(state.get("round_counter", 0)) + 1
 	var count: int = arrival_count(ectx.resolution_mode, params, state, round_no,
 		int(state.get("recover_reinforce_count", 0)))
-	var cells: Array = _area_cells(ectx, count, ectx.actors) if count > 0 else []
+	var cells: Array = []
+	if count > 0:
+		cells = _area_cells(ectx, count, ectx.actors)
+		# ENDURE on a board without areas: show where the older placement rule would put them now.
+		if cells.is_empty() and ectx.resolution_mode == EncounterResolutionModes.ENDURE:
+			cells = _preview_cells(ectx, count)
 	state["arrival_cells"] = { "round": round_no, "cells": cells } if not cells.is_empty() else {}
+
+
+## The cells the placement without areas gives `count` enemies on the board as it is. Writes nothing.
+func _preview_cells(ectx: EncounterContext, count: int) -> Array:
+	var stand_ins: Array = []
+	for i in range(count):
+		stand_ins.append({})
+	var out: Array = []
+	for stand_in: Dictionary in _place_enemy_spawns(ectx, stand_ins, false):
+		out.append((stand_in["grid_pos"] as Dictionary).duplicate())
+	return out
+
+
+## The announced cells for the arrival of this round, [] when nothing was announced for it.
+func _announced_cells(ectx: EncounterContext) -> Array:
+	var announced: Dictionary = ectx.combat_state.get("arrival_cells", {})
+	return announced.get("cells", []) \
+		if int(announced.get("round", -1)) == int(ectx.combat_state.get("round_counter", 0)) else []
 
 
 ## Cells in the enemy areas of this fight, [] on a board without areas.
@@ -659,16 +690,16 @@ func _start_areas_cfg() -> Dictionary:
 ## Gives the new actors the announced cells (or new ones) of the enemy areas. A cell that is taken
 ## now gives the nearest free cell.
 func _place_in_areas(ectx: EncounterContext, new_actors: Array, region: Dictionary) -> Array:
-	var announced: Dictionary = ectx.combat_state.get("arrival_cells", {})
-	var cells: Array = announced.get("cells", []) \
-		if int(announced.get("round", -1)) == int(ectx.combat_state.get("round_counter", 0)) else []
-	if cells.size() < new_actors.size():
+	var cells: Array = _announced_cells(ectx)
+	var areas: Array = ectx.start_areas.get("enemy", [])
+	if cells.size() < new_actors.size() and not areas.is_empty():
 		cells = _area_cells(ectx, new_actors.size(), ectx.actors)
 	var occupied: Dictionary = GridService.occupied_cells(
 		[ectx.actors.filter(func(a: Dictionary) -> bool: return not bool(a.get("is_dead", false)))])
 	var placed: Array = []
 	for i in range(new_actors.size()):
-		var want: Dictionary = cells[i] if i < cells.size() else ectx.start_areas["enemy"][0]["post"]
+		var want: Dictionary = cells[i] if i < cells.size() \
+			else (areas[0]["post"] if not areas.is_empty() else cells.back())
 		var cell: Dictionary = StartAreaRules.nearest_free(want, region, occupied)
 		if cell.is_empty():
 			break
@@ -713,7 +744,7 @@ func _place_in_areas(ectx: EncounterContext, new_actors: Array, region: Dictiona
 ## The distance comes before the spread (_best_arrival_index, distance_first). ENDURE alone weighs the
 ## two together: its arrivals gather around the moving party, not around an object.
 ##
-func _place_enemy_spawns(ectx: EncounterContext, new_actors: Array) -> Array:
+func _place_enemy_spawns(ectx: EncounterContext, new_actors: Array, use_announced: bool = true) -> Array:
 	var standing: Array = ectx.actors
 	var walkable: Dictionary = StageTerrain.walkable_set(ectx.terrain) \
 		if not ectx.terrain.is_empty() else {}
@@ -736,7 +767,8 @@ func _place_enemy_spawns(ectx: EncounterContext, new_actors: Array) -> Array:
 	if not walkable.is_empty():
 		var bounds: Dictionary = ectx.terrain.get("bounds", {})
 		host_region = GridService.largest_walkable_region(walkable, bounds)
-	if not host_region.is_empty() and not (ectx.start_areas.get("enemy", []) as Array).is_empty():
+	if not host_region.is_empty() and (not (ectx.start_areas.get("enemy", []) as Array).is_empty() \
+			or use_announced and not _announced_cells(ectx).is_empty()):
 		return _place_in_areas(ectx, new_actors, host_region)
 
 	var candidate_keys: Array = []

@@ -531,10 +531,38 @@ static func build_round_snapshot(flow_ctx: FlowContext, t: int) -> Dictionary:
 		"actions": actions,
 		"meta":    { "t": t },
 	}
+	# Additive: only while the board has a start edge or an arrival to show.
+	var start_marks: Dictionary = _build_start_marks(ectx, combat_state, round, round_phase, combat_over,
+		str(RealmService.get_active(flow_ctx).get("virtue", "")))
+	if not start_marks.is_empty():
+		(snap["data"] as Dictionary)["start_marks"] = start_marks
 	# The out cards of benched Echoes (C8, D-54); the key exists only while one is benched.
 	if not benched_cards.is_empty():
 		(snap["data"] as Dictionary)["benched"] = benched_cards
 	return snap
+
+
+## The marked cells of a fight. The party's edge shows until round 1 ends (never in ENDURE); the
+## enemy edges also stay while more enemies can come; arrival = the cells of the next arrival.
+static func _build_start_marks(ectx: EncounterContext, combat_state: Dictionary, round: int,
+		round_phase: String, combat_over: bool, virtue: String) -> Dictionary:
+	if ectx == null or combat_over or ectx.start_areas.is_empty():
+		return {}
+	var opening: bool = round == 0 or (round == 1 and round_phase != "round_end")
+	var params: Dictionary = combat_state.get("objective_params", ectx.objective_params)
+	var party: Array = []
+	if opening and ectx.resolution_mode != EncounterResolutionModes.ENDURE:
+		party = (ectx.start_areas.get("party", []) as Array).duplicate(true)
+	var enemy: Array = []
+	if opening or CombatRoundSpawnService.more_arrivals(ectx.resolution_mode, params, combat_state):
+		for area: Dictionary in ectx.start_areas.get("enemy", []):
+			enemy.append({ "cells": (area["cells"] as Array).duplicate(true), "post": area.get("post", {}).duplicate() })
+	var announced: Dictionary = combat_state.get("arrival_cells", {}) if not combat_state.is_empty() \
+		else ectx.start_areas.get("first_arrivals", {})
+	var arrival: Array = (announced.get("cells", []) as Array).duplicate(true)
+	if party.is_empty() and enemy.is_empty() and arrival.is_empty():
+		return {}
+	return { "party": party, "enemy": enemy, "arrival": arrival, "style": virtue }
 
 
 # V2-STAGE-002: objectives_remaining controls routing from the resolve screen.

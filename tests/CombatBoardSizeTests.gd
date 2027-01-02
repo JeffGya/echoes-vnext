@@ -16,6 +16,7 @@ static func register(runner: CoreTestRunner) -> void:
 		"small_board_keeps_islands", "small_board_has_enough_land", "strip_takes_the_longer_side", "strip_stops_bridges",
 		"extra_land_stops_at_the_limit", "same_seed_same_board", "large_board_and_explore_map_unchanged",
 		"every_fight_has_legal_cells", "start_distance_order", "arrival_distance_first", "config_check",
+		"endure_areas_on_small_boards", "endure_warns_without_areas",
 	]:
 		runner.register_test("combat_terrain/board_" + name, Callable(CombatBoardSizeTests, "_t_" + name))
 
@@ -379,6 +380,48 @@ static func _t_arrival_distance_first() -> Dictionary:
 		if at_6 < 40:
 			errors.append("%s: only %d of 100 arrivals at 6 cells" % [mode, at_6])
 	return RealmGrowthTests._result(errors)
+
+
+## The distance is kept where it fits; a small board takes 5, then 4, and below that gives no area.
+static func _t_endure_areas_on_small_boards() -> Dictionary:
+	var errors: Array = []
+	var env: Dictionary = FlowFingerprintTests._setup_encounter(EncounterResolutionModes.ENDURE, "endure_areas")
+	var cfg: Dictionary = (env["runtime"] as FlowRuntime).config_service.get_balance()["data"]["combat"]["start_areas"]
+	# [side of a full square board, lowest and highest distance used; 0 = no area]
+	for c: Array in [[21, 6, 6], [11, 4, 5], [6, 0, 0]]:
+		var region: Dictionary = {}
+		for col in range(c[0]):
+			for row in range(c[0]):
+				region["%d,%d" % [col, row]] = true
+		var echoes: Array = range(4).map(func(i: int) -> Dictionary: return { "id": "e%d" % i })
+		var plan: Dictionary = StartAreaRules.plan_middle(echoes, region, cfg, 3, 2)
+		var distance: int = int(plan.get("distance", 0))
+		if distance < int(c[1]) or distance > int(c[2]):
+			errors.append("side %d: distance %d" % [c[0], distance])
+		for area: Dictionary in plan.get("enemy", []):
+			for cell: Dictionary in area["cells"]:
+				for echo: Dictionary in echoes:
+					if GridService.chebyshev_distance(cell, echo["grid_pos"]) < distance:
+						errors.append("side %d: an area cell is nearer than %d" % [c[0], distance])
+	return RealmGrowthTests._result(errors)
+
+
+static func _t_endure_warns_without_areas() -> Dictionary:
+	var env: Dictionary = FlowFingerprintTests._setup_encounter(EncounterResolutionModes.ENDURE, "endure_plain")
+	var ctx: FlowContext = env["flow_ctx"]
+	var cfg: Dictionary = (ctx.config_service as ConfigService)._balance["data"]["combat"]["start_areas"]
+	var kept: Dictionary = cfg.duplicate()
+	# No board holds this distance, so the older placement stays.
+	cfg["arrival_min_distance"] = 40
+	cfg["endure_distance_min"] = 40
+	ctx.encounter_ctx = null
+	ctx.encounter_machine = null
+	FlowEncounterState.new().enter(ctx, 0)
+	cfg.merge(kept, true)
+	var ectx: EncounterContext = ctx.encounter_ctx
+	var shown: Array = (ectx.start_areas.get("first_arrivals", {}) as Dictionary).get("cells", [])
+	var ok: bool = (ectx.start_areas.get("enemy", []) as Array).is_empty() and not shown.is_empty()
+	return { "ok": ok, "error": "no warning on a board without areas: %s" % str(ectx.start_areas) }
 
 
 static func _steps_from(anchor: Dictionary, cell: Dictionary) -> int:
